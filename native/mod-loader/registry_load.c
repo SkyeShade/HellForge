@@ -615,7 +615,7 @@ static void RegisterWeapons(void)
     if (loadout == g_loadoutTable) return; /* already done for this load */
     int pending = 0;
     for (int i = 0; i < g_weaponCount; i++) if (g_weapons[i].state == 0) pending++;
-    if (pending == 0) return;
+    if (pending == 0) { NoteNoPaintSlot(); return; }
     GrowForPending(state, map, loadout, vanillaRecords);
     loadout = LoadoutTable(state, &vanillaRecords); /* table 29 grown: the new one */
     WeaponLoad L = {state, map};
@@ -1229,6 +1229,7 @@ static int RegistryHook(void)
 /* At GAME_LOADED: hook the entity loader and the armory builder when weapons are registered and the build matches. */
 static void StartRegistry(void)
 {
+    if (g_weaponCount == 0) NoteNoPaintSlot();
     if ((g_weaponCount == 0 && !StatsHasComponents()) || g_registryHooked) return;
     /* Entity data that loaded before the hook still gets the weapons. */
     if (RegistryHook() && StatePointer(EntityState(), REG_MAP) != NULL)
