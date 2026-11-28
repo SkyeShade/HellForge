@@ -1707,12 +1707,15 @@ typedef struct HfApi
     uint32_t (*armory_weapon)(HfMod* mod, uint32_t* menu);
     /* ---- SDK 22: a mod's own text and tabs (docs/modding/ui.md; check hf->size) --------------------------------- */
     /* A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a
-     * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id. Any thread. */
+     * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new
+     * text for it takes the old one's place. A mod has room for 128 keys. Any thread. */
     uint32_t (*add_text)(HfMod* mod, const char* key, const char* text);
     /* Adds label after the vanilla labels of one of the Armory's tab lists (HF_ARMORY_TABS_...); a click or Q/E reaches
      * it as the game's own. The game's select is not run for it: the page keeps what it showed, for the mod to change.
      * on_select runs on the game thread, selected 1 when picked, 0 when another tab is or the Armory closes. Any
-     * thread. Its handle (1 and up), or 0 refused (the mod's log says why: no room on the bar, or another game build). */
+     * thread. Its handle (1 and up), or 0 refused (the mod's log says why: no room on the bar, or another game build).
+     * A tab is not shown either when the Armory's code is not the reviewed one: that shows once the game has loaded,
+     * and the mod's log then says so. A mod's tabs go when it is taken out. */
     uint32_t (*add_armory_tab)(HfMod* mod, uint32_t list, const char* label, HfArmoryTabCallback on_select, void* user);
     /* ---- SDK 23: vanilla stratagems in the selection screen (docs/modding/content.md; check hf->size) ----------- */
     /* Lists a vanilla stratagem (HF_STRATAGEM_..., types 1 .. 149) under a selection heading (add_stratagem_category's
