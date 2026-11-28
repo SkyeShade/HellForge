@@ -58,11 +58,10 @@ void FollowCapture()
 {
     LONG captured = FindCapturing() != 0;
     if (InterlockedExchange(&g_captured, captured) == captured) return;
-    if (captured)
-    {
-        ResetInput();
-        ReleaseCursorClip();
-    }
+    /* also when it is given back: what the modal screen left (a button still down, a press it never read) is not a
+     * click box's, and the screen that owns the click boxes reads the same pending input */
+    ResetInput();
+    if (captured) ReleaseCursorClip();
     FollowCursor(captured != 0);
 }
 
