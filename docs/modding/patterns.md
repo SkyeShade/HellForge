@@ -185,6 +185,8 @@ be one mod, or one of them loses its layers.
   held from the start, and a paint package with them as its only rewards. So a secondary takes a weapon pattern as a
   primary does, and so do mods' copies, each with a package of its own. A support weapon takes it too, filed after
   its paints and held with its stratagem. One whose paints the catalogue has no room for takes no pattern either.
+- **When they get them.** The paints need a mod that adds a weapon (`add_weapon`). In a session without one, these
+  weapons get none and `modloader.log` says so.
 - **Opening the screen.** The Armory shows CUSTOMIZE on primaries only, so a mod opens it for a secondary or support
   weapon ([paints on secondaries](../internals-arrays.md#paints-on-secondaries)).
 - **Entity copies of support weapons.** A stratagem's weapon made with `add_entity` and `own_all = 1` gets a paint

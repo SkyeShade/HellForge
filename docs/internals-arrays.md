@@ -61,6 +61,8 @@ the backend give each vanilla secondary a paint package of its own:
   package as a copy of the Liberator's without its rewards: the game's 12 paints at level 1, held with the weapon.
 - No mastery track names a paint package, so missions give it no XP.
 - A secondary that already has a package, or has no room for another slot or default, is left as it is.
+- The slot is given where mods' weapons are added to the entity data. A session in which no mod adds a weapon gives
+  none, and `modloader.log` says so once.
 
 The Armory's weapon panel (game.dll `0x191D040`) shows CUSTOMIZE only for a package with an unlockable item on some
 level, so the Default paint is the package's free unlockable. The panel also asks for a package for primaries only
