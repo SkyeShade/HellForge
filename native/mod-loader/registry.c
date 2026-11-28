@@ -191,6 +191,15 @@ static int g_textCount;
  * freed: the engine and ApiContent's callers may keep its pointer, as they keep the game's own. */
 static volatile LONG g_textsServed;
 static int g_textsHeld;
+/* add_text's texts, in a table of their own: REG_TEXT_CEILING counts no room for them, they come from any thread, and
+ * a live change's rollback of g_texts must not drop one a mod already holds the id of. Entries are only added (under
+ * g_apiTextLock) and a text only replaced whole, so TextDetour reads the first g_apiTextCount without the lock. */
+#define REG_API_TEXTS 1024
+#define REG_API_TEXTS_A_MOD 128
+typedef struct ApiText { uint32_t id; const HfMod* mod; char* text; } ApiText;
+static ApiText g_apiTexts[REG_API_TEXTS];
+static volatile LONG g_apiTextCount;
+static SRWLOCK g_apiTextLock = SRWLOCK_INIT;
 static int g_textHooked;
 static volatile LONG g_networkTypesAdded; /* 0, 1 being added, 2 done */
 /* The network types RegisterNetworkTypes added, as the configuration numbered them, with the vanilla type each copies
@@ -1080,6 +1089,7 @@ static const char* ModTextOf(uint32_t id)
 static const char* TextDetour(uint32_t id, void* a, void* b, void* c)
 {
     for (int i = (int)g_textsServed - 1; i >= 0; i--) if (g_texts[i].id == id) return g_texts[i].text; /* the newest: a live change's new version */
+    for (LONG i = 0, count = g_apiTextCount; i < count; i++) if (g_apiTexts[i].id == id) return g_apiTexts[i].text;
     return g_engineText != NULL ? g_engineText(id, a, b, c) : "";
 }
 
@@ -1094,7 +1104,7 @@ static void TextsPublish(void)
 /* Points the engine API's text slot at TextDetour once the API is set up (retried until then). */
 static void HookText(void)
 {
-    if (g_textHooked || g_textCount == 0 || g_game == 0) return;
+    if (g_textHooked || (g_textCount == 0 && g_apiTextCount == 0) || g_game == 0) return;
     uintptr_t api = 0, table = 0, current = 0;
     if (SafeRead(g_game + REG_ENGINE_API, &api, 8) || api == 0 || SafeRead(api + 0x10, &table, 8) || table == 0 ||
         SafeRead(table + 1000, &current, 8) || current == 0) return;
@@ -1127,13 +1137,47 @@ static uint32_t AddText(const char* text, const char* key, uint32_t salt)
     return id;
 }
 
+/* The key's text into its entry, or a new entry; NULL, or why not. Under g_apiTextLock. */
+static const char* ApiTextSet(const HfMod* mod, uint32_t id, const char* text)
+{
+    LONG count = g_apiTextCount, at = 0, own = 0;
+    while (at < count && g_apiTexts[at].id != id) own += g_apiTexts[at++].mod == mod;
+    if (at < count && !strcmp(g_apiTexts[at].text, text)) return NULL;
+    if (at == count && count == REG_API_TEXTS) return "no room for more mod texts";
+    if (at == count && own == REG_API_TEXTS_A_MOD) return "the mod has as many texts as one mod may add";
+    char* copy = (char*)malloc(strlen(text) + 1);
+    if (copy == NULL) return "out of memory";
+    strcpy(copy, text);
+    MemoryBarrier(); /* whole before TextDetour can read it */
+    /* the key's text again: replaced in its entry, so a mod that refreshes a label takes no more room. The old string
+     * is not freed: the engine may still hold it, as it holds the game's own. */
+    if (at < count) { g_apiTexts[at].text = copy; g_apiTexts[at].mod = mod; return NULL; }
+    g_apiTexts[at] = (ApiText){id, mod, copy};
+    MemoryBarrier();
+    InterlockedExchange(&g_apiTextCount, count + 1);
+    return NULL;
+}
+
 /* SDK 22, add_text: a mod's own text under its key, for the game's UI where it takes a text id (a tab bar's labels). */
 static uint32_t ApiAddText(HfMod* mod, const char* key, const char* text)
 {
     if (mod == NULL || key == NULL || key[0] == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "add_text: it needs a key and a text"); return 0; }
     char full[256];
     if (snprintf(full, sizeof full, "%s/text/%s", mod->id, key) >= (int)sizeof full) { ApiLog(mod, "add_text(%s): the key is too long", key); return 0; }
-    const uint32_t id = AddText(text, full, 0x31);
-    if (id == 0) ApiLog(mod, "add_text(%s): no room for more mod texts", key);
+    uint32_t id = (uint32_t)(Murmur64A(full, strlen(full)) >> 32) ^ 0x31;
+    if (id == 0) id = 0x31;
+    AcquireSRWLockExclusive(&g_apiTextLock);
+    const char* why = ApiTextSet(mod, id, text);
+    ReleaseSRWLockExclusive(&g_apiTextLock);
+    if (why) { ApiLog(mod, "add_text(%s): refused: %s", key, why); return 0; }
     return id;
+}
+
+/* add_text's texts need the engine's text slot too, also in a session where no weapon, stratagem, warbond or
+ * difficulty placed it. From the watch thread once the game is loaded, until the slot is placed. */
+static void ApiTextsInstall(void)
+{
+    if (g_textHooked || g_apiTextCount == 0) return;
+    if (g_game == 0) g_game = ApiModuleBase("game.dll", NULL);
+    HookText();
 }
