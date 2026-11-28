@@ -34,6 +34,9 @@ templates of ten picks, one for each slot number.
   the game's own path to the save and the loadout.
 - Requests are taken in any game state. EquipCustomizationItem itself does not check the state; in a mission it
   changes the saved pick and the loadout, not the weapon already built.
+- EquipCustomizationItem checks neither the weapon's slots nor what it offers. So `set_weapon_pick` takes a game item
+  only as the weapon's default of the slot (component 271, +0x00), or in a slot its record lists (+0x50) when the
+  catalogue has the item as the weapon's child.
 - EquipCustomizationItem's first bytes are pinned; with other bytes the calls stay off and the log says so.
 - A weapon with no template yet (the game's defaults, -1) gets the pick in its first template.
 

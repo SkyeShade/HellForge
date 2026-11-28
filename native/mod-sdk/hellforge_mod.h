@@ -1739,8 +1739,9 @@ typedef struct HfApi
     /* Puts an item in a weapon's slot as the armory's customize screen does: saved with the player's customizations
      * and sent with the loadout, so friends' games build the weapon alike. Any time: in a mission, the weapon in hand
      * is not rebuilt; the pick shows when the game next builds it. The item must be for that slot, and an attachment
-     * must be offered on the weapon. Made on the game thread: weapon_pick shows it a frame later. 0 queued, 1 refused
-     * (the mod's log says why). */
+     * must be offered on the weapon. A game item must be the weapon's default there, or one the weapon offers in a slot
+     * the player may change. Made on the game thread: weapon_pick shows it a frame later. 0 queued, 1 refused (the
+     * mod's log says why). */
     int (*set_weapon_pick)(HfMod* mod, uint32_t weapon, uint32_t slot, uint32_t item);
 } HfApi;
 
