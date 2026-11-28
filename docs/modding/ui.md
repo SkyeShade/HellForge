@@ -127,6 +127,7 @@ uint32_t label = HAS(hf, add_text) ? hf->add_text(mod, "support_tab", "SUPPORT")
 ```
 
 - The key is unique within the mod. The same key gives the same id in every session.
+- A new text for a key takes the old one's place, so a label can change. A mod has room for 128 keys.
 - The id is served from the call on, on any thread. It returns 0 when refused, and the mod's log says why.
 
 ## Tabs on the Armory's tab bar
@@ -154,6 +155,9 @@ uint32_t tab = HAS(hf, add_armory_tab) ? hf->add_armory_tab(mod, HF_ARMORY_TABS_
 - Picking a mod's tab does not run the game's select. The page keeps what it showed, and the mod changes it.
 - The callback runs on the game thread, also from inside the game's own tab change. It may call the game's code.
 - The label is the mod's own text, made as `add_text` makes one.
+- It returns 0 on another game build, so the mod can show its own UI. When the Armory's code is not the reviewed one,
+  the tab is not shown and the mod's log says so once the game has loaded.
+- A mod's tabs go when the mod is taken out while the game runs.
 
 ## Limits
 
