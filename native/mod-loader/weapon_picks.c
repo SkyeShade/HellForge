@@ -61,6 +61,65 @@ static uint32_t ApiWeaponPick(HfMod* mod, uint32_t weapon, uint32_t slot)
     return item;
 }
 
+/* The weapon's customization record (component 271) in the table the game reads now, or NULL: the one its armory
+ * entity's row names. */
+static const uint8_t* WpRecord(uint32_t weapon)
+{
+    uint8_t* state = EntityState();
+    uint32_t count = 0, slots = SlotsOf(REG_CUSTOMIZATION);
+    uint8_t* loadout = LoadoutTable(state, &count);
+    uint8_t* table = StatePointer(state, REG_TABLES + 8 * REG_CUSTOMIZATION);
+    if (loadout == NULL || table == NULL || slots == 0) return NULL;
+    const uint8_t* records = loadout + (size_t)SlotsOf(REG_LOADOUT) * 16;
+    for (uint32_t r = 0; r < count; r++)
+    {
+        uint32_t id, record;
+        memcpy(&id, records + (size_t)r * REG_LOADOUT_STRIDE, 4);
+        if (id != weapon) continue;
+        uint64_t entity = ArmoryEntity(loadout, r);
+        const uint8_t* row = entity != 0 ? FindRow(table, slots, 16, entity) : NULL;
+        if (row == NULL) return NULL;
+        memcpy(&record, row + 8, 4);
+        return table + (size_t)slots * 16 + (size_t)record * REG_CUSTOMIZATION_STRIDE;
+    }
+    return NULL;
+}
+
+/* Whether the game's catalogue has the item as a child of the weapon, WeaponChild(item, weapon): the customize screen
+ * offers a weapon's vanilla items from those (0x1493770). */
+static int WpCatalogued(uintptr_t game, uint32_t weapon, uint32_t item)
+{
+    uint8_t* manager = NULL;
+    uint32_t count = 0, child = WeaponChild(item, weapon);
+    if (SafeRead(game + WP_MANAGER, &manager, 8) || manager == NULL || SafeRead((uintptr_t)manager + g_catalogue.count, &count, 4)) return 0;
+    for (uint32_t i = 0; i < count && i < g_catalogue.items; i++)
+    {
+        uint32_t mixId; /* an index entry: {record, mixId, itemId, ...} (ownership.c) */
+        if (SafeRead((uintptr_t)manager + g_catalogue.index + (size_t)i * 24 + 4, &mixId, 4)) return 0;
+        if (mixId == child) return 1;
+    }
+    return 0;
+}
+
+/* A vanilla item on a weapon; NULL fine, else why not. EquipCustomizationItem checks neither the weapon's slots nor
+ * what it offers, and the pick is saved and sent to the other players, who would build a weapon with a part it has no
+ * place for. So only the weapon's own default of the slot, or an item the catalogue has under the weapon in a slot
+ * its record lets the player change. */
+static const char* WpVanillaWhy(uintptr_t game, uint32_t weapon, uint32_t slot, uint32_t item)
+{
+    uint32_t record[(REG_SLOTS_AT + 40) / 4]; /* 10 default {slot, item} pairs, then the 10 slots the player may change */
+    const uint8_t* at = WpRecord(weapon);
+    if (at == NULL || SafeRead((uintptr_t)at, record, sizeof record)) return "the weapon has no customization record";
+    int listed = 0;
+    for (int k = 0; k < REG_DEFAULT_PAIRS; k++)
+    {
+        if (record[2 * k] == slot && record[2 * k + 1] == item) return NULL;
+        listed |= record[REG_SLOTS_AT / 4 + k] == slot;
+    }
+    if (!listed) return "the player may not change that slot on this weapon";
+    return WpCatalogued(game, weapon, item) ? NULL : "that item is not offered on this weapon";
+}
+
 /* The customization item `item` in slot `slot`, offered on `weapon`; NULL fine, else why not. */
 static const char* WpItemWhy(uintptr_t game, uint32_t weapon, uint32_t slot, uint32_t item)
 {
@@ -75,7 +134,7 @@ static const char* WpItemWhy(uintptr_t game, uint32_t weapon, uint32_t slot, uin
     }
     const uint8_t* vanilla = AttVanillaItem(game, item);
     if (vanilla == NULL) return "no customization item has that id";
-    return AttSlot(vanilla) == slot ? NULL : "that item is for another slot";
+    return AttSlot(vanilla) == slot ? WpVanillaWhy(game, weapon, slot, item) : "that item is for another slot";
 }
 
 static int ApiSetWeaponPick(HfMod* mod, uint32_t weapon, uint32_t slot, uint32_t item)

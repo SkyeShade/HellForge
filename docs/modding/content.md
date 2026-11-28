@@ -419,6 +419,8 @@ types of its own from them and let players pick one in its own screen (SDK 25):
 - A pick can be made at any time. In a mission the weapon in hand is not rebuilt: the pick shows when the game next
   builds it. A mod that wants picks in the lobby only checks `game_state` first.
 - An item must be for the slot it goes in, and an attachment must be offered on the weapon.
+- A game item is taken only as the weapon's own default of the slot, or when the weapon offers it in a slot the
+  player may change. To load another weapon's ammunition, copy it with `add_attachment` and offer the copy.
 - Its delta sets the projectile when the weapon is built, over `HfWeapon.projectile`. A weapon with a projectile and no
   ammunition has none, as before.
 
