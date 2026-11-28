@@ -559,11 +559,12 @@ On `dev`, since 0.4.0-beta.
 
 ### For mod makers
 
-- **SDK 23: the whole stratagem selection screen.** `place_stratagem` lists a vanilla stratagem under a mod's
+- **SDK 23 (experimental): the whole stratagem selection screen.** `place_stratagem` lists a vanilla stratagem under a mod's
   heading, in any order, and a vanilla heading left empty is hidden, so a mod can replace Offensive, Supply and
   Defensive with headings of its own. `set_stratagem_icon` gives a vanilla stratagem a mod's icon without replacing
   the game's icon textures ([vanilla stratagems under your headings](docs/modding/content.md#vanilla-stratagems-under-your-headings)).
-  The launcher now accepts mods that need SDK 23 (#538).
+  The launcher now accepts mods that need SDK 23. Still to be checked in the game: an emptied vanilla heading
+  being hidden, controller navigation across the headings, and the icon on the HUD and the beacon (#538).
 - **SDK 22: texts and Armory tabs of a mod's own.** `add_text` gives a string a text id the game's text lookup answers,
   for the game's widgets that take an id ([texts](docs/modding/ui.md#texts-for-the-games-own-widgets)).
   `add_armory_tab` puts a mod's label on the Armory's own tab bar, reached by clicks and Q/E as the game's tabs, and
