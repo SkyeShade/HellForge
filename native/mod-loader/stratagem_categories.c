@@ -169,8 +169,10 @@ static void ApplyVanillaIcons(void)
         VanillaPlacement* p = &g_vanillaPlacements[type];
         uint8_t* row = NULL;
         uint64_t icon;
+        uint32_t named = 0;
+        /* a row starts with its type: what the list holds there now is written only when it is that row */
         if (p->iconMod == NULL || SafeRead((uintptr_t)(table + type * 8), &row, 8) || row == NULL ||
-            SafeRead((uintptr_t)(row + 0xB0), &icon, 8) || icon == p->icon)
+            SafeRead((uintptr_t)row, &named, 4) || named != type || SafeRead((uintptr_t)(row + 0xB0), &icon, 8) || icon == p->icon)
             continue;
         if (ApiWrite((uintptr_t)(row + 0xB0), &p->icon, 8)) continue;
         p->original = icon;
@@ -202,6 +204,18 @@ static void ApplyVanillaStratagems(uint8_t* table)
         if (g_vanillaPlacements[type].iconMod != NULL)
             ApiLog(g_vanillaPlacements[type].iconMod, "stratagem type %u: icon %s %s", type, g_vanillaPlacements[type].iconName,
                 g_vanillaPlacements[type].original ? "set" : "not set (no row, or it could not be written)");
+}
+
+/* The vanilla placements and icons are not made: each mod that asked for one reads why in its own log. */
+static void RefuseVanillaStratagems(const char* why)
+{
+    Note("stratagems: vanilla stratagems keep their headings and icons: %s", why);
+    for (uint32_t type = 1; type < STR_VANILLA; type++)
+    {
+        VanillaPlacement* p = &g_vanillaPlacements[type];
+        if (p->mod != NULL) ApiLog(p->mod, "stratagem type %u keeps its heading: %s", type, why);
+        if (p->iconMod != NULL) ApiLog(p->iconMod, "stratagem type %u keeps its icon: %s", type, why);
+    }
 }
 
 /* A mod stratagem copying a vanilla one gets the game's icon, not another mod's (unless it names one itself). */

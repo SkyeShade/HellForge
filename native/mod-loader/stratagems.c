@@ -713,12 +713,16 @@ static const char* StratagemFillRows(uint8_t* table)
 }
 
 /* No stratagems added: done, unless vanilla ones are placed or given icons (SDK 23). Then, once the game has loaded its
- * rows, the game's own list is used where it is. */
-static int InstallVanillaOnly(uintptr_t game)
+ * rows, the game's own list is used where it is. Its place and its rows are the reviewed build's, so the build and the
+ * code that reads the list are checked before a row is written, as they are before the list is moved. */
+static int InstallVanillaOnly(uintptr_t game, int pinsReady)
 {
     uint64_t first = 0;
     if (!g_vanillaPlaced && !g_vanillaIcons) { g_stratagemState = 1; return 1; }
     if (SafeRead(game + STR_TABLE + 8, &first, 8) || first == 0) return 0; /* not loaded yet */
+    const char* why = strcmp(g_build, "25480438") ? "unsupported game build" : StratagemSitesFailed(game);
+    if (why != NULL && !pinsReady) return 0;
+    if (why != NULL) { g_stratagemState = -1; RefuseVanillaStratagems(why); return 1; }
     g_vanillaTable = (uint8_t*)(game + STR_TABLE);
     g_stratagemState = 1;
     ApplyVanillaStratagems(g_vanillaTable);
@@ -731,7 +735,7 @@ static int InstallVanillaOnly(uintptr_t game)
 static int InstallStratagems(uintptr_t game, int pinsReady)
 {
     if (g_stratagemState != 0) return 1;
-    if (g_stratagemCount == 0) return InstallVanillaOnly(game);
+    if (g_stratagemCount == 0) return InstallVanillaOnly(game, pinsReady);
     uint64_t first = 0;
     if (SafeRead(game + STR_TABLE + 8, &first, 8) || first == 0) return 0; /* not loaded yet */
     const char* why = StratagemSitesFailed(game);

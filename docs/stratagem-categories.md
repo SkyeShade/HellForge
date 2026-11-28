@@ -51,7 +51,8 @@ once the rows are loaded, and checked again before every picker sort: the settin
 rows in the list. The game's icon is kept, and a mod stratagem copying that row gets it back (`VanillaIconOriginal`).
 
 A session that adds no stratagems of its own does not move the list. The wrappers then read the game's own list at
-`game.dll+0x37CB600`.
+`game.dll+0x37CB600`. The build and the code that reads the list are checked first, as before a move. On another
+build no row is written, and each mod's log says so. An icon is written only to a row that starts with its type.
 
 The calls change no gameplay data: `+0xB8` keeps its HUD category, `+0x188` its order, and saved loadouts their stable
 ids. In-game checks still needed: a vanilla heading disappearing when emptied, controller navigation across the
