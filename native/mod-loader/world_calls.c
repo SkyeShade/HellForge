@@ -54,9 +54,10 @@ static int g_wcState;              /* 0 not checked, 1 every slot as reviewed, -
 static uintptr_t g_wcFn[WC_SLOTS];
 static SRWLOCK g_wcLock = SRWLOCK_INIT;
 
-typedef struct WcEffect { HfMod* mod; uint64_t peer; uint32_t handle, id, flags; } WcEffect; /* peer 0: this machine's */
+typedef struct WcEffect { HfMod* mod; uint64_t peer, order; uint32_t handle, id, flags; } WcEffect; /* peer 0: this machine's */
 static WcEffect g_wcEffects[WC_EFFECTS];
-static uint32_t g_wcNextHandle = 1, g_wcNextSlot;
+static uint32_t g_wcNextHandle = 1;
+static uint64_t g_wcNextOrder;
 static uint32_t g_wcStateSeen = HF_STATE_NONE;
 
 /* An effect on the wire: what a machine that plays a shared one tells the others. */
@@ -131,13 +132,20 @@ static uint32_t WcPlayHere(const WcPlay* p, const char** why)
     return id;
 }
 
-/* A slot for a new effect: a free one, else the oldest. */
-static WcEffect* WcSlotFree(void)
+/* A slot for a new effect: a free one, else the one stored longest ago, handed back in *evicted so the caller can
+ * stop it (nothing could after its record is gone). Under g_wcLock. */
+static WcEffect* WcSlotFree(WcEffect* evicted)
 {
-    for (int i = 0; i < WC_EFFECTS; i++) if (g_wcEffects[i].handle == 0) return &g_wcEffects[i];
-    WcEffect* e = &g_wcEffects[g_wcNextSlot++ % WC_EFFECTS];
-    memset(e, 0, sizeof *e);
-    return e;
+    WcEffect* oldest = &g_wcEffects[0];
+    memset(evicted, 0, sizeof *evicted);
+    for (int i = 0; i < WC_EFFECTS; i++)
+    {
+        if (g_wcEffects[i].handle == 0) return &g_wcEffects[i];
+        if (g_wcEffects[i].order < oldest->order) oldest = &g_wcEffects[i];
+    }
+    *evicted = *oldest;
+    memset(oldest, 0, sizeof *oldest);
+    return oldest;
 }
 static WcEffect* WcFind(HfMod* mod, uint64_t peer, uint32_t handle)
 {
@@ -184,6 +192,39 @@ static int WcGameThread(HfMod* mod, const char* what)
 }
 
 static void WcTick(HfMod* mod, float dt, void* user);
+static void WcEnd(const WcEffect* e, uint32_t how);
+
+/* Forgets every effect once the game's state changed (a world's particle ids end with it). A play asks before it
+ * stores, not only the tick: the tick first runs after the first play, and would take that effect for an old one.
+ * Under g_wcLock. */
+static void WcFollowState(uint32_t state)
+{
+    if (state != g_wcStateSeen) { memset(g_wcEffects, 0, sizeof g_wcEffects); g_wcStateSeen = state; }
+}
+
+/* Keeps a played effect's record. With the table full the oldest one leaves it and stops spawning here and, shared,
+ * on the other machines: a looping effect nobody can name any more would play on. On the game thread. */
+static void WcKeep(HfMod* mod, WcEffect e)
+{
+    static volatile LONG said;
+    uint32_t state = ReadState(ApiModuleBase("game.dll", NULL));
+    WcEffect evicted;
+    AcquireSRWLockExclusive(&g_wcLock);
+    WcFollowState(state);
+    e.order = g_wcNextOrder++;
+    *WcSlotFree(&evicted) = e;
+    ReleaseSRWLockExclusive(&g_wcLock);
+    if (!evicted.handle) return;
+    WcEnd(&evicted, HF_EFFECT_STOP);
+    if (evicted.peer == 0 && (evicted.flags & HF_EFFECT_SHARED))
+    {
+        WcWire wire = {WC_WIRE_VERSION, WC_OP_STOP, 0, evicted.handle, WC_NO_NETWORK, 0, HF_EFFECT_STOP, 0, {0}};
+        WcSend(&wire);
+    }
+    if (InterlockedExchange(&said, 1)) return;
+    if (mod) ApiLog(mod, "play_effect: more than %d effects are kept; the oldest was stopped and its handle forgotten (said once)", WC_EFFECTS);
+    else Note("effects: more than %d effects are kept; the oldest was stopped (said once)", WC_EFFECTS);
+}
 
 /* The other machines' copy of a shared effect, by the entity's network id. */
 static void WcShare(HfMod* mod, uint32_t handle, uint32_t network, const WcPlay* p)
@@ -209,11 +250,10 @@ static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
     uint32_t id = WcPlayHere(&p, &why);
     if (!id) { ApiLog(mod, "play_effect: refused: %s", why ? why : "the engine made no effect"); return 0; }
     AcquireSRWLockExclusive(&g_wcLock);
-    WcEffect* e = WcSlotFree();
-    *e = (WcEffect){mod, 0, g_wcNextHandle++, id, effect->flags};
+    uint32_t handle = g_wcNextHandle++;
     if (g_wcNextHandle == 0) g_wcNextHandle = 1;
-    uint32_t handle = e->handle;
     ReleaseSRWLockExclusive(&g_wcLock);
+    WcKeep(mod, (WcEffect){mod, 0, 0, handle, id, effect->flags});
     if (InterlockedExchange(&g_wcTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WcTick, NULL);
     if (effect->flags & HF_EFFECT_SHARED) WcShare(mod, handle, network, &p);
     return handle;
@@ -273,9 +313,7 @@ static void WcPlayRemote(const WcInbox* in)
     const char* why = NULL;
     uint32_t id = WcPlayHere(&p, &why);
     if (!id) { Note("effects: another player's effect %u does not play here: %s", w->handle, why ? why : "the engine made none"); return; }
-    AcquireSRWLockExclusive(&g_wcLock);
-    *WcSlotFree() = (WcEffect){NULL, in->from, w->handle, id, 0};
-    ReleaseSRWLockExclusive(&g_wcLock);
+    WcKeep(NULL, (WcEffect){NULL, in->from, 0, w->handle, id, 0});
 }
 
 static void WcStopRemote(const WcInbox* in)
@@ -288,15 +326,14 @@ static void WcStopRemote(const WcInbox* in)
     if (e.handle) WcEnd(&e, in->wire.how);
 }
 
-/* The game thread: other machines' effects played or stopped, and every effect forgotten when the game's state changes
- * (a world's particle ids end with it). */
+/* The game thread: other machines' effects played or stopped, and every effect forgotten when the game's state changes. */
 static void WcTick(HfMod* mod, float dt, void* user)
 {
     (void)mod; (void)dt; (void)user;
     uint32_t state = ReadState(ApiModuleBase("game.dll", NULL));
     WcInbox inbox[WC_INBOX];
     AcquireSRWLockExclusive(&g_wcLock);
-    if (state != g_wcStateSeen) { memset(g_wcEffects, 0, sizeof g_wcEffects); g_wcStateSeen = state; }
+    WcFollowState(state);
     uint32_t count = g_wcInboxCount;
     memcpy(inbox, g_wcInbox, sizeof inbox[0] * count);
     g_wcInboxCount = 0;
