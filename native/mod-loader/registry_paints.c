@@ -58,13 +58,13 @@ static void PaintWeapons(uint8_t* state, const uint8_t* records, uint8_t* index,
 }
 
 /* The paint slot is given where the mods' weapons are added to the entity data, so a session with no weapon to add
- * gives none. Said once: a mod that opens CUSTOMIZE on a secondary would otherwise find no paints and no reason. */
+ * gives none. Said once: a mod that opens CUSTOMIZE on such a weapon would otherwise find no paints and no reason. */
 static void NoteNoPaintSlot(void)
 {
     static int said;
     if (said || g_paintCount != 0) return;
     said = 1;
-    Note("registry: no mod's weapon to add, so the secondaries get no paint slot in this session");
+    Note("registry: no mod's weapon to add, so secondaries and support weapons get no paint slot in this session");
 }
 
 /* registered-items.json's "paintItems": the weapons given a paint package, for the backend to serve it. */
