@@ -725,6 +725,9 @@ static class DataBuilderTests
             check(v[1].Influences.Count == 2 && v[1].Influences.All(i => Math.Abs(i.Weight - 0.5) < 1e-9), "The shared vertex is not half and half.");
             check(v[3].Influences.Count == 2 && v[3].Joint == 2 && Math.Abs(v[3].Influences[0].Weight - 0.75 / 0.999) < 1e-9, "A tiny weight is not dropped, or the rest not scaled to 1.");
             check(Math.Abs(v[1].Position[2] - 0.25) < 1e-9 && Math.Abs(v[1].Position[1]) < 1e-9, "The vertex is not at its bind pose, turned Z-up.");
+            var unweighted = strip with { Weights = [[1, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0], [0.249, 0.75, 0.001, 0]] };
+            var loose = ModelUnit.Build([.. nodes[..3], nodes[3] with { Primitives = [unweighted] }], new Dictionary<string, ulong> { ["Belt"] = 0x3333 }, null).Meshes[0].Parts[0].Vertices[1];
+            check(loose.Weights == null && loose.Joint == 1, "A skinned vertex with no weight is not rigid on its first slot's joint.");
 
             var (main, gpu) = UnitWriter.Write(model);
             uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(at));
