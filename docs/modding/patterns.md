@@ -187,6 +187,9 @@ be one mod, or one of them loses its layers.
   its paints and held with its stratagem. One whose paints the catalogue has no room for takes no pattern either.
 - **When they get them.** The paints need a mod that adds a weapon (`add_weapon`). In a session without one, these
   weapons get none and `modloader.log` says so.
+- **Without the larger arrays.** When the game keeps its own 4,096 catalogue items, only a weapon that a pattern of
+  a game paint names in `weapons` gets the paints. The backend's log says so. Mods' attachments get their room before
+  the paints.
 - **Opening the screen.** The Armory shows CUSTOMIZE on primaries only, so a mod opens it for a secondary or support
   weapon ([paints on secondaries](../internals-arrays.md#paints-on-secondaries)).
 - **Entity copies of support weapons.** A stratagem's weapon made with `add_entity` and `own_all = 1` gets a paint

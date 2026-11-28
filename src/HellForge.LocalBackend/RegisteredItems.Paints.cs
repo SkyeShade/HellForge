@@ -40,13 +40,13 @@ public sealed partial class RegisteredItems
         catch (JsonException) { return []; }
     }
 
-    // The weapons that get paints: the listed ones and the admitted copies of them, each while the catalogue (after the
-    // items and taken, the mods' attachments) and the packages have room for it (said when not). used: the catalogue
-    // items they take.
-    List<uint> PlanPaints(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, int taken, out int used)
+    // The weapons that get paints: the listed ones and the admitted copies of them (PaintCandidates), each while the
+    // catalogue (after the items and taken, the mods' attachments) and the packages have room for it (said when not).
+    // used: the catalogue items they take.
+    List<uint> PlanPaints(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, int taken, IReadOnlyList<ModPattern> patterns, out int used)
     {
         used = 0;
-        var candidates = listed.Concat(admitted.Where(i => i.IsWeapon && listed.Contains(i.CopyOf)).Select(i => i.MixId)).Distinct().ToList();
+        var candidates = PaintCandidates(listed, admitted, keeps, patterns);
         if (Game() is not { } game) return candidates;
         var room = CatalogueRoom(game, admitted, keeps) - taken;
         var packageRoom = keeps.Packages - game.Packages - admitted.Count(i => i.IsWeapon && game.Mastery.ContainsKey(i.CopyOf));
@@ -66,6 +66,21 @@ public sealed partial class RegisteredItems
             painted.Add(weapon);
         }
         return painted;
+    }
+
+    // The weapons paints are planned for. Within the game's own caps only those a mod's pattern of a game paint names
+    // (said once): up to 13 items and a package for each of some 60 weapons would leave the patterns, planned after
+    // them, no room.
+    List<uint> PaintCandidates(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, IReadOnlyList<ModPattern> patterns)
+    {
+        var all = listed.Concat(admitted.Where(i => i.IsWeapon && listed.Contains(i.CopyOf)).Select(i => i.MixId)).Distinct().ToList();
+        if (Game() is null || keeps != Capacity.Game) return all;
+        var named = patterns.Where(p => p.IsWeapon && GamePaints.Contains(p.CopyOf)).SelectMany(p => p.Weapons).ToHashSet();
+        var asked = all.Where(named.Contains).ToList();
+        lock (reported)
+            if (asked.Count < all.Count && reported.Add(0x9A1E7u))
+                Log($"only weapons a mod's pattern names get paints: the game keeps its own {keeps.Items} catalogue items and {keeps.Packages} packages.");
+        return asked;
     }
 
     // A painted weapon with no catalogue item, the game's or an arsenal copy's: a mod's entity copy of a support weapon

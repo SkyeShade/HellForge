@@ -245,9 +245,10 @@ public sealed partial class RegisteredItems(string path)
                     }
             // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
             var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
-            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, out var paintItems);
+            var patterns = Checked(Patterns(bytes), admitted);
+            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, patterns, out var paintItems);
             return session = new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
-                PlanPatterns(Checked(Patterns(bytes), admitted), admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
+                PlanPatterns(patterns, admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
         }
     }
 

@@ -220,11 +220,11 @@ static class RegisteredItemsTests
     // A vanilla secondary the loader gave a paint package (registry_paints.c PaintWeapons, "paintItems"), the P-11 Stim
     // Pistol, and a mod's copy of it: each gets the 12 game paints as children in its run, its paint package with them
     // as level 1 rewards and nothing else, that package at level 1, and the paints held with the weapon. A mod pattern
-    // copying a game paint goes on them too.
+    // copying a game paint goes on them too. The loader moved the game's arrays ("capacity"), so every listed weapon is painted.
     static void Paints(string file, Dictionary<string, JsonElement> fixtures, Action<bool, string> check)
     {
         const uint Stim = 1084288106, Copy = 0x51A9C0DE, Tiger = 0x7163E501, ArcticCamo = 1561483157;
-        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Copy}},"copyOf":{{Stim}},"mod":"test","unit":"test/copy"}],"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[{{Copy}}]}]}""");
+        File.WriteAllText(file, $$"""{"format":1,"capacity":{"items":40960,"packages":1024},"items":[{"mixId":{{Copy}},"copyOf":{{Stim}},"mod":"test","unit":"test/copy"}],"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[{{Copy}}]}]}""");
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = _ => { } };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var packages = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
@@ -254,14 +254,27 @@ static class RegisteredItemsTests
         check(RegisteredItems.GamePaints.All(p => inventory.Contains(RegisteredItems.WeaponChild(p, Stim)) && inventory.Contains(RegisteredItems.WeaponChild(p, Copy))) &&
             inventory.Contains(RegisteredItems.WeaponChild(Tiger, Copy)), "The paints are not held with their weapons.");
 
+        // Within the game's own caps (no "capacity") only a weapon a mod's pattern names is painted, said once: the copy
+        // here, not the Stim, and neither when the pattern names no weapon.
+        var log = new List<string>();
+        foreach (var (weapons, expected) in new[] { ($"{Copy}", new[] { Copy }), ("", Array.Empty<uint>()) })
+        {
+            File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Copy}},"copyOf":{{Stim}},"mod":"test","unit":"test/copy"}],"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[{{weapons}}]}]}""");
+            var own = new RegisteredItems(file) { Source = items.Source, Log = log.Add };
+            packages = ((JsonArray)JsonNode.Parse(own.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
+            var painted = new[] { Stim, Copy }.Where(w => packages.Any(p => (uint?)p["id32"] == RegisteredItems.PaintPackage(w))).ToList();
+            check(painted.SequenceEqual(expected) && log.Count(l => l.StartsWith("only weapons a mod's pattern names get paints", StringComparison.Ordinal)) == 1,
+                $"Within the game's own caps {painted.Count} weapons were painted, not {expected.Length}: " + string.Join(" | ", log.Take(2)));
+            log.Clear();
+        }
+
         // Mods' attachments are planned before the paints: with more attachments than the catalogue has room for, as many
-        // fit as without a painted weapon, and the weapon gets no paints (said).
+        // fit as without a painted weapon, and the weapon a pattern names gets no paints (said).
         var roomLeft = RegisteredItems.CatalogueCap - fixtures["/Progression/items"].GetArrayLength() - 1 -
             fixtures["/Progression/items"].EnumerateArray().Count(i => i.TryGetProperty("parentId", out var parent) && parent.ValueKind == JsonValueKind.Number && parent.GetUInt32() == Liberator);
         var many = Enumerable.Range(0, roomLeft + 10).Select(i => 0x0D130000u + (uint)i).ToList();
-        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"paintItems":[{{Stim}}],"attachments":[""" +
+        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"mod":"test.tiger","kind":"weapon","weapons":[{{Stim}}]}],"attachments":[""" +
             string.Join(",", many.Select(m => $$"""{"mixId":{{m}},"copyOf":3441477456,"mod":"test.many","weapons":[{{Gold}}]}""")) + "]}");
-        var log = new List<string>();
         var crowded = new RegisteredItems(file) { Source = items.Source, Log = log.Add };
         entries = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         packages = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
@@ -278,7 +291,7 @@ static class RegisteredItemsTests
     {
         const uint Stalwart = 14345846, StalwartItem = 1978117092, StalwartStratagem = 3063635537, Amr = 2207713849;
         const uint Tiger = 0x7163E501, ArcticCamo = 1561483157;
-        File.WriteAllText(file, $$"""{"format":1,"items":[],"paintItems":[{{Stalwart}},{{Amr}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[]}]}""");
+        File.WriteAllText(file, $$"""{"format":1,"capacity":{"items":40960,"packages":1024},"items":[],"paintItems":[{{Stalwart}},{{Amr}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[]}]}""");
         var log = new List<string>();
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = log.Add };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
@@ -328,7 +341,7 @@ static class RegisteredItemsTests
     static void CopiedSupportPaints(string file, Dictionary<string, JsonElement> fixtures, Action<bool, string> check)
     {
         const uint Drumfire = 0xEDFE055A, Tiger = 0x7163E501, ArcticCamo = 1561483157;
-        File.WriteAllText(file, $$"""{"format":1,"items":[],"paintItems":[{{Drumfire}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[]}]}""");
+        File.WriteAllText(file, $$"""{"format":1,"capacity":{"items":40960,"packages":1024},"items":[],"paintItems":[{{Drumfire}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"kind":"weapon","weapons":[]}]}""");
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = _ => { } };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var at = entries.FindIndex(e => (uint?)e["mixId"] == Drumfire);
