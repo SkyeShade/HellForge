@@ -184,7 +184,8 @@ be one mod, or one of them loses its layers.
 - **Secondaries.** The game gives secondaries no paints. HellForge gives each one the game's 12 paints, held from the
   start, and a paint package with them as its only rewards. So a secondary takes a weapon pattern as a primary does.
   Mods' copies of a secondary take them too. The Armory shows CUSTOMIZE on primaries only, so a mod opens the screen
-  for a secondary ([paints on secondaries](../internals-arrays.md#paints-on-secondaries)).
+  for a secondary ([paints on secondaries](../internals-arrays.md#paints-on-secondaries)). The paints need a mod that
+  adds a weapon (`add_weapon`): in a session without one, secondaries get none and `modloader.log` says so.
 - **The hangar.** Ship Management's Vehicle Customization lists the Pelican, the hellpod and every vehicle, each with
   its patterns.
 - **Picks.** A pick saves as the game's patterns do and is kept across sessions. Without the mod, the weapon or vehicle
