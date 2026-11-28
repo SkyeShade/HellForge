@@ -9,6 +9,7 @@
 #include "live_sync_test.c"
 #include "channel_test.c"
 #include "rpc_test.c"
+#include "armory_tabs_test.c"
 #include "director_test.c"
 #include "enemy_limits_test.c"
 #include "enemy_rosters_test.c"
@@ -4983,6 +4984,8 @@ int main(int argc, char** argv)
     ChannelGameFixture();
     ChannelFixture();
     RpcFixture();
+    ApiTextsFixture();
+    ArmoryTabsFixture();
     LiveBrowseFixture();
     LuaBridgeFixture();
     ActionsFixture();
