@@ -140,19 +140,26 @@ public static partial class ModelUnit
 
     // A skinned vertex's skin slots and weights, heaviest first: at most four, as the game's skinned meshes have, with
     // weights under 1/256 dropped (half4 weights hold no finer share) and the rest scaled to add up to 1. Null when not skinned.
+    // A vertex with no weight at all is rigid on its first slot's joint: exporters leave a few such in a skinned mesh,
+    // and one of them must not fail the whole build.
     static List<(int Slot, double Weight)>? Influences(Gltf.Primitive p, Gltf.Node node, int v)
     {
         if (node.Skin is not { } skin || p.Joints == null || p.Weights == null) return null;
+        int Slot(int c)
+        {
+            var slot = p.Joints[v][c];
+            if (slot < 0 || slot >= skin.Joints.Length) throw new InvalidDataException($"node {node.Name}: a vertex names skin joint {slot}, which the skin lacks.");
+            return slot;
+        }
         var bySlot = new Dictionary<int, double>();
         for (var c = 0; c < 4; c++)
         {
             if (p.Weights[v][c] <= 0) continue;
-            var slot = p.Joints[v][c];
-            if (slot < 0 || slot >= skin.Joints.Length) throw new InvalidDataException($"node {node.Name}: a vertex names skin joint {slot}, which the skin lacks.");
+            var slot = Slot(c);
             bySlot[slot] = bySlot.GetValueOrDefault(slot) + p.Weights[v][c];
         }
+        if (bySlot.Count == 0) bySlot[Slot(0)] = 1;
         var total = bySlot.Values.Sum();
-        if (total <= 0) throw new InvalidDataException($"node {node.Name}: a skinned vertex has no weight on any joint.");
         var kept = bySlot.Where(e => e.Value / total >= 1.0 / 256).OrderByDescending(e => e.Value).ThenBy(e => e.Key).ToList();
         var sum = kept.Sum(e => e.Value);
         return kept.Select(e => (e.Key, e.Value / sum)).ToList();
