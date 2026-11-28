@@ -243,8 +243,9 @@ public sealed partial class RegisteredItems(string path)
                         tracks[track.Package] = track;
                         byWeapon[item.MixId] = track;
                     }
-            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, out var paintItems);
-            var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, paintItems, out var attachmentItems);
+            // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
+            var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
+            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, out var paintItems);
             return session = new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
                 PlanPatterns(Checked(Patterns(bytes), admitted), admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
         }
@@ -259,12 +260,12 @@ public sealed partial class RegisteredItems(string path)
     // on (AddAttachmentChildren), whole within the catalogue's room after the items, or left out (said). An attachment
     // past the game's catalogue was cut with the weapons after it (mods may add 1,024, on 16 weapons each). used: the
     // catalogue items the kept ones take.
-    List<ModAttachment> PlanAttachments(IReadOnlyList<ModAttachment> attachments, IReadOnlyList<Item> admitted, Capacity keeps, int taken, out int used)
+    List<ModAttachment> PlanAttachments(IReadOnlyList<ModAttachment> attachments, IReadOnlyList<Item> admitted, Capacity keeps, out int used)
     {
         used = 0;
         if (attachments.Count == 0) return [];
         var game = Game();
-        var room = CatalogueRoom(game, admitted, keeps) - taken;
+        var room = CatalogueRoom(game, admitted, keeps);
         var weapons = admitted.Where(i => i.IsWeapon).Select(i => i.MixId).ToHashSet();
         List<ModAttachment> kept = [];
         foreach (var a in attachments)

@@ -251,6 +251,22 @@ static class RegisteredItemsTests
         var inventory = JsonNode.Parse(items.Apply("/Progression/inventory", held).GetRawText())!["items"]!.AsArray().Select(i => (uint)i!["mixId"]!).ToList();
         check(RegisteredItems.GamePaints.All(p => inventory.Contains(RegisteredItems.WeaponChild(p, Stim)) && inventory.Contains(RegisteredItems.WeaponChild(p, Copy))) &&
             inventory.Contains(RegisteredItems.WeaponChild(Tiger, Copy)), "The paints are not held with their weapons.");
+
+        // Mods' attachments are planned before the paints: with more attachments than the catalogue has room for, as many
+        // fit as without a painted weapon, and the weapon gets no paints (said).
+        var roomLeft = RegisteredItems.CatalogueCap - fixtures["/Progression/items"].GetArrayLength() - 1 -
+            fixtures["/Progression/items"].EnumerateArray().Count(i => i.TryGetProperty("parentId", out var parent) && parent.ValueKind == JsonValueKind.Number && parent.GetUInt32() == Liberator);
+        var many = Enumerable.Range(0, roomLeft + 10).Select(i => 0x0D130000u + (uint)i).ToList();
+        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"paintItems":[{{Stim}}],"attachments":[""" +
+            string.Join(",", many.Select(m => $$"""{"mixId":{{m}},"copyOf":3441477456,"mod":"test.many","weapons":[{{Gold}}]}""")) + "]}");
+        var log = new List<string>();
+        var crowded = new RegisteredItems(file) { Source = items.Source, Log = log.Add };
+        entries = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
+        packages = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
+        check(roomLeft > 0 && entries.Count == RegisteredItems.CatalogueCap && many.Where(m => entries.Any(e => (uint?)e["itemId"] == m)).SequenceEqual(many.Take(roomLeft)),
+            $"A painted weapon took room from mods' attachments ({entries.Count} items).");
+        check(!packages.Any(p => (uint?)p["id32"] == RegisteredItems.PaintPackage(Stim)) && log.Count(l => l.Contains($"weapon {Stim} gets no paints")) == 1,
+            "With the catalogue full of mods' attachments the weapon still got paints, or nothing said so.");
     }
 
     // Patterns a mod adds (patterns.c): a weapon pattern, a copy of Arctic Camo (1561483157) offered on every weapon

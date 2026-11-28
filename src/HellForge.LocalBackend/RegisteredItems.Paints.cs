@@ -40,14 +40,15 @@ public sealed partial class RegisteredItems
         catch (JsonException) { return []; }
     }
 
-    // The weapons that get paints: the listed ones and the admitted copies of them, each while the catalogue and the
-    // packages have room for it (said when not). used: the catalogue items they take.
-    List<uint> PlanPaints(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, out int used)
+    // The weapons that get paints: the listed ones and the admitted copies of them, each while the catalogue (after the
+    // items and taken, the mods' attachments) and the packages have room for it (said when not). used: the catalogue
+    // items they take.
+    List<uint> PlanPaints(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, int taken, out int used)
     {
         used = 0;
         var candidates = listed.Concat(admitted.Where(i => i.IsWeapon && listed.Contains(i.CopyOf)).Select(i => i.MixId)).Distinct().ToList();
         if (Game() is not { } game) return candidates;
-        var room = CatalogueRoom(game, admitted, keeps);
+        var room = CatalogueRoom(game, admitted, keeps) - taken;
         var packageRoom = keeps.Packages - game.Packages - admitted.Count(i => i.IsWeapon && game.Mastery.ContainsKey(i.CopyOf));
         List<uint> painted = [];
         foreach (var weapon in candidates.Where(w => !game.Mastery.ContainsKey(w)))
