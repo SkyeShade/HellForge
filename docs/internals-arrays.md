@@ -60,6 +60,8 @@ the backend give each vanilla secondary a paint package of its own:
 - `registered-items.json` lists these weapons in `paintItems`. The backend (`RegisteredItems.Paints.cs`) serves each
   package as a copy of the Liberator's without its rewards: the game's 12 paints at level 1, held with the weapon.
 - No mastery track names a paint package, so missions give it no XP.
+- The backend plans mods' attachments before the paints. Without the larger arrays (no `capacity`) it paints only
+  the weapons a mod's pattern of a game paint names.
 - A secondary that already has a package, or has no room for another slot or default, is left as it is.
 - The slot is given where mods' weapons are added to the entity data. A session in which no mod adds a weapon gives
   none, and `modloader.log` says so once.
