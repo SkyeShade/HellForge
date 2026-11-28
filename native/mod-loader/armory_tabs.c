@@ -36,7 +36,7 @@ typedef void (*AtSetFn)(uintptr_t bar, const uint32_t* ids, uint32_t count);
 typedef void (*AtPickFn)(uintptr_t bar, uint32_t index, uint8_t a, uint8_t b);
 
 static AtTab g_atTabs[AT_TABS];
-static uint32_t g_atCount;
+static uint32_t g_atCount, g_atNextHandle = 1; /* a handle is never given twice: tabs leave the table (AtForget) */
 static SRWLOCK g_atLock = SRWLOCK_INIT;
 static HfMod g_atMod; /* the loader's own tick: installs the hooks and notices the Armory closing */
 static volatile LONG g_atTicking;
@@ -149,6 +149,29 @@ static void AtInstall(void)
     g_atState = why ? -1 : 1;
     if (why) Note("armory tabs: off: %s; mods' tabs are not shown", why);
     else Note("armory tabs: on, %u mod tabs", g_atCount);
+    if (!why) return;
+    /* each mod that was given a handle before the Armory's code could be checked reads the refusal in its own log */
+    AtTab tabs[AT_TABS];
+    AcquireSRWLockShared(&g_atLock);
+    uint32_t count = g_atCount;
+    memcpy(tabs, g_atTabs, sizeof tabs[0] * count);
+    ReleaseSRWLockShared(&g_atLock);
+    for (uint32_t i = 0; i < count; i++) ApiLog(tabs[i].mod, "add_armory_tab: tab %u is not shown: %s", tabs[i].handle, why);
+}
+
+/* A mod taken out (live_code.c, on the game thread, so no callback of it is running): its tabs leave the table, or its
+ * callback would be called in a DLL that is gone and its label would keep a place on the bar. */
+static void AtForget(const HfMod* mod)
+{
+    uint32_t kept = 0;
+    AcquireSRWLockExclusive(&g_atLock);
+    for (uint32_t i = 0; i < g_atCount; i++)
+    {
+        if (g_atTabs[i].mod != mod) g_atTabs[kept++] = g_atTabs[i];
+        else if (g_atTabs[i].handle == g_atActive) g_atActive = 0;
+    }
+    g_atCount = kept;
+    ReleaseSRWLockExclusive(&g_atLock);
 }
 
 static void AtTick(HfMod* mod, float dt, void* user)
@@ -166,6 +189,9 @@ static uint32_t ApiAddArmoryTab(HfMod* mod, uint32_t list, const char* label, Hf
 {
     if (mod == NULL || list >= AT_LISTS || label == NULL || label[0] == 0 || on_select == NULL)
     { ApiLog(mod, "add_armory_tab: refused: it needs an HF_ARMORY_TABS_ list, a label and a callback"); return 0; }
+    if (ModGone(mod)) { ApiLog(mod, "add_armory_tab(%s): refused: the mod is being taken out", label); return 0; }
+    /* the build is known before any mod is set up, so a mod asking in its init gets its 0 and can show its own UI */
+    if (strcmp(g_build, "25480438")) { ApiLog(mod, "add_armory_tab(%s): refused: armory tabs are for game build 25480438, not %s", label, g_build); return 0; }
     if (g_atState < 0) { ApiLog(mod, "add_armory_tab(%s): refused: armory tabs are off (modloader.log says why)", label); return 0; }
     char key[160];
     snprintf(key, sizeof key, "armory_tab/%u/%s", list, label);
@@ -175,7 +201,7 @@ static uint32_t ApiAddArmoryTab(HfMod* mod, uint32_t list, const char* label, Hf
     for (uint32_t i = 0; i < g_atCount; i++) taken += g_atTabs[i].list == list;
     if (g_atCount < AT_TABS && taken < AT_LABELS - kAtLists[list].count)
     {
-        handle = g_atCount + 1;
+        handle = g_atNextHandle++;
         g_atTabs[g_atCount++] = (AtTab){mod, on_select, user, list, text, handle};
     }
     ReleaseSRWLockExclusive(&g_atLock);
