@@ -99,7 +99,110 @@ Attack duration	攻击持续时间
 Attack projectile reference	攻击弹丸引用
 Attacks	攻击
 Automatons	机器人
+Anti tank	反坦克
+Veer direction min	最小转向方向
+Veer direction max	最大转向方向
+Veer angle min	偏航角度的最小值
+Veer angle max	偏航角度的最大值
+Veer start	偏航效果的起始阈值
+Veer end	偏航效果的结束阈值
+Curve pitch min	俯仰（车头上下点头）曲线的最小值，定义俯仰变化的下限幅度
+Curve roll min	翻滚（车身左右倾斜）曲线的最小值，定义侧倾变化的下限
+Curve yaw min	偏航（车头左右转）曲线的最小值，定义偏航变化的下限
+Curve pitch max	俯仰曲线的最大值，定义俯仰变化的上限幅度
+Curve roll max	翻滚曲线的最大值，定义侧倾变化的上限
+Curve yaw max	偏航曲线的最大值，定义偏航变化的上限
+Curve either way	一个开关或乘数，表示上述曲线是否在正反两个方向（左转/右转、加速/减速）对称生效。开启时，曲线以中点为界向两侧对称作用；关闭时可能只向单侧作用。
+Return time	返回时间
+Return turn rate	返回转向速率
+Light right front	右前灯
+Light left front	左前灯
+Stops grenades	阻挡投掷物
+Ammunition·Magazine capacity	弹药 · 弹匣容量
+Cost /a jump	每次跳跃的消耗
+Cost /a dive	每次扑倒/俯冲的消耗
+Cost / a climb	每次攀爬的消耗
+Cost /a slide	每次滑铲的消耗
+Player refill · Stims	来自supply玩家补给时的治疗针补充
+Normal	普通/正常
+Front left wheel tire	左前轮轮胎
+Front right wheel tire	右前轮轮胎
+Back left wheel tire	左后轮轮胎
+Back right wheel tire	右后轮轮胎
+Right front door	右前门
+Left front door	左前门
+Right rear door	右后门
+Left rear door	左后门
+Front left headlights	左前大灯
+Front left foglights	左前雾灯
+Front right headlights	右前大灯
+Front right foglights	右前雾灯
+Front left position light	左前示宽灯/位置灯
+Front right position light	右前示宽灯/位置灯
+Right position light	右侧示宽灯/位置灯
+Left position light	左侧示宽灯/位置灯
+Back left brake light	左后刹车灯
+Back right brake light	右后刹车灯
+Back fog light	后雾灯
+Back left wheel hub	左后轮轮毂
+Front left wheel hub	左前轮轮毂
+Back right wheel hub	右后轮轮毂
+Front right wheel hub	右前轮轮毂
+Front left dirtlight	左脏灯
+Front right dirtlight	右前脏灯
+Front left rooflight	左车顶灯
+Front right rooflight	右车顶灯
+Front left bullbarlight	左防撞杠灯
+Front right bullbarlight	右防撞杠灯
+Right front block	右前车身块
+Left front block	左前车身块
+Right top block	右上车身块
+Left top block	左上车身块
+Back door block	后门车身块
+Right box 0	右侧 0 号货箱
+Right box l	右侧 1 号货箱
+Left box 0	左侧 0 号货箱
+Left box l	左侧 1 号货箱
+Right box 2	右侧 2 号货箱
+Left box 2	左侧 2 号货箱
+Right side panel 0	右侧 0 号侧面板
+Right side panel 1	右侧 1 号侧面板
+Left side panel 0	左侧 0 号侧面板
+Left side panel 1	左侧 1 号侧面板
+Right side track panel 0	右侧履带侧裙面板 0 号
+Right side track panel 1	右侧履带侧裙面板 1 号
+Right side track panel 2	右侧履带侧裙面板 2 号
+Right side track panel 3	右侧履带侧裙面板 3 号
+Left side track panel 0	左侧履带侧裙面板 0 号
+Left side track panel 1	左侧履带侧裙面板 1 号
+Left side track panel 2	左侧履带侧裙面板 2 号
+Left side track panel 3	左侧履带侧裙面板 3 号
+Right back panel	右后部面板
+Left back panel	左后部面板
+Hull extras	车体附加
+Right track	右侧履带
+Left track	左侧履带
+Antenna	天线
+Damage· Status duration (shared definition)	伤害 · 状态持续时间 [共享定义]
+Ammo Box (pod)	弹药箱 [空投舱]
+GRENADES	投掷物
+Grenade Box	手雷箱
+Ammo Box (world) 弹药箱(世界)
+Automatic Cannon Backpack	AC-8背包
+B/FLAM-80 Cremator Backpack	B/FLAM-80 焚化炉背包（供弹背包）
+GL-28 Belt-Fed Grenade Launcher Backpack	GL-28 弹链供弹榴弹发射器背包
+Faf Missile Launcher Helghast Backpack	Faf 导弹发射器（Helghast 变体）背包
+Faf Missile Launcher Backpack	Faf 导弹发射器背包
+Drone Assault Rifle Backpack	突击步枪无人机背包
+C4 Charge Backpack	C4 炸药背包
+Ballistic Shield Backpack Small	小型防弹盾牌背包
+M-1000 Maxigun Backpack
+Medic Backpack (pod)	医疗背包（空投舱版本）
+Recoilless Rifle Backpack	无后坐力步枪的供弹背包
+Health Pack (world)	医疗包（世界场景版）
+Health Pack (pod)	医疗包（空投舱版本
 
+backpacks	背包
 BACK	返回
 Back to your own stats: the editor can change them again	回到你自己的数据：编辑器可以再改它们
 Backpack	背包
