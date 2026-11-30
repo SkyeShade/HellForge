@@ -7,7 +7,7 @@ using HellForge.Core;
 namespace HellForge.Session;
 
 // PlaySession's clean-up: every teardown step runs through Try so one failure is recorded and the rest still run
-// (locks released, stand-ins and GameGuard logs put back, hashes and planted mods checked, a sandbox's data copied back).
+// (locks released, stand-ins put back, hashes and planted mods checked, a sandbox's data copied back).
 sealed partial class PlaySession
 {
     void CleanUp()
@@ -30,7 +30,6 @@ sealed partial class PlaySession
             if (hint != null && File.Exists(hint)) Try("hintError", () => File.Delete(hint));
             Try("releaseHoldsError", ReleaseHolds);
             RestoreStandIns();
-            RestoreGameGuardLogs();
             CheckHashes();
             CheckPlantedMods();
             SandboxCopyBack();
@@ -340,29 +339,6 @@ sealed partial class PlaySession
                     try { File.Delete(realCopy); }
                     catch (IOException) when (attempt < 20) { Thread.Sleep(500); }
                 result["sdkShimOriginalsRestored"] = true;
-            });
-    }
-
-    void RestoreGameGuardLogs()
-    {
-        if (erlBackup != null && (bool?)result["gameLaunched"] == true && (bool?)result["jobEmpty"] == true)
-            Try("gameGuardLogError", () =>
-            {
-                var output = Directory.CreateDirectory(Path.Combine(run, "gameguard-output")).FullName;
-                var guard = Path.GetFullPath(Path.Combine(copy, "bin", "GameGuard")) + Path.DirectorySeparatorChar;
-                foreach (var file in Directory.GetFiles(guard, "*.erl"))
-                {
-                    Tools.NoLinks(file);
-                    if (!Path.GetFullPath(file).StartsWith(guard, StringComparison.OrdinalIgnoreCase)) throw new SessionFailure("Log cleanup target outside the copied GameGuard directory.");
-                    File.Copy(file, Path.Combine(output, Path.GetFileName(file)));
-                    if (!erlBefore.Contains(Path.GetFileName(file))) File.Delete(file);
-                }
-                foreach (var name in erlBefore)
-                {
-                    File.Copy(Path.Combine(erlBackup, name), Path.Combine(guard, name), overwrite: true);
-                    if (Tools.Sha256(Path.Combine(erlBackup, name)) != Tools.Sha256(Path.Combine(guard, name))) throw new SessionFailure("Copied GameGuard log restoration failed.");
-                }
-                result["copiedGameGuardLogsRestored"] = true;
             });
     }
 
