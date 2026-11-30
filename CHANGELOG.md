@@ -34,6 +34,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Windows Sandbox leaves less data after a normal quit (#586).** Once the game has closed and HellForge has verified the
+  saved shader cache, the finished session no longer keeps a duplicate of that file. The next launch still reuses it.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
