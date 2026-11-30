@@ -802,6 +802,7 @@ ModBuildStatusTests.Register(Test, Check, Reject, root);
 DownloadedModsTests.Register(Test, Check, Reject, root);
 WeaponLevelsTests.Register(Test, Check, Reject, root);
 SandboxCopyBackTests.Register(Test, Check, Reject, root);
+SandboxShaderCacheTests.Register(Test, Check, root);
 SandboxWireTests.Register(Test, Check, Reject, root);
 SandboxPipeRelayTests.Register(Test, Check);
 ModSyncTests.Register(Test, Check, Reject, root);
