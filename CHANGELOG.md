@@ -34,6 +34,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
+  when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
+  are in the projectile picker too, under Mods, with their names.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and

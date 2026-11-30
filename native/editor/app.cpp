@@ -721,12 +721,15 @@ static bool AddWeaponPage(const HfContent& w, const std::vector<HfContent>& all)
     return true;
 }
 
-/* mods' explosions, in the pickers and by name where a row shows one */
-static void AddModExplosions(const std::vector<HfContent>& all)
+/* mods' explosions and projectiles, in the pickers and by name where a row shows one */
+static void AddModPicks(const std::vector<HfContent>& all)
 {
     for (const HfContent& c : all)
-        if (c.kind == HF_KIND_EXPLOSION && g_contentPages.insert(std::string("explosion:") + c.name).second)
-            g_catalog.references["explosion"].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+    {
+        const char* pick = c.kind == HF_KIND_EXPLOSION ? "explosion" : c.kind == HF_KIND_PROJECTILE ? "projectile" : nullptr;
+        if (pick != nullptr && g_contentPages.insert(std::string(pick) + ":" + c.name).second)
+            g_catalog.references[pick].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+    }
 }
 
 void AddModContent()
@@ -737,7 +740,7 @@ void AddModContent()
     LONGLONG started = QpcNow();
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
-    AddModExplosions(all);
+    AddModPicks(all);
     for (const HfContent& s : all)
     {
         if (s.kind == HF_KIND_STRATAGEM && g_contentPages.insert(s.name).second && AddStratagemPage(s, all)) pages++;
