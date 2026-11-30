@@ -201,6 +201,13 @@ Medic Backpack (pod)	医疗背包（空投舱版本）
 Recoilless Rifle Backpack	无后坐力步枪的供弹背包
 Health Pack (world)	医疗包（世界场景版）
 Health Pack (pod)	医疗包（空投舱版本
+Fire Panic (all uses) ·Duration	火焰恐惧(所有用途) · 持续时间
+Language (the editor's translations folder)	语言（编辑器的翻译文件夹）BY 夜樱神子 YEYINGSHENZI
+Menu sounds on buttons (the game's own)	按键声音（游戏自带）
+Flamerslowed (all uses)·Status duration	火焰减速(所有用途) · 持续时间
+AX/AR-23 Guard Dog (vanilla)	AX/AR-23 护卫犬
+Empty (vanilla)	空
+1 item (vanilla)	1 件物品
 
 backpacks	背包
 BACK	返回
@@ -4217,7 +4224,7 @@ insides	内部
 interval	间隔
 invalid	无效
 is	为
-items	项目
+items	件物品
 jacket	被甲
 jaw	颚
 jaws	颚
