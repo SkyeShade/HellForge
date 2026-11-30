@@ -157,17 +157,18 @@ share these files themselves.
 
 ## Credits
 
-- [Dear ImGui](https://github.com/ocornut/imgui) (MIT) draws the in-game editor,
-  [MinHook](https://github.com/TsudaKageyu/minhook) (BSD-2-Clause) hooks for the mod loader and the editor, and
-  [Zig](https://ziglang.org) compiles native code and mods. All three are downloaded at build time, pinned, and their
-  licences ship with what uses them. Microsoft's public PlayFab Party and PlayFab Multiplayer SDK packages are downloaded
-  at build time for their headers (the stand-ins' signatures); nothing from them is committed or shipped.
-- [SteamKit2](https://github.com/SteamRE/SteamKit) (LGPL-2.1) signs in to Steam and downloads the supported build, with
-  [protobuf-net](https://github.com/protobuf-net/protobuf-net) (Apache-2.0),
+- [Dear ImGui](https://github.com/ocornut/imgui) (MIT) draws the in-game editor. The mod loader and the editor use
+  [MinHook](https://github.com/TsudaKageyu/minhook) (BSD-2-Clause) for hooks. [Zig](https://ziglang.org) compiles
+  native code and mods. The build downloads all three, pinned, and their licences ship with what uses them.
+- The build reads the headers of Microsoft's public PlayFab Party and PlayFab Multiplayer SDK packages to generate the
+  stand-ins. Nothing from them is committed or shipped.
+- [SteamKit2](https://github.com/SteamRE/SteamKit) (LGPL-2.1-or-later) signs in to Steam and downloads the supported
+  build. It uses [protobuf-net](https://github.com/protobuf-net/protobuf-net) (Apache-2.0),
   [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (MIT, a port of Zstandard: BSD) and
-  [System.IO.Hashing](https://github.com/dotnet/runtime) (MIT); [QRCoder](https://github.com/Shane32/QRCoder) (MIT)
-  draws the sign-in's QR code. Each is its own, unchanged DLL beside the launcher and the CLI, with its licence and
-  where its source is in `licences/` there.
+  [System.IO.Hashing](https://github.com/dotnet/runtime) (MIT).
+- [QRCoder](https://github.com/Shane32/QRCoder) (MIT) draws the Steam sign-in QR code.
+- Each of these .NET libraries is its own unchanged DLL beside the launcher and the CLI. The `licences/` folder there
+  has each one's licence and where to get its source.
 - The live war comes from the community [Helldivers 2 API](https://github.com/helldivers-2/api).
 - Linux support was worked out by DreamyBranch and joshua-software-dev
   ([issue 1](https://github.com/SkyeShade/HellForge/issues/1)).
@@ -177,13 +178,14 @@ Entertainment. HELLDIVERS is a trademark of Sony Interactive Entertainment.
 
 ## Licence
 
-HellForge is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)): you may use, study,
-share and change it, and versions you share must stay under the GPL-3.0, with their source.
+HellForge is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)). If you share a build
+of it, changed or not, the GPL requires you to provide its corresponding source.
 
 The mod SDK, the mod template and the example mods (`native/mod-sdk/`, `templates/`, `examples/mods/`) are under the MIT
-No Attribution License instead ([LICENSE-SDK](LICENSE-SDK)), so you can copy from them freely. An additional permission
-under the GPL's section 7 ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)) keeps mods out of the GPL: a mod made for HellForge
-belongs to its author, under any licence they choose, with no notice required. Contributions:
-[CONTRIBUTING.md](CONTRIBUTING.md).
+No Attribution License instead ([LICENSE-SDK](LICENSE-SDK)). You can copy from them with no notice.
+
+An additional permission under the GPL's section 7 ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)) lets a mod's author choose
+its licence. That holds for a mod that contains no part of HellForge beyond those MIT-0 parts. Third-party code in a
+mod keeps its own licence.
 
 Copyright (c) 2026 SkyeShade and HellForge's contributors.
