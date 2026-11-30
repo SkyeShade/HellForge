@@ -17,37 +17,39 @@ not submit code from other projects whose licences do not allow it, or anything 
 
 ## The game's content, code and trademarks
 
-HELLDIVERS 2 belongs to Arrowhead Game Studios and Sony Interactive Entertainment, and HellForge never distributes any
-of it. Everything of the game that HellForge uses comes from the player's own copy, on the player's PC. The rules below
-apply to pull requests, example mods, test fixtures, documentation, release assets, and files attached to issues.
+HELLDIVERS 2 belongs to Arrowhead Game Studios and Sony Interactive Entertainment. The game's executables and assets
+come from the player's own Steam copy, on the player's PC, and HellForge never distributes them. The rules below apply
+to pull requests, example mods, test fixtures, documentation, release assets, and files attached to issues.
 
 Do not submit:
 
-- **The game's files, whole or in part.** That includes its archives and bundles, executables and DLLs, textures,
-  models, audio, video, fonts, shaders, text and settings files. It includes them converted, too, such as a texture
-  exported as a PNG or a re-encoded sound. Code that needs them reads them from the player's installation when it runs.
-- **Patches or diffs that carry the game's data,** in the repository or anywhere HellForge downloads from. A diff from
-  one build to another holds the content of the build it makes.
-- **Code taken from the game.** Decompiled or disassembled source, copied functions and lifted shaders are all out. The
-  facts needed to work with the game are fine: addresses, byte patterns, structure layouts, resource ids and field
-  names, as kept in `native/mod-sdk/` and `mappings/`. Generate them with the export scripts in `scripts/` where one
-  exists, and write your own code around them.
-- **Arrowhead's server data,** such as the item catalogue, packages, prices and warbond lists the game reads from the
-  API. HellForge takes them from each player's own Sync Inventory (`HellForge.Core.GameCatalog`).
-  - The one exception is `data/catalogue-default`, 0.4's catalogues, which an installation without a sync plays with.
-    Don't add to it or replace it with newer server data.
+- The game's files, whole or in part. That includes its archives and bundles, executables and DLLs, textures, models,
+  audio, video, fonts, shaders, text and settings files. It includes them converted, too, such as a texture exported as
+  a PNG or a re-encoded sound. Code that needs them reads them from the player's installation when it runs.
+- Patches or diffs that carry the game's data, in the repository or anywhere HellForge downloads from. A diff from one
+  build to another holds the content of the build it makes.
+- Code taken from the game: decompiled or disassembled source, copied functions, lifted shaders, decrypted game images
+  or tools that dump and decompile the game. The facts needed to work with the game are fine: addresses, byte patterns,
+  structure layouts, resource ids and field names, as kept in `native/mod-sdk/` and `mappings/`. Generate them with the
+  export scripts in `scripts/` where one exists, describe them in your own words and write your own code around them.
+- Arrowhead's server data, such as the item catalogue, packages, prices and warbond lists the game reads from the API.
+  HellForge takes them from each player's own Sync Inventory (`HellForge.Core.GameCatalog`).
+  - The one catalogue exception is `data/catalogue-default`, 0.4's catalogues, which an installation without a sync
+    plays with. Don't add to it or replace it with newer server data.
   - The ids the supported build knows are fine (`data/catalogue-pinned.json`), as are the warbond pages and requisition
     store there, until a sync can provide them as well. So is the list of which of those ids are paid
     (`data/paid-items.json`): ids, their categories and order only, no prices.
+  - The local backend embeds the fixed responses it serves (`src/HellForge.LocalBackend`): the frozen war, its war
+    effects and the game client's feature switches. Each file's `scope` says where it came from.
   - Test fixtures are synthetic, or read a catalogue from `HELLFORGE_TEST_CATALOGUE`.
-- **Arrowhead's or Sony's logos, key art, icons or other artwork,** in the launcher, the docs or a mod. HELLDIVERS is a
+- Arrowhead's or Sony's logos, key art, icons or other artwork, in the launcher, the docs or a mod. HELLDIVERS is a
   trademark of Sony Interactive Entertainment. Use the name only to say what HellForge or a mod works with, never as the
   name or branding of HellForge or a mod, and never in a way that suggests either company endorses it.
-- **Leaked or confidential material,** such as internal builds, documents or source from Arrowhead, Sony or their
-  partners.
-- **Ways around ownership or onto the live game.** That means removing the Steam ownership check, or giving an account
-  premium content or Super Credits it doesn't own. It also means connecting to Arrowhead's or Sony's servers, playing
-  with people outside HellForge, or getting around an active anti-cheat ([roadmap](docs/roadmap.md), "Not planned").
+- Leaked or confidential material, such as internal builds, documents or source from Arrowhead, Sony or their partners.
+- Ways around ownership or onto the live game. That means removing the Steam ownership check, or giving an account
+  premium content or Super Credits it doesn't own. It also means connecting the modded game to Arrowhead's or Sony's
+  servers, playing with people outside HellForge, or getting around an active anti-cheat
+  ([roadmap](docs/roadmap.md), "Not planned").
 
 If you are not sure whether something is allowed, ask in an issue before you open the pull request. A pull request that
 breaks these rules is closed, and anything of this kind that reaches the repository is removed.
@@ -154,10 +156,9 @@ Write for a reader who has five minutes and no AI to summarise for them. CI's "D
 
 ## Building and testing
 
-You need:
+`./scripts/Test.ps1` needs Windows 10 or 11 and the .NET 10 SDK, and no game. Building the engine and the package also
+needs:
 
-- Windows 10 or 11
-- the .NET 10 SDK
 - Visual Studio 2022 Build Tools with the C++ workload (the NativeAOT linker for the session runner and the local
   backend)
 - HELLDIVERS 2 installed through Steam
@@ -172,12 +173,12 @@ committed or shipped.
 ```
 
 - `scripts/Test.ps1` builds everything and runs the checks that need no game (`tests/HellForge.Tests`,
-  `tests/HellForge.LocalBackend.Tests`). The backend checks serve the game's catalogues, which aren't in this
-  repository: set `HELLFORGE_TEST_CATALOGUE` to an installation's `catalogue` folder after a Sync Inventory, or they
-  are skipped. CI reads them from a private test-data repository with the `HELLFORGE_TEST_DATA_TOKEN` secret.
+  `tests/HellForge.LocalBackend.Tests`). Some backend checks serve a synced catalogue: set `HELLFORGE_TEST_CATALOGUE`
+  to an installation's `catalogue` folder after a Sync Inventory, or they are skipped. CI reads one from a private
+  test-data repository with the `HELLFORGE_TEST_DATA_TOKEN` secret.
 - `scripts/Build-Engine.ps1` builds the engine package, `artifacts/engine-package/hellforge-engine-<version>.zip` (the
   version is `EngineVersion` in `Directory.Build.props`), and runs its native and smoke tests. It needs HELLDIVERS 2
-  installed through Steam.
+  installed through Steam. With `-NoSteamApi` it builds and tests without the game, but makes no package.
 - `scripts/Publish-HellForge.ps1 -InstallRoot <folder>` updates an installation's app directly during development. It
   builds the engine, checks every file against its `engine.json` and puts it into the app; `-EnginePackage` takes a
   package built already.
@@ -202,9 +203,9 @@ Fedora). From the repository root:
 - It skips only the checks inside those projects that need Windows (the Steam ownership record uses Windows DPAPI, for example) and
   `scripts/Test.ps1`'s NTFS junction checks.
 - The engine, the in-game editor and the complete package need Windows. To build the package without a Windows PC, run
-  the **Build Linux package** workflow:
+  the Build Linux package workflow:
   [docs/linux.md](docs/linux.md#building-the-linux-package-without-a-windows-pc).
-- Pull requests run the **Linux build and test** CI job too, so these checks run on every change.
+- Pull requests run the Linux build and test CI job too, so these checks run on every change.
 
 ## Where things are
 
