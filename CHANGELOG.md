@@ -34,6 +34,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
+  when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
+  are in the projectile picker too, under Mods, with their names.
 - **Windows Sandbox leaves less data after a normal quit (#586, #587).** Finished sessions no longer keep a second
   copy of the verified shader cache. The next launch still reuses the saved copy.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and

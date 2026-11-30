@@ -1144,6 +1144,14 @@ static bool FindMethods11(void** present, void** present1, void** resize)
 
 static void ModsChanged(HfMod* mod, HfEvent event, void* user) { editorapp::ModsChanged(); }
 
+/* Mods' explosions, beams and arcs are content once the projectile list is in, which the loader may see after the entity
+ * data: then the content is read again on the next frame. */
+static volatile LONG g_started;
+static void ProjectilesReady(HfMod* mod, HfEvent event, void* user)
+{
+    if (g_started) editorapp::ModsChanged();
+}
+
 /* The hooked methods kept first, should an overlay hook their code over the editor's later (Watchdog). */
 static void WatchHooks(void* present, void* present1, void* resize)
 {
@@ -1166,7 +1174,8 @@ static void HookD3D11(HfMod* mod, void* present, void* present1, void* resize)
 
 static void Start(HfMod* mod, HfEvent event, void* user)
 {
-    editorapp::AddModContent(); /* every mod has registered its content by now; before the first frame */
+    InterlockedExchange(&g_started, 1);
+    editorapp::AddModContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
     /* game.dll runs by now (its code is unpacked once it starts): the menu sounds can be checked */
     g_api->log(mod, "editor: menu sounds %s", sounds::Init(g_api, mod) ? "on (the game's UI sound function checked)" : "off");
     void *present, *present1, *resize, *execute;
@@ -1208,6 +1217,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     editorapp::Init(host);
     /* SDK 16: a live change of the session's mods brings content of its own */
     if (hf->version >= 16 && hf->on(mod, HF_EVENT_MODS_CHANGED, ModsChanged, NULL)) hf->log(mod, "editor: live mod changes are not followed");
+    if (hf->on(mod, HF_EVENT_PROJECTILES_READY, ProjectilesReady, NULL)) hf->log(mod, "editor: mods' explosions may be missing from the pickers");
     /* Once the game runs and has its device: entity data loads after the renderer is up. */
     return hf->on(mod, HF_EVENT_ENTITIES_READY, Start, NULL);
 }
