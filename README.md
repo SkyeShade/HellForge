@@ -155,6 +155,29 @@ share these files themselves.
   stops its sessions without HellForge.exe open ([use the launcher CLI](docs/external-launchers.md)).
 - Contributors: [CONTRIBUTING.md](CONTRIBUTING.md) covers the rules, building and testing.
 
+## How it's built
+
+The programs around the game are C# (.NET 10). What runs inside it is C, and the in-game editor is C++. The session
+runner, local backend, mod loader, stand-in DLLs and network block form the engine, built and versioned as one package
+([how the engine works](docs/engine.md#the-parts)).
+
+- The launcher (`src/HellForge.Launcher`), setup (`src/HellForge.Setup`) and command-line tool (`src/HellForge.Cli`)
+  share `src/HellForge.Core`, which handles mods, staging, stats and game data.
+- The session runner (`src/HellForge.Session`) runs each session: it starts the local backend, swaps in HellForge's
+  stand-in DLLs and starts the game.
+- The local backend (`src/HellForge.LocalBackend`) serves the game's online services on your PC, and co-op lobbies and
+  relays between players.
+- The `steam_api64.dll` stand-in starts the native mod loader (`native/mod-loader`, C with MinHook). It loads code mods
+  and applies registrations, stats and live edits ([how mods are implemented](docs/internals.md)).
+- Mods are written against the SDK headers in `native/mod-sdk`. Those are generated from `mappings/`: names, signatures
+  and descriptions of game functions and fields for the pinned build, in HellForge's own words.
+- Each player's HellForge builds C and C++ source mods with a pinned Zig compiler and the same flags. A mod can ship a
+  prebuilt DLL instead, naming the game build it was made for ([how HellForge builds mods](docs/modding/tools.md)).
+
+Two commands build HellForge and run its checks without the game: `./scripts/Test.ps1` on Windows and
+`./scripts/test.sh` on Linux. CI runs their checks on every pull request. The engine's native and smoke tests run in
+`./scripts/Build-Engine.ps1`, which needs the game ([building and testing](CONTRIBUTING.md#building-and-testing)).
+
 ## Credits
 
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT) draws the in-game editor. The mod loader and the editor use
