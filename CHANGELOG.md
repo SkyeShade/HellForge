@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
+  closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
+  gets the key you pick.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
