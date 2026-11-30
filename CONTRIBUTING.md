@@ -1,11 +1,10 @@
 # Contributing to HellForge
 
-Pull requests and issues are welcome. This page covers the terms for contributions, what may never be submitted, how
-to build and test HellForge, and where to start reading.
+Pull requests and issues are welcome.
 
 ## Terms
 
-Your contribution is licensed under the licence of the files it changes, the same as everyone else's:
+Your contribution is licensed under the licence of the files it changes:
 
 - HellForge itself is under the GNU General Public License, version 3 ([LICENSE](LICENSE)), with the additional
   permission for mods in [LICENSE-EXCEPTION](LICENSE-EXCEPTION).
@@ -56,21 +55,20 @@ breaks these rules is closed, and anything of this kind that reaches the reposit
 
 ## Branches and pull requests
 
-- **`dev`** is where work comes together: open pull requests against `dev`. Development builds are made from it,
-  among them a nightly build ([below](#nightly-builds)).
-- **`main`** holds releases. It changes only by a release pull request from a `release/X.Y` branch cut from `dev`, once
+- Open pull requests against `dev`, where work comes together. Development builds are made from it, among them a
+  nightly build ([below](#nightly-builds)).
+- `main` holds releases. It changes only by a release pull request from a `release/X.Y` branch cut from `dev`, once
   that release has been checked (the checklist in `.github/PULL_REQUEST_TEMPLATE/release.md`). The repository deletes a
   merged pull request's branch, so a release never comes from `dev` itself: that would delete `dev`. After a release,
   `main` is merged back into `dev`. A pull request into `main` from any other branch fails its checks.
-- **Checks:** every pull request runs CI (`.github/workflows/ci.yml`): the structure lint
+- Every pull request runs CI (`.github/workflows/ci.yml`): the structure lint
   (`py -3 scripts/lint/lint.py check --warnings-as-errors`, [scripts/lint/README.md](scripts/lint/README.md)), where its
   warnings are errors too, the docs lint ([below](#writing-docs-and-comments)), the build, where warnings are errors,
   and `scripts/Test.ps1`'s checks. A pull request is merged once they pass. The engine and the in-game editor are built
   and tested on a maintainer's PC, since they need the game's files. CI also checks the engine's version (below).
-- **The engine's version:** the engine has its own version, `EngineVersion` in `Directory.Build.props`. It is bumped
-  with HellForge's `Version` in the version-bump pull request before each test build or release, whenever the engine
-  changed since the last bump. An ordinary pull request does not bump it: say "engine bump with the next build" in its
-  description.
+- The engine has its own version, `EngineVersion` in `Directory.Build.props`. It is bumped with HellForge's `Version`
+  in the version-bump pull request before each test build or release, whenever the engine changed since the last bump.
+  An ordinary pull request does not bump it: say "engine bump with the next build" in its description.
 
   CI's "Engine version" job (`py -3 scripts/engine-version/engine_version.py`) finds the commit that set the current
   `EngineVersion` and lists the engine sources changed since. It gives:
@@ -91,68 +89,65 @@ breaks these rules is closed, and anything of this kind that reaches the reposit
 
   Run the job's script locally to see where the engine stands; add `--base origin/dev` to see what a pull request would
   get.
-- **Launchers:** if you change a `HellForge.Cli` command, an option or its JSON output, update
+- If you change a `HellForge.Cli` command, an option or its JSON output, update
   [docs/external-launchers.md](docs/external-launchers.md) in the same pull request and say so in it. Launchers built
   on the CLI read that page.
 
 ## Nightly builds
 
 Each night that `dev` changed, `.github/workflows/nightly.yml` builds its newest commit and publishes it as the
-**nightly** pre-release: [releases/tag/nightly](https://github.com/SkyeShade/HellForge/releases/tag/nightly), with
+nightly pre-release: [releases/tag/nightly](https://github.com/SkyeShade/HellForge/releases/tag/nightly), with
 `HellForge-Nightly-Setup.exe`, `HellForge-Nightly-Linux-Installer.tar.gz`, `HellForge-Nightly-Linux-scripts.zip` and
 their SHA-256 sums. Each nightly replaces the one before, and its `nightly` tag moves to the commit it was built from.
 
-- **For testers, not for playing:** nobody tests a nightly in game before it is published. Install it into a folder of
-  its own. It is never GitHub's "latest" release, and its notes list what changed since the previous nightly and the
-  changelog's Unreleased section.
-- **Its version says so:** the next release's number with `-nightly.<date>`, and the commit, as in
-  `HellForge 0.4.0-nightly.20261102 (e092804)`, wherever HellForge shows its version: the launcher's corner, Setup's
-  title, crash reports and session logs. The next release's number is `Version` in `Directory.Build.props` without its
-  label, or the next minor version once that one is released (`scripts/nightly/nightly.py version`). The workflow
-  writes it into the props file on the build machine only.
-- **Built as a release is,** with `scripts/Package-HellForge.ps1` and its checks, on CI's toolchain
-  (`.github/actions/build-tools`), and also refused if any file in it is one of the game's (`supported-build.json`'s
+- Nightlies are for testers, not for playing: nobody tests one in game before it is published. Install it into a
+  folder of its own. It is never GitHub's "latest" release, and its notes list what changed since the previous nightly
+  and the changelog's Unreleased section.
+- Its version is the next release's number with `-nightly.<date>`, and the commit, as in
+  `HellForge 0.4.0-nightly.20261102 (e092804)`. HellForge shows it wherever it shows its version: the launcher's corner,
+  Setup's title, crash reports and session logs. The next release's number is `Version` in `Directory.Build.props`
+  without its label, or the next minor version once that one is released (`scripts/nightly/nightly.py version`). The
+  workflow writes it into the props file on the build machine only.
+- A nightly is built as a release is, with `scripts/Package-HellForge.ps1` and its checks, on CI's toolchain
+  (`.github/actions/build-tools`). It is also refused if any file in it is one of the game's (`supported-build.json`'s
   hashes). GitHub's build machine has no game files and no Steamworks SDK. The engine's `steam_api64.dll` stand-in is
   generated from `data/steam-export-manifest.json`, the text-only list of the game DLL's exports. There is no Steam
   bridge or broker, so on Windows a nightly does not offer the sandbox.
-- **By hand:** Actions > Nightly > Run workflow; leave "publish" unticked for a dry run, which keeps the files as the
-  run's artifact for a week. GitHub schedules and offers this button only for the workflow on `main`, the default
-  branch. Until the workflow is there, a change to it on `dev` runs it once as a dry run, and "Re-run all jobs" on that
-  run dry-runs `dev` as it is then.
+- To start one by hand, open Actions > Nightly > Run workflow. Leave "publish" unticked for a dry run, which keeps the
+  files as the run's artifact for a week. GitHub schedules and offers this button only for the workflow on `main`, the
+  default branch. Until the workflow is there, a change to it on `dev` runs it once as a dry run, and "Re-run all jobs"
+  on that run dry-runs `dev` as it is then.
 
 ## Changelog
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed in each release, as a player updating from the release before sees it.
 
-- **Each pull request** that changes something a player, a modder or a launcher would notice adds its line under
-  Unreleased, in the same pull request. The line goes under Added, Changed or Fixed, with the issue and pull request
-  numbers ("(#18, #50)").
-  CLI and settings changes go under "For launcher developers", SDK changes under "For mod makers".
-- **Fixed** is only for a bug the latest release has. Something new since that release that a later pull request fixes
+- A pull request that changes something a player, a modder or a launcher would notice adds its line under Unreleased,
+  in the same pull request. The line goes under Added, Changed or Fixed, with the issue and pull request numbers
+  ("(#18, #50)"). CLI and settings changes go under "For launcher developers", SDK changes under "For mod makers".
+- Fixed is only for a bug the latest release has. Something new since that release that a later pull request fixes
   goes into the line that adds it.
-- **Write it in players' words:** what they see or do, not the code. Leave out test status and what is still to do.
-- **The release pull request** renames Unreleased to the version and date (`## 0.2.0-beta (2026-10-22)`), puts a new
-  empty Unreleased above it, and the GitHub release notes are written from that section. Issues its Fixed lines name
-  are closed when the release lands.
+- Write each line in players' words: what they see or do, not the code. Leave out test status and what is still to do.
+- The release pull request renames Unreleased to the version and date (`## 0.2.0-beta (2026-10-22)`) and puts a new
+  empty Unreleased above it. The GitHub release notes are written from that section. Issues its Fixed lines name are
+  closed when the release lands.
 
 ## Writing docs and comments
 
-Write for a reader who has five minutes and no AI to summarise for them. CI's "Docs lint" job checks what it can
-([scripts/docs-lint/README.md](scripts/docs-lint/README.md)).
+CI's "Docs lint" job checks what it can ([scripts/docs-lint/README.md](scripts/docs-lint/README.md)).
 
-- **One page, one type.** A page under `docs/` is a tutorial, a how-to, a reference or an explanation
+- A page under `docs/` is one type: a tutorial, a how-to, a reference or an explanation
   ([Diátaxis](https://diataxis.fr/)). Say which under the title (`<!-- diataxis: how-to -->`) and link the page from
   [docs/README.md](docs/README.md). When a page needs two types, make two pages.
-- **The answer first.** Open with what the reader came for: the step, the fact, the reason. Background comes after.
-- **Short.** At most 35 words a sentence and 100 a paragraph. A sequence is a numbered list, and a set of facts is a
-  table or a bulleted list.
-- **No history in docs or comments.** Write what is true now. How it got there belongs in the commit message, the pull
-  request and the [changelog](CHANGELOG.md). A dated research log is not documentation; keep its findings, not its
-  diary.
-- **Comments say why.** Name the reason the code is the way it is: a constraint, a game behaviour, a trap. Do not repeat
-  what the code says. A block of more than 10 lines fails the structure lint (R16): move it into `docs/`.
-- **Plain words.** No filler (`please note`, `in order to`) and no hedges (`simply`, `basically`). Vale flags them.
-- **Placeholders in backticks**, such as `<installation>`. Outside backticks, GitHub hides `<host>` as an HTML tag.
+- Open with what the reader came for: the step, the fact, the reason. Background comes after.
+- Keep sentences to 35 words and paragraphs to 100. A sequence is a numbered list, and a set of facts is a table or a
+  bulleted list.
+- Write what is true now, in docs and comments alike. How it got there belongs in the commit message, the pull request
+  and the [changelog](CHANGELOG.md). A dated research log is not documentation; keep its findings, not its diary.
+- A comment names the reason the code is the way it is: a constraint, a game behaviour, a trap. Do not repeat what the
+  code says. A block of more than 10 lines fails the structure lint (R16): move it into `docs/`.
+- Use plain words: no filler (`please note`, `in order to`) and no hedges (`simply`, `basically`). Vale flags them.
+- Put placeholders such as `<installation>` in backticks. Outside backticks, GitHub hides `<host>` as an HTML tag.
 
 ## Building and testing
 
@@ -208,8 +203,6 @@ Fedora). From the repository root:
 - Pull requests run the Linux build and test CI job too, so these checks run on every change.
 
 ## Where things are
-
-This repository is all of HellForge:
 
 - the launcher, setup and command-line tool: `src/HellForge.Launcher`, `src/HellForge.Setup`, `src/HellForge.Cli`,
   `src/HellForge.Core`, and `src/HellForge.SteamDownload` (setup's download of the supported build from Steam);
