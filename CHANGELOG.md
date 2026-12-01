@@ -30,7 +30,7 @@ On `dev`, since 0.5.0-beta.
     Foliage Pass-Through, Controllable Hover Pack, Holster Your Shield, Hellpod Drop Hold.
   - The ship and menus: Ship Station Hotkeys, Mod Options Menu, Mod Bindings Menu, Clickable Scrollbars, Armory
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
-  - Know Your Constellation can draw forecasts on the war table and briefing, without an additional loader.
+  - Know Your Constellation can draw forecasts on the war table and briefing, without an additional loader (#595).
 
 ### Fixed
 
