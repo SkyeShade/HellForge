@@ -1709,8 +1709,7 @@ typedef struct HfApi
      * installed. UI only: HUD and ping colours stay. A vanilla heading with nothing left under it is hidden. Call it
      * from hellforge_mod_init. 0 done, 1 refused (the mod's log says why: neither or both of type and name, not a
      * handle, or placed elsewhere). */
-    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category,
-                           int32_t selection_order);
+    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category, int32_t selection_order);
     /* Gives a vanilla stratagem (types 1 .. 149) the icon of that resource name, as HfStratagem.icon: a data spec icon
      * of the mod's, in the stratagem icons archive. The selection screen and the HUD show it; mod stratagems copying it
      * keep the game's icon unless they name one. An icon named but not built crashes the game. Call it from
@@ -1729,15 +1728,20 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
-    /* ---- SDK 23: item lists, the Armory's preview (hellforge_lists.h, docs/modding/lists.md, ui.md; check hf->size) */
-    int (*add_list_rule)(HfMod* mod, uint32_t list, HfListRule rule, void* user); /* each row, each build. 0 done, 1 refused */
+    /* ---- SDK 23: item lists, SKINS page, preview fit (hellforge_lists.h, docs/modding/lists.md; check hf->size) */
+    /* Asks rule of each row of the list (HF_LIST_...) at every build: 0 hides the row. 0 done, 1 refused. */
+    int (*add_list_rule)(HfMod* mod, uint32_t list, HfListRule rule, void* user);
     /* Text each listed row's name must contain, any case ("#text": its category; "@text": its traits); NULL or "": none.
      * The list builds again if it is up; a filter matching no row lists them all. Any thread. 0 done */
     int (*set_list_filter)(HfMod* mod, uint32_t list, const char* text);
-    int (*rebuild_list)(HfMod* mod, uint32_t list); /* built again on the next update. 0 asked, 1 refused or not up */
-    uint32_t (*list_state)(HfMod* mod, uint32_t list, HfListState* state); /* its last build. 1 filled, 0 none seen */
-    int (*set_list_band)(HfMod* mod, uint32_t list, float height); /* room (0 .. 200 units) above its heading. 0 done */
-    /* item: a loadout id (a mod's or a vanilla one); fit NULL or scale 0: the game's fit. Any time. 0 done, 1 refused */
+    /* The list built again on the next update. 0 asked, 1 refused or not up. */
+    int (*rebuild_list)(HfMod* mod, uint32_t list);
+    /* What the list showed at its last build, and the mod's band (HfListState). 1 filled, 0 none seen. */
+    uint32_t (*list_state)(HfMod* mod, uint32_t list, HfListState* state);
+    /* Room of height units (0 .. 200) above the list's heading, for the mod to draw in; 0 takes it away. 0 done. */
+    int (*set_list_band)(HfMod* mod, uint32_t list, float height);
+    /* An item's size and place in the Armory's 3D preview and grid thumbnail (HfPreviewFit). item: a loadout id (a mod's
+     * or a vanilla one); fit NULL or scale 0: the game's fit. Any time. 0 done, 1 refused (the mod's log says why). */
     int (*set_preview_fit)(HfMod* mod, uint32_t item, const HfPreviewFit* fit);
 } HfApi;
 
