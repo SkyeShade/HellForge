@@ -12,6 +12,8 @@
 #include "rpc_test.c"
 #include "world_calls_test.c"
 #include "menu_tabs_test.c"
+#include "list_search_test.c"
+#include "preview_fit_test.c"
 #include "director_test.c"
 #include "enemy_limits_test.c"
 #include "enemy_rosters_test.c"
@@ -5224,6 +5226,8 @@ int main(int argc, char** argv)
     WorldCallsFixture();
     ApiTextsFixture();
     MenuTabsFixture();
+    ListSearchFixture();
+    PreviewFitFixture();
     LiveBrowseFixture();
     LuaBridgeFixture();
     ActionsFixture();

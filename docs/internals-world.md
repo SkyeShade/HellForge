@@ -53,6 +53,12 @@ the screen that the menu object (game.dll+0x347CE38) keeps for its state:
   their own labels, so nothing of theirs is hooked.
 - The callbacks follow the bar's selected index: on a mod's label it is selected, off it or with the screen closed it
   is not.
+- The SKINS page (SDK 23) is the weapons page under HellForge's own labels. Picking SKINS on the categories selects the
+  weapons category (screen +0x30) and opens its page (0x1457350, +0x34 set). Each time the game sets the weapons
+  labels again, the SKINS tabs replace them and the title (0x17AB370) says SKINS.
+- The bar's layout (0x17AC4B0) places the labels in its shown width (+0xE084, 1000 on the Armory, set again each
+  frame by the bar's visual). HellForge's hook widens it up to 1500 units for labels wider than that (+0xE080), so a
+  sixth category label (SKINS) shows without scrolling.
 - The label setter and the bar's update are left unhooked. The Vanilla Plus Megapack places its own detours there,
   pinned to their first bytes, for its MODS tabs.
 

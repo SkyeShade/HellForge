@@ -66,6 +66,8 @@ Reference and related pages:
   switched on or off during a session, and how a mod takes part.
 - [Screens in the game's own UI](modding/ui.md): for code mod authors; SDK 19 menus and overlays in XAML with the
   game's styles, set from code, with click handlers.
+- [Item lists](modding/lists.md): for code mod authors; SDK 23 rules, name filters and bands for the Armory's
+  grids and the stratagem picker, without hooking their builders.
 - [Screens over the game](modding/overlay.md): for code mod authors; the SDK 17 screens, what each drawing call does,
   the input, the backdrop and the overlay host.
 - [Effects, entities and the armory](modding/world.md): for code mod authors; SDK 21 particle effects on entities,

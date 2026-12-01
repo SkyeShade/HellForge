@@ -163,6 +163,7 @@ uint32_t tab = HAS(hf, add_menu_tab) ? hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY
 | `HF_MENU_TABS_SPACE_STATION` | the Democracy Space Station | 3 |
 | `HF_MENU_TABS_CUSTOMIZE` | the armory's customize screen of one weapon | 2 |
 | `HF_MENU_TABS_INFO_TERMINAL` | the ship's Info Terminal | 1 |
+| `HF_MENU_TABS_ARMORY_SKINS` | the Armory's SKINS page (SDK 23) | 0 |
 
 - A bar holds 8 labels, so a bar takes as many mod tabs as it has room for. Mods get them in the order they ask.
 - Picking a mod's tab does not run the game's select. The screen keeps what it showed, and the mod changes it.
@@ -171,6 +172,43 @@ uint32_t tab = HAS(hf, add_menu_tab) ? hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY
 - It returns 0 on another game build, so the mod can show its own UI. When the menus' code is not the reviewed one,
   the tab is not shown and the mod's log says so once the game has loaded.
 - A mod's tabs go when the mod is taken out while the game runs.
+
+### The SKINS page (SDK 23)
+
+`HF_MENU_TABS_ARMORY_SKINS` puts a tab on a page of HellForge's own. The first such tab adds a
+SKINS label to the Armory's categories, which takes one of that bar's 3 free places. Picking SKINS opens the weapons
+page with the mods' SKINS tabs alone on its bar, in the order the mods asked, up to 8:
+
+```c
+uint32_t tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_SKINS, "SUPPORT", OnSupport, NULL);
+if (tab == 0) tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_WEAPONS, "SUPPORT", OnSupport, NULL); /* SDK 22 */
+```
+
+- The page is the weapons page underneath: its grid and tab records are PRIMARY, SECONDARY and THROWABLE's, as the
+  game built them. The picked tab's callback rebuilds the grid or covers it.
+- A select the callback makes (the game's 0x14570B0 with a weapons index) reaches the game.
+- A rebuild of the Armory list (`rebuild_list`, or a filter that changed; [Item lists](lists.md)) calls the picked
+  tab's callback again with `selected` 1. Build the grid again from it, and ask for no rebuild inside it.
+- Each time the game sets the weapons labels again (its input after the grid, the way back from CUSTOMIZE), the SKINS
+  labels go back, with the tab picked last. Back or Esc closes the page to the overview with WEAPONRY picked.
+
+### An item's size in the 3D preview (SDK 23)
+
+The Armory's 3D preview fits its camera to the item's unit box. A model that draws outside that box, such as a backpack
+shown as a weapon, comes out too big. `set_preview_fit` scales and moves one item there:
+
+```c
+HfPreviewFit fit = {sizeof fit, 0.5f, {0, 0, -0.1f}}; /* half as big, 10 cm down */
+hf->set_preview_fit(mod, itemId, &fit);             /* itemId: a loadout id, such as add_weapon's */
+```
+
+- `scale` 0.05 .. 20 against the game's fit; 0, or a NULL fit, gives the game's fit back.
+- `offset` is metres in the preview's own axes, z up, -5 .. 5.
+- `thumb_scale` sizes the grid thumbnail the same way; 0 uses `scale`. `thumb_offset` moves its model on top of `offset`.
+- Thumbnails frame from the side by the unit box, so a model drawn in a small part of its box needs both.
+- HellForge fits the camera to each picked item's own box. The game alone keeps one fit per kind of item.
+- Any time; the shown item takes it at once. The item's grid thumbnail takes it too when it is drawn.
+- `modloader.log` lists the first 32 boxes of a session ("preview fit: item ... box size ..."), to tune a fit.
 
 ## Limits
 

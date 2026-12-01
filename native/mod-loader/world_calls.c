@@ -487,3 +487,4 @@ static void WorldCallsStart(void)
 }
 
 #include "menu_tabs.c" /* SDK 22: after this file (its menu reads and pins) */
+#include "list_filter.c" /* SDK 23: after menu_tabs.c (the SKINS page) and stratagems.c (its table) */

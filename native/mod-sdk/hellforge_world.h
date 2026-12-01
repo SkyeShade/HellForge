@@ -1,8 +1,30 @@
 /* HellForge mod SDK 21: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
- * weapon the armory shows (armory_weapon); docs/modding/world.md. It also holds the spawn director's
- * enemy constants (SDK 17, add_enemy). Included by hellforge_mod.h. */
+ * weapon the armory shows (armory_weapon); docs/modding/world.md. It also holds the spawn director's enemy constants
+ * (SDK 17, add_enemy) and the beam and arc types (SDK 17, add_beam and add_arc). Included by hellforge_mod.h. */
 #pragma once
 #include <stdint.h>
+
+/* A new beam type (SDK 17, add_beam): a copy of a vanilla BeamSettings row under a type of its own, with its own damage,
+ * radius and length; set the rest through beam_row. HfWeapon.beam fires it. Zero-initialize it and set `size`. */
+typedef struct HfBeam
+{
+    uint32_t size;      /* sizeof(HfBeam) */
+    uint32_t base;      /* the vanilla beam type it copies (1 .. 30; HF_WEAPON_BEAM_...) */
+    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
+    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
+    float radius;       /* metres; 0 keeps the base's */
+    float length;
+} HfBeam;
+
+/* A new arc type (SDK 17, add_arc): a copy of a vanilla ArcSettings row under a type of its own, with its own damage; set
+ * the rest through arc_row. HfWeapon.arc and HfExplosion.arc use it. Zero-initialize it and set `size`. */
+typedef struct HfArc
+{
+    uint32_t size;      /* sizeof(HfArc) */
+    uint32_t base;      /* the vanilla arc type it copies (1 .. 16; HF_ARC_...) */
+    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
+    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
+} HfArc;
 
 /* The faction rosters of the enemy spawn director, for HfEnemy and HfEnemySwap (SDK 17). */
 #define HF_ENEMY_TERMINIDS 1u
@@ -91,6 +113,7 @@ typedef struct HfFoundEntity
 #define HF_MENU_TABS_SPACE_STATION 5u     /* the Democracy Space Station (3 vanilla labels) */
 #define HF_MENU_TABS_CUSTOMIZE 6u         /* the armory's customize screen of one weapon (2 vanilla labels) */
 #define HF_MENU_TABS_INFO_TERMINAL 7u     /* the ship's Info Terminal (1 vanilla label) */
+#define HF_MENU_TABS_ARMORY_SKINS 8u      /* SDK 23: the Armory's SKINS page, HellForge's own (no vanilla labels; older: refused) */
 typedef void (*HfMenuTabCallback)(HfMod* mod, uint32_t tab, int selected, void* user);
 
 /* A new ability (SDK 7, add_ability), moved here from hellforge_mod.h: a vanilla ability HellForge holds hold_seconds
