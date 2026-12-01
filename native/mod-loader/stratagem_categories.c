@@ -2,9 +2,9 @@
  * Build 25480438: candidate records in 0x18D8710 are {key, section, type, order, enabled, blocked, pad}.
  * Only the sort call in that builder and the stratagem heading call in the list's realize pass are redirected.
  * StratagemInfo +0xB8 stays a vanilla HUD category. See docs/stratagem-categories.md for the reviewed path.
- * SDK 23: place_stratagem lists vanilla stratagems (types 1..149) under the headings too, and set_stratagem_icon gives
- * one a mod's icon (row +0xB0, also what the HUD shows). SDK 24: place_mod_stratagem does the same for another mod's
- * stratagem, by its name, where that mod left it in a vanilla section.
+ * SDK 22: place_stratagem lists vanilla stratagems (types 1..149) under the headings too, or another mod's stratagem
+ * by its name where that mod left it in a vanilla section; set_stratagem_icon gives a vanilla one a mod's icon (row
+ * +0xB0, also what the HUD shows).
  */
 #define STR_CATEGORY_MAX 28u /* native section arrays each hold 33: five vanilla + 28 custom */
 #define STR_CATEGORY_SORT_CALL 0x18D8C40u
@@ -21,7 +21,7 @@ static StratagemCategory g_stratagemCategories[STR_CATEGORY_MAX];
 static uint32_t g_stratagemCategoryCount;
 static int g_stratagemCategoriesActive;
 
-/* SDK 23: vanilla stratagems placed under a heading, or given an icon, by a mod. Index: the StratagemType. */
+/* SDK 22: vanilla stratagems placed under a heading, or given an icon, by a mod. Index: the StratagemType. */
 typedef struct VanillaPlacement
 {
     HfMod* mod;               /* the mod that placed it, or NULL */
@@ -33,7 +33,7 @@ typedef struct VanillaPlacement
 } VanillaPlacement;
 static VanillaPlacement g_vanillaPlacements[STR_VANILLA];
 static uint32_t g_vanillaPlaced, g_vanillaIcons;
-/* SDK 24: other mods' stratagems placed by their name, applied where the owner left selection_category 0. */
+/* SDK 22: other mods' stratagems placed by their name, applied where the owner left selection_category 0. */
 #define STR_NAMED_MAX 128u
 typedef struct NamedPlacement { HfMod* mod; char name[192]; uint32_t handle; int32_t order; } NamedPlacement;
 static NamedPlacement g_namedPlacements[STR_NAMED_MAX];
@@ -88,7 +88,7 @@ static uint32_t ApiAddStratagemCategory(HfMod* mod, const HfStratagemCategory* d
     return g_stratagemCategoryCount;
 }
 
-/* Both SDK 23 calls: from hellforge_mod_init only (a live set-up cannot change the rows the game has already drawn), and
+/* Both SDK 22 calls: from hellforge_mod_init only (a live set-up cannot change the rows the game has already drawn), and
  * for a vanilla type. The rows are checked once the game has loaded them (ApplyVanillaStratagems). */
 static int VanillaStratagemCall(HfMod* mod, const char* call, uint32_t type)
 {
@@ -98,7 +98,7 @@ static int VanillaStratagemCall(HfMod* mod, const char* call, uint32_t type)
     return 1;
 }
 
-static int ApiPlaceStratagem(HfMod* mod, uint32_t type, uint32_t selectionCategory, int32_t selectionOrder)
+static int PlaceVanillaStratagem(HfMod* mod, uint32_t type, uint32_t selectionCategory, int32_t selectionOrder)
 {
     if (!VanillaStratagemCall(mod, "place_stratagem", type)) return 1;
     if (selectionCategory == 0 || selectionCategory > g_stratagemCategoryCount)
@@ -131,29 +131,38 @@ static int ApiSetStratagemIcon(HfMod* mod, uint32_t type, const char* icon)
     return 0;
 }
 
-static int ApiPlaceModStratagem(HfMod* mod, const char* name, uint32_t selectionCategory, int32_t selectionOrder)
+static int PlaceNamedStratagem(HfMod* mod, const char* name, uint32_t selectionCategory, int32_t selectionOrder)
 {
     if (mod == NULL) return 1;
     if (name == NULL || !name[0] || strlen(name) >= sizeof g_namedPlacements[0].name)
-    { ApiLog(mod, "place_mod_stratagem: it needs a stratagem's name (under 192 bytes)"); return 1; }
-    if (g_stratagemState != 0 || g_fired[HF_EVENT_GAME_LOADED]) { ApiLog(mod, "place_mod_stratagem(%s): call from hellforge_mod_init", name); return 1; }
+    { ApiLog(mod, "place_stratagem: it needs a stratagem's name (under 192 bytes)"); return 1; }
+    if (g_stratagemState != 0 || g_fired[HF_EVENT_GAME_LOADED]) { ApiLog(mod, "place_stratagem(%s): call from hellforge_mod_init", name); return 1; }
     if (selectionCategory == 0 || selectionCategory > g_stratagemCategoryCount)
-    { ApiLog(mod, "place_mod_stratagem(%s): %u is not a registered category handle", name, selectionCategory); return 1; }
+    { ApiLog(mod, "place_stratagem(%s): %u is not a registered category handle", name, selectionCategory); return 1; }
     for (uint32_t i = 0; i < g_namedPlaced; i++)
     {
         NamedPlacement* p = &g_namedPlacements[i];
         if (strcmp(p->name, name)) continue;
         if (p->handle == selectionCategory && p->order == selectionOrder) return 0;
-        ApiLog(mod, "place_mod_stratagem(%s): %s already lists it under %s", name, p->mod->id, g_stratagemCategories[p->handle - 1].name);
+        ApiLog(mod, "place_stratagem(%s): %s already lists it under %s", name, p->mod->id, g_stratagemCategories[p->handle - 1].name);
         return 1;
     }
-    if (g_namedPlaced == STR_NAMED_MAX) { ApiLog(mod, "place_mod_stratagem(%s): all %u places are used", name, STR_NAMED_MAX); return 1; }
+    if (g_namedPlaced == STR_NAMED_MAX) { ApiLog(mod, "place_stratagem(%s): all %u places are used", name, STR_NAMED_MAX); return 1; }
     NamedPlacement* p = &g_namedPlacements[g_namedPlaced++];
     p->mod = mod; p->handle = selectionCategory; p->order = selectionOrder;
     snprintf(p->name, sizeof p->name, "%s", name);
-    ApiLog(mod, "place_mod_stratagem(%s): under %s, order %d (if its mod adds it and leaves it in a vanilla section)", name,
+    ApiLog(mod, "place_stratagem(%s): under %s, order %d (if its mod adds it and leaves it in a vanilla section)", name,
         g_stratagemCategories[selectionCategory - 1].name, selectionOrder);
     return 0;
+}
+
+/* SDK 22, place_stratagem: a vanilla stratagem by its type, or (type 0) another mod's by its name, under a heading. */
+static int ApiPlaceStratagem(HfMod* mod, uint32_t type, const char* name, uint32_t selectionCategory, int32_t selectionOrder)
+{
+    if (mod == NULL) return 1;
+    if ((type != 0) == (name != NULL && name[0] != 0))
+    { ApiLog(mod, "place_stratagem: it needs a vanilla type or another mod's stratagem name, not both"); return 1; }
+    return type ? PlaceVanillaStratagem(mod, type, selectionCategory, selectionOrder) : PlaceNamedStratagem(mod, name, selectionCategory, selectionOrder);
 }
 
 /* Handles keep registration order; UI section numbers use a deterministic order independent of mod load order. */
@@ -171,7 +180,7 @@ static void OrderStratagemCategories(void)
     }
 }
 
-/* A place another mod gave this mod stratagem by name (place_mod_stratagem): its handle and order, or 0. */
+/* A place another mod gave this mod stratagem by name (place_stratagem): its handle and order, or 0. */
 static uint32_t NamedPlacementOf(const char* name, int32_t* order)
 {
     for (uint32_t i = 0; i < g_namedPlaced; i++)

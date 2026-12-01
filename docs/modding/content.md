@@ -374,7 +374,7 @@ drum.weapon_count = 1;
 | `unit` | a magazine's, muzzle's or optic's model from your mod's data, drawn at the weapon's `attach_` joint; 0 keeps the base's |
 | `name_text`, `description` | its text in the armory; NULL keeps the base's |
 | `weapons`, `weapon_count` | the weapons offering it: 1 to 16 ids `add_weapon` returned |
-| `set` (SDK 25) | values of its own: `HfSet` entries ended by `{{0}}`, up to 16 (`HF_ATTACHMENT_SETS`); NULL keeps the base's |
+| `set` (SDK 22) | values of its own: `HfSet` entries ended by `{{0}}`, up to 16 (`HF_ATTACHMENT_SETS`); NULL keeps the base's |
 
 - The player holds it on each of its weapons from the start; it has no level or price.
 - Its deltas are the base's: the same magazine size, recoil or zoom. `set` changes them: a value the base's deltas
@@ -391,7 +391,7 @@ drum.weapon_count = 1;
 
 The game has an ammunition slot (6) that the Armory never shows. Its items set the projectile a weapon fires, and
 vanilla weapons carry one as a default (the Liberator's is 5,5x50mm Full Metal Jacket). A mod can make ammunition
-types of its own from them and let players pick one in its own screen (SDK 25):
+types of its own from them and let players pick one in its own screen (SDK 22):
 
 1. Copy a vanilla ammunition item with `add_attachment`, its `set` naming your projectile:
 
@@ -411,13 +411,15 @@ types of its own from them and let players pick one in its own screen (SDK 25):
 
 2. Give the weapon its default: `HfWeapon.ammunition` is an item id, such as your standard copy's. It becomes the
    weapon's default in slot 6, and slot 6 becomes one the player may change.
-3. Pick: `hf->set_weapon_pick(mod, weapon, 6, item)` puts the item in the slot, as the Armory's customize
-   screen does for the others. `hf->weapon_pick(mod, weapon, 6)` reads the pick back.
+3. Pick: `hf->set_item_pick(mod, weapon, 6, item)` puts the item in the slot, as the Armory's customize
+   screen does for the others. `hf->item_pick(mod, weapon, 6)` reads the pick back.
 
 - A pick is saved with the player's customizations and sent with the loadout. A friend's game builds the weapon with
   the same item, so the same projectile, as long as both have the mod.
 - A pick can be made at any time. In a mission the weapon in hand is not rebuilt: the pick shows when the game next
   builds it. A mod that wants picks in the lobby only checks `game_state` first.
+- `set_item_pick` also takes a paint (slot 3) for an item with no customization record, such as a pack's or an
+  emplacement's card: a game paint or a mod's pattern. Such a pick is kept on this machine only.
 - An item must be for the slot it goes in, and an attachment must be offered on the weapon.
 - A game item is taken only as the weapon's own default of the slot, or when the weapon offers it in a slot the
   player may change. To load another weapon's ammunition, copy it with `add_attachment` and offer the copy.
@@ -608,7 +610,7 @@ HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .
 
 ### Vanilla stratagems under your headings
 
-`place_stratagem` (SDK 23) lists a vanilla stratagem under one of the headings. A mod can sort the whole selection
+`place_stratagem` (SDK 22) lists a vanilla stratagem under one of the headings. A mod can sort the whole selection
 screen its own way, such as Eagles, Orbitals, Sentries and Support Weapons in place of Offensive, Supply and
 Defensive. `set_stratagem_icon` gives a vanilla stratagem an icon of the mod's:
 
@@ -616,8 +618,8 @@ Defensive. `set_stratagem_icon` gives a vanilla stratagem an icon of the mod's:
 HfStratagemCategory heading = {sizeof heading, .name = "eagles", .title = "Eagles", .sort_order = 10};
 uint32_t eagles = hf->add_stratagem_category(mod, &heading);
 if (hf->size < offsetof(HfApi, set_stratagem_icon) + sizeof hf->set_stratagem_icon || !eagles) return 1;
-hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_STRAFING_RUN, eagles, 1);
-hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, eagles, 2);
+hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_STRAFING_RUN, NULL, eagles, 1);
+hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, NULL, eagles, 2);
 hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/icons/eagle_airstrike");
 ```
 
@@ -637,8 +639,8 @@ hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/ico
   crashes the game.
 - A stratagem players cannot pick is not listed, wherever it is placed; the mod's log says so.
 
-`place_mod_stratagem` (SDK 24) does the same for another mod's stratagem, by the name its `add_stratagem` gave it,
-such as `"giblett/amw20_apex/apex"` (the adding mod's log names each one). It applies only where that mod leaves
+The same call places another mod's stratagem, by the name its `add_stratagem` gave it and type 0, such as
+`hf->place_stratagem(mod, 0, "giblett/amw20_apex/apex", eagles, 3)` (the adding mod's log names each one). It applies only where that mod leaves
 `selection_category` at 0, so a mod's own heading always wins. A name no installed mod adds changes nothing.
 
 More on headings: [stratagem-categories.md](../stratagem-categories.md).

@@ -180,7 +180,7 @@ static void StratagemCategoriesFixture(void)
     puts("PASS stratagem categories: namespaces, sharing, conflicts, late/invalid registration, old ABI, grouping, selection order, flags, counts, empty picker, limits, pin refusal, executable call thunks");
 }
 
-/* SDK 23: vanilla stratagems under custom headings (place_stratagem) and with a mod's icon (set_stratagem_icon), in a
+/* SDK 22: vanilla stratagems under custom headings (place_stratagem) and with a mod's icon (set_stratagem_icon), in a
  * session that adds no stratagems of its own, so the game's list is not moved. */
 static void VanillaStratagemPlacementFixture(void)
 {
@@ -195,12 +195,12 @@ static void VanillaStratagemPlacementFixture(void)
     uint32_t orbitals = ApiAddStratagemCategory(&a, &cat);
     assert(eagles == 1 && orbitals == 2);
 
-    assert(ApiPlaceStratagem(&a, 2, eagles, 5) == 0 && g_vanillaPlaced == 1);
-    assert(ApiPlaceStratagem(&a, 2, eagles, 5) == 0 && g_vanillaPlaced == 1); /* the same placement again */
-    assert(ApiPlaceStratagem(&b, 2, orbitals, 0) == 1 && g_vanillaPlacements[2].handle == eagles); /* first one stays */
-    assert(ApiPlaceStratagem(&a, 0, eagles, 0) == 1 && ApiPlaceStratagem(&a, STR_VANILLA, eagles, 0) == 1);
-    assert(ApiPlaceStratagem(&a, 5, 9, 0) == 1 && ApiPlaceStratagem(&a, 5, 0, 0) == 1 && ApiPlaceStratagem(NULL, 5, eagles, 0) == 1);
-    assert(ApiPlaceStratagem(&a, 3, eagles, -1) == 0 && ApiPlaceStratagem(&b, 4, orbitals, 0) == 0 && ApiPlaceStratagem(&a, 1, orbitals, 1) == 0);
+    assert(ApiPlaceStratagem(&a, 2, NULL, eagles, 5) == 0 && g_vanillaPlaced == 1);
+    assert(ApiPlaceStratagem(&a, 2, NULL, eagles, 5) == 0 && g_vanillaPlaced == 1); /* the same placement again */
+    assert(ApiPlaceStratagem(&b, 2, NULL, orbitals, 0) == 1 && g_vanillaPlacements[2].handle == eagles); /* first one stays */
+    assert(ApiPlaceStratagem(&a, 0, NULL, eagles, 0) == 1 && ApiPlaceStratagem(&a, STR_VANILLA, NULL, eagles, 0) == 1);
+    assert(ApiPlaceStratagem(&a, 5, NULL, 9, 0) == 1 && ApiPlaceStratagem(&a, 5, NULL, 0, 0) == 1 && ApiPlaceStratagem(NULL, 5, NULL, eagles, 0) == 1);
+    assert(ApiPlaceStratagem(&a, 3, NULL, eagles, -1) == 0 && ApiPlaceStratagem(&b, 4, NULL, orbitals, 0) == 0 && ApiPlaceStratagem(&a, 1, NULL, orbitals, 1) == 0);
     assert(g_vanillaPlaced == 4);
 
     assert(ApiSetStratagemIcon(&a, 2, "test/a/icons/eagle_strafe") == 0 && g_vanillaIcons == 1);
@@ -208,7 +208,7 @@ static void VanillaStratagemPlacementFixture(void)
     assert(ApiSetStratagemIcon(&b, 2, "test/a/icons/eagle_strafe") == 0 && g_vanillaIcons == 1); /* same icon: fine */
     assert(ApiSetStratagemIcon(&a, 3, NULL) == 1 && ApiSetStratagemIcon(&a, 3, "") == 1 && ApiSetStratagemIcon(&a, 200, "x") == 1);
     g_fired[HF_EVENT_GAME_LOADED] = 1;
-    assert(ApiPlaceStratagem(&a, 6, eagles, 0) == 1 && ApiSetStratagemIcon(&a, 6, "x") == 1); /* after init */
+    assert(ApiPlaceStratagem(&a, 6, NULL, eagles, 0) == 1 && ApiSetStratagemIcon(&a, 6, "x") == 1); /* after init */
     g_fired[HF_EVENT_GAME_LOADED] = 0;
 
     /* The game's rows: types 1 .. 6 pickable, all in vanilla section 0 (offensive), with icon 0x1111. */
@@ -269,7 +269,7 @@ static void VanillaStratagemPlacementFixture(void)
     puts("PASS vanilla stratagem placement: headings, order, conflicts, late/invalid calls, hidden vanilla section, counts, icons, copies keep the game's icon, icon after a reload");
 }
 
-/* SDK 24: another mod's stratagem placed by its name, only where its own mod left selection_category 0. */
+/* SDK 22: another mod's stratagem placed by its name (place_stratagem's name), only where its own mod left selection_category 0. */
 static void NamedStratagemPlacementFixture(void)
 {
     int oldTextCount = g_textCount;
@@ -289,14 +289,15 @@ static void NamedStratagemPlacementFixture(void)
     const char* loose = g_stratagems[0].name;
     const char* kept = g_stratagems[1].name;
     g_namedPlaced = 0;
-    assert(ApiPlaceModStratagem(&b, loose, layout, 3) == 0 && g_namedPlaced == 1);
-    assert(ApiPlaceModStratagem(&b, loose, layout, 3) == 0 && g_namedPlaced == 1); /* the same again */
-    assert(ApiPlaceModStratagem(&a, loose, own, 0) == 1);                          /* elsewhere: refused */
-    assert(ApiPlaceModStratagem(&b, kept, layout, 0) == 0);
-    assert(ApiPlaceModStratagem(&b, "absent/mod/stratagem", layout, 0) == 0);      /* not installed: harmless */
-    assert(ApiPlaceModStratagem(&b, NULL, layout, 0) == 1 && ApiPlaceModStratagem(&b, "x", 9, 0) == 1);
+    assert(ApiPlaceStratagem(&b, 0, loose, layout, 3) == 0 && g_namedPlaced == 1);
+    assert(ApiPlaceStratagem(&b, 0, loose, layout, 3) == 0 && g_namedPlaced == 1); /* the same again */
+    assert(ApiPlaceStratagem(&a, 0, loose, own, 0) == 1);                          /* elsewhere: refused */
+    assert(ApiPlaceStratagem(&b, 0, kept, layout, 0) == 0);
+    assert(ApiPlaceStratagem(&b, 0, "absent/mod/stratagem", layout, 0) == 0);      /* not installed: harmless */
+    assert(ApiPlaceStratagem(&b, 2, loose, layout, 0) == 1); /* a type and a name: one or the other */
+    assert(ApiPlaceStratagem(&b, 0, NULL, layout, 0) == 1 && ApiPlaceStratagem(&b, 0, "x", 9, 0) == 1);
     g_fired[HF_EVENT_GAME_LOADED] = 1;
-    assert(ApiPlaceModStratagem(&b, "late", layout, 0) == 1);
+    assert(ApiPlaceStratagem(&b, 0, "late", layout, 0) == 1);
     g_fired[HF_EVENT_GAME_LOADED] = 0;
 
     OrderStratagemCategories();

@@ -1173,6 +1173,18 @@ static uint32_t ApiAddText(HfMod* mod, const char* key, const char* text)
     return id;
 }
 
+/* SDK 22, set_text: the game's own text id answered with the mod's text from now on, in every language (a label, a
+ * tip, a description the game already shows). The same table as add_text's, so the same room. 0 done, 1 refused. */
+static int ApiSetText(HfMod* mod, uint32_t id, const char* text)
+{
+    if (mod == NULL || id == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "set_text: it needs a text id and a text"); return 1; }
+    AcquireSRWLockExclusive(&g_apiTextLock);
+    const char* why = ApiTextSet(mod, id, text);
+    ReleaseSRWLockExclusive(&g_apiTextLock);
+    if (why) { ApiLog(mod, "set_text(%08x): refused: %s", id, why); return 1; }
+    return 0;
+}
+
 /* add_text's texts need the engine's text slot too, also in a session where no weapon, stratagem, warbond or
  * difficulty placed it. From the watch thread once the game is loaded, until the slot is placed. */
 static void ApiTextsInstall(void)

@@ -3,7 +3,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include "stratagem_categories_test.c"
-#include "weapon_picks_test.c"
+#include "item_picks_test.c"
 #include "loadout_preview_test.c"
 #include "armory_diag_test.c"
 #include "armory_list_test.c"
@@ -11,7 +11,7 @@
 #include "channel_test.c"
 #include "rpc_test.c"
 #include "world_calls_test.c"
-#include "armory_tabs_test.c"
+#include "menu_tabs_test.c"
 #include "director_test.c"
 #include "enemy_limits_test.c"
 #include "enemy_rosters_test.c"
@@ -5223,7 +5223,7 @@ int main(int argc, char** argv)
     RpcFixture();
     WorldCallsFixture();
     ApiTextsFixture();
-    ArmoryTabsFixture();
+    MenuTabsFixture();
     LiveBrowseFixture();
     LuaBridgeFixture();
     ActionsFixture();
@@ -5268,7 +5268,7 @@ int main(int argc, char** argv)
     AttachmentsFixture();
     AttachmentCapFixture();
     AttachmentExtrasFixture();
-    WeaponPicksFixture();
+    ItemPicksFixture();
     PatternsFixture();
     SetupOrderFixture();
     BehaviourStubsFixture();

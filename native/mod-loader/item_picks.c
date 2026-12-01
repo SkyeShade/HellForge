@@ -1,12 +1,12 @@
-/* SDK 25: a weapon's customization picks (weapon_pick, set_weapon_pick; docs/modding/content.md "Ammunition of your
- * own"). Included by attachments.c; its tick runs on attachments.c's game-thread update. game.dll 25480438: the
- * ItemCustomizationManager [game + 0x347CEF8] keeps at +0x178A4EC 512 entries of 0x94 bytes, {u32 weapon, u32 state,
- * u32 template, u32 picks[3][10] by slot number, ...}; the armory's customize screen reads a weapon's picks there
- * (0x1493770, 0x1494590). EquipCustomizationItem (0x1035370: store, weapon, item, slot, template, refresh UI) is what
- * the screen calls: it stores the pick, and for an entry in state 0 or 1 copies the weapon's picks into the local
- * player's loadout and sends it (0x1034180), which is how a friend's game builds the weapon alike. Calling it from the
- * game thread keeps it the game's own path. It does not check the game's state, so neither do we: a mod that wants
- * picks in the lobby only checks game_state itself. */
+/* SDK 22: an item's customization picks (item_pick, set_item_pick): a weapon's, or a pack's or emplacement's card's
+ * paint. Included by attachments.c; its tick runs on attachments.c's game-thread update. game.dll 25480438: the
+ * ItemCustomizationManager [game + 0x347CEF8] keeps at +0x178A4EC 512 entries of 0x94 bytes, {u32 item, u32 kind,
+ * u32 template, u32 picks[3][10] by slot number, ...}. EquipCustomizationItem (0x1035370) is what the customize screen
+ * calls: it stores the pick and, for kind 0 or 1, copies the weapon's picks into the loadout and sends it (0x1034180).
+ * Calling it on the game thread keeps the game's own path; it does not check the game's state, so neither do we. Kind
+ * as the entry builder (0x1034BD0) sets it: 0 primary, 1 secondary, 3 neither. An entry HellForge makes for an item the
+ * game made none for is kind 3: kept, saved and shown (an Armory tile spawns with its paint, 0x878700), not sent.
+ * Layout and reasons: docs/internals-customization.md "Item picks". */
 
 #define WP_MANAGER 0x347CEF8u
 #define WP_STORE 0x178A4ECu
@@ -17,6 +17,9 @@
 #define WP_SLOTS 10u
 #define WP_EQUIP 0x1035370u
 #define WP_QUEUE 16
+#define WP_KIND_OTHER 3u
+#define WP_PAINT_SLOT 3u
+#define WP_TYPE_SUPPORT 2u /* LoadoutEntryComponentData +4: 1 primary, 2 support, 3 secondary, 4 throwable */
 
 static const uint8_t kWpEquipPin[27] = {0x40, 0x53, 0x57, 0x41, 0x56, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8B,
     0x05, 0x8D, 0x6C, 0x60, 0x01, 0x48, 0x33, 0xC4, 0x48, 0x89, 0x44, 0x24, 0x58};
@@ -24,7 +27,7 @@ static const uint8_t kWpEquipPin[27] = {0x40, 0x53, 0x57, 0x41, 0x56, 0x48, 0x81
 typedef void (*WpEquipFn)(uint8_t* store, uint32_t weapon, uint32_t item, uint32_t slot, uint32_t pickTemplate, uint8_t refresh);
 static WpEquipFn g_wpEquip; /* the game's, once its bytes are the reviewed ones (a fixture sets its own) */
 
-typedef struct WpRequest { HfMod* mod; uint32_t weapon, slot, item; } WpRequest;
+typedef struct WpRequest { HfMod* mod; uint32_t weapon, slot, item, create; } WpRequest;
 static WpRequest g_wpQueue[WP_QUEUE];
 static int g_wpQueued;
 static SRWLOCK g_wpLock = SRWLOCK_INIT;
@@ -52,13 +55,32 @@ static uint32_t WpTemplate(const uint8_t* entry)
     return t < WP_TEMPLATES ? t : 0;
 }
 
-static uint32_t ApiWeaponPick(HfMod* mod, uint32_t weapon, uint32_t slot)
+static uint32_t ApiItemPick(HfMod* mod, uint32_t weapon, uint32_t slot)
 {
-    const uint8_t* entry = slot != 0 && slot < WP_SLOTS ? WpEntry(g_game, weapon) : NULL; /* slots 1 to 9, as set_weapon_pick */
+    const uint8_t* entry = slot != 0 && slot < WP_SLOTS ? WpEntry(g_game, weapon) : NULL; /* slots 1 to 9, as set_item_pick */
     if (entry == NULL) return 0;
     uint32_t item;
     memcpy(&item, entry + WP_PICKS + 4u * (WP_SLOTS * WpTemplate(entry) + slot), 4);
     return item;
+}
+
+/* The item's loadout record: 1 with its type and whether it is one of the game's own records, 0 when it has none. */
+static int WpLoadout(uint32_t item, uint32_t* type, int* vanilla)
+{
+    uint32_t count = 0;
+    uint8_t* loadout = LoadoutTable(EntityState(), &count);
+    if (loadout == NULL || item == 0) return 0;
+    const uint8_t* records = loadout + (size_t)SlotsOf(REG_LOADOUT) * 16;
+    for (uint32_t r = 0; r < count; r++)
+    {
+        uint32_t id;
+        memcpy(&id, records + (size_t)r * REG_LOADOUT_STRIDE, 4);
+        if (id != item) continue;
+        memcpy(type, records + (size_t)r * REG_LOADOUT_STRIDE + 4, 4);
+        *vanilla = r < REG_LOADOUT_RECORDS;
+        return 1;
+    }
+    return 0;
 }
 
 /* The weapon's customization record (component 271) in the table the game reads now, or NULL: the one its armory
@@ -120,9 +142,21 @@ static const char* WpVanillaWhy(uintptr_t game, uint32_t weapon, uint32_t slot, 
     return WpCatalogued(game, weapon, item) ? NULL : "that item is not offered on this weapon";
 }
 
+/* A paint for an item with no customization record (a pack's or emplacement's card): one of the game's paints, or a
+ * mod's weapon pattern, in the paint slot. NULL fine, else why not. */
+static const char* WpPaintWhy(uintptr_t game, uint32_t slot, uint32_t item)
+{
+    if (slot != WP_PAINT_SLOT) return "an item with no customization record takes a paint only (slot 3)";
+    for (int i = 0; i < g_attachmentCount; i++)
+        if (g_attachments[i].id == item) return g_attachments[i].state != 1 ? "that pattern is not in the game" : g_attachments[i].slot == WP_PAINT_SLOT ? NULL : "that attachment is not a paint";
+    const uint8_t* vanilla = AttVanillaItem(game, item);
+    return vanilla == NULL ? "no customization item has that id" : AttSlot(vanilla) == WP_PAINT_SLOT ? NULL : "that item is not a paint";
+}
+
 /* The customization item `item` in slot `slot`, offered on `weapon`; NULL fine, else why not. */
 static const char* WpItemWhy(uintptr_t game, uint32_t weapon, uint32_t slot, uint32_t item)
 {
+    if (WpRecord(weapon) == NULL) return WpPaintWhy(game, slot, item);
     for (int i = 0; i < g_attachmentCount; i++)
     {
         const Attachment* a = &g_attachments[i];
@@ -137,23 +171,54 @@ static const char* WpItemWhy(uintptr_t game, uint32_t weapon, uint32_t slot, uin
     return AttSlot(vanilla) == slot ? WpVanillaWhy(game, weapon, slot, item) : "that item is for another slot";
 }
 
-static int ApiSetWeaponPick(HfMod* mod, uint32_t weapon, uint32_t slot, uint32_t item)
+/* Why an item with no entry in the store gets none (NULL: it gets one, kind 3). A vanilla support weapon's hellpod gives
+ * no pickup prompt once the weapon has an entry (seen in game), and an item with no loadout record is no item. */
+static const char* WpNewEntryWhy(uint32_t weapon)
+{
+    uint32_t type = 0;
+    int vanilla = 0;
+    if (!WpLoadout(weapon, &type, &vanilla)) return "the game has no such item";
+    return vanilla && type == WP_TYPE_SUPPORT ? "a vanilla support weapon takes no entry: its hellpod would give no pickup prompt" : NULL;
+}
+
+static int ApiSetItemPick(HfMod* mod, uint32_t weapon, uint32_t slot, uint32_t item)
 {
     uintptr_t game = g_game;
     const char* why = NULL;
+    uint32_t create = 0;
     if (game == 0 || g_wpEquip == NULL) why = "the game's customization manager is not the reviewed one, or not loaded yet";
     else if (slot == 0 || slot >= WP_SLOTS) why = "slots are 1 to 9";
-    else if (WpEntry(game, weapon) == NULL) why = "the game has no customization entry for this weapon";
-    else why = WpItemWhy(game, weapon, slot, item);
+    else if (WpEntry(game, weapon) == NULL && (why = WpNewEntryWhy(weapon)) == NULL) create = 1;
+    if (why == NULL) why = WpItemWhy(game, weapon, slot, item);
     if (why == NULL)
     {
         AcquireSRWLockExclusive(&g_wpLock);
-        if (g_wpQueued < WP_QUEUE) g_wpQueue[g_wpQueued++] = (WpRequest){mod, weapon, slot, item};
+        if (g_wpQueued < WP_QUEUE) g_wpQueue[g_wpQueued++] = (WpRequest){mod, weapon, slot, item, create};
         else why = "too many picks wait for the game thread";
         ReleaseSRWLockExclusive(&g_wpLock);
     }
-    if (why != NULL) { ApiLog(mod, "set_weapon_pick(%08x, slot %u, %08x): %s", weapon, slot, item, why); return 1; }
+    if (why != NULL) { ApiLog(mod, "set_item_pick(%08x, slot %u, %08x): %s", weapon, slot, item, why); return 1; }
     return 0;
+}
+
+/* A new entry of kind 3 for an item in the first free place (id 0), or NULL when the store is full. Game thread. */
+static uint8_t* WpNewEntry(uintptr_t game, uint32_t weapon)
+{
+    uint8_t* manager = NULL;
+    if (SafeRead(game + WP_MANAGER, &manager, 8) || manager == NULL) return NULL;
+    uint8_t* store = manager + WP_STORE;
+    for (uint32_t i = 0; i < WP_ENTRIES; i++)
+    {
+        uint8_t* entry = store + (size_t)i * WP_ENTRY;
+        uint32_t id, kind = WP_KIND_OTHER;
+        if (SafeRead((uintptr_t)entry, &id, 4)) return NULL;
+        if (id != 0) continue;
+        memset(entry, 0, WP_ENTRY);
+        memcpy(entry + 4, &kind, 4);
+        memcpy(entry, &weapon, 4);
+        return entry;
+    }
+    return NULL;
 }
 
 /* Whether EquipCustomizationItem's bytes are the reviewed ones (once; logged when not). */
@@ -163,11 +228,11 @@ static void WpProve(uintptr_t game)
     if (proven || game == 0) return;
     proven = 1;
     if (g_wpEquip == NULL && PinMatches(game + WP_EQUIP, kWpEquipPin, sizeof kWpEquipPin)) g_wpEquip = (WpEquipFn)(game + WP_EQUIP);
-    else if (g_wpEquip == NULL) Note("weapon picks: the game's EquipCustomizationItem is not the reviewed one; set_weapon_pick is off");
+    else if (g_wpEquip == NULL) Note("item picks: the game's EquipCustomizationItem is not the reviewed one; set_item_pick is off");
 }
 
 /* On the game thread: the waiting picks, through the game's own call. */
-static void WeaponPicksTick(uintptr_t game)
+static void ItemPicksTick(uintptr_t game)
 {
     WpProve(game);
     WpRequest todo[WP_QUEUE];
@@ -180,12 +245,13 @@ static void WeaponPicksTick(uintptr_t game)
     {
         WpRequest* r = &todo[i];
         uint8_t* entry = WpEntry(game, r->weapon);
+        if (entry == NULL && r->create) entry = WpNewEntry(game, r->weapon);
         if (entry == NULL || g_wpEquip == NULL)
-        { ApiLog(r->mod, "set_weapon_pick(%08x, slot %u, %08x): dropped, the weapon's entry is gone", r->weapon, r->slot, r->item); continue; }
+        { ApiLog(r->mod, "set_item_pick(%08x, slot %u, %08x): dropped, the item's entry is gone or the store is full", r->weapon, r->slot, r->item); continue; }
         uint32_t t = WpTemplate(entry), shown;
         memcpy(&shown, entry + 8, 4);
         g_wpEquip(*(uint8_t**)(game + WP_MANAGER) + WP_STORE, r->weapon, r->item, r->slot, t, 1);
-        ApiLog(r->mod, "set_weapon_pick: weapon %08x slot %u loads item %08x (template %u%s)", r->weapon, r->slot, r->item, t + 1,
-            shown < WP_TEMPLATES ? "" : "; the weapon showed the game's defaults");
+        ApiLog(r->mod, "set_item_pick: item %08x slot %u loads %08x (template %u%s%s)", r->weapon, r->slot, r->item, t + 1,
+            shown < WP_TEMPLATES ? "" : "; it showed the game's defaults", r->create ? "; a new entry" : "");
     }
 }

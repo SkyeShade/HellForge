@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 25
+#define HF_MOD_SDK_VERSION 22
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -131,9 +131,9 @@ typedef struct HfWeapon
      * spray (a flamethrower, the Sterilizer: a SprayWeaponComponentData record): a spray has no shared settings row,
      * so the weapon gets that record of its own with the damage in it (docs/modding/content.md "Sprays"). */
     uint32_t spray_damage;
-    /* SDK 25: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
+    /* SDK 22: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
      * of one (its id, the thin hash of its name). It becomes the weapon's default in that slot and the slot becomes one
-     * the player may change, so set_weapon_pick can load another. Its delta sets the projectile, over `projectile`. 0:
+     * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
      * none (a weapon with a projectile of its own then has no ammunition). */
     uint32_t ammunition;
 } HfWeapon;
@@ -1705,47 +1705,50 @@ typedef struct HfApi
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
      * (may be NULL) gets the menu state on top (HF_MENU_ARMORY, HF_MENU_CUSTOMIZE, 0 when none reads). Any thread. */
     uint32_t (*armory_weapon)(HfMod* mod, uint32_t* menu);
-    /* ---- SDK 22: a mod's own text and tabs (docs/modding/ui.md; check hf->size) --------------------------------- */
+    /* ---- SDK 22: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
     /* A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a
      * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new
      * text for it takes the old one's place. A mod has room for 128 keys. Any thread. */
     uint32_t (*add_text)(HfMod* mod, const char* key, const char* text);
-    /* Adds label after the vanilla labels of one of the Armory's tab lists (HF_ARMORY_TABS_...); a click or Q/E reaches
-     * it as the game's own. The game's select is not run for it: the page keeps what it showed, for the mod to change.
-     * on_select runs on the game thread, selected 1 when picked, 0 when another tab is or the Armory closes. Any
-     * thread. Its handle (1 and up), or 0 refused (the mod's log says why: no room on the bar, or another game build).
-     * A tab is not shown either when the Armory's code is not the reviewed one: that shows once the game has loaded,
-     * and the mod's log then says so. A mod's tabs go when it is taken out. */
-    uint32_t (*add_armory_tab)(HfMod* mod, uint32_t list, const char* label, HfArmoryTabCallback on_select, void* user);
-    /* ---- SDK 23: vanilla stratagems in the selection screen (docs/modding/content.md; check hf->size) ----------- */
-    /* Lists a vanilla stratagem (HF_STRATAGEM_..., types 1 .. 149) under a selection heading (add_stratagem_category's
-     * handle) at selection_order, as HfStratagem's fields do for a mod's own. UI only: its HUD and ping colours stay.
-     * A vanilla heading with nothing left under it is hidden. Call it from hellforge_mod_init. 0 done, 1 refused (the
-     * mod's log says why: not a vanilla type or a handle, or another mod placed it elsewhere). */
-    int (*place_stratagem)(HfMod* mod, uint32_t type, uint32_t selection_category, int32_t selection_order);
+    /* Answers one of the game's own text ids (a label, a tip, a description) with text, in every language, from now on.
+     * Same table and room as add_text's; another mod's later set_text of the id takes its place. Any thread. 0 done, 1
+     * refused (the mod's log says why). */
+    int (*set_text)(HfMod* mod, uint32_t id, const char* text);
+    /* Adds label after the vanilla labels of one of the game's tab bars (HF_MENU_TABS_...: the Armory's four lists, the
+     * Loadout, the Space Station, the customize screen, the Info Terminal); a click or Q/E reaches it as the game's
+     * own. The game's select is not run for it: the screen keeps what it showed, for the mod to change. on_select runs
+     * on the game thread, selected 1 when picked, 0 when another tab is or the screen closes. Any thread. Its handle (1
+     * and up), or 0 refused (the mod's log says why: no room on the bar, or another game build). A tab is not shown
+     * either when the menus' code is not the reviewed one: that shows once the game has loaded, and the mod's log then
+     * says so. A mod's tabs go when it is taken out. */
+    uint32_t (*add_menu_tab)(HfMod* mod, uint32_t bar, const char* label, HfMenuTabCallback on_select, void* user);
+    /* Lists a stratagem under a selection heading (add_stratagem_category's handle) at selection_order, as
+     * HfStratagem's fields do for a mod's own: a vanilla one by its type (HF_STRATAGEM_..., 1 .. 149; name NULL), or
+     * another mod's by its name (type 0; as its add_stratagem gave it, such as "giblett/amw20_apex/apex"), which
+     * applies only where that mod adds it and leaves its selection_category 0, and does nothing when it is not
+     * installed. UI only: HUD and ping colours stay. A vanilla heading with nothing left under it is hidden. Call it
+     * from hellforge_mod_init. 0 done, 1 refused (the mod's log says why: neither or both of type and name, not a
+     * handle, or placed elsewhere). */
+    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category,
+                           int32_t selection_order);
     /* Gives a vanilla stratagem (types 1 .. 149) the icon of that resource name, as HfStratagem.icon: a data spec icon
      * of the mod's, in the stratagem icons archive. The selection screen and the HUD show it; mod stratagems copying it
      * keep the game's icon unless they name one. An icon named but not built crashes the game. Call it from
      * hellforge_mod_init. 0 done, 1 refused (the mod's log says why: another mod gave it a different icon). */
     int (*set_stratagem_icon)(HfMod* mod, uint32_t type, const char* icon);
-    /* ---- SDK 24: other mods' stratagems in the selection screen (docs/modding/content.md; check hf->size) -------- */
-    /* Lists another mod's stratagem, by its name (as its add_stratagem gave it, such as "giblett/amw20_apex/apex"),
-     * under a selection heading at selection_order, as place_stratagem does for a vanilla one. It applies only where
-     * that mod adds the stratagem and leaves its selection_category 0; nothing happens when it is not installed. Call
-     * it from hellforge_mod_init. 0 done, 1 refused (the mod's log says why: not a handle, or placed elsewhere). */
-    int (*place_mod_stratagem)(HfMod* mod, const char* name, uint32_t selection_category, int32_t selection_order);
-
-    /* ---- SDK 25: a weapon's customization picks (docs/modding/content.md; check hf->size) ---------------------- */
-    /* The item the player has in a slot (1 to 9: 2 optic, 4 muzzle, 5 magazine, 6 ammunition...) of a weapon (its
-     * loadout id), in the template the armory shows; 0 for none, or before the game has the player's customizations. */
-    uint32_t (*weapon_pick)(HfMod* mod, uint32_t weapon, uint32_t slot);
-    /* Puts an item in a weapon's slot as the armory's customize screen does: saved with the player's customizations
-     * and sent with the loadout, so friends' games build the weapon alike. Any time: in a mission, the weapon in hand
-     * is not rebuilt; the pick shows when the game next builds it. The item must be for that slot, and an attachment
-     * must be offered on the weapon. A game item must be the weapon's default there, or one the weapon offers in a slot
-     * the player may change. Made on the game thread: weapon_pick shows it a frame later. 0 queued, 1 refused (the
-     * mod's log says why). */
-    int (*set_weapon_pick)(HfMod* mod, uint32_t weapon, uint32_t slot, uint32_t item);
+    /* The item the player has in a slot (1 to 9: 2 optic, 3 paint, 4 muzzle, 5 magazine, 6 ammunition...) of an item
+     * (its loadout id: a weapon, or a card such as a pack's), in the template the armory shows; 0 for none, or before
+     * the game has the player's customizations. */
+    uint32_t (*item_pick)(HfMod* mod, uint32_t item, uint32_t slot);
+    /* Puts pick in an item's slot as the armory's customize screen does: saved with the player's customizations, and
+     * for a primary or secondary sent with the loadout, so friends' games build the weapon alike. The pick must be for
+     * that slot, and an attachment must be offered on the weapon. A game item must be the weapon's default there, or
+     * one the weapon offers in a slot the player may change. An item with no customization record (a pack's or
+     * emplacement's card) takes a paint only: a game paint or a mod's pattern, in slot 3. An item the game keeps no
+     * picks for gets an entry of its own, kept on this machine (not sent with the loadout); a vanilla support weapon is
+     * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
+     * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
+    int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

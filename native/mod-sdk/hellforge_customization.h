@@ -22,7 +22,7 @@ typedef struct HfAttachment
     /* The weapons offering it: loadout ids add_weapon returned (up to 16). Their base must take the base item's slot. */
     const uint32_t* weapons;
     uint32_t weapon_count;
-    /* SDK 25: values its deltas write on the weapon's records in place of the base's, or as well: HF_SET-style entries
+    /* SDK 22: values its deltas write on the weapon's records in place of the base's, or as well: HF_SET-style entries
      * (HF_FIELD and a value), ended by one with no component, up to HF_ATTACHMENT_SETS. An ammunition copy names the
      * projectile it loads this way. NULL keeps the base's deltas. */
     const struct HfSet* set;

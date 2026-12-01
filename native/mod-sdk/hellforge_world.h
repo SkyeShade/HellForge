@@ -82,12 +82,16 @@ typedef struct HfFoundEntity
 #define HF_MENU_ARMORY 2u     /* the Armory: its weapon tabs' grids, with CUSTOMIZE and EQUIP */
 #define HF_MENU_CUSTOMIZE 33u /* the armory's customize screen of one weapon */
 
-/* add_armory_tab's lists (SDK 22): the Armory's one tab bar shows one of them at a time. A bar holds 8 labels. */
-#define HF_ARMORY_TABS_CATEGORIES 0u /* the overview's categories (5 vanilla labels): weapons first */
-#define HF_ARMORY_TABS_WEAPONS 1u    /* the weapons page: PRIMARY, SECONDARY, THROWABLE */
-#define HF_ARMORY_TABS_ARMOUR 2u     /* the second category's page (3 vanilla labels): helmet, armour, cape */
-#define HF_ARMORY_TABS_COSMETICS 3u  /* the third category's page (6 vanilla labels) */
-typedef void (*HfArmoryTabCallback)(HfMod* mod, uint32_t tab, int selected, void* user);
+/* add_menu_tab's bars (SDK 22). Each bar holds 8 labels; the Armory's one bar shows one of its four lists at a time. */
+#define HF_MENU_TABS_ARMORY_CATEGORIES 0u /* the Armory's overview categories (5 vanilla labels): weapons first */
+#define HF_MENU_TABS_ARMORY_WEAPONS 1u    /* the Armory's weapons page: PRIMARY, SECONDARY, THROWABLE */
+#define HF_MENU_TABS_ARMORY_ARMOUR 2u     /* the Armory's second category's page (3 vanilla labels): helmet, armour, cape */
+#define HF_MENU_TABS_ARMORY_COSMETICS 3u  /* the Armory's third category's page (6 vanilla labels) */
+#define HF_MENU_TABS_LOADOUT 4u           /* the mission loadout screen (1 or 2 vanilla labels) */
+#define HF_MENU_TABS_SPACE_STATION 5u     /* the Democracy Space Station (3 vanilla labels) */
+#define HF_MENU_TABS_CUSTOMIZE 6u         /* the armory's customize screen of one weapon (2 vanilla labels) */
+#define HF_MENU_TABS_INFO_TERMINAL 7u     /* the ship's Info Terminal (1 vanilla label) */
+typedef void (*HfMenuTabCallback)(HfMod* mod, uint32_t tab, int selected, void* user);
 
 /* A new ability (SDK 7, add_ability), moved here from hellforge_mod.h: a vanilla ability HellForge holds hold_seconds
  * before it runs, with sounds of its own (Wwise events heard near the entity; package holds their bank), under an id of

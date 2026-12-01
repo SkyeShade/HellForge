@@ -39,7 +39,7 @@ Item keys, types, the vanilla sections' order, disabled flags, selection handlin
 existing native path. The rows themselves are not written: StratagemInfo `+0xB8` keeps a vanilla category, because
 other consumers use it for HUD and ping presentation, and `+0x188` keeps the base's value.
 
-### Vanilla stratagems (SDK 23)
+### Vanilla stratagems (SDK 22)
 
 `place_stratagem` keeps a `{heading, order}` per vanilla type (1 to 149), and `StratagemSelectionPlace` answers for
 vanilla and mod types alike. The sort wrapper and the counts both go through it, so a placed vanilla stratagem leaves

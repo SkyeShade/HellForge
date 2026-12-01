@@ -1,9 +1,9 @@
-# How attachment values and weapon picks work
+# How attachment values and item picks work
 
 <!-- diataxis: explanation -->
 
 This page is for people working on HellForge itself. It explains how an attachment gets values of its own and how
-`set_weapon_pick` puts an item in a weapon's slot. The mod's side is in
+`set_item_pick` puts a pick in an item's slot. The mod's side is in
 [modding/content.md](modding/content.md#ammunition-of-your-own).
 
 ## An attachment's values
@@ -18,11 +18,11 @@ An attachment is a copy of a vanilla item whose entity deltas are copied under i
 
 The grown storage is measured with these writes first, so a copy with values never writes past its arrays.
 
-## Weapon picks
+## Item picks
 
 The game keeps the player's customizations in its ItemCustomizationManager (game.dll+0x347CEF8, +0x178A4EC). It holds
-512 entries of 0x94 bytes: the weapon's id, a state, the template the Armory shows (`CYCLE WEAPON CONFIG`), and three
-templates of ten picks, one for each slot number.
+512 entries of 0x94 bytes. Each has the item's id, a kind (+0x4: 0 primary, 1 secondary, 3 other) and the template
+the Armory shows (`CYCLE WEAPON CONFIG`). Three templates of ten picks follow, one pick for each slot number.
 
 | Piece | game.dll | Use |
 | --- | --- | --- |
@@ -30,15 +30,20 @@ templates of ten picks, one for each slot number.
 | The loadout push | 0x1034180 | the record's loadout at +0x38 and the send that tells the other machines |
 | The customize screen's reads | 0x1493770, 0x1494590 | read the same entries, so the screen shows a mod's pick |
 
-- `set_weapon_pick` only queues a request. The game thread makes it through EquipCustomizationItem, so the pick takes
+- `set_item_pick` only queues a request. The game thread makes it through EquipCustomizationItem, so the pick takes
   the game's own path to the save and the loadout.
 - Requests are taken in any game state. EquipCustomizationItem itself does not check the state; in a mission it
   changes the saved pick and the loadout, not the weapon already built.
-- EquipCustomizationItem checks neither the weapon's slots nor what it offers. So `set_weapon_pick` takes a game item
+- EquipCustomizationItem checks neither the weapon's slots nor what it offers. So `set_item_pick` takes a game item
   only as the weapon's default of the slot (component 271, +0x00), or in a slot its record lists (+0x50) when the
   catalogue has the item as the weapon's child.
 - EquipCustomizationItem's first bytes are pinned; with other bytes the calls stay off and the log says so.
 - A weapon with no template yet (the game's defaults, -1) gets the pick in its first template.
+- An item with no customization record takes only a paint in slot 3: a game paint or a mod's pattern. Packs' and
+  emplacements' cards are such items, found through their loadout entry; no record lists what else they offer.
+- An item with no entry gets one: the first free entry (id 0) takes the item's id and kind 3, on the game thread,
+  before the pick. Kind 3 is not sent with the loadout, so such a pick stays on this machine. A vanilla support
+  weapon (loadout type 2) is refused one: with an entry, its hellpod gives no pickup prompt.
 
 ## A mod weapon's ammunition
 

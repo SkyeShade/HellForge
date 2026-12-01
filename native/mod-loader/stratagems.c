@@ -712,7 +712,7 @@ static const char* StratagemFillRows(uint8_t* table)
     return NULL;
 }
 
-/* No stratagems added: done, unless vanilla ones are placed or given icons (SDK 23). Then, once the game has loaded its
+/* No stratagems added: done, unless vanilla ones are placed or given icons (SDK 22). Then, once the game has loaded its
  * rows, the game's own list is used where it is. Its place and its rows are the reviewed build's, so the build and the
  * code that reads the list are checked before a row is written, as they are before the list is moved. */
 static int InstallVanillaOnly(uintptr_t game, int pinsReady)

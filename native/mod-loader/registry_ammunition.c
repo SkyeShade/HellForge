@@ -1,8 +1,8 @@
-/* A mod weapon's ammunition (SDK 25, HfWeapon.ammunition) in its own customization record. Included by registry_load.c,
+/* A mod weapon's ammunition (SDK 22, HfWeapon.ammunition) in its own customization record. Included by registry_load.c,
  * at the end of registry_paints.c (REG_SLOTS_AT). */
 
 /* Its ammunition (HfWeapon.ammunition): the default of the ammunition slot, which joins the slots the player may change
- * so that a pick there (set_weapon_pick) is the weapon's own choice to save and send. 0 when there was no room. */
+ * so that a pick there (set_item_pick) is the weapon's own choice to save and send. 0 when there was no room. */
 static int GiveAmmunition(const Weapon* w, uint8_t* customization)
 {
     uint32_t pairs[REG_DEFAULT_PAIRS * 2], slots[10];

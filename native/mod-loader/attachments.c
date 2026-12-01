@@ -542,13 +542,13 @@ static void AttItemsTick(uintptr_t game, uint32_t count)
 
 static int g_patternCount;                /* patterns.c: unit skins */
 static void PatternsTick(uintptr_t game); /* patterns.c */
-static void WeaponPicksTick(uintptr_t game); /* weapon_picks.c */
+static void ItemPicksTick(uintptr_t game); /* item_picks.c */
 
 /* On the game thread, once the game has its items and entity deltas. */
 static void AttachmentsTick(void)
 {
     uintptr_t game = g_game;
-    if (game != 0) WeaponPicksTick(game);
+    if (game != 0) ItemPicksTick(game);
     if ((g_attachmentCount == 0 && g_patternCount == 0 && g_attExtraCount == 0) || game == 0 || !AttProven(game)) return;
     uint8_t* state = EntityState();
     uint8_t* s = StatePointer(state, ATT_DELTAS);
@@ -681,5 +681,5 @@ static int AttachmentItems(char* text, int n, int size)
 }
 
 #include "attachment_extras.c" /* members added to vanilla attachments' deltas (stats edits) */
-#include "weapon_picks.c" /* SDK 25: a weapon's customization picks, set through the game's own call */
+#include "item_picks.c" /* SDK 22: an item's customization picks, set through the game's own call */
 #include "patterns.c" /* mods' patterns: weapon paints (as attachments) and unit skins */

@@ -277,7 +277,7 @@ static int (*g_liveOnGameThread)(void (*fn)(void*), void* arg) = LiveOnGameThrea
 
 /* ---- what a mod made through the API, taken away ------------------------------------------------------------------- */
 
-static void AtForget(const HfMod* mod); /* armory_tabs.c */
+static void AtForget(const HfMod* mod); /* menu_tabs.c */
 
 /* On the game thread: its game-thread callbacks, listeners, queued actions, shot rules and Armory tabs. */
 static void ForgetOnGameThread(void* arg)
