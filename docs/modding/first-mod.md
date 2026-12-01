@@ -260,7 +260,7 @@ Next, read [How mods run](concepts.md): when your code runs, threads, co-op, loa
 the page for what you want to make:
 
 - new content: `register_entity` with an `HfEntityDef` (a copy of a vanilla entity with its own records and changes),
-  `add_stratagem`, `add_weapon`, `add_behaviour`, `add_stratagem_category`, in [Content](content.md). The examples
+  `add_stratagem`, `add_weapon`, `add_behaviour`, `add_stratagem_category`, `add_booster`, in [Content](content.md). The examples
   `stratagem-compendium` (eleven stratagems, one source file per family, under a selection heading of their own) and
   `stratagem-categories` (headings and their order) show them.
 - number changes without code: the in-game editor (F8) edits values live and saves them into the Local Stats mod, and

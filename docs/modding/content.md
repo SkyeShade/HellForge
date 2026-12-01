@@ -68,6 +68,7 @@ constant is in the [SDK reference](../sdk-reference.md). The calls on this page,
 | `add_attachment` | 17 | an attachment on your weapons | its item id, or 0 | 1,024 |
 | `add_stratagem` | 4 | a stratagem | its type (150 and up), or 0 | 48 |
 | `add_stratagem_category` | 8 | a heading in the selection screen | a handle, or 0 | 28 |
+| `add_booster` | 21 | a booster | its value (22 to 31), or 0 | 10 |
 | `add_behaviour` | 4 | a behaviour | its id (694 and up), or 0 | 8 |
 | `add_ability` | 7 | an ability | its id (2868 and up), or 0 | 8 |
 | `add_difficulty` | 5 | difficulty level 11 | 11, or 0 | one mod |
