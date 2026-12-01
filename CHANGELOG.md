@@ -32,7 +32,7 @@ On `dev`, since 0.5.0-beta.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
 - **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
-  no longer refused while the game has room. Friends' packages leave 64 of them for your own.
+  no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
 
@@ -89,13 +89,13 @@ On `dev`, since 0.5.0-beta.
 - **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
-  the build.
+  the build (#597).
 
 ### For mod makers
 
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
-  found no record ([what it shares](docs/modding/content.md#what-it-shares)).
+  found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
 
 ## 0.5.0-beta (2026-11-18)
 
