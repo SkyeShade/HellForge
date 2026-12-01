@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 20
+#define HF_MOD_SDK_VERSION 21
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -439,6 +439,33 @@ typedef struct HfStratagem
 
 /* HfStratagem.category, beam and flags: HF_CATEGORY_..., HF_BEAM_... and HF_TRAIT_... (hellforge_content.h). */
 
+/* A new booster (SDK 21, add_booster): a row of its own in the game's booster table, which players own and pick in the
+ * loadout like a vanilla booster, with its own name, description and icon. Zero-initialize it and set `size`:
+ *
+ *     HfBooster medic = {sizeof medic};
+ *     medic.base = HF_BOOSTER_VITALITY_ENHANCEMENT;
+ *     medic.name = "my_name/my_mod/field_medic";
+ *     medic.title = "Field Medic Training";
+ *     medic.description = "Stims heal the whole squad around you.";
+ *     uint32_t booster = api->add_booster(mod, &medic);
+ *     // later, in the mission: if (api->booster_active(mod, booster)) ...
+ *
+ * A booster is the squad's, as the game's own are: one player brings it and it is active for every player. Its effect
+ * is the mod's code (booster_active), or with HF_BOOSTER_BASE_EFFECT its base's. */
+#define HF_BOOSTER_BASE_EFFECT 0x1u /* HfBooster.flags: the base's effect applies while it is active, with the base's numbers */
+typedef struct HfBooster
+{
+    uint32_t size;            /* sizeof(HfBooster) */
+    uint32_t base;            /* the vanilla booster it copies (HF_BOOSTER_...): its catalogue item, and its effect with
+                               * HF_BOOSTER_BASE_EFFECT */
+    const char* name;         /* unique: "my_name/my_mod/booster"; its identity (its catalogue item is the name's 32-bit id) */
+    const char* title;        /* the name players see; NULL: the base's */
+    const char* description;  /* NULL: the base's */
+    uint64_t icon;            /* a sprite of the game's texture atlases (mappings/hud-icons.json: a booster's, stratagem's or
+                               * weapon's), 0: the base's */
+    uint32_t flags;           /* HF_BOOSTER_... ORed together */
+} HfBooster;
+
 /* A new projectile type (SDK 3, add_projectile): a copy of a vanilla projectile's settings under a type number of its
  * own, so changing it changes no vanilla projectile. Zero-initialize it and set `size`:
  *
@@ -763,7 +790,7 @@ typedef struct HfContent
     uint32_t size;          /* sizeof(HfContent): set by the caller */
     /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
      * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, once they are installed */
+     * HF_KIND_ARC, or (SDK 21) HF_KIND_BOOSTER (its Booster value), once they are installed */
     uint32_t kind;
     uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
     uint64_t base;          /* the vanilla one of its kind it copies */
@@ -1716,6 +1743,14 @@ typedef struct HfApi
     int (*ui_on)(HfMod* mod, int screen, const char* element, HfUiCallback callback, void* user);
     /* Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged). */
     int (*ui_close)(HfMod* mod, int screen);
+
+    /* ---- SDK 21: boosters (check hf->size before calling) ---------------------------------------------------------- */
+    /* Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the
+     * mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits. */
+    uint32_t (*add_booster)(HfMod* mod, const HfBooster* booster);
+    /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
+     * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
+    int (*booster_active)(HfMod* mod, uint32_t booster);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

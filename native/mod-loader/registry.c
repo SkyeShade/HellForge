@@ -180,8 +180,9 @@ typedef struct Weapon
 /* three for each attachment or weapon pattern and one for each unit pattern (attachments.c asserts ATT_MAX and PAT_MAX fit) */
 #define REG_ATTACHMENT_TEXTS (1024 * 3 + 128)
 typedef struct ModText { uint32_t id; char* text; } ModText;
-/* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most */
-#define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99)
+/* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most, and two for
+ * each booster (boosters.c: its title and description), 10 at most */
+#define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99 + 2 * 10)
 static ModText* g_texts;
 static StableArray g_textStore = {NULL, sizeof(ModText), REG_TEXT_CEILING, 0};
 static int g_textCount;
@@ -417,6 +418,7 @@ static uint32_t g_gameItems, g_gamePackages;
 
 static int StratagemItems(char* text, int n, int size, int first);
 static int DifficultyItems(char* text, int n, int size, int first);
+static int BoosterItems(char* text, int n, int size, int first); /* boosters.c */
 
 /* <session>/<name>, created anew for writing. */
 static HANDLE CreateSessionFile(const wchar_t* name)
@@ -462,13 +464,14 @@ static int RegisteredItemsText(char* text, int size)
     int before = n;
     n = StratagemItems(text, n, size, listed == 0);
     n = DifficultyItems(text, n, size, listed == 0 && n == before);
+    n = BoosterItems(text, n, size, listed == 0 && n == before);
     n += snprintf(text + n, size - n, "]");
     n = AttachmentItems(text, n, size);
     n = PatternItems(text, n, size);
     return n + snprintf(text + n, size - n, "}\n");
 }
 
-/* Every weapon, stratagem and difficulty mods registered, for the backend (RegisteredItems.cs). The text grows until all
+/* Every weapon, stratagem, difficulty and booster mods registered, for the backend (RegisteredItems.cs). The text grows until all
  * of it fits: a fixed 16 KiB stopped, unsaid, at about 150 weapons, and the backend never heard of the rest or of any
  * stratagem. */
 static void WriteRegisteredItems(void)
