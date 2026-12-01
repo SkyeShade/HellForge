@@ -143,6 +143,21 @@ static int ManagerHeader(void)
     return 1;
 }
 
+/* The native stop may change the entity or its storage. Read the update byte only if the same
+ * manager, backing tables and entity still occupy the inspected slot. */
+int EcsReadStoppedUpdate(const EcsUnit* unit, uint8_t* out)
+{
+    if (unit->corpse || r.corpse || unit->manager != r.manager || unit->index >= r.count ||
+        vpm_game_u64(ECS_MODE_SLOT_RVA) != r.mode_slot || vpm_game_u64(RAGDOLL_SLOT_RVA) != r.manager ||
+        !EcsSame(&r.globals))
+        return 0;
+    uint64_t current;
+    uint8_t header[24];
+    return vpm_read_u64(r.entities + (uintptr_t)unit->index * 8u, &current) && current == unit->address &&
+        vpm_read(unit->address, header, sizeof header) && EcsU32(header + 8) == unit->id &&
+        EcsU32(header + 12) == unit->unit && vpm_read_u8(unit->update_address, out);
+}
+
 /* ---- the budget -------------------------------------------------------------------------------------------------- */
 
 /* The clock is read every CLOCK_EVERY visited entries and after every inspection, and only once the poll's first

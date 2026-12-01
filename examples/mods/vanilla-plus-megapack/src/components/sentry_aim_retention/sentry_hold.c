@@ -22,10 +22,11 @@ static int ReadEquals(uintptr_t address, const void* bytes, size_t size)
 
 static int ReadU32Equals(uintptr_t address, uint32_t value) { return ReadEquals(address, &value, 4); }
 
-/* A plain store. checked: the caller verified the range this check; otherwise it is checked first (api.write). */
+/* A plain store: prior checks do not establish the current permission after native calls. */
 static int Store(uintptr_t address, const void* bytes, size_t size, int checked)
 {
-    if (!checked && !sar_writable(address, size)) return 0;
+    (void)checked;
+    if (!sar_writable(address, size)) return 0;
     memcpy((void*)address, bytes, size);
     return 1;
 }
@@ -112,11 +113,13 @@ static int ReleaseAxis(int* owned, const SarRow* s, uint32_t offset, SarSpeedFn 
     uint8_t current[4];
     float speed;
     if (!*owned) return 1;
+    if (!sar_matches(s->guards, s->guard_count)) { *owned = 0; return 1; }
     if (!sar_load(s->control_address + offset, current, 4)) return 0;
     if (memcmp(current, kZero, 4) == 0)
     {
         memcpy(&speed, saved, 4);
         setter((void*)s->entity, speed);
+        if (!sar_matches(s->guards, s->guard_count)) { *owned = 0; return 1; }
         if (!ReadEquals(s->control_address + offset, saved, 4)) return 0;
     }
     *owned = 0;
@@ -127,11 +130,13 @@ static int ReleaseAxis(int* owned, const SarRow* s, uint32_t offset, SarSpeedFn 
 static int ReleaseFlag(SarLease* lease, const SarRow* s)
 {
     uint8_t current[4];
+    if (!sar_matches(s->guards, s->guard_count)) { lease->flag = 0; return 1; }
     if (!sar_load(s->flags_address, current, 4)) return 0;
     uint32_t flags = sar_u32(current);
     if (flags & 2u)
     {
         sar_natives()->retention(NULL, s->id, 2, 0);
+        if (!sar_matches(s->guards, s->guard_count)) { lease->flag = 0; return 1; }
         if (!ReadU32Equals(s->flags_address, flags & ~2u)) return 0;
     }
     lease->flag = 0;
@@ -172,12 +177,15 @@ static int HoldControls(const SarRow* s, SarLease* lease, const char** why)
 {
     const SarNatives* n = sar_natives();
     n->retention(NULL, s->id, 2, 1);
+    if (!sar_matches(s->guards, s->guard_count)) return Fail(why, "hold_identity_changed");
     if (!ReadU32Equals(s->flags_address, 2)) return Fail(why, "hold_flag_failed");
     lease->horizontal = 1;
     n->horizontal((void*)s->entity, 0.0f);
+    if (!sar_matches(s->guards, s->guard_count)) return Fail(why, "hold_identity_changed");
     if (!ReadEquals(s->control_address + 8, kZero, 4)) return Fail(why, "hold_speed_failed");
     lease->vertical = 1;
     n->vertical((void*)s->entity, 0.0f);
+    if (!sar_matches(s->guards, s->guard_count)) return Fail(why, "hold_identity_changed");
     if (!ReadEquals(s->control_address + 12, kZero, 4)) return Fail(why, "hold_speed_failed");
     return 1;
 }

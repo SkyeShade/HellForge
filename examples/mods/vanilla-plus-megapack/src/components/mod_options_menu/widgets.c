@@ -98,11 +98,23 @@ int mom_ensure_mods_tab(uintptr_t screen)
     uint32_t current = mom_get32(bar + MOM_TAB_CURRENT);
     uint32_t labels[NATIVE_TABS + 1];
     if (current >= NATIVE_TABS || !NativeTabs(bar, labels)) return 0;
+    uintptr_t button = bar + TAB_STRIDE * current;
+    uintptr_t live = 0;
+    const size_t stateSize = TAB_BUTTON_ACTIVE + 1u - TAB_BUTTON_STATE;
+    if (mom_escape_menu(&live) != MOM_MENU_OPEN || live != screen ||
+        !vpm_writable(button + TAB_BUTTON_STATE, stateSize)) return 0;
     labels[MOM_MODS_TAB] = MOM_TEXT_TEMPLATE;
     mom_native.set_tab_labels(bar, labels, (int)NATIVE_TABS + 1);
-    uintptr_t button = bar + TAB_STRIDE * current;
-    mom_put32(button + TAB_BUTTON_STATE, 3);
-    mom_put8(button + TAB_BUTTON_ACTIVE, 1);
+    uint32_t countAfter, labelAfter, currentAfter;
+    if (mom_escape_menu(&live) != MOM_MENU_OPEN || live != screen ||
+        !vpm_read_u32(bar + TAB_COUNT, &countAfter) || countAfter != NATIVE_TABS + 1 ||
+        !vpm_read_u32(bar + TAB_LABELS + 4u * MOM_MODS_TAB, &labelAfter) || labelAfter != MOM_TEXT_TEMPLATE) return 0;
+    if (vpm_read_u32(bar + MOM_TAB_CURRENT, &currentAfter) && currentAfter == current &&
+        vpm_writable(button + TAB_BUTTON_STATE, stateSize))
+    {
+        mom_put32(button + TAB_BUTTON_STATE, 3);
+        mom_put8(button + TAB_BUTTON_ACTIVE, 1);
+    }
     mom_show_text(title, mom.modsTitle);
     if (!mom.modsTabLogged)
     {
@@ -120,7 +132,7 @@ static uintptr_t CategoryButton(uintptr_t content, uint32_t index)
 /* Each button shows its category (or the page control), button 0 the empty text when there is none; the others hide. */
 void mom_label_categories(const MomView* view)
 {
-    for (uint32_t i = 0; i < MOM_CATEGORIES; i++)
+    for (uint32_t i = 0; i < MOM_STOCK_CATEGORY_BUTTONS; i++)
     {
         uintptr_t button = CategoryButton(view->content, i);
         const MomCategory* category = i < MOM_MOD_BUTTONS ? view->buttons[i] : NULL;
@@ -136,7 +148,7 @@ void mom_label_categories(const MomView* view)
 
 void mom_restore_categories(uintptr_t content)
 {
-    for (uint32_t i = 0; i < MOM_CATEGORIES; i++)
+    for (uint32_t i = 0; i < MOM_STOCK_CATEGORY_BUTTONS; i++)
     {
         uintptr_t button = CategoryButton(content, i);
         ShowLabel(button + CATEGORY_TEXT, mom_category_labels[i]);

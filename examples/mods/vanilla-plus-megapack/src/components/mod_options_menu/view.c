@@ -261,7 +261,7 @@ void mom_enter_view(uintptr_t screen)
     view->content = content;
     view->saved = shown < MOM_MOD_BUTTONS ? shown : 0;
     view->described = MOM_DESCRIBED_NEVER;
-    view->values = vpm_option_revision();
+    view->values = mom_values_revision();
     mom_values_seen(); /* the new page shows every value */
     ListMods(view);
     /* The game's tab switch hid every content; MODS shows the OPTIONS content, which the screen feeds input while its
@@ -270,7 +270,7 @@ void mom_enter_view(uintptr_t screen)
     mom_native.set_content_hidden(content, 0, 1);
     /* The escape menu's init only marks its layout dirty, and the first visual pass of an open places the category
      * buttons visible then. A button MODS hides in that pass keeps (0, 0) until the menu opens again, so after GAME,
-     * straight to MODS, then OPTIONS, those buttons drew over GAMEPLAY (reported 2026-10-18). The native column is laid
+     * straight to MODS, then OPTIONS, a button can overlap GAMEPLAY. The native column is laid
      * out first, all nine buttons visible; a button laid out once keeps its place while hidden. */
     mom_native.options_visual(content, 0);
     mom_label_categories(view);
@@ -290,7 +290,7 @@ void mom_leave_view(MomView* view)
     mom_put8(content + UNAPPLIED, 0);
     mom_release_description(content);
     mom_restore_categories(content);
-    if (shown >= MOM_MOD_BUTTONS) shown = MOM_CATEGORIES; /* no panel to deactivate */
+    if (shown >= MOM_MOD_BUTTONS) shown = MOM_STOCK_CATEGORY_BUTTONS; /* no panel to deactivate */
     mom_select_category(content, shown, view->saved);
     mom.hasView = 0;
     vpm_settings_save_now(); /* as the Lua's leave_view: a value set from code while the tab was open */
@@ -316,13 +316,13 @@ static void RefreshView(MomView* view)
  * revision moved; after the player's own apply nothing differs (mom_apply_pending). lint: per-frame */
 static void ShowSetValues(MomView* view)
 {
-    static uint8_t changed[MOM_MAX_OPTIONS];
-    view->values = vpm_option_revision();
+    static uint8_t changed[MOM_MAX_KEYS];
+    view->values = mom_values_revision();
     if (mom_values_set(changed) == 0) return;
     for (int i = 0; view->hasPage && i < view->page.count; i++)
     {
         MomEntry* entry = &view->page.entries[i];
-        if (entry->item->option != NULL && changed[entry->item->key]) mom_apply_value(entry, mom_applied(entry->item));
+        if (entry->item->key >= 0 && changed[entry->item->key]) mom_apply_value(entry, mom_applied(entry->item));
     }
 }
 
@@ -344,6 +344,6 @@ void mom_maintain_view(MomView* view)
     }
     else if (!mom_page_intact(view))
         (void)mom_build_page(view, current);
-    if (view->values != vpm_option_revision()) ShowSetValues(view);
+    if (view->values != mom_values_revision()) ShowSetValues(view);
     if (view->hasPage) mom_poll_page(view);
 }

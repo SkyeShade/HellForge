@@ -271,11 +271,21 @@ static const char* FindHelldiver(Kept* k)
     return why;
 }
 
+/* A live inventory can replace one of its backing arrays while keeping its own address and lookup index. */
+static int InventoryStill(const Kept* k)
+{
+    if ((uintptr_t)vpm_game_u64(INVENTORY_RVA) != k->inventory) return 0;
+    uintptr_t rows = vpm_ptr(k->inventory + INVENTORY_ROWS);
+    if (rows == 0 || rows + ROW_SIZE * (uintptr_t)k->row_index != k->row) return 0;
+    uintptr_t identities = vpm_ptr(k->inventory + INVENTORY_IDENTITIES);
+    return identities != 0 && vpm_ptr(identities + 8u * (uintptr_t)k->row_index) == k->address;
+}
+
 /* Whether the kept resolution still holds: the same avatar entry and record, and the same inventory row. */
 static int StillValid(const Kept* k)
 {
     uint32_t index = 0;
-    return vpm_avatar_still(&k->avatar) && (uintptr_t)vpm_game_u64(INVENTORY_RVA) == k->inventory &&
+    return vpm_avatar_still(&k->avatar) && InventoryStill(k) &&
            vpm_lookup(k->inventory + INVENTORY_MAP, k->avatar_id, 65536u, &index) && index == k->row_index;
 }
 
@@ -446,7 +456,7 @@ static const char* Verified(VpmComponent* self, uint32_t shield, Row* row)
 {
     const char* why = Resolve(self);
     if (why != NULL) return why;
-    if (!ReadRow(s.kept.row, row)) return "inventory row unreadable";
+    if (!InventoryStill(&s.kept) || !ReadRow(s.kept.row, row)) return "inventory row changed or unreadable";
     if (row->backpack != shield) return "the backpack changed";
     uint32_t kind = 0;
     int one_handed = 0;
@@ -529,7 +539,7 @@ static void Restow(VpmComponent* self, uint32_t shield, int inside)
 static int KeyPressed(void)
 {
     uint32_t bits = 0;
-    if (!vpm_read_u32(s.kept.key, &bits)) return 0;
+    if (!vpm_avatar_still(&s.kept.avatar) || !vpm_read_u32(s.kept.key, &bits)) return 0;
     uint32_t before = s.key_bits;
     s.key_bits = bits;
     return before == 0 && bits > 0 && bits < POSITIVE_INFINITY_BITS;
@@ -555,11 +565,11 @@ static void Check(VpmComponent* self)
 static void Watch(VpmComponent* self)
 {
     Row row;
-    int readable = ReadRow(s.kept.row, &row);
+    int readable = InventoryStill(&s.kept) && ReadRow(s.kept.row, &row);
     if (s.has_backpack && (!readable || row.backpack != s.backpack))
     {
         if (Resolve(self) != NULL) { Forget(self, "the Helldiver is gone"); return; }
-        readable = ReadRow(s.kept.row, &row);
+        readable = InventoryStill(&s.kept) && ReadRow(s.kept.row, &row);
     }
     if (!readable) { Forget(self, "the inventory row went away"); return; }
     if (s.has_pending) CheckMove(self, row.held, row.mode);
@@ -588,7 +598,7 @@ static void Step(VpmComponent* self, float dt)
 static void AfterRedraw(void* unused)
 {
     Row row;
-    if (!s.toggled || !s.has_kept || !s.shield || !ReadRow(s.kept.row, &row)) return;
+    if (!s.toggled || !s.has_kept || !s.shield || !InventoryStill(&s.kept) || !ReadRow(s.kept.row, &row)) return;
     if (row.backpack == s.backpack && row.held == row.backpack) Restow(s.self, row.backpack, 1);
 }
 

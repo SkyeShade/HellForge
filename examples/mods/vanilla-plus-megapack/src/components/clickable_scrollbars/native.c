@@ -80,27 +80,22 @@ static uint64_t Vector(double x, double y)
     return bits;
 }
 
-/* memory.lua write_f32: a bounded store into the owner the same frame re-validated. */
-static int StoreF32(uintptr_t address, double value)
-{
-    if (value != value || cs_abs(value) > CS_MAX_PIXELS) return 0;
-    float stored = (float)value;
-    memcpy((void*)address, &stored, sizeof stored);
-    return 1;
-}
-
 /* lint: per-frame */
-static int ApplyGrid(uintptr_t grid, const CsModel* model, double value, const char** reason)
+static int ApplyGrid(const CsBridge* bridge, const CsModel* model, double value, const char** reason)
 {
-    /* the flag lies inside the row-table block this frame's model read checked */
-    if (*(volatile const uint8_t*)(grid + GRID_ANIMATION + 2) != 0) g_calls.stop((void*)(grid + GRID_ANIMATION));
-    g_calls.scroll((void*)(grid + CS_GRID_BAR), (float)value);
-    if (!StoreF32(grid + CS_GRID_SCROLL, value * model->span))
+    uintptr_t grid = bridge->grid, offset = grid + CS_GRID_SCROLL;
+    float stored = (float)(value * model->span);
+    uint8_t animating;
+    *reason = "scroll write refused";
+    if (!vpm_writable(offset, sizeof stored) || !vpm_read(grid + GRID_ANIMATION + 2, &animating, sizeof animating)) return 0;
+    if (animating != 0)
     {
-        g_calls.scroll((void*)(grid + CS_GRID_BAR), (float)model->value);
-        *reason = "scroll write refused";
-        return 0;
+        g_calls.stop((void*)(grid + GRID_ANIMATION));
+        if (!cs_unchanged(&bridge->tape)) return 0;
     }
+    g_calls.scroll((void*)(grid + CS_GRID_BAR), (float)value);
+    if (!cs_unchanged(&bridge->tape) || !vpm_writable(offset, sizeof stored)) return 0;
+    memcpy((void*)offset, &stored, sizeof stored);
     g_calls.solve((void*)grid);
     return 1;
 }
@@ -122,7 +117,7 @@ int cs_apply(const CsBridge* bridge, const CsModel* model, double value, double*
         g_calls.scroll((void*)bridge->bar, (float)value);
         g_calls.position((void*)(bridge->grid + CS_OPTIONS_CONTENT), Vector(0, value * model->span));
     }
-    else if (!ApplyGrid(bridge->grid, model, value, reason))
+    else if (!ApplyGrid(bridge, model, value, reason))
         return 0;
     *written = value;
     return 1;

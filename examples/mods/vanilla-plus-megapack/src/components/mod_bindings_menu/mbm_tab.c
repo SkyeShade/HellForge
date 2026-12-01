@@ -75,7 +75,9 @@ static struct
     float built_age;
     uintptr_t checked_screen;
     int screen_writable, title_logged, tab_known;
+    int title_refresh;               /* retained page needs a relabel after reclaiming our title */
     uint32_t last_tab;
+    uint64_t relabel_retry_frame;
     uint32_t row_request[MBM_MAX_ROWS * 3];
     MbmSection sections[MBM_MAX_RECORDS];
 } s_tab;
@@ -114,8 +116,8 @@ int mbm_image_data_writable(uintptr_t address, size_t size)
     return 1;
 }
 
-/* Once native input is ready: the game's list functions, and the pages of every game.dll address this component writes
- * (the Lua checked each write; one check per region here). Both regions are in game.dll's read-write data section, an
+/* Once native input is ready: bind the game's list functions and log readiness of the initial game.dll label pages.
+ * Both regions are in game.dll's read-write data section, an
  * image's pages (copy-on-write until first written): the Lua's own rule (write_memory: committed, read-write or
  * write-copy, no guard), not vpm_writable's, which takes only private memory. */
 void mbm_set_functions(uintptr_t base)
@@ -138,28 +140,32 @@ void mbm_consume(uintptr_t owner, uint32_t action)
 
 static uint64_t* MbmSlot(uint32_t rva) { return (uint64_t*)(mbm.base + rva); }
 
+static void MbmClaimTitle(uint64_t* slot, uint64_t current, uint64_t ours)
+{
+    mbm.title_active = current == ours;
+    if (mbm.title_active) return;
+    if (current != 0)
+    {
+        if (!s_tab.title_logged) vpm_log(mbm.self, "MODS title slot is already in use; leaving localization unchanged.");
+        s_tab.title_logged = 1;
+        return;
+    }
+    if (!mbm_image_data_writable((uintptr_t)slot, sizeof *slot)) return;
+    *slot = ours;
+    mbm.title_active = 1;
+}
+
 /* The MODS title: a game slot pointing at "MODS" while a page shows the tab. */
 void mbm_mods_title(int active)
 {
-    if (mbm.base == 0 || active == mbm.title_active) return;
+    if (mbm.base == 0 || (!active && !mbm.title_active)) return;
+    uint64_t* slot = MbmSlot(MBM_MODS_TITLE_RVA);
     uint64_t current = vpm_game_u64(MBM_MODS_TITLE_RVA);
     uint64_t ours = (uint64_t)(uintptr_t)g_mbmModsText;
-    if (active)
-    {
-        if (current != 0)
-        {
-            if (!s_tab.title_logged) vpm_log(mbm.self, "MODS title slot is already in use; leaving localization unchanged.");
-            s_tab.title_logged = 1;
-            return;
-        }
-        if (!mbm.slots_writable) return;
-        *MbmSlot(MBM_MODS_TITLE_RVA) = ours;
-        mbm.title_active = 1;
-        return;
-    }
+    if (active) { MbmClaimTitle(slot, current, ours); return; }
     /* A slot that cannot be cleared stays tracked and is retried; the buffer lives as long as the DLL. */
-    if (current == ours && !mbm.slots_writable) return;
-    if (current == ours) *MbmSlot(MBM_MODS_TITLE_RVA) = 0;
+    if (current == ours && !mbm_image_data_writable((uintptr_t)slot, sizeof *slot)) return;
+    if (current == ours) *slot = 0;
     mbm.title_active = 0;
 }
 
@@ -167,13 +173,15 @@ void mbm_mods_title(int active)
 uint32_t mbm_claim_label(const char* text)
 {
     for (int i = 0; i < MBM_POOL; i++)
-        if (s_tab.claimed[i] && strcmp(g_mbmClaimText[i], text) == 0) return kMbmLabelPool[i][0];
+        if (s_tab.claimed[i] && strcmp(g_mbmClaimText[i], text) == 0 &&
+            vpm_game_u64(kMbmLabelPool[i][1]) == (uint64_t)(uintptr_t)g_mbmClaimText[i]) return kMbmLabelPool[i][0];
     for (int i = 0; i < MBM_POOL; i++)
     {
         if (s_tab.claimed[i] || vpm_game_u64(kMbmLabelPool[i][1]) != 0) continue;
-        if (!mbm.slots_writable) return 0;
+        uint64_t* slot = MbmSlot(kMbmLabelPool[i][1]);
+        if (!mbm_image_data_writable((uintptr_t)slot, sizeof *slot)) continue;
         snprintf(g_mbmClaimText[i], MBM_TEXT_SIZE, "%s", text);
-        *MbmSlot(kMbmLabelPool[i][1]) = (uint64_t)(uintptr_t)g_mbmClaimText[i];
+        *slot = (uint64_t)(uintptr_t)g_mbmClaimText[i];
         s_tab.claimed[i] = 1;
         return kMbmLabelPool[i][0];
     }
@@ -187,14 +195,19 @@ static uint32_t MbmLabelRva(const MbmRecord* r) { return MBM_ACTION_LABELS_RVA +
 static int MbmWriteActionLabel(MbmRecord* r, uint32_t label)
 {
     int index = mbm_code_index(r->code);
-    uint32_t previous = vpm_game_u32(MbmLabelRva(r));
+    uint32_t rva = MbmLabelRva(r);
+    uint32_t previous = vpm_game_u32(rva);
     if (previous != mbm_dormant[index].label && previous != label && !(s_tab.labeled[index] && previous == s_tab.action_labels[index]))
     {
         vpm_log(mbm.self, "Action label for %s is in use by another mod; leaving it.", r->id);
         return 0;
     }
-    if (previous != label && !mbm.labels_writable) return 0;
-    if (previous != label) *(uint32_t*)(mbm.base + MbmLabelRva(r)) = label;
+    if (previous != label)
+    {
+        uintptr_t at = mbm.base + rva;
+        if (!mbm_image_data_writable(at, sizeof label)) return 0;
+        *(uint32_t*)at = label;
+    }
     s_tab.action_labels[index] = label;
     s_tab.labeled[index] = 1;
     return 1;
@@ -208,9 +221,11 @@ static int MbmReleaseRows(void)
         MbmRecord* r = mbm.order[i];
         int index = mbm_code_index(r->code);
         if (!s_tab.labeled[index]) continue;
-        int ours = vpm_game_u32(MbmLabelRva(r)) == s_tab.action_labels[index];
-        if (!ours || !mbm.labels_writable) { left = 1; continue; }
-        *(uint32_t*)(mbm.base + MbmLabelRva(r)) = mbm_dormant[index].label;
+        uint32_t rva = MbmLabelRva(r);
+        uintptr_t at = mbm.base + rva;
+        int ours = vpm_game_u32(rva) == s_tab.action_labels[index];
+        if (!ours || !mbm_image_data_writable(at, sizeof(uint32_t))) { left = 1; continue; }
+        *(uint32_t*)at = mbm_dormant[index].label;
         s_tab.labeled[index] = 0;
     }
     return left;
@@ -223,8 +238,9 @@ static int MbmReleaseSlots(void)
     {
         if (!s_tab.claimed[i]) continue;
         int ours = vpm_game_u64(kMbmLabelPool[i][1]) == (uint64_t)(uintptr_t)g_mbmClaimText[i];
-        if (ours && !mbm.slots_writable) { left = 1; continue; }
-        if (ours) *MbmSlot(kMbmLabelPool[i][1]) = 0;
+        uint64_t* slot = MbmSlot(kMbmLabelPool[i][1]);
+        if (ours && !mbm_image_data_writable((uintptr_t)slot, sizeof *slot)) { left = 1; continue; }
+        if (ours) *slot = 0;
         s_tab.claimed[i] = 0;
     }
     return left;
@@ -290,7 +306,7 @@ static void MbmAddSection(MbmLayout* layout, const MbmSection* section, uint32_t
             vpm_log(mbm.self, "Native action for %s is not loaded; row omitted.", r->id);
             continue;
         }
-        uint32_t label = mbm_claim_label(r->text);
+        uint32_t label = r->label_id ? r->label_id : mbm_claim_label(r->text);
         if (label != 0) (void)MbmWriteActionLabel(r, label); /* refused: the row keeps its native label */
         MbmAddRow(layout, r->group, r->action, 0);
     }
@@ -346,53 +362,107 @@ static uint32_t MbmWantedTabs(void)
     return more ? MBM_MORE_TAB + 1 : MBM_MODS_TAB + 1;
 }
 
-static int MbmOwnTabCount(uint32_t count)
+/* Same native widget field as Options. Count alone does not identify an owned tab. */
+#define MBM_LIVE_TAB_LABELS 57320u
+static int MbmOwnLabel(uintptr_t bar, uint32_t index, uint32_t label)
 {
-    return count == MBM_NATIVE_TABS || count == MBM_MODS_TAB + 1 || (count == MBM_MORE_TAB + 1 && mbm.extended_count > 0);
+    uint32_t actual;
+    return label != 0 && vpm_read_u32(bar + MBM_LIVE_TAB_LABELS + 4u * index, &actual) && actual == label;
 }
 
-/* The screen object's fields this component stores into, checked writable once per screen object. */
+static int MbmOwnMore(uintptr_t bar)
+{
+    uint32_t label = s_tab.tab_labels[MBM_MORE_TAB];
+    if (!MbmOwnLabel(bar, MBM_MORE_TAB, label)) return 0;
+    for (int i = 0; i < MBM_POOL; i++)
+        if (s_tab.claimed[i] && kMbmLabelPool[i][0] == label &&
+            vpm_game_u64(kMbmLabelPool[i][1]) == (uint64_t)(uintptr_t)g_mbmClaimText[i]) return 1;
+    return 0;
+}
+
+static int MbmOwnSelected(uintptr_t screen, uint32_t tab)
+{
+    if (mbm_active_screen() != screen ||
+        vpm_game_u64(MBM_MODS_TITLE_RVA) != (uint64_t)(uintptr_t)g_mbmModsText) return 0;
+    uintptr_t bar = screen + MBM_TAB_BAR;
+    uint32_t count, current, selected;
+    return vpm_read_u32(bar + MBM_TAB_COUNT, &count) && count <= 8 && count > tab &&
+        vpm_read_u32(bar + MBM_TAB_CURRENT, &current) && current == tab &&
+        vpm_read_u32(screen + MBM_SELECTED_TAB, &selected) && selected == tab &&
+        MbmOwnLabel(bar, MBM_MODS_TAB, MBM_MODS_TITLE_ID) &&
+        (tab == MBM_MODS_TAB || (tab == MBM_MORE_TAB && MbmOwnMore(bar)));
+}
+
+/* Check the screen fields before each mutation; an address can outlive its mapping. */
 static int MbmScreenWritable(uintptr_t screen)
 {
-    if (screen == s_tab.checked_screen) return s_tab.screen_writable;
+    int report = screen != s_tab.checked_screen || s_tab.screen_writable;
     s_tab.checked_screen = screen;
     s_tab.screen_writable = vpm_writable(screen + MBM_TAB_BAR, MBM_ROW_LIST + MBM_ROW_REQUEST + 4u - MBM_TAB_BAR);
-    if (!s_tab.screen_writable) vpm_log(mbm.self, "The binding page is not writable; its tabs are left as they are.");
+    if (!s_tab.screen_writable && report) vpm_log(mbm.self, "The binding page is not writable; its tabs are left as they are.");
     return s_tab.screen_writable;
 }
 
-static void MbmRelabel(uintptr_t bar, uint32_t count, uint32_t wanted, uint32_t current)
+static int MbmRelabel(uintptr_t screen, uint32_t count, uint32_t wanted, uint32_t current, int refresh)
 {
+    uintptr_t bar = screen + MBM_TAB_BAR;
     for (uint32_t i = 0; i < MBM_NATIVE_TABS; i++) s_tab.tab_labels[i] = vpm_game_u32(MBM_TAB_LABELS_RVA + i * 4u);
     s_tab.tab_labels[MBM_MODS_TAB] = MBM_MODS_TITLE_ID;
+    s_tab.relabel_retry_frame = mbm.frame + 60;
+    const uint32_t requested = wanted;
     if (wanted > MBM_MORE_TAB)
     {
-        uint32_t more = mbm_claim_label(mbm.more_text);
-        s_tab.tab_labels[MBM_MORE_TAB] = more != 0 ? more : MBM_MODS_TITLE_ID;
+        s_tab.tab_labels[MBM_MORE_TAB] = mbm_claim_label(mbm.more_text);
+        if (!s_tab.tab_labels[MBM_MORE_TAB]) wanted = MBM_MODS_TAB + 1;
     }
+    /* Do not lose the regular MODS tab if no label can be borrowed for MORE MODS. */
+    if (count == wanted && !refresh) return 1;
     s_tab.set_tab_labels((void*)bar, s_tab.tab_labels, (int)wanted);
-    /* Relabelling resets every button's state: the current tab's selected state goes back, as the page's opener does. */
+    if (mbm_active_screen() != screen) return 0;
+    uint32_t live_count, live_current, live_selected;
+    if (!vpm_read_u32(bar + MBM_TAB_COUNT, &live_count) || live_count != wanted ||
+        !vpm_read_u32(bar + MBM_TAB_CURRENT, &live_current) || live_current != current || current >= live_count ||
+        !vpm_read_u32(screen + MBM_SELECTED_TAB, &live_selected) || live_selected != current ||
+        !MbmOwnLabel(bar, MBM_MODS_TAB, MBM_MODS_TITLE_ID) ||
+        (wanted > MBM_MORE_TAB && !MbmOwnMore(bar)) || !MbmScreenWritable(screen)) return 0;
+    /* Restore the button highlight only if the game kept the same selection. */
     uintptr_t button = bar + MBM_TAB_BUTTON_STRIDE * current;
     *(uint32_t*)(button + MBM_TAB_BUTTON_STATE) = 3;
     *(uint8_t*)(button + MBM_TAB_BUTTON_ACTIVE) = 1;
-    const char* change = count > wanted ? "Removed MORE MODS tab"
+    mbm_mods_title(1);
+    if (!mbm.title_active) return 0;
+    if (wanted == requested) s_tab.relabel_retry_frame = 0;
+    const char* change = refresh ? "Refreshed retained MODS title" : count > wanted ? "Removed MORE MODS tab"
         : wanted > MBM_MORE_TAB ? "Added native MODS tab and MORE MODS tab" : "Added native MODS tab";
     vpm_log(mbm.self, "%s (current tab %u).", change, current);
+    return 1;
 }
 
-/* Adds MODS (and MORE MODS while wanted) to the native tab bar. 1 when the bar shows the tabs it should. */
+/* A foreign fourth tab is untouched. A foreign trailing tab is kept, with our fourth still usable. */
 static int MbmEnsureModsTab(uintptr_t screen)
 {
+    if (mbm_active_screen() != screen) return 0;
     uintptr_t bar = screen + MBM_TAB_BAR;
-    uint32_t count = 0, current = 0, wanted = MbmWantedTabs();
-    if (!vpm_read_u32(bar + MBM_TAB_COUNT, &count)) return 0;
-    if (count == wanted) return 1;
-    if (!MbmOwnTabCount(count)) return 0;
-    if (!vpm_read_u32(bar + MBM_TAB_CURRENT, &current) || current >= count) return 0;
-    if (current >= wanted) return 1;
+    uint32_t count, current, selected, wanted = MbmWantedTabs();
+    if (!vpm_read_u32(bar + MBM_TAB_COUNT, &count) || count < MBM_NATIVE_TABS || count > 8) return 0;
+    if (count > MBM_NATIVE_TABS && !MbmOwnLabel(bar, MBM_MODS_TAB, MBM_MODS_TITLE_ID)) return 0;
+    const int reclaimed = count > MBM_NATIVE_TABS && !mbm.title_active;
     mbm_mods_title(1);
-    if (!mbm.title_active || !MbmScreenWritable(screen)) return 0;
-    MbmRelabel(bar, count, wanted, current);
+    if (reclaimed && mbm.title_active) s_tab.title_refresh = 1;
+    if (!mbm.title_active || !vpm_read_u32(bar + MBM_TAB_CURRENT, &current) || current >= count ||
+        !vpm_read_u32(screen + MBM_SELECTED_TAB, &selected) || selected != current) return 0;
+    if (current >= wanted || count > MBM_MORE_TAB + 1 ||
+        (count == MBM_MORE_TAB + 1 && !MbmOwnMore(bar))) return 1;
+    const int refresh = count == wanted && s_tab.title_refresh;
+    if (count == wanted && !refresh) return 1;
+    if (refresh)
+        for (uint32_t i = 0; i < MBM_NATIVE_TABS; i++)
+            if (!MbmOwnLabel(bar, i, vpm_game_u32(MBM_TAB_LABELS_RVA + i * 4u))) return 1;
+    /* An optional fifth-tab retry must not block an already-owned MODS tab. */
+    if (mbm.frame < s_tab.relabel_retry_frame) return count >= MBM_MODS_TAB + 1;
+    if (!MbmScreenWritable(screen)) return 0;
+    if (!MbmRelabel(screen, count, wanted, current, refresh)) return 0;
+    s_tab.title_refresh = 0;
     return 1;
 }
 
@@ -442,6 +512,7 @@ static int MbmRowsBuilt(uintptr_t listing, const MbmLayout* layout, float second
  * listing once its rows are built (not on the frame it builds them, before the game laid them out), else 0. */
 static uintptr_t MbmFillTab(uintptr_t screen, uint32_t tab, float seconds)
 {
+    if (!MbmOwnSelected(screen, tab)) return 0;
     const MbmLayout* layout = MbmTabLayout(tab);
     if (layout == NULL) return 0;
     uintptr_t listing = screen + MBM_ROW_LIST;
@@ -450,6 +521,7 @@ static uintptr_t MbmFillTab(uintptr_t screen, uint32_t tab, float seconds)
     for (int i = 0; i < layout->count; i++) memcpy(s_tab.row_request + 3 * i, layout->rows[i], 12);
     *(uint32_t*)(listing + MBM_ROW_REQUEST) = (uint32_t)layout->count;
     s_tab.build_rows((void*)listing, s_tab.row_request);
+    if (!MbmOwnSelected(screen, tab) || !MbmScreenWritable(screen)) return 0;
     s_tab.reset_list((void*)listing, (int)MBM_MODS_TAB);
     if (tab == MBM_MODS_TAB) vpm_log(mbm.self, "Filled MODS tab: %d bindings in %d sections.", mbm.order_count, MbmSections());
     else vpm_log(mbm.self, "Filled MORE MODS tab: %d extended bindings.", mbm.extended_count);
@@ -490,10 +562,14 @@ void mbm_page_frame(uintptr_t screen, float seconds)
 /* A frame without a binding page: the page's own state goes (the borrowed labels separately). lint: per-frame */
 void mbm_tab_away(void)
 {
+    s_tab.checked_screen = 0;
+    s_tab.screen_writable = 0;
+    s_tab.relabel_retry_frame = 0;
     s_tab.tab_known = 0;
     s_tab.last_tab = 0;
     s_tab.mods_valid = s_tab.more_valid = 0;
     s_tab.title_logged = 0;
+    s_tab.title_refresh = 0;
     MbmForgetRows();
     mbm_panel_hide("page closed");
     mbm_mods_title(0);

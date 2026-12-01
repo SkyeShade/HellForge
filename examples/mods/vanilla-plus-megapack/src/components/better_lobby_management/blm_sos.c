@@ -55,7 +55,6 @@ static struct
     BlmLobbySetInt set_key;
     BlmContextCache cache;
     uintptr_t confirmed;         /* the SOS object a guarded read confirmed */
-    uintptr_t countdownChecked;  /* the post countdown a page check passed */
     int kept;                    /* a cancel is kept: */
     Kept keep;
     int cancels, rearms, leaks;
@@ -142,24 +141,26 @@ static void Keys(uintptr_t ctx, char* out, size_t size)
     snprintf(out, size, "SOS flag %s, privacy %s", sosKey, privacyKey);
 }
 
-/* The game's SOS off, then the privacy setting on key 19. 1 with *setting when there was a setting to put back. */
+static int SameCancelOwner(uintptr_t ctx, uintptr_t sos)
+{
+    return ctx != 0 && sos != 0 && (uintptr_t)blm_global(BLM_CONTEXT_PTR) == ctx && (uintptr_t)blm_global(SOS_PTR) == sos;
+}
+
+/* The game's SOS off, then privacy on key 19 while the same session still owns the SOS. */
 static int SwitchOff(uintptr_t ctx, uintptr_t sos, uint32_t* setting)
 {
+    if (!SameCancelOwner(ctx, sos)) return 0;
     s.deactivate(sos);
-    if (!Privacy(setting)) return 0;
+    if (!SameCancelOwner(ctx, sos) || !Privacy(setting)) return 0;
     s.set_key(ctx + BLM_LOBBY, KEY_PRIVACY, (int32_t)*setting);
     return 1;
 }
 
-/* The game posts the lobby in this frame's update instead of up to 30 s later: one store, its page checked once. */
+/* The game posts the current lobby this frame after a checked countdown write. */
 static int Publish(uintptr_t ctx)
 {
     uintptr_t at = ctx + BLM_LOBBY + COUNTDOWN;
-    if (s.countdownChecked != at)
-    {
-        if (!blm_writable(at, 4)) return 0;
-        s.countdownChecked = at;
-    }
+    if (ctx == 0 || (uintptr_t)blm_global(BLM_CONTEXT_PTR) != ctx || !blm_writable(at, 4)) return 0;
     const float zero = 0.0f;
     memcpy((void*)at, &zero, 4);
     return 1;
@@ -270,6 +271,7 @@ int blm_sos_cancel(double now, const char** why)
     uint32_t privacy = 0;
     Keys(snap.ctx, before, sizeof before);
     int has = SwitchOff(snap.ctx, sos, &privacy);
+    if (!SameCancelOwner(snap.ctx, sos)) return Refuse("session or SOS changed during cancellation", why);
     int published = Publish(snap.ctx);
     s.kept = 1;
     s.keep = (Kept){snap.ctx, sos, blm_load32(sos + ENABLED), now};
@@ -319,6 +321,7 @@ void blm_sos_keep(double now)
     int posted = ((blm_load32(ctx + BLM_LOBBY + PENDING) >> KEY_SOS) & 1u) == 0;
     uint32_t setting;
     (void)SwitchOff(ctx, s.keep.sos, &setting);
+    if (!SameCancelOwner(ctx, s.keep.sos)) { Finish("new session or mission", now); return; }
     s.rearms++;
     if (!posted)
     {

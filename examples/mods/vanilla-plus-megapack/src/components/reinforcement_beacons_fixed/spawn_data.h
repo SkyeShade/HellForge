@@ -106,6 +106,8 @@ extern const char rbf_waiting_for_reinforcement[];
 
 /* spawn_reader.c */
 void rbf_clear(RbfSnapshot* out);
+/* The current local-player and spawn fields without unrelated beacon or anchor reads. */
+int rbf_local_snapshot(RbfReader* reader, RbfSnapshot* out);
 /* One snapshot: RBF_OK (outside gameplay modes, only mode), RBF_WAIT or RBF_FAILED. */
 int rbf_snapshot(RbfReader* reader, RbfSnapshot* out);
 /* Solo: the source position of a snapshot's local player, read once (source_valid says whether it is usable). */

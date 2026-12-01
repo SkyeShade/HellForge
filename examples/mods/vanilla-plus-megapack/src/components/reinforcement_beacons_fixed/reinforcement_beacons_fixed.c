@@ -42,8 +42,7 @@
  *   unit's scene-graph method (exe + 0x2BD870: a vtable entry compared, no bytes read), runs on a solo death in a
  *   mission, long after the event. So nothing here waits on vpm_when_code_ready.
  * - The globals (game.dll and the exe's unit registry) are plain loads; only heap data goes through vpm_read.
- * - The pending X, Y's page is checked (VirtualQuery) at the first correction on each player manager, then the store is
- *   a plain one; the Lua checked at every correction. A player manager lives for the mission.
+ * - Each correction checks the pending X, Y's current page before its plain store.
  * - A refusal (an unsupported layout, an invalid pointer, a failed write) stops the component (vpm_fail), whose stop()
  *   puts back a pending correction that still holds its bytes, as the Lua's guard did. Dropped: the guard's pause after
  *   an error in an update below it (a HellForge tick is not chained to the game's update), its 8-errors-per-burst count
@@ -89,7 +88,8 @@ static struct
     RbfState state;
     uintptr_t manager;        /* the gate's player manager, and the address of its spawn state */
     uintptr_t spawn_address;
-    uintptr_t checked;        /* the player manager whose pending X, Y passed the page check */
+    int64_t correction_player;
+    uint32_t correction_unit;
     const char* status;       /* the last status reported, and its stage when it was "waiting for game data" */
     const char* stage;
     int watching;             /* the post-update tick runs (the Lua's after-update check) */
@@ -166,19 +166,33 @@ static int SpawnState(RbfReader* reader, int64_t* spawn)
 
 /* The single store and its read-back: 1 written, or 0 after vpm_fail (the original X, Y put back while the spawn is
  * still pending). */
+static int OwnedPending(VpmComponent* self, uintptr_t address, int64_t id, uint32_t unit, RbfSnapshot* now)
+{
+    RbfReader reader = {self, NULL};
+    return rbf_local_snapshot(&reader, now) == RBF_OK && now->owned && now->state == RBF_PENDING &&
+        now->address == address && now->id == id && now->unit_ref == unit;
+}
+
+static int StoreMayHaveLanded(const uint8_t* now, const uint8_t* original, const uint8_t* written)
+{
+    if (memcmp(now, original, 8) == 0) return 0;
+    for (size_t cut = 1; cut <= 8; cut++)
+        if (memcmp(now, written, cut) == 0 && memcmp(now + cut, original + cut, 8 - cut) == 0) return 1;
+    return 0;
+}
+
 static int Write(VpmComponent* self, const RbfSnapshot* fresh, const RbfPlan* plan)
 {
     uintptr_t at = fresh->address;
     uint8_t now[8];
-    uint32_t spawn = 0;
-    if (s.checked != fresh->identity)
-    {
-        if (!vpm_writable(at, sizeof now)) return !vpm_fail(self, "Target is not existing private writable data");
-        s.checked = fresh->identity;
-    }
+    if (!vpm_writable(at, sizeof now)) return !vpm_fail(self, "Target is not existing private writable data");
+    if (vpm_game_u64(RBF_PLAYER_MANAGER) != fresh->identity) return 0;
     memcpy((void*)at, plan->bytes, sizeof plan->bytes);
     if (vpm_read(at, now, sizeof now) && memcmp(now, plan->bytes, sizeof now) == 0) return 1;
-    if (vpm_read_u32(fresh->identity + RBF_AT_SPAWN, &spawn) && spawn == RBF_PENDING)
+    RbfSnapshot* recovery = Spare(fresh, s.state.previous);
+    if (OwnedPending(self, at, fresh->id, fresh->unit_ref, recovery) &&
+        StoreMayHaveLanded(recovery->original, fresh->original, plan->bytes) && vpm_writable(at, sizeof now) &&
+        vpm_game_u64(RBF_PLAYER_MANAGER) == recovery->identity)
         memcpy((void*)at, fresh->original, sizeof fresh->original);
     vpm_fail(self, "Spawn data write failed; correction stopped");
     return 0;
@@ -190,6 +204,8 @@ static void Record(VpmComponent* self, const RbfSnapshot* current, const RbfSnap
     RbfState* t = &s.state;
     t->correction = *plan;
     t->correction.address = fresh->address;
+    s.correction_player = fresh->id;
+    s.correction_unit = fresh->unit_ref;
     memcpy(t->correction.original, fresh->original, sizeof t->correction.original);
     t->pending = 1;
     t->corrections++;
@@ -312,19 +328,19 @@ static void After(VpmComponent* self, float dt)
 
 /* Puts back the original X, Y of this component's correction, only while the same player manager's spawn is still
  * pending and its X, Y still hold exactly the bytes written; then forgets every association (patch.restore). */
-static const char* Restore(void)
+static const char* Restore(VpmComponent* self)
 {
     int pending = s.state.pending;
     RbfPlan c = s.state.correction;
     uint8_t now[8];
-    uint32_t spawn = 0;
     rbf_forget(&s.state);
     if (!pending) return kNothingToRestore;
-    uintptr_t manager = (uintptr_t)vpm_game_u64(RBF_PLAYER_MANAGER);
-    if (!vpm_plausible(manager) || manager + RBF_AT_XY != c.address || !vpm_read_u32(manager + RBF_AT_SPAWN, &spawn) ||
-        spawn != RBF_PENDING || !vpm_read(c.address, now, sizeof now) || memcmp(now, c.bytes, sizeof now) != 0)
+    RbfSnapshot* current = Spare(NULL, NULL);
+    if (!OwnedPending(self, c.address, s.correction_player, s.correction_unit, current) ||
+        memcmp(current->original, c.bytes, sizeof now) != 0)
         return "correction_left_unchanged";
-    if (!vpm_writable(c.address, sizeof now)) return "correction_restore_failed";
+    if (!vpm_writable(c.address, sizeof now) || vpm_game_u64(RBF_PLAYER_MANAGER) != current->identity)
+        return "correction_restore_failed";
     memcpy((void*)c.address, c.original, sizeof c.original);
     if (!vpm_read(c.address, now, sizeof now) || memcmp(now, c.original, sizeof now) != 0) return "correction_restore_failed";
     return "correction_restored";
@@ -332,7 +348,7 @@ static const char* Restore(void)
 
 static void Stop(VpmComponent* self)
 {
-    const char* outcome = Restore();
+    const char* outcome = Restore(self);
     if (outcome != kNothingToRestore) vpm_log(self, "%s; %s", vpm_status(self), outcome);
 }
 

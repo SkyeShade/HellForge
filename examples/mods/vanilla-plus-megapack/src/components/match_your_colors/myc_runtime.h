@@ -305,6 +305,7 @@ uint32_t myc_watch_ref(const MycWatch* w, int i);
 #define MYC_STATUS_SAME 3
 typedef struct MycWhere { uintptr_t system, first, record, units_at; int slot; uint32_t bit; } MycWhere;
 int myc_preview_locate(uint32_t ui_slot, int has_ui_slot, MycWhere* out);
+int myc_preview_current(const MycWhere* where);
 void myc_preview_retarget(MycWhere* where, int slot);
 #define MYC_PREVIEW_SPAN (50440 - 49160 + 16)
 typedef struct MycPreviewWatch
