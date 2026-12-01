@@ -1729,8 +1729,7 @@ typedef struct HfApi
      * installed. UI only: HUD and ping colours stay. A vanilla heading with nothing left under it is hidden. Call it
      * from hellforge_mod_init. 0 done, 1 refused (the mod's log says why: neither or both of type and name, not a
      * handle, or placed elsewhere). */
-    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category,
-                           int32_t selection_order);
+    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category, int32_t selection_order);
     /* Gives a vanilla stratagem (types 1 .. 149) the icon of that resource name, as HfStratagem.icon: a data spec icon
      * of the mod's, in the stratagem icons archive. The selection screen and the HUD show it; mod stratagems copying it
      * keep the game's icon unless they name one. An icon named but not built crashes the game. Call it from
