@@ -91,7 +91,7 @@ On `dev`, since 0.5.0-beta.
   an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
   living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
   type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
-  ([world calls](docs/modding/world.md)).
+  ([world calls](docs/modding/world.md)) (#600).
 
 ## 0.5.0-beta (2026-11-18)
 
