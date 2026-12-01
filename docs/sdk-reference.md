@@ -222,11 +222,11 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `ui_on`: `int (HfMod* mod, int screen, const char* element, HfUiCallback callback, void* user)`. Calls back when a named Button (or anything with a Command) is clicked; with element NULL, when the screen closes (ui_close, or the player's Back on a menu). 0 queued, 1 refused (logged).
 - `ui_close`: `int (HfMod* mod, int screen)`. Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged).
 
-### SDK 21: effects, enemies and the armory (hellforge_world.h, docs/modding/world.md; check hf->size)
+### SDK 21: effects, entities and the armory (hellforge_world.h, docs/modding/world.md; check hf->size)
 
 - `play_effect`: `uint32_t (HfMod* mod, const HfEffect* effect)`. Plays a particle effect (see HfEffect) on this machine, and with HF_EFFECT_SHARED on every machine of the lobby, each on its copy of the entity. Game thread only. Its handle (1 and up), or 0 refused (the mod's log says why: the particles are not loaded, no such entity or node, a shared entity with no network id).
 - `stop_effect`: `int (HfMod* mod, uint32_t handle, uint32_t how)`. Stops one of the mod's effects (HF_EFFECT_STOP or HF_EFFECT_DESTROY), on every machine that plays it. Game thread only. 1 stopped, 0 refused (not the mod's handle, or the effect already ended with its entity or the mission).
-- `find_enemies`: `uint32_t (HfMod* mod, const float centre[3], float radius, HfFoundEnemy* out, uint32_t capacity)`. The living enemies within radius metres of centre, nearest first: up to capacity of them in out, and how many were written. An enemy is on a faction that is not the Helldivers' side, or of an enemy type when it has no faction. Any thread, in a mission; it reads every health record, so ask a few times a second at most.
+- `find_entities`: `uint32_t (HfMod* mod, const HfEntityQuery* query, HfFoundEntity* out, uint32_t capacity)`. The living entities with health that the query asks for (HfEntityQuery: the sides, within radius metres of centre, a type, a faction), nearest first: up to capacity of them in out, and how many were written. Any thread, in a mission; it reads every health record, so ask a few times a second at most.
 - `armory_weapon`: `uint32_t (HfMod* mod, uint32_t* menu)`. The loadout id of the weapon the armory's customize screen shows, or of the item selected in the Armory's grid (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu (may be NULL) gets the menu state on top (HF_MENU_ARMORY, HF_MENU_CUSTOMIZE, 0 when none reads). Any thread.
 
 ## Functions

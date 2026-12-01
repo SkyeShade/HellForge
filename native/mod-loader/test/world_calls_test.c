@@ -1,6 +1,6 @@
 /* World calls (world_calls.c): the effects' table (kept through the first tick, found by owner, the one kept longest
  * stopped when it is full, forgotten with the game's state), another machine's effects on the wire and in the inbox,
- * find_enemies' refusals and order, and the Armory's selected item. No game is loaded here, so no effect plays: the
+ * find_entities' refusals, sides and order, and the Armory's selected item. No game is loaded here, so no effect plays: the
  * records are kept as a play keeps them. Included by stats_test.c. */
 
 static void WcPut32(uint8_t* at, uint32_t value) { memcpy(at, &value, 4); }
@@ -71,12 +71,25 @@ static void WorldCallsFixture(void)
 {
     WorldEffectsFixture();
 
-    /* find_enemies: refused without a centre, a radius or room; nothing outside a mission; nearest first */
+    /* find_entities: refused without a query, its size, a radius or room; nothing outside a mission; nearest first */
     HfMod a = {0}; strcpy(a.id, "test.a");
-    float centre[3] = {0};
-    HfFoundEnemy found[3] = {0};
-    assert(!ApiFindEnemies(&a, NULL, 10.0f, found, 3) && !ApiFindEnemies(&a, centre, 0.0f, found, 3) && !ApiFindEnemies(&a, centre, 10.0f, NULL, 3));
-    assert(!ApiFindEnemies(&a, centre, 10.0f, found, 3));
+    HfEntityQuery q = {sizeof q, 0, {0, 0, 0}, 10.0f, 0, 0, 0};
+    HfEntityQuery unsized = q, flat = q;
+    unsized.size = 0; flat.radius = 0.0f;
+    HfFoundEntity found[3] = {0};
+    assert(!ApiFindEntities(&a, NULL, found, 3) && !ApiFindEntities(&a, &unsized, found, 3) && !ApiFindEntities(&a, &flat, found, 3));
+    assert(!ApiFindEntities(&a, &q, NULL, 3) && !ApiFindEntities(&a, &q, found, 3));
+    /* sides: a mask with the Helldivers' bit is friendly, any other mask hostile; no mask: hostile only for enemy types */
+    assert(WcSide(0x1, 0) == HF_FIND_FRIENDLY && WcSide(0x3, 0) == HF_FIND_FRIENDLY && WcSide(0x4, 0) == HF_FIND_HOSTILE);
+    assert(WcSide(0, 0) == HF_FIND_NEUTRAL && WcSide(0, kActEnemies[0]) == HF_FIND_HOSTILE);
+    assert(WcAdmits(&q, HF_FIND_HOSTILE, 7, 4) && !WcAdmits(&q, HF_FIND_FRIENDLY, 7, 1)); /* sides 0: hostile */
+    q.sides = HF_FIND_FRIENDLY | HF_FIND_NEUTRAL;
+    assert(!WcAdmits(&q, HF_FIND_HOSTILE, 7, 4) && WcAdmits(&q, HF_FIND_FRIENDLY, 7, 1) && WcAdmits(&q, HF_FIND_NEUTRAL, 7, 0));
+    q.sides = HF_FIND_ANY; q.resource = 9;
+    assert(!WcAdmits(&q, HF_FIND_HOSTILE, 7, 4) && WcAdmits(&q, HF_FIND_HOSTILE, 9, 4));
+    q.resource = 0; q.faction = 0x6;
+    assert(WcAdmits(&q, HF_FIND_HOSTILE, 7, 4) && !WcAdmits(&q, HF_FIND_HOSTILE, 7, 8) && !WcAdmits(&q, HF_FIND_NEUTRAL, 7, 0));
+    assert((HF_FIND_HOSTILE << 2) == HF_FOUND_HOSTILE && (HF_FIND_FRIENDLY << 2) == HF_FOUND_FRIENDLY && (HF_FIND_NEUTRAL << 2) == HF_FOUND_NEUTRAL);
     found[0].distance = 9.0f; found[1].distance = 2.5f; found[2].distance = 4.0f;
     found[0].entity = 1; found[1].entity = 2; found[2].entity = 3;
     qsort(found, 3, sizeof found[0], WcNearer);

@@ -1,16 +1,16 @@
-# Effects, enemies and the armory
+# Effects, entities and the armory
 
 <!-- diataxis: how-to -->
 
 Three SDK 21 calls let a code mod act on the world around the player. `play_effect` hangs particles on an entity, on
-this machine or on every machine of the lobby. `find_enemies` lists the enemies near a point. `armory_weapon` names the
+this machine or on every machine of the lobby. `find_entities` lists the enemies, allies or other entities near a point. `armory_weapon` names the
 weapon the armory's customize screen shows. The types are in `hellforge_world.h`, which `hellforge_mod.h` includes.
 
 ## Contents
 
 - [Before you call](#before-you-call)
 - [An effect every player sees](#an-effect-every-player-sees)
-- [Enemies near a point](#enemies-near-a-point)
+- [Entities near a point](#entities-near-a-point)
 - [The weapon in the armory](#the-weapon-in-the-armory)
 - [Limits](#limits)
 
@@ -19,7 +19,7 @@ weapon the armory's customize screen shows. The types are in `hellforge_world.h`
 - The manifest needs `"sdk": 21`, and the code checks `hf->size` before each call, as with every newer call.
 - `play_effect` and `stop_effect` run on the game thread only: in a game event, or in an `on_game_thread` callback
   ([the game thread](runtime.md#the-game-thread)). Elsewhere they are refused, and your log says so.
-- `find_enemies` and `armory_weapon` may be called from any thread.
+- `find_entities` and `armory_weapon` may be called from any thread.
 
 ```c
 #define HAS(hf, call) ((hf)->size >= offsetof(HfApi, call) + sizeof (hf)->call)
@@ -67,30 +67,46 @@ the effect is this machine's only.
 An effect linked to an entity goes when its unit goes, and every effect ends when the game's state changes. Its
 handle then no longer stops anything. With `entity` 0 the effect plays at `position` in the world.
 
-## Enemies near a point
+## Entities near a point
 
-`find_enemies` fills an array with the living enemies inside a radius, nearest first, and answers how many it wrote:
+`find_entities` fills an array with the living entities that have health inside a radius, nearest first, and answers
+how many it wrote. An `HfEntityQuery` says which:
 
 ```c
-HfFoundEnemy near[16];
-float centre[3] = {x, y, z};
-uint32_t n = hf->find_enemies(mod, centre, 25.0f, near, 16);
-for (uint32_t i = 0; i < n; i++)
-    if (!(near[i].flags & HF_FOUND_DOWNED)) hf->log(mod, "%u at %.1f m, %d health", near[i].entity, near[i].distance, near[i].health);
+HfEntityQuery q = {sizeof q};
+q.centre[0] = x; q.centre[1] = y; q.centre[2] = z;
+q.radius = 25.0f;
+q.sides = HF_FIND_HOSTILE;  /* 0 means the same */
+q.flags = HF_FIND_NO_DOWNED;
+HfFoundEntity near[16];
+uint32_t n = hf->find_entities(mod, &q, near, 16);
+for (uint32_t i = 0; i < n; i++) hf->log(mod, "%u at %.1f m, %d health", near[i].entity, near[i].distance, near[i].health);
 ```
 
-| Field | Meaning |
+| Query field | Meaning |
 | --- | --- |
-| `entity`, `unit` | the enemy's entity id and its unit's handle |
+| `size` | `sizeof(HfEntityQuery)`; a query without it is refused |
+| `centre`, `radius` | the point and how far from it, in metres (above 0) |
+| `sides` | `HF_FIND_HOSTILE`, `HF_FIND_FRIENDLY`, `HF_FIND_NEUTRAL`, or several of them (`HF_FIND_ANY`); 0 is hostile |
+| `resource` | only entities of this type (`HF_ENTITY_...` or an entity a mod added); 0 for any |
+| `faction` | only entities whose faction mask shares a bit with this one; 0 for any |
+| `flags` | `HF_FIND_NO_DOWNED` leaves the downed out |
+
+The sides are seen from the Helldivers. An entity with a faction mask is friendly when the mask holds the Helldivers'
+bit (bit 0), and hostile otherwise. An entity with no faction is hostile when its type is an enemy type, and neutral
+otherwise.
+
+| Answer field | Meaning |
+| --- | --- |
+| `entity`, `unit` | the entity's id and its unit's handle |
 | `resource` | its type, as `HF_ENTITY_...` or an entity a mod added |
 | `position`, `distance` | its unit's root in the world, and how far it is from `centre` |
 | `health`, `max_health` | its health pool now, and its full pool (-1 when that does not read) |
 | `faction` | its faction mask. Bit 0 is the Helldivers' side |
-| `flags` | `HF_FOUND_DOWNED`, and `HF_FOUND_AUTHORITY` when this machine simulates it |
+| `flags` | `HF_FOUND_DOWNED`; `HF_FOUND_AUTHORITY` when this machine simulates it; its side, `HF_FOUND_HOSTILE`, `HF_FOUND_FRIENDLY` or `HF_FOUND_NEUTRAL` |
 
-An enemy is any entity whose faction is not the Helldivers' side. An entity with no faction counts when its type is
-an enemy type. Only a mission has enemies; elsewhere the call answers 0. It reads every health record, so call it a
-few times a second at most, not every frame.
+Only a mission has these entities; elsewhere the call answers 0. It reads every health record, so call it a few times
+a second at most, not every frame.
 
 ## The weapon in the armory
 

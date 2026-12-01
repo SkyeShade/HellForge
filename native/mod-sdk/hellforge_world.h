@@ -1,4 +1,4 @@
-/* HellForge mod SDK 21: effects on entities (play_effect, stop_effect), enemies near a point (find_enemies) and the
+/* HellForge mod SDK 21: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
  * weapon the armory shows (armory_weapon); docs/modding/world.md. It also holds the spawn director's
  * enemy constants (SDK 17, add_enemy). Included by hellforge_mod.h. */
 #pragma once
@@ -36,8 +36,29 @@ typedef struct HfEffect
     float position[3];
 } HfEffect;
 
-/* find_enemies' answers, nearest first. */
-typedef struct HfFoundEnemy
+/* find_entities' question. Zero-initialize it and set `size`, `centre` and `radius`. */
+typedef struct HfEntityQuery
+{
+    uint32_t size;       /* sizeof(HfEntityQuery) */
+    uint32_t sides;      /* HF_FIND_... sides seen from the Helldivers; 0: HF_FIND_HOSTILE */
+    float centre[3];
+    float radius;        /* metres, above 0 */
+    uint64_t resource;   /* only entities of this type (HF_ENTITY_..., or the entity a mod added); 0: any */
+    uint32_t faction;    /* only entities whose faction mask shares a bit with this one; 0: any */
+    uint32_t flags;      /* HF_FIND_NO_DOWNED */
+} HfEntityQuery;
+
+/* HfEntityQuery.sides: an entity with a faction mask is friendly when it holds the Helldivers' bit (bit 0), else
+ * hostile; one with none is hostile when its type is an enemy type, else neutral. */
+#define HF_FIND_HOSTILE 0x1u
+#define HF_FIND_FRIENDLY 0x2u
+#define HF_FIND_NEUTRAL 0x4u
+#define HF_FIND_ANY 0x7u
+/* HfEntityQuery.flags */
+#define HF_FIND_NO_DOWNED 0x1u /* leave out the downed */
+
+/* find_entities' answers, nearest first. */
+typedef struct HfFoundEntity
 {
     uint32_t entity;
     uint32_t unit;       /* its unit's handle */
@@ -46,13 +67,16 @@ typedef struct HfFoundEnemy
     float distance;      /* from the centre asked about (metres) */
     int32_t health;      /* its health pool now */
     int32_t max_health;  /* -1 when it does not read */
-    uint32_t faction;    /* its faction mask (bit 0 is the Helldivers' side); 0 when it has none and its type says enemy */
+    uint32_t faction;    /* its faction mask (bit 0 is the Helldivers' side); 0 when it has none */
     uint32_t flags;      /* HF_FOUND_... */
-} HfFoundEnemy;
+} HfFoundEntity;
 
-/* HfFoundEnemy.flags */
+/* HfFoundEntity.flags */
 #define HF_FOUND_DOWNED 0x1u    /* downed, not dead */
 #define HF_FOUND_AUTHORITY 0x2u /* this machine simulates it (is_authority) */
+#define HF_FOUND_HOSTILE 0x4u   /* its side, as HfEntityQuery.sides sorts it: one of these three */
+#define HF_FOUND_FRIENDLY 0x8u
+#define HF_FOUND_NEUTRAL 0x10u
 
 /* armory_weapon's menu: the menu state the game shows. */
 #define HF_MENU_ARMORY 2u     /* the Armory: its weapon tabs' grids, with CUSTOMIZE and EQUIP */

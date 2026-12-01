@@ -1,4 +1,4 @@
-/* SDK 21 (hellforge_world.h): particle effects on entities, enemies near a point and the armory's customize screen, for
+/* SDK 21 (hellforge_world.h): particle effects on entities, entities near a point and the armory's customize screen, for
  * game.dll and helldivers2.exe build 25480438. Where each one reads and what it calls: docs/internals-world.md.
  * Included by hellforge_modloader.c after live_mods.c (channel.c's live pipe, actions.c's and event_polls.c's reads). */
 
@@ -343,10 +343,10 @@ static void WcTick(HfMod* mod, float dt, void* user)
     if (dropped) Note("effects: %ld effect message(s) from other players came faster than a frame takes %d; they were dropped", dropped, WC_INBOX);
 }
 
-/* ---- find_enemies ------------------------------------------------------------------------------------------------- */
+/* ---- find_entities ------------------------------------------------------------------------------------------------ */
 
 typedef struct WcScan { uintptr_t descriptors, records, ext, factions, masks; uint32_t live; int factionsOk; } WcScan;
-static HfFoundEnemy g_wcFound[WC_FOUND_MAX];
+static HfFoundEntity g_wcFound[WC_FOUND_MAX];
 static SRWLOCK g_wcFoundLock = SRWLOCK_INIT;
 
 static int WcScanOf(uintptr_t game, WcScan* s)
@@ -367,43 +367,63 @@ static uint32_t WcFaction(const WcScan* s, uint32_t entity)
     return s->factionsOk && EvpHash(s->factions + 0x12050, entity, 8, 4, &index) ? EvpU32(s->masks + (uintptr_t)index * 4, 0) : 0;
 }
 
-/* Health index i as an enemy within reach: 1 with *f filled. */
-static int WcEnemyAt(const WcScan* s, uint32_t i, const float* centre, float radius, HfFoundEnemy* f)
+/* The side of an entity seen from the Helldivers: its faction mask's bit 0, or with no mask its type. */
+static uint32_t WcSide(uint32_t faction, uint64_t resource)
+{
+    if (faction) return faction & 1 ? HF_FIND_FRIENDLY : HF_FIND_HOSTILE;
+    return ActEnemy(resource) ? HF_FIND_HOSTILE : HF_FIND_NEUTRAL;
+}
+
+/* Whether the query admits an entity of this side, type and faction mask. */
+static int WcAdmits(const HfEntityQuery* q, uint32_t side, uint64_t resource, uint32_t faction)
+{
+    uint32_t sides = q->sides ? q->sides : HF_FIND_HOSTILE;
+    return (sides & side) && (!q->resource || q->resource == resource) && (!q->faction || (q->faction & faction));
+}
+
+/* Health index i as an entity the query asks for: 1 with *f filled. */
+static int WcEntityAt(const WcScan* s, uint32_t i, const HfEntityQuery* q, HfFoundEntity* f)
 {
     uintptr_t descriptor;
     uint8_t d[24];
     uint32_t life = EvpU32(s->records + (uintptr_t)i * 0x1B8 + 0x19C, 2);
-    if (life >= 2 || !EvpPtr(s->descriptors + (uintptr_t)i * 8, &descriptor) || SafeRead(descriptor, d, sizeof d)) return 0;
+    if (life >= 2 || (life == 1 && (q->flags & HF_FIND_NO_DOWNED))) return 0;
+    if (!EvpPtr(s->descriptors + (uintptr_t)i * 8, &descriptor) || SafeRead(descriptor, d, sizeof d)) return 0;
     memset(f, 0, sizeof *f);
     memcpy(&f->resource, d, 8); memcpy(&f->entity, d + 8, 4); memcpy(&f->unit, d + 12, 4);
     f->faction = WcFaction(s, f->entity);
-    if (f->faction ? (f->faction & 1) != 0 : !ActEnemy(f->resource)) return 0;
+    uint32_t side = WcSide(f->faction, f->resource);
+    if (!WcAdmits(q, side, f->resource, f->faction)) return 0;
     if (!EvpAlive(f->entity) || !EvpUnitPosition(f->unit, f->position)) return 0;
-    float dx = f->position[0] - centre[0], dy = f->position[1] - centre[1], dz = f->position[2] - centre[2];
+    float dx = f->position[0] - q->centre[0], dy = f->position[1] - q->centre[1], dz = f->position[2] - q->centre[2];
     f->distance = sqrtf(dx * dx + dy * dy + dz * dz);
-    if (!(f->distance <= radius)) return 0;
+    if (!(f->distance <= q->radius)) return 0;
     f->health = (int32_t)EvpU32(s->records + (uintptr_t)i * 0x1B8 + 0x14, 0);
     f->max_health = s->ext ? (int32_t)EvpU32(s->ext + (uintptr_t)i * 0x1C + 0x14, 0xFFFFFFFFu) : -1;
-    f->flags = (life == 1 ? HF_FOUND_DOWNED : 0) | (d[20] & 1 ? HF_FOUND_AUTHORITY : 0);
+    f->flags = (life == 1 ? HF_FOUND_DOWNED : 0) | (d[20] & 1 ? HF_FOUND_AUTHORITY : 0) | (side << 2);
     return 1;
 }
 
 static int WcNearer(const void* a, const void* b)
 {
-    float x = ((const HfFoundEnemy*)a)->distance, y = ((const HfFoundEnemy*)b)->distance;
+    float x = ((const HfFoundEntity*)a)->distance, y = ((const HfFoundEntity*)b)->distance;
     return x < y ? -1 : x > y;
 }
 
-/* SDK 21, find_enemies: how many enemies were written to out, nearest first. */
-static uint32_t ApiFindEnemies(HfMod* mod, const float centre[3], float radius, HfFoundEnemy* out, uint32_t capacity)
+/* SDK 21, find_entities: how many entities were written to out, nearest first. */
+static uint32_t ApiFindEntities(HfMod* mod, const HfEntityQuery* query, HfFoundEntity* out, uint32_t capacity)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     WcScan s;
-    if (centre == NULL || (capacity > 0 && out == NULL) || !(radius > 0.0f)) { ApiLog(mod, "find_enemies: refused: no centre, no room or no radius"); return 0; }
+    if (query == NULL || query->size < sizeof *query || (capacity > 0 && out == NULL) || !(query->radius > 0.0f))
+    {
+        ApiLog(mod, "find_entities: refused: no query (or its size unset), no room or no radius");
+        return 0;
+    }
     if (!game || ReadState(game) != HF_STATE_MISSION || !WcScanOf(game, &s)) return 0;
     AcquireSRWLockExclusive(&g_wcFoundLock);
     uint32_t found = 0;
-    for (uint32_t i = 0; i < s.live && found < WC_FOUND_MAX; i++) found += (uint32_t)WcEnemyAt(&s, i, centre, radius, &g_wcFound[found]);
+    for (uint32_t i = 0; i < s.live && found < WC_FOUND_MAX; i++) found += (uint32_t)WcEntityAt(&s, i, query, &g_wcFound[found]);
     qsort(g_wcFound, found, sizeof g_wcFound[0], WcNearer);
     uint32_t written = found < capacity ? found : capacity;
     if (written) memcpy(out, g_wcFound, sizeof out[0] * written);

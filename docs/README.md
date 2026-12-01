@@ -68,8 +68,8 @@ Reference and related pages:
   game's styles, set from code, with click handlers.
 - [Screens over the game](modding/overlay.md): for code mod authors; the SDK 17 screens, what each drawing call does,
   the input, the backdrop and the overlay host.
-- [Effects, enemies and the armory](modding/world.md): for code mod authors; SDK 21 particle effects on entities,
-  shared across the lobby, enemies near a point and the weapon on the armory's customize screen.
+- [Effects, entities and the armory](modding/world.md): for code mod authors; SDK 21 particle effects on entities,
+  shared across the lobby, enemies and allies near a point and the weapon on the armory's customize screen.
 - [Building a lobby browser](lobby-browser.md): for front-end developers drawing their own lobby browser on the ship's
   terminal; the SDK 16 calls, the terminal's visit, what each lobby says and the rules a browser keeps.
 
