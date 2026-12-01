@@ -12,6 +12,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mission rewards you can set.** Settings has a new Mission Rewards section, under Multiplayer, with the medals, mission
+  XP and requisition a won mission pays on each difficulty, D1 to D11. The boxes start at HellForge's own values, so
+  nothing changes until you edit one. A change applies to your next mission, and the section is locked while a session
+  runs. Two buttons set every value at once: Default Progression, and Accelerated Progression, which roughly doubles
+  medals and XP. Each completed objective still adds 50 XP.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any

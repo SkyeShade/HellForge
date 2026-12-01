@@ -226,12 +226,17 @@ try
     {
         lock (planetLog) File.AppendAllText(planetLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
     });
+    var rewardLog = Path.Combine(evidence, "mission-rewards.log");
+    var missionRewards = new MissionRewardSource(options.GetValueOrDefault("--mission-rewards") is { } rewardsFile ? Path.GetFullPath(rewardsFile) : null, message =>
+    {
+        lock (rewardLog) File.AppendAllText(rewardLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
+    });
     await using var app = LocalBackend.Create(new BackendSettings(port, evidence, mode)
     {
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
         FixtureOverride = options.GetValueOrDefault("--fixture-override"), CaptureMissionBodies = options.GetValueOrDefault("--capture-mission-bodies") == "true",
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
-        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets,
+        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets, MissionRewards = missionRewards,
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null
     });

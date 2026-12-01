@@ -122,6 +122,9 @@ static class RegisteredItemsTests
         check((string)cap["data"]! == "11", "The live game's difficulty cap of 10 still applies.");
         check(MissionService.Rewards.Requisition(11) > MissionService.Rewards.Requisition(10) &&
             MissionService.Rewards.Experience(11, true, 0) > MissionService.Rewards.Experience(10, true, 0), "Difficulty 11 pays no more than 10.");
+        // the player's XP value is a base, never a difficulty: 150 XP won with one objective pays 200, and half of it when lost
+        check(MissionService.Rewards.Experience(1, true, 0) == 150 && MissionService.Rewards.Earned(150, true, 1) == 200 &&
+            MissionService.Rewards.Earned(150, false, 0) == 75, "A mission's XP is not worked out from the player's values.");
 
         // The client drops catalogue items past its capacity, so a weapon registered first (as mods load) still goes in
         // after the difficulty and the stratagem: a large weapon pack loses its last weapons, not level 11 or a stratagem.

@@ -25,6 +25,8 @@ sealed partial class PlaySession
         if (options.Template != null) { start.ArgumentList.Add("--profile-template"); start.ArgumentList.Add(options.Template); }
         if (options.Sandbox) { start.ArgumentList.Add("--sandbox"); start.ArgumentList.Add("true"); }
         WarArguments(start);
+        // Every war pays the player's mission rewards; the backend reads the file whenever it changes.
+        start.ArgumentList.Add("--mission-rewards"); start.ArgumentList.Add(HellForge.Core.MissionRewardTable.PathFor(Path.GetFullPath(options.Install)));
         // --modset: joiners lacking this session's mods may download them (ModSync); --mods: co-op plays with the host's
         // Local Stats (StatsShare).
         foreach (var argument in new[] { "--mods", install.Mods, "--modset", ModSetFile }) start.ArgumentList.Add(argument);
