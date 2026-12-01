@@ -85,6 +85,14 @@ On `dev`, since 0.5.0-beta.
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
 
+### For mod makers
+
+- **SDK 21: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+  an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
+  living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
+  type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
+  ([world calls](docs/modding/world.md)).
+
 ## 0.5.0-beta (2026-11-18)
 
 [Release](https://github.com/SkyeShade/HellForge/releases/tag/v0.5.0-beta). Engine 0.1.58, mod SDK 20.
