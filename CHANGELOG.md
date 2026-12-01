@@ -92,6 +92,14 @@ On `dev`, since 0.5.0-beta.
   living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
   type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
   ([world calls](docs/modding/world.md)).
+- **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
+  them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
+  weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
+  primaries only and lists no support weapons, so a mod opens the game's customize screen for them
+  ([how it works](docs/internals-arrays.md#paints-on-secondaries)).
+- **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
+  paint item, base, name and swatch, so a mod can offer them in a picker of its own
+  ([finding content](docs/modding/content.md)).
 
 ## 0.5.0-beta (2026-11-18)
 
