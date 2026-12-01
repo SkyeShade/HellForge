@@ -270,7 +270,7 @@ typedef struct HfArc
     uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
 } HfArc;
 
-#include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
+#include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
 
 /* The faction rosters of the enemy spawn director, for HfEnemy and HfEnemySwap (SDK 17). */
@@ -438,33 +438,6 @@ typedef struct HfStratagem
 } HfStratagem;
 
 /* HfStratagem.category, beam and flags: HF_CATEGORY_..., HF_BEAM_... and HF_TRAIT_... (hellforge_content.h). */
-
-/* A new booster (SDK 21, add_booster): a row of its own in the game's booster table, which players own and pick in the
- * loadout like a vanilla booster, with its own name, description and icon. Zero-initialize it and set `size`:
- *
- *     HfBooster medic = {sizeof medic};
- *     medic.base = HF_BOOSTER_VITALITY_ENHANCEMENT;
- *     medic.name = "my_name/my_mod/field_medic";
- *     medic.title = "Field Medic Training";
- *     medic.description = "Stims heal the whole squad around you.";
- *     uint32_t booster = api->add_booster(mod, &medic);
- *     // later, in the mission: if (api->booster_active(mod, booster)) ...
- *
- * A booster is the squad's, as the game's own are: one player brings it and it is active for every player. Its effect
- * is the mod's code (booster_active), or with HF_BOOSTER_BASE_EFFECT its base's. */
-#define HF_BOOSTER_BASE_EFFECT 0x1u /* HfBooster.flags: the base's effect applies while it is active, with the base's numbers */
-typedef struct HfBooster
-{
-    uint32_t size;            /* sizeof(HfBooster) */
-    uint32_t base;            /* the vanilla booster it copies (HF_BOOSTER_...): its catalogue item, and its effect with
-                               * HF_BOOSTER_BASE_EFFECT */
-    const char* name;         /* unique: "my_name/my_mod/booster"; its identity (its catalogue item is the name's 32-bit id) */
-    const char* title;        /* the name players see; NULL: the base's */
-    const char* description;  /* NULL: the base's */
-    uint64_t icon;            /* a sprite of the game's texture atlases (mappings/hud-icons.json: a booster's, stratagem's or
-                               * weapon's), 0: the base's */
-    uint32_t flags;           /* HF_BOOSTER_... ORed together */
-} HfBooster;
 
 /* A new projectile type (SDK 3, add_projectile): a copy of a vanilla projectile's settings under a type number of its
  * own, so changing it changes no vanilla projectile. Zero-initialize it and set `size`:

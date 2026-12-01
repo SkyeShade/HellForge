@@ -1,18 +1,11 @@
-/* New boosters (SDK 21, docs/modding/content.md "Boosters"): rows of their own in the game's BoosterSettings table, under
- * Booster values 22 to 31. Included by hellforge_modloader.c, after stats.c (the table, stats-tables.c) and before
- * fields.c (content and find).
- *
- * The table (build 25480438; research custom-boosters): static data at game.dll + 0x32FDA90, 21 rows of 0x38 bytes by
- * value (0 None .. 20). The next object starts right after it, so HellForge moves it to a 32-row copy:
- *   +0x00 id: the booster's catalogue item (itemId = mixId, progressionCategory 5); every id -> value lookup searches it
- *   +0x04 the StratagemType it grants, +0x08 tuning (read from the vanilla rows by fixed address), +0x0C enabled
- *   (0 hides it from the picker), +0x10 / +0x14 name text ids, +0x18 description text id, +0x20 icon sprite,
- *   +0x30 how the description shows the tuning (0 not at all), +0x34 a package loaded while a player holds it.
- *   117 instructions address it (booster_sites.h), 82 bounds of 21 (one of 19) grow to 32 (30). 21 stays the game's
- *   "no booster" and its host's refusal, so value 21 is an empty row and mods' values start at 22.
- *   A player's pick travels as its value in 5 bits (rpc_request_booster, the loadout record): 32 values in all.
- * The host checks a pick (no value past the table, none another player holds) and every machine evaluates
- * IsBoosterActive (0x856D40) on the replicated records, so all players need the same mods (the modlist gate). */
+/* New boosters (SDK 21, docs/internals.md "Boosters"): rows of their own in the game's BoosterSettings table, under
+ * values 22 to 31. Included by hellforge_modloader.c after stats.c (the table) and before fields.c (content, find).
+ * The table (build 25480438): 21 rows of 0x38 at game.dll + 0x32FDA90 by value, moved to a 32-row copy (booster_sites.h).
+ * A row: +0x00 id (the catalogue item), +0x04 granted StratagemType, +0x08 tuning (read from vanilla rows by fixed
+ * address), +0x0C enabled, +0x10 / +0x14 name text ids, +0x18 description text id, +0x20 icon sprite, +0x30 how the
+ * description shows the tuning (0: not at all), +0x34 a package loaded while a player holds it. 21 is the game's
+ * "no booster" and its host's refusal: its row stays empty. A pick travels as its value in 5 bits, and every machine
+ * evaluates IsBoosterActive (0x856D40) on the replicated records, so all players need the same mods. */
 
 typedef struct BoosterSite { uint32_t rva; uint8_t dispAt, size, rip; uint16_t offset; } BoosterSite;
 #include "booster_sites.h"
@@ -153,6 +146,7 @@ static int RefuseBoosters(const char* why)
     g_boosterState = -1;
     Note("boosters: no booster added (%s)", why);
     for (uint32_t i = 0; i < g_boosterCount; i++) ApiLog(g_boosters[i].mod, "booster %s not added: %s", g_boosters[i].name, why);
+    WriteRegisteredItems(); /* their items leave the catalogue */
     return 1;
 }
 
@@ -257,10 +251,10 @@ static int BoosterItems(char* text, int n, int size, int first)
     return n;
 }
 
-/* The booster a mod added under this name (its value), or 0. */
+/* The booster a mod added under this name (its value), or 0 (none, or refused). */
 static uint64_t BoosterNamed(const char* name)
 {
-    for (uint32_t i = 0; i < g_boosterCount; i++) if (!strcmp(g_boosters[i].name, name)) return g_boosters[i].value;
+    for (uint32_t i = 0; g_boosterState != -1 && i < g_boosterCount; i++) if (!strcmp(g_boosters[i].name, name)) return g_boosters[i].value;
     return 0;
 }
 

@@ -23,9 +23,6 @@ namespace HellForge.LocalBackend;
 // traits; the inventory holds the item. copyOf is 0 until the game has loaded its stratagems, and such entries wait.
 // A difficulty a mod adds (native/mod-loader/difficulty.c) is {"kind":"difficulty","mixId","copyOf"}: its unlock item,
 // a copy of level 10's (copyOf); the inventory holds it only when it holds level 10's, so it unlocks with Super Helldive.
-// A booster a mod adds (native/mod-loader/boosters.c) is {"kind":"booster","mixId","copyOf"}: a booster is one catalogue
-// item (progressionCategory 5) whose itemId is its row's id (BoosterSettings +0, how the loadout finds the row). Its base's
-// item (copyOf) is copied under the new id and held, as the base is when the player may hold it.
 // /Configuration/GameClient carries the live game's cap on the difficulty level (online override 48726272, an int, "10";
 // game.dll 0x11EBB40 returns min(its own maximum, the cap)): it is raised to the level the mod added.
 // A copy's mastery is all that is saved of a registered item, apart from vanilla data, so a removed mod leaves nothing.
@@ -432,15 +429,15 @@ public sealed partial class RegisteredItems(string path)
         if (!item.TryGetProperty("mixId", out var id) || !id.TryGetUInt32(out var mixId) || mixId == 0 ||
             !item.TryGetProperty("copyOf", out var copy) || !copy.TryGetUInt32(out var copyOf))
             return null;
-        if (item.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "stratagem")
-            return copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
-                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        if (item.TryGetProperty("kind", out kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "booster")
-            return copyOf != 0 ? new Item(mixId, copyOf, IsBooster: true, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        if (item.TryGetProperty("kind", out kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "difficulty")
-            return copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
-                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        return new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit"));
+        return NameOf(item, "kind") switch
+        {
+            "stratagem" => copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
+                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "booster" => copyOf != 0 ? new Item(mixId, copyOf, IsBooster: true, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "difficulty" => copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
+                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            _ => new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit")),
+        };
     }
 
     // The client's ids (HellForge.Core WeaponIds).
@@ -649,7 +646,9 @@ public sealed partial class RegisteredItems(string path)
         known.Add(WeaponChild(item.Stable, item.MixId));
     }
 
-    // A booster's item, copied from its base's (a booster item has no parent and no children).
+    // A booster a mod adds (boosters.c, {"kind":"booster","mixId","copyOf"}): its base's item (progressionCategory 5, no
+    // parent or children) under the new id, which is its row's id (BoosterSettings +0): the client keeps a booster item
+    // only when a row has its id. Held as the base is when the player may hold the base.
     static void AddBooster(JsonArray catalogue, Item item, HashSet<uint?> known, Dictionary<uint, JsonObject> parents)
     {
         if (!parents.TryGetValue(item.CopyOf, out var baseItem) || Id(baseItem, "progressionCategory") != BoosterCategory) return;

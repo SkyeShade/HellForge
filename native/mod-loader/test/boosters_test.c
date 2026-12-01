@@ -76,6 +76,7 @@ static void BoostersFixture(void)
     assert(game[kBoosterBounds[0].rva + kBoosterBounds[0].immAt] == kBoosterBounds[0].value);
     RegisteredItemsText(text, sizeof text);
     assert(strstr(text, "\"kind\":\"booster\"") == NULL);
+    assert(BoosterNamed(g_boosters[1].name) == 0);
     *site = kept;
 
     /* the move */
