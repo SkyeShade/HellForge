@@ -110,6 +110,15 @@ On `dev`, since 0.5.0-beta.
   ([ammunition](docs/modding/content.md#ammunition-of-your-own)).
 - **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
   the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)).
+- **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
+  game's own skinned layout, so belts, straps and cables bend between joints as clips move them
+  ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before.
+- **BC7 textures.** A data spec texture can be `"format": "bc7"`, the game's own format for a weapon's `base_data`.
+  It keeps a normal map about twice as close to the PNG as `bc3`, at a quarter of `rgba8`'s size
+  ([textures](docs/modding/textures.md#formats)).
+- **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
+  weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
+  ([data](docs/modding/data.md#edit)).
 
 ## 0.5.0-beta (2026-11-18)
 
