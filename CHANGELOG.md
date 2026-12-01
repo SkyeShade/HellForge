@@ -85,6 +85,18 @@ On `dev`, since 0.5.0-beta.
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
 
+### For mod makers
+
+- **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
+  game's own skinned layout, so belts, straps and cables bend between joints as clips move them
+  ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before.
+- **BC7 textures.** A data spec texture can be `"format": "bc7"`, the game's own format for a weapon's `base_data`.
+  It keeps a normal map about twice as close to the PNG as `bc3`, at a quarter of `rgba8`'s size
+  ([textures](docs/modding/textures.md#formats)).
+- **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
+  weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
+  ([data](docs/modding/data.md#edit)).
+
 ## 0.5.0-beta (2026-11-18)
 
 [Release](https://github.com/SkyeShade/HellForge/releases/tag/v0.5.0-beta). Engine 0.1.58, mod SDK 20.
