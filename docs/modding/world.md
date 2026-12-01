@@ -78,9 +78,9 @@ q.centre[0] = x; q.centre[1] = y; q.centre[2] = z;
 q.radius = 25.0f;
 q.sides = HF_FIND_HOSTILE;  /* 0 means the same */
 q.flags = HF_FIND_NO_DOWNED;
-HfFoundEntity near[16];
-uint32_t n = hf->find_entities(mod, &q, near, 16);
-for (uint32_t i = 0; i < n; i++) hf->log(mod, "%u at %.1f m, %d health", near[i].entity, near[i].distance, near[i].health);
+HfFoundEntity found[16]; /* not "near": windows.h defines it */
+uint32_t n = hf->find_entities(mod, &q, found, 16);
+for (uint32_t i = 0; i < n; i++) hf->log(mod, "%u at %.1f m, %d health", found[i].entity, found[i].distance, found[i].health);
 ```
 
 | Query field | Meaning |
