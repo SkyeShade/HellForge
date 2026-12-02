@@ -9,8 +9,9 @@
 typedef struct SdkFunction { const char* name; const char* module; uint32_t rva; const char* code; int hook; } SdkFunction;
 #include "sdk_functions.h"
 
-#define FN_MAX 512
 #define FN_PLAN_MAX 32
+/* Every row of the generated table and every plan line, so a longer table can never drop the last names. */
+#define FN_MAX ((int)(sizeof kSdkFunctions / sizeof kSdkFunctions[0]) - 1 + FN_PLAN_MAX)
 #define FN_HOOKS_MAX 256
 #define FN_WAIT_MS 60000
 
@@ -47,6 +48,7 @@ static void FnAdd(const SdkFunction* f)
 {
     for (int i = 0; i < g_fnCount; i++) if (!strcmp(g_fns[i].f->name, f->name)) return;
     if (g_fnCount < FN_MAX) g_fns[g_fnCount++] = (FnEntry){f, 0, 0};
+    else Note("functions: no room for %s (%d entries): it does not resolve by name", f->name, FN_MAX);
 }
 
 /* After the plan is read, before any mod loads: the session's table. */

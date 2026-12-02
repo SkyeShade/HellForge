@@ -11,8 +11,9 @@
 typedef struct SdkGlobal { const char* name; const char* module; uint32_t rva; uint32_t witness[3]; const char* code[3]; } SdkGlobal;
 #include "sdk_globals.h"
 
-#define GL_MAX 256
 #define GL_PLAN_MAX 16
+/* Every row of the generated table and every plan line, as FN_MAX. */
+#define GL_MAX ((int)(sizeof kSdkGlobals / sizeof kSdkGlobals[0]) - 1 + GL_PLAN_MAX)
 
 /* A global as this session has it: the plan's, then the build's mapped ones (names first come, first kept). */
 typedef struct GlEntry { const SdkGlobal* g; int state; int warned; } GlEntry; /* state 1: its witness read as reviewed */
@@ -43,6 +44,7 @@ static void GlAdd(const SdkGlobal* g)
 {
     for (int i = 0; i < g_globalCount; i++) if (!strcmp(g_globals[i].g->name, g->name)) return;
     if (g_globalCount < GL_MAX) g_globals[g_globalCount++] = (GlEntry){g, 0, 0};
+    else Note("globals: no room for %s (%d entries): it does not resolve by name", g->name, GL_MAX);
 }
 
 /* With FnStart, before any mod loads: the session's globals. */

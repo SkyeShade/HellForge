@@ -85,6 +85,12 @@ On `dev`, since 0.5.0-beta.
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
 
+### For mod makers
+
+- **Every function in `hellforge_functions.h` resolves by name.** The loader had room for 512 of its 559 names, so the
+  last ones, such as `UnitHasNode`, `UnitNode` and `UnitNumMeshes`, said "not a mapped function". Its room now comes
+  from the generated table, for functions and globals alike, and `modloader.log` names any entry that does not fit (#604).
+
 ## 0.5.0-beta (2026-11-18)
 
 [Release](https://github.com/SkyeShade/HellForge/releases/tag/v0.5.0-beta). Engine 0.1.58, mod SDK 20.
