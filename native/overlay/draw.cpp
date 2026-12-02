@@ -24,6 +24,7 @@ struct FaceMetrics { float lineToEm = 1.2f, capToEm = 0.7f; };
 struct Fonts
 {
     std::string file[2];
+    std::vector<uint8_t> chinese;
     FaceMetrics metrics[2];
     ImFont* baked[2][SIZE_COUNT];
     float scale;
@@ -103,6 +104,30 @@ ImFont* BakeOne(int face, int size, float s)
     if (!g_fonts.file[face].empty())
         if (ImFont* font = io.Fonts->AddFontFromFileTTF(g_fonts.file[face].c_str(), config.SizePixels, &config, Ranges())) return font;
     return io.Fonts->AddFontDefault(&config);
+}
+
+ImFont* BakeChinese(ImFontAtlas* atlas, float s)
+{
+    if (g_fonts.chinese.empty()) return nullptr;
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    config.OversampleH = config.OversampleV = 1;
+    return atlas->AddFontFromMemoryTTF(g_fonts.chinese.data(), (int)g_fonts.chinese.size(),
+        fminf(32.0f * s, 40.0f), &config, atlas->GetGlyphRangesChineseSimplifiedCommon());
+}
+
+void ShareChineseGlyphs(ImFont* target, const ImFont* source)
+{
+    // Reuse the same atlas pixels at every size so CJK does not multiply the texture area.
+    float scale = target->FontSize / source->FontSize;
+    float baseline = target->Ascent - source->Ascent * scale;
+    for (const ImFontGlyph& glyph : source->Glyphs)
+    {
+        if (target->FindGlyphNoFallback(glyph.Codepoint)) continue;
+        target->AddGlyph(nullptr, glyph.Codepoint, glyph.X0 * scale, glyph.Y0 * scale + baseline,
+            glyph.X1 * scale, glyph.Y1 * scale + baseline, glyph.U0, glyph.V0, glyph.U1, glyph.V1, glyph.AdvanceX * scale);
+    }
+    target->BuildLookupTable();
 }
 
 int Nearest(float size)
@@ -247,6 +272,12 @@ void HidePointer()
 
 void SetFontFiles(const char* body, const char* title)
 {
+    // Read the system copy at runtime so the overlay can ship without the font.
+    char windows[MAX_PATH];
+    UINT length = GetWindowsDirectoryA(windows, MAX_PATH);
+    if (length && length < MAX_PATH && g_fonts.chinese.empty())
+        g_fonts.chinese = ReadFile(std::string(windows) + "\\Fonts\\msyh.ttc");
+    if (!g_fonts.chinese.empty()) Log("overlay: Microsoft YaHei enabled for common Chinese glyphs");
     g_fonts.file[0] = body != NULL && Exists(body) ? body : "";
     g_fonts.file[1] = title != NULL && Exists(title) ? title : g_fonts.file[0];
     for (int face = 0; face < 2; face++)
@@ -263,7 +294,11 @@ bool BakeFonts(float s)
     g_fonts.scale = s;
     for (int face = 0; face < 2; face++)
         for (int i = 0; i < SIZE_COUNT; i++) g_fonts.baked[face][i] = BakeOne(face, i, s);
+    ImFont* chinese = BakeChinese(io.Fonts, s);
     io.Fonts->Build();
+    if (chinese != nullptr && chinese->IsLoaded())
+        for (int face = 0; face < 2; face++)
+            for (int i = 0; i < SIZE_COUNT; i++) ShareChineseGlyphs(g_fonts.baked[face][i], chinese);
     io.FontDefault = g_fonts.baked[0][3];
     Log("overlay: fonts baked at %.3f pixels a unit (atlas %dx%d)", s, io.Fonts->TexWidth, io.Fonts->TexHeight);
     return true;
