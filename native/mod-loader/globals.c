@@ -11,9 +11,11 @@
 typedef struct SdkGlobal { const char* name; const char* module; uint32_t rva; uint32_t witness[3]; const char* code[3]; } SdkGlobal;
 #include "sdk_globals.h"
 
+#define GL_MAX 256
 #define GL_PLAN_MAX 16
-/* Every row of the generated table and every plan line, as FN_MAX. */
-#define GL_MAX ((int)(sizeof kSdkGlobals / sizeof kSdkGlobals[0]) - 1 + GL_PLAN_MAX)
+#define GL_MAPPED (sizeof kSdkGlobals / sizeof kSdkGlobals[0] - 1)
+/* As FN_MAX: a global past GL_MAX would not resolve by name, so a mappings update that outgrows it fails the build. */
+_Static_assert(GL_MAPPED + GL_PLAN_MAX <= GL_MAX, "every mapped global and plan line has an entry");
 
 /* A global as this session has it: the plan's, then the build's mapped ones (names first come, first kept). */
 typedef struct GlEntry { const SdkGlobal* g; int state; int warned; } GlEntry; /* state 1: its witness read as reviewed */

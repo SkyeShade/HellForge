@@ -222,6 +222,7 @@ public partial class MainWindow : Window
         NewReleaseButton.Click += (_, _) => { if (update != null) OpenLink(update.Url); };
         UpdateCheckBox.IsChecked = ProfileStore.LoadUpdateCheck(paths);
         UpdateCheckBox.IsCheckedChanged += (_, _) => ProfileStore.SaveUpdateCheck(paths, UpdateCheckBox.IsChecked == true);
+        ShowLanguageChoice(paths);
         if (Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT") is not { Length: > 0 })
             Opened += async (_, _) =>
             {
