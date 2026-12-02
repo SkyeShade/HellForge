@@ -419,7 +419,7 @@
           <TextBlock DockPanel.Dock="Bottom" Classes="muted" FontSize="12" Margin="0,10,0,0"
                      Text="Live backend requests for the current session. 2xx in green, 501 (not implemented yet) in red." />
           <Border Background="#0A0B0D" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="0,8">
-            <ListBox x:Name="ConsoleList" Classes="console" FontFamily="{StaticResource MonoFont}" FontSize="12.5">
+            <ListBox x:Name="ConsoleList" Classes="console" local:Translation.Keep="True" FontFamily="{StaticResource MonoFont}" FontSize="12.5">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:LogLine">
                   <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" />
@@ -436,6 +436,16 @@
               <TextBlock Text="SYSTEM" Classes="eyebrow" />
               <TextBlock Text="Settings and about" Classes="h1" />
             </StackPanel>
+
+            <!-- the launcher's own language (Translation.cs); the game's voices are under LANGUAGES below -->
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LAUNCHER LANGUAGE" Classes="h2" Margin="0" />
+                <ComboBox x:Name="LauncherLanguageBox" MinWidth="220" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="The language of the launcher's own text. Auto follows Windows' display language when HellForge has a word list for it. Log lines, names and paths stay as they are. The game's text language is set in the game's options." />
+              </StackPanel>
+            </Border>
 
             <Border x:Name="InstallCard" Classes="card" IsVisible="False">
               <StackPanel Spacing="8">

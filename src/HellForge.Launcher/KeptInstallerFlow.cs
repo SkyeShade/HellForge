@@ -51,7 +51,7 @@ public partial class MainWindow
         var state = await Task.Run(() => KeptInstaller.Find(install));
         ShowKeptInstaller(state);
         if (state.Kept is not { } kept) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to copy the installer", AllowMultiple = false });
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Translation.T("Choose where to copy the installer"), AllowMultiple = false });
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
         using var copying = new CancellationTokenSource();
         installerCopying = copying;
