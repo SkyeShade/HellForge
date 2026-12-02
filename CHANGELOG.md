@@ -44,6 +44,11 @@ On `dev`, since 0.5.0-beta.
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
   logged instead of crashing.
+- **Magazine and attachment edits work with mods that add attachments or patterns (#582).** With a mod such as
+  Scope of Authority on, editor and stats file changes to a weapon's magazine size, starting and spare magazines and
+  attachments said "next respawn" but never reached the game. The game reads a copy of those values that HellForge
+  makes to add the mods' attachments, and the edits went to the original. The copy now follows them, from your next
+  respawn.
 - **A stratagem's Input code shows its arrows again (#566).** The in-game editor showed garbled text such as "â??"
   instead of the arrows, so the code could not be edited from what it showed. Type U, R, D and L, or the arrows.
 - **The editor no longer says NEXT BOOT for changes the game already took.** An attachment's or default magazine's
