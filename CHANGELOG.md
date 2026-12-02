@@ -84,6 +84,9 @@ On `dev`, since 0.5.0-beta.
   NEW INSIGHT and WAYWARD, at Super Earth's spot with no sector. The map drew them on top of Super Earth, so its
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
+- **Mod overlays show Simplified Chinese when Microsoft YaHei is installed (#609).** A mod's Chinese labels and text
+  in its settings window drew as empty boxes, because the overlay's font held only Latin. The overlay now reads the
+  system font and bakes the common Simplified Chinese glyphs into every size it draws.
 
 ## 0.5.0-beta (2026-11-18)
 
