@@ -268,6 +268,16 @@ public static partial class ProfileStore
         Save(paths, new(LoadSelected(paths), LoadLocalPlayFab(paths), LoadSdkShims(paths), LoadWar(paths), LoadEngineLog(paths), LoadCrashDump(paths),
             LoadLaunchOptions(paths), UpdateCheck: enabled));
 
+    // The launcher's own language (the launcher's Translation): "auto" (the display language's word list, when there is
+    // one), "en", or a list's tag. "auto" unless chosen.
+    public const string LanguageAuto = "auto";
+    public static string LoadLanguage(ISessionPaths paths) =>
+        SessionFiles.ReadJson(paths.SettingsFile) is { } settings && SessionFiles.Text(settings, "language") is { Length: > 0 } language
+            ? language : LanguageAuto;
+    public static void SaveLanguage(ISessionPaths paths, string language) =>
+        Save(paths, new(LoadSelected(paths), LoadLocalPlayFab(paths), LoadSdkShims(paths), LoadWar(paths), LoadEngineLog(paths), LoadCrashDump(paths),
+            LoadLaunchOptions(paths), Language: language));
+
     // The game's launch options, as typed (GameLaunchOptions); empty unless set.
     public static string LoadLaunchOptions(ISessionPaths paths) =>
         SessionFiles.ReadJson(paths.SettingsFile) is { } settings ? SessionFiles.Text(settings, "launchOptions") : "";
@@ -296,11 +306,11 @@ public static partial class ProfileStore
     public static void SaveLaunchOptions(ISessionPaths paths, string text) =>
         Save(paths, new(LoadSelected(paths), LoadLocalPlayFab(paths), LoadSdkShims(paths), LoadWar(paths), LoadEngineLog(paths), LoadCrashDump(paths), text));
 
-    // What launcher-settings.json holds; a null Seed, Sandbox, DealSubfactions, DealSeaf, SteamUdp, WarServer or
-    // UpdateCheck keeps the saved one.
+    // What launcher-settings.json holds; a null Seed, Sandbox, DealSubfactions, DealSeaf, SteamUdp, WarServer,
+    // UpdateCheck or Language keeps the saved one.
     sealed record SavedSettings(string Profile, bool LocalPlayFab, bool SdkShims, string War, bool EngineLog, bool CrashDump, string LaunchOptions,
         uint? Seed = null, bool? Sandbox = null, bool? DealSubfactions = null, bool? DealSeaf = null, bool? SteamUdp = null, string? WarServer = null,
-        bool? UpdateCheck = null);
+        bool? UpdateCheck = null, string? Language = null);
 
     static void Save(ISessionPaths paths, SavedSettings saved)
     {
@@ -313,12 +323,13 @@ public static partial class ProfileStore
             var steamUdp = saved.SteamUdp ?? LoadSteamUdp(paths);
             var warServer = saved.WarServer ?? LoadSavedWarServer(paths);
             var updateCheck = saved.UpdateCheck ?? LoadUpdateCheck(paths);
+            var language = saved.Language ?? LoadLanguage(paths);
             Directory.CreateDirectory(paths.HostRoot);
             File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
             {
                 selectedProfile = saved.Profile, localPlayFab = saved.LocalPlayFab, sdkShims = saved.SdkShims, war = saved.War, liveWar = saved.War == WarLive,
                 engineLog = saved.EngineLog, crashDump = saved.CrashDump, launchOptions = saved.LaunchOptions, subfactionSeed,
-                dealSubfactions = subfactions, dealSeaf = seaf, sandboxed, coopRelays = steamUdp, warServer, updateCheck
+                dealSubfactions = subfactions, dealSeaf = seaf, sandboxed, coopRelays = steamUdp, warServer, updateCheck, language
             }, WriteOptions) + "\n");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }  // Only a convenience.
