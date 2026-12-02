@@ -85,6 +85,7 @@ display's SDR white.
 
 Text uses the game's fonts: `HF_FACE_BODY` is its regular face and `HF_FACE_TITLE` its medium one. They are baked at
 sizes from 10 to 48 units; other sizes scale the nearest. Without the font files, text uses ImGui's own font.
+When Windows has Microsoft YaHei installed, the overlay adds common Simplified Chinese glyphs from the system font.
 
 ## The backdrop
 
