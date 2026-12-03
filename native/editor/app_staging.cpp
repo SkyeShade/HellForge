@@ -6,6 +6,7 @@
 #include <string.h>
 #include <algorithm>
 #include "app_internal.h"
+#include "item_presets.h"
 
 namespace editorapp
 {
@@ -21,12 +22,15 @@ static const Row* ApSlot(const Row* row, double value)
     return nullptr;
 }
 
-/* a donor projectile: the weapon's own round is not what it fires any more, so its pending values go */
-static void DropOwnRound(const Row* row, double value)
+/* A replacement supersedes the same field and its aliases; swapping a projectile also supersedes its own round. */
+void ClearSupersededPending(const Row* row, double value, const RowView& applied, decltype(g_pending)& queue)
 {
+    queue.erase(row);
+    for (const Row* s : g_catalog.Siblings(row)) queue.erase(s);
+    if (row->pick != "projectile" || !applied.hasBase || Same(row, value, applied.base)) return;
     int dropped = 0;
     for (const Row* r : row->object->rows)
-        if (r->fires == row->key && r->target == row->target && g_pending.erase(r)) dropped++;
+        if (r->fires == row->key && r->target == row->target && queue.erase(r)) dropped++;
     if (dropped) Toast(std::to_string(dropped) + " pending change" + (dropped == 1 ? "" : "s") + " to its own round dropped: it fires " +
         RefLabel(row, value) + " now", PENDING);
 }
@@ -40,12 +44,10 @@ void Stage(const Row* row, double value)
         else if (value != 0) Toast("Every trait slot holds a trait: empty one first, then pick the armor penetration", ERROR_);
         return;
     }
-    for (const Row* s : g_catalog.Siblings(row)) if (s != row) g_pending.erase(s);
     RowView applied = ViewOf(row, false);
-    if (applied.has && Same(row, value, applied.value)) g_pending.erase(row);
-    else g_pending[row] = {value, false};
+    ClearSupersededPending(row, value, applied, g_pending);
+    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = {value, false};
     g_markVersion++;
-    if (row->pick == "projectile" && applied.hasBase && !Same(row, value, applied.base)) DropOwnRound(row, value);
 }
 
 /* Stages a field's reset: it shows its default now, and goes back to it on APPLY (DISCARD takes it back). Only a field
@@ -283,11 +285,9 @@ static void ToastApplied(int n, const std::string& rates)
         std::to_string(g_errors.size()) + " refused: see the ERRORS badge", g_errors.empty() ? OK : ERROR_);
 }
 
-void Apply()
+std::string ApplyPendingBatch()
 {
-    if (RefuseLocked()) return;
-    if (g_pending.empty()) return;
-    int n = (int)g_pending.size();
+    if (g_pending.empty()) return {};
     std::vector<std::pair<const Row*, Pend>> pending(g_pending.begin(), g_pending.end());
     g_pending.clear();
     /* status slots are filled from slot 1 and emptied from the last, so no write leaves a gap */
@@ -303,6 +303,15 @@ void Apply()
     g_markVersion++;
     g_host.saveSoon(800);
     Sound(sounds::APPLY);
+    return rates;
+}
+
+void Apply()
+{
+    if (RefuseLocked() || g_pending.empty()) return;
+    int n = (int)g_pending.size();
+    std::string rates = ApplyPendingBatch();
+    ItemPresetsApplied();
     ToastApplied(n, rates);
 }
 
@@ -513,16 +522,15 @@ static void FillReferences(const Row* row, const std::string& filter, std::vecto
     FillCatalogue(row, filter, own, out);
 }
 
-void PickerFill()
+void FillPickerOptions(const Row* row, const std::string& filter, std::vector<PickEntry>& out)
 {
-    const Row* row = g_picker.row;
-    auto& out = g_picker.entries;
     out.clear();
-    std::string filter = Lower(g_picker.filter);
     if (!row->choice.empty()) FillChoices(row, filter, out);
     else if (row->Valued()) FillValues(row, filter, out);
     else FillReferences(row, filter, out);
 }
+
+void PickerFill() { FillPickerOptions(g_picker.row, Lower(g_picker.filter), g_picker.entries); }
 
 /* Whether `i` is an entry of the list (a filter that matches nothing leaves it empty and the index -1). */
 bool PickerHas(int i) { return i >= 0 && i < (int)g_picker.entries.size(); }

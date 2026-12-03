@@ -448,6 +448,8 @@ sealed partial class PlaySession
                 };
                 if (applied?.Refused > 0) Say($"{applied.Refused} in-game editor change(s) were left out: the stats file would not accept them.");
             });
+        if (options.Sandbox && (bool?)result["jobEmpty"] == true && gameStarted != null)
+            ApplySandboxItemPresets(Path.Combine(gameOut, "sandbox-stats"));
         // The overlay upper/work are outside gameOut and no longer read: remove <run>/sandbox, including work/work.
         if (options.Sandbox && !string.IsNullOrEmpty(run))
             Try("sandboxStateCleanupError", () => SandboxFolders.RemoveSessionState(run));
@@ -485,7 +487,9 @@ sealed partial class PlaySession
                 ["files"] = back.Files + environment.Files, ["bytes"] = back.Bytes + environment.Bytes,
                 ["skipped"] = back.Skipped + environment.Skipped, ["nativeSkipped"] = (int?)receipt["skipped"] ?? 0
             };
-            var applied = SandboxStats.Apply(Path.Combine(staging, "game", "sandbox-stats"), install.Mods, EntityProfile.Current);
+            var editorSaves = Path.Combine(staging, "game", "sandbox-stats");
+            ApplySandboxItemPresets(editorSaves);
+            var applied = SandboxStats.Apply(editorSaves, install.Mods, EntityProfile.Current);
             result["sandboxStats"] = applied == null ? "none" : new JsonObject
             {
                 ["stats"] = applied.Stats, ["modValues"] = applied.ModValues, ["refused"] = applied.Refused,

@@ -210,10 +210,12 @@ bool LaterSlotFilled(const Row* row);
 std::string AppliesText(const Row* row);
 
 /* ---- staging, applying and editing (app_staging.cpp) ---- */
+void ClearSupersededPending(const Row* row, double value, const RowView& applied, decltype(g_pending)& queue);
 void Stage(const Row* row, double value);
 bool StageReset(const Row* row);
 void SendMount(const Row* row);
 inline int PendingCount() { return (int)g_pending.size(); }
+std::string ApplyPendingBatch();
 void Apply();
 void Discard();
 extern std::vector<const Row*> g_choiceRows; /* the rows the editor keeps itself (armor perks, arm swaps): found at Init */
@@ -228,6 +230,7 @@ struct Marks { bool error = false, pending = false, editor = false, mod = false,
 struct MarkCache { unsigned version = 0, stats = 0, errors = 0; std::map<const Object*, Marks> objects; std::map<std::string, Marks> navs; };
 const MarkCache& Markers();
 Marks RowsMarks(const std::vector<const Row*>& rows);
+void FillPickerOptions(const Row* row, const std::string& filter, std::vector<PickEntry>& out);
 void PickerFill();
 bool PickerHas(int i);
 int PickerStep(int from, int step);
@@ -420,6 +423,9 @@ void DrawHeader(int errors, int active);
 void DrawCategories(float y0, float h);
 void DrawObjects(float y0, float h);
 void DrawFields(float y0, float h);
+void DrawItemPresetPopup();
+void CloseItemPresetPopup();
+bool HandleItemPresetKeys(const std::vector<std::string>& chars, bool ctrl);
 void DrawStatus(float y, float h);
 void DrawFooter(float y, float h);
 

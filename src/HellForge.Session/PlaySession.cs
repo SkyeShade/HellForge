@@ -440,8 +440,7 @@ sealed partial class PlaySession(PlayOptions options)
         RecordShaderCacheAtStart();
         if (options.Sandbox)
         {
-            var copiedIn = SandboxFolders.Copy(install.UserData, SandboxUserData, SandboxFolders.UserDataParts(profileName));
-            result["sandboxCopiedIn"] = new JsonObject { ["files"] = copiedIn.Files, ["bytes"] = copiedIn.Bytes, ["skipped"] = copiedIn.Skipped };
+            CopySandboxInputs();
             prepare = [.. prepare, "--user-data", SandboxUserData];
         }
         var prepared = Tools.ParseJson(HellForgeCli(prepare) ?? "")

@@ -317,6 +317,7 @@ void HandleKeys()
     if (g_lobbies.on) { LobbyKeys(); return; }
     if (g_errorsPopup.on) { ErrorsKeys(); return; }
     if (g_picker.on) { PickerKeys(chars, ctrl); return; }
+    if (HandleItemPresetKeys(chars, ctrl)) return;
     if (g_edit.on) { EditKeys(chars); return; }
     if (g_view == BROWSE && g_search.active) { SearchBoxKeys(chars); return; }
     if (CommonKeys(ctrl, shift)) return;

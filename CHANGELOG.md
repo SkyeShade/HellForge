@@ -20,6 +20,9 @@ On `dev`, since 0.5.0-beta.
   display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
   ([launcher-translations.md](docs/launcher-translations.md)).
 
+- **Item presets in the F8 editor.** Save and reuse applied stat edits for individual items without replacing your
+  other items' settings.
+
 ### Changed
 
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
