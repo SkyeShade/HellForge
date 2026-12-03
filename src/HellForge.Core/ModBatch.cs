@@ -31,9 +31,9 @@ public static class ModBatch
 
     // Deletes each mod's zip or folder. Refused whole when one is missing or ships with HellForge; a file that can't be
     // deleted (open in another program) is that mod's error, and the others still go.
-    public static List<Outcome> Remove(InstallLayout install, IReadOnlyList<string> ids)
+    public static List<Outcome> Remove(InstallLayout install, IReadOnlyList<string> ids, string? profileFolder = null)
     {
-        var chosen = Find(ModCatalog.Load(install.Mods).Mods, ids, install.Mods);
+        var chosen = Find(ModCatalog.Load(install.Mods, profileFolder: profileFolder).Mods, ids, install.Mods);
         var kept = chosen.Where(m => !Removable(m)).Select(m => m.Id).ToList();
         if (kept.Count > 0)
             throw new InvalidDataException($"{string.Join(", ", kept)} ships with HellForge: switch it off instead (mod-switch). Nothing was removed.");
@@ -50,13 +50,14 @@ public static class ModBatch
         return outcomes;
     }
 
-    // Switches every listed mod on or off with one write of hellforge-mods.json: all of them change, or none.
-    public static List<string> Switch(InstallLayout install, IReadOnlyList<string> ids, bool enabled)
+    // Switches every listed mod on or off with one write of the profile's mods.json: all of them change, or none.
+    public static List<string> Switch(InstallLayout install, IReadOnlyList<string> ids, bool enabled, string? profileFolder = null)
     {
-        Find(ModCatalog.Load(install.Mods).Mods, ids, install.Mods);
+        Find(ModCatalog.Load(install.Mods, profileFolder: profileFolder).Mods, ids, install.Mods);
         if (!enabled && ids.Contains(ModCatalog.LocalStatsId))
             throw new InvalidDataException("Local Stats is always on: it holds the in-game editor's saved changes (reset them in the editor). Nothing was switched.");
-        ModSettings.SetEnabled(install.Mods, ids, enabled);
+        if (profileFolder != null) ModSettings.SetEnabled(install.Mods, profileFolder, ids, enabled);
+        else ModSettings.SetEnabled(install.Mods, ids, enabled);
         return [.. ids];
     }
 

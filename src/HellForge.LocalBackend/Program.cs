@@ -263,7 +263,7 @@ try
         liveMods.Service = new LiveMods(livePipe, liveModsFolder, sessionModsFile, liveModSetFile, message =>
         {
             lock (liveLogLock) File.AppendAllText(liveLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
-        }, options.GetValueOrDefault("--cli"))
+        }, options.GetValueOrDefault("--cli"), profileDirectory)
         {
             Premium = () => HellForge.Core.PremiumMods.ForLiveChange(liveInstall, snapshotDir, steamAccount)
         };

@@ -47,7 +47,7 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     public IReadOnlyList<StatsEdit> Stats { get; init; } = [];
     // The in-game loader applies its code, stats and component writes, and its network field types (its nettype lines).
     public bool NeedsLoader => HasCode || Stats.Count > 0 || ComponentWrites.Count > 0 || NetworkFieldTypes.Count > 0 || Packages.Count > 0;
-    // Off in the installation's hellforge-mods.json (the launcher's Mods page): listed, but not loaded.
+    // Off in the selected profile's mods.json (the launcher's Mods page): listed, but not loaded.
     public bool Enabled { get; init; } = true;
     // The zip in the mods folder this mod was unpacked from (its Folder is then under mods/.unpacked), or null.
     public string? Archive { get; init; }
@@ -154,7 +154,7 @@ public static partial class ModCatalog
 
     // Every mod folder with a manifest, by id, with its on/off state. Mods that fail validation are reported, not
     // listed. Only enabled mods are checked against each other and loaded (Active).
-    public static (List<ModManifest> Mods, List<string> Problems) Load(string modsFolder, EntityProfile? profile = null)
+    public static (List<ModManifest> Mods, List<string> Problems) Load(string modsFolder, EntityProfile? profile = null, string? profileFolder = null)
     {
         var mods = new List<ModManifest>();
         var problems = new List<string>();
@@ -166,7 +166,7 @@ public static partial class ModCatalog
         foreach (var (archive, root, problem) in ModArchives.Sync(modsFolder))
             if (problem != null) problems.Add($"{Path.GetFileName(archive)}: {problem}");
             else sources.Add((root!, Path.GetFileName(archive)));
-        var settings = ModSettings.Read(modsFolder);
+        var settings = profileFolder != null ? ModSettings.Read(modsFolder, profileFolder) : ModSettings.Read(modsFolder);
         foreach (var (folder, archive) in sources)
         {
             try { mods.Add(LoadOne(folder, archive, settings, profile)); }
@@ -1014,12 +1014,16 @@ public static class ModLoaderPlan
     }
 }
 
-// The Mods page's settings: <installation>/mods/hellforge-mods.json {"format":1,"disabled":[ids],"order":[ids],"packs":{...},
-// "blocked":[ids],"trusted":[TrustedMod],"share":true,"showEditedStats":false,"listPublic":true,"hostStats":false}. Mods are on by default, so a mod
-// dropped into the folder loads without any setup.
+// The Mods page's settings. Each profile keeps its own list in <installation>/profiles/<name>/mods.json
+// {"format":1,"disabled":[ids],"order":[ids],"packs":{...},"importDone":true}; the installation shares the mods folder and
+// <installation>/mods/hellforge-mods.json {"format":1,"blocked":[ids],"trusted":[TrustedMod],"share":true,
+// "showEditedStats":false,"listPublic":true,"hostStats":false}. Mods are on by default, so a mod dropped into the folder
+// loads without any setup.
 public static partial class ModSettings
 {
     public const string FileName = "hellforge-mods.json";
+    // Each profile's own list, beside its launcher.json and profile.json.
+    public const string ProfileFileName = "mods.json";
     // The switches of installations from before the rename, read until the next change writes FileName.
     public const string LegacyFileName = "bts-mods.json";
 
@@ -1065,28 +1069,6 @@ public static partial class ModSettings
     // HellForge's share of loot caches that hold Forge Credits: the game's 20 % for Super Credits, raised for a nicer
     // progression (they open warbonds).
     public const int DefaultForgeCreditChance = 30;
-
-    public static State Read(string modsFolder)
-    {
-        var path = Path.Combine(modsFolder, FileName);
-        if (!File.Exists(path)) path = Path.Combine(modsFolder, LegacyFileName);
-        var state = new State(new HashSet<string>(StringComparer.Ordinal), [], new Dictionary<string, CosmeticPacks.Choice>(StringComparer.Ordinal));
-        try
-        {
-            if (!File.Exists(path)) return state;
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
-            var root = document.RootElement;
-            AddTexts(root, "disabled", state.Disabled);
-            AddTexts(root, "blocked", state.Blocked);
-            ReadTrusted(root, state);
-            ReadSwitches(root, state);
-            ReadOrder(root, state);
-            ReadPacks(root, state);
-            state.ImportDone = root.TryGetProperty("importDone", out var imported) && imported.ValueKind == JsonValueKind.True;
-        }
-        catch (Exception error) when (error is JsonException or IOException) { }
-        return state;
-    }
 
     // The texts of the list root[name], if it is one, into a set.
     static void AddTexts(JsonElement root, string name, HashSet<string> into)
@@ -1165,6 +1147,17 @@ public static partial class ModSettings
             else state.Disabled.Add(id);
     });
 
+    // One profile's list (HellForge.Cli --profile, KeptVersions, ModsHold's every profile).
+    public static void SetEnabled(string modsFolder, string profileFolder, string id, bool enabled) =>
+        SetEnabled(modsFolder, profileFolder, [id], enabled);
+
+    public static void SetEnabled(string modsFolder, string profileFolder, IEnumerable<string> ids, bool enabled) => Change(modsFolder, profileFolder, state =>
+    {
+        foreach (var id in ids)
+            if (enabled) state.Disabled.Remove(id);
+            else state.Disabled.Add(id);
+    });
+
     // The Mods page's order, top first.
     public static void SetOrder(string modsFolder, IEnumerable<string> topFirst) => Change(modsFolder, state =>
     {
@@ -1172,7 +1165,16 @@ public static partial class ModSettings
         state.Order.AddRange(topFirst.Distinct(StringComparer.Ordinal));
     });
 
+    public static void SetOrder(string modsFolder, string profileFolder, IEnumerable<string> topFirst) => Change(modsFolder, profileFolder, state =>
+    {
+        state.Order.Clear();
+        state.Order.AddRange(topFirst.Distinct(StringComparer.Ordinal));
+    });
+
     public static void SetChoice(string modsFolder, string id, CosmeticPacks.Choice choice) => Change(modsFolder, state => state.Choices[id] = choice);
+
+    public static void SetChoice(string modsFolder, string profileFolder, string id, CosmeticPacks.Choice choice) =>
+        Change(modsFolder, profileFolder, state => state.Choices[id] = choice);
 
     // A mod whose id changed (a zipped pack without a name of its own, unpacked into a folder: ModInstaller) keeps its
     // switch, its place in the order and its pack choice. Nothing changes when the new id has settings of its own already.
@@ -1240,42 +1242,6 @@ public static partial class ModSettings
         state.ForgeCreditChance = percent is null or (>= 0 and <= 100) ? percent : throw new InvalidDataException("A Forge Credits chance is 0 to 100."));
     public static int? ForgeCreditChance(string modsFolder) => Read(modsFolder).ForgeCreditChance;
 
-    static void Change(string modsFolder, Action<State> change)
-    {
-        var state = Read(modsFolder);
-        change(state);
-        Directory.CreateDirectory(modsFolder);
-        var path = Path.Combine(modsFolder, FileName);
-        var root = new JsonObject
-        {
-            ["format"] = 1,
-            ["disabled"] = new JsonArray([.. state.Disabled.Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)]),
-            ["order"] = new JsonArray([.. state.Order.Select(id => (JsonNode?)id)]),
-            ["packs"] = new JsonObject(state.Choices.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)new JsonObject
-            {
-                ["off"] = new JsonArray([.. c.Value.Off.Order(StringComparer.Ordinal).Select(o => (JsonNode?)o)]),
-                ["sub"] = new JsonObject(c.Value.Sub.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => KeyValuePair.Create(s.Key, (JsonNode?)s.Value)))
-            }))),
-            ["blocked"] = new JsonArray([.. state.Blocked.Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)]),
-            ["trusted"] = new JsonArray([.. state.Trusted.Select(t => (JsonNode?)t.ToJson())]),
-            ["share"] = state.Share,
-            ["showEditedStats"] = state.ShowEditedStats,
-            ["listPublic"] = state.ListPublic,
-            ["hostStats"] = state.HostStats
-        };
-        // Written only when the player chose, so "never chosen" survives a round trip and the sandbox default applies. The
-        // old playWithStrangers key is not written; a legacy value is migrated to "on"/"off" by the next save.
-        if (state.PlayWithStrangers is { } chosen) root["strangers"] = chosen ? "on" : "off";
-        if (state.LiveChanges) root["liveChanges"] = true;
-        if (state.StrangersWarned) root["strangersWarned"] = true;
-        if (state.ForgeCreditChance is { } forgeCredits) root["forgeCreditChance"] = forgeCredits;
-        if (state.ImportDone) root["importDone"] = true;
-        var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-        File.WriteAllText(path + ".tmp", text);
-        LastWritten = text;
-        File.Move(path + ".tmp", path, overwrite: true);
-        File.Delete(Path.Combine(modsFolder, LegacyFileName));
-    }
 }
 
 // A mod the player trusted on mod sync's prompt: its id and content hash (ModSets.ContentHash: that exact content, no

@@ -366,8 +366,8 @@ sealed partial class PlaySession(PlayOptions options)
         // --mod-warbonds: the warbonds the mods add (HellForge.Core ModWarbonds), for the backend.
         // --premium-snapshot, --premium-locked: mods built on premium content follow the profile's account snapshot
         // (HellForge.Core PremiumMods); the locked ones' items stay out of the inventory (the backend's --premium-locked).
-        string[] stage = ["mods-stage", "--install", install.Root, "--plan", loaderPlan, "--logs", gameOut, "--progress", Path.Combine(run, "mod-builds.json"),
-            "--modset", ModSetFile, "--session-mods", SessionModsFile, "--mod-warbonds", ModWarbondsFile, .. PremiumStageArguments(profileDirectory)];
+        string[] stage = ["mods-stage", "--install", install.Root, "--profile-dir", profileDirectory, "--plan", loaderPlan, "--logs", gameOut,
+            "--progress", Path.Combine(run, "mod-builds.json"), "--modset", ModSetFile, "--session-mods", SessionModsFile, "--mod-warbonds", ModWarbondsFile, .. PremiumStageArguments(profileDirectory)];
         if (options.ModSync != null) stage = [.. stage, "--sync", Path.GetFullPath(options.ModSync), "--sandbox", options.Sandbox ? "yes" : "no"];
         var planText = HellForgeCli(stage);
         if (Tools.ParseJson(planText ?? "") is not JsonObject plan) throw new SessionFailure("Mods could not be loaded; see cli-output.txt in this session's log folder.");
@@ -468,7 +468,7 @@ sealed partial class PlaySession(PlayOptions options)
             catch (IOException) when (GameProcesses.MultiInstance) { result["installedExeHeldElsewhere"] = true; }
             result["installedDllSha256"] = Tools.Sha256(Path.Combine(normal, "data", "game", "game.dll"));
         }
-        profileDirectoryUsed = profileDirectory;
+        profileDirectoryUsed = profileDirectory; // the session's mod list (mods-stage --profile-dir) is this profile's
     }
 
     // The shader cache the game starts with (ShaderCache): an installation without one first takes the normal game's.

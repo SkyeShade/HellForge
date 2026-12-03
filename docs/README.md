@@ -241,9 +241,9 @@ never the version you just came from. Lowering the number deletes nothing until 
 What each kept version holds:
 
 - its app (without the Linux build, which Windows never runs), about 0.6 GB;
-- a copy of the HellForge data it last used: `profiles\`, `account-snapshot\`, `catalogue\`,
-  `launcher-settings.json` and `mods\hellforge-mods.json`. Newer versions change some of these in ways an older one
-  can't read, such as account-sync seals.
+- a copy of the HellForge data it last used: `profiles\` (with each profile's `mods.json`), `account-snapshot\`,
+  `catalogue\`, `launcher-settings.json` and `mods\hellforge-mods.json`. Newer versions change some of these in ways an
+  older one can't read, such as account-sync seals.
 
 When the drive would have less than 2 GB free afterwards, the update keeps nothing and logs why in
 `logs\versions.log`.
@@ -271,14 +271,14 @@ played with, what it has no counterpart for is greyed, with a note:
 
 Pick the installed version again to use them.
 
-Each version has its own mod list: which mods are on, their order, and the mods you trusted or blocked. The mods
-themselves stay in the one `mods\` folder, and nothing is deleted.
+Each version has its own mod lists: each profile's mods on and their order, and the mods you trusted or blocked, which
+every profile of that version shares. The mods themselves stay in the one `mods\` folder, and nothing is deleted.
 
-- After an update, the new version's list starts empty: no mod is on but those HellForge ships. Your profiles,
+- After an update, each profile's list starts empty: no mod is on but those HellForge ships. Your profiles,
   settings, account syncs and catalogue carry over as before.
 - The Mods page then says your earlier version's mods are still there, with Import all mods from `<version>`. It copies
-  that version's list: which mods are on, their order and your trust choices. With several kept versions, it picks the
-  most recent and a chooser offers the others. Not now hides the note.
+  that version's list into the selected profile: which mods are on, their order and your trust choices. With several
+  kept versions, it picks the most recent and a chooser offers the others. Not now hides the note.
 - A mod added while another version was played with is off in this version's list until you turn it on.
 - A mod the version played with can't load, such as one made for a newer mod SDK, shows as a problem on the Mods page:
   "Not loaded by `<version>`".

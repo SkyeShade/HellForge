@@ -13,7 +13,7 @@ namespace HellForge.Launcher;
 // ones; the order is up to them), per-player gameplay mods (each player keeps their own) and client-only ones (cosmetic
 // packs, Lua mods; only on this PC). Within a group a row is dragged anywhere
 // on it into order: the bottom mod loads first, so the top one wins where two change the same thing (ModCatalog.
-// LoadOrder). Switches, the order and each pack's options are saved in hellforge-mods.json (ModSettings). A session
+// LoadOrder). Switches, the order and each pack's options are saved in the selected profile's mods.json (ModSettings). A session
 // loads the enabled mods when it starts; while one runs, a switch the game can take goes to it at once (ModsLive.cs) and
 // the rest of the page is locked (docs/mods.md). The page follows the mods folder: a mod dropped into it (or removed)
 // shows at once, and a running game takes a stats mod's edited files.

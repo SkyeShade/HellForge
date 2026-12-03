@@ -726,7 +726,7 @@ public partial class MainWindow : Window
     {
         if (loadingProfiles || ProfileCombo.SelectedItem is not LocalProfile profile) return;
         ProfileStore.SaveSelected(paths, profile.Name);
-        ShowSelectedProfile();
+        ShowSelectedProfile(); RefreshMods(); // each profile has its own list
     }
 
     void ShowSelectedProfile()
@@ -777,7 +777,7 @@ public partial class MainWindow : Window
         Append($"Created profile {name} (template {((ProfileTemplate)TemplateCombo.SelectedItem!).Name}). The backend fills it on the first session.", LauncherLine);
         LoadProfiles(name);
         ProfileStore.SaveSelected(paths, name);
-        ShowNewProfileForm(false);
+        ShowNewProfileForm(false); RefreshMods(); // the new profile starts with every mod on
         return true;
     }
 

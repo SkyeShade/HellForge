@@ -137,8 +137,9 @@ public sealed class ModsHold : IDisposable
         }
     }
 
-    // The enabled mods in the folders things appeared in (inside them too: a folder around mods, ModSources), switched
-    // off: their ids.
+    // The mods in the folders things appeared in (inside them too: a folder around mods, ModSources), switched off in every
+    // profile: their ids. All profiles share the mods folder, so a mod that appeared during the session is off wherever it
+    // would load next.
     List<string> SwitchOff(HashSet<string> touched, Action<string> say)
     {
         var disabled = new List<string>();
@@ -146,17 +147,34 @@ public sealed class ModsHold : IDisposable
         try
         {
             var (mods, _) = ModCatalog.Load(root);
-            foreach (var mod in mods.Where(m => m.Enabled && m.Archive == null && touched.Any(top => LocalInstall.Within(m.Folder, top))))
-            {
-                ModSettings.SetEnabled(root, mod.Id, false);
-                disabled.Add(mod.Id);
-            }
+            var profiles = ModSettings.ProfileFolders(root).ToList();
+            foreach (var mod in mods.Where(m => m.Archive == null && touched.Any(top => LocalInstall.Within(m.Folder, top))))
+                if (SwitchOffEverywhere(mod.Id, profiles)) disabled.Add(mod.Id);
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
             say("The mods files appeared in could not be switched off: " + error.Message);
         }
         return disabled;
+    }
+
+    // The mod off in every profile, or in the shared file when there are none: whether it was on anywhere.
+    bool SwitchOffEverywhere(string id, IReadOnlyList<string> profiles)
+    {
+        if (profiles.Count == 0)
+        {
+            if (ModSettings.Disabled(root).Contains(id)) return false;
+            ModSettings.SetEnabled(root, id, false);
+            return true;
+        }
+        var switched = false;
+        foreach (var profile in profiles)
+        {
+            if (ModSettings.Read(root, profile).Disabled.Contains(id)) continue;
+            ModSettings.SetEnabled(root, profile, id, false);
+            switched = true;
+        }
+        return switched;
     }
 
     string TopFolder(string relative) => Path.GetFullPath(Path.Combine(root, relative.Split('/')[0]));

@@ -13,7 +13,8 @@ namespace HellForge.Launcher;
 public partial class MainWindow
 {
     // What a load needs from the window, read on the UI thread.
-    sealed record ModsPageRequest(string ModsFolder, string? InstallRoot, string ProgressionFile, string? RunDirectory, string Profile);
+    sealed record ModsPageRequest(string ModsFolder, string? InstallRoot, string ProgressionFile, string? RunDirectory, string Profile,
+        string ProfileFolder);
 
     // What the page shows. Error: the mods folder could not be read (the rest is then empty). Fingerprint: all of it that
     // the page draws, so a load that finds the same need not draw the page again.
@@ -34,7 +35,7 @@ public partial class MainWindow
         if (paths.ModsFolder == null) { modsData = null; DrawMods(); return; }
         if (modsLoading) { modsLoadAgain = true; modsLoadAgainDraws |= !onlyIfChanged; return; }
         modsLoading = true;
-        var request = new ModsPageRequest(paths.ModsFolder, paths.InstallRoot, paths.ProgressionFile, runDirectory, Selected.Name);
+        var request = new ModsPageRequest(paths.ModsFolder, paths.InstallRoot, paths.ProgressionFile, runDirectory, Selected.Name, Selected.Folder);
         if (modsData == null) DrawMods(); // the first time: says it is loading
         Task.Run(() => LoadModsPage(request)).ContinueWith(task => Dispatcher.UIThread.Post(() =>
         {
@@ -87,7 +88,7 @@ public partial class MainWindow
         }
         List<ModManifest> mods;
         List<string> problems;
-        try { (mods, problems) = ModCatalog.Load(request.ModsFolder); problems.InsertRange(0, dropped); }
+        try { (mods, problems) = ModCatalog.Load(request.ModsFolder, profileFolder: request.ProfileFolder); problems.InsertRange(0, dropped); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return EmptyModsPage("Could not read the mods folder: " + Privacy.Scrub(error.Message));
@@ -103,23 +104,25 @@ public partial class MainWindow
         var toolsReady = sdk != null && ModKit.ToolsReady(sdk);
         var (downloaded, bytes) = SyncedStore.Downloaded(request.ModsFolder);
         var (premium, atSession) = mods.Any(m => m.Premium.Count > 0) ? PremiumOwnership(request) : (null, false);
-        var data = new ModsPageData(mods, problems, null, ComparedText(ModCatalog.Active(mods)), ModSettings.Read(request.ModsFolder), downloaded, bytes,
+        var data = new ModsPageData(mods, problems, null, ComparedText(ModCatalog.Active(mods)), ModSettings.Read(request.ModsFolder, request.ProfileFolder), downloaded, bytes,
             request.RunDirectory != null ? ModStatus.Read(request.RunDirectory) ?? [] : [],
             request.RunDirectory != null ? ModStatus.WrittenUtc(request.RunDirectory) : default, sdk, toolsReady,
             HasSourceMods(request.ModsFolder), [.. mods.Where(m => BundledMods.ShippedFiles(m.Folder) != null).Select(m => m.Id)],
             mods.Where(m => m.HasSource).ToDictionary(m => m.Id, m => BuildStateOf(m, request.InstallRoot, sdk, toolsReady)),
             premium, atSession, Icons(mods));
-        return data with { Fingerprint = Fingerprint(data, request.ModsFolder) };
+        return data with { Fingerprint = Fingerprint(data, request.ModsFolder, request.ProfileFolder) };
     }
 
     // All of a load the page draws, as text: the mods (each one's manifest and picture by their time on disk, so an edit
-    // shows), the settings file, the notices, the modlist code, downloads, statuses, builds and premium ownership.
-    static string Fingerprint(ModsPageData data, string modsFolder)
+    // shows), the shared settings and the profile's list, the notices, the modlist code, downloads, statuses, builds and
+    // premium ownership.
+    static string Fingerprint(ModsPageData data, string modsFolder, string profileFolder)
     {
         static string Written(string? path) => path != null && File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks.ToString() : "-";
         var text = new System.Text.StringBuilder();
-        try { text.Append(File.ReadAllText(Path.Combine(modsFolder, ModSettings.FileName))); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { text.Append('-'); }
+        foreach (var file in new[] { Path.Combine(modsFolder, ModSettings.FileName), Path.Combine(profileFolder, ModSettings.ProfileFileName) })
+            try { text.Append(File.ReadAllText(file)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { text.Append('-'); }
         foreach (var mod in data.Mods)
             text.Append('\n').Append(mod.Id).Append('|').Append(mod.Enabled).Append('|').Append(mod.Version).Append('|').Append(mod.Folder)
                 .Append('|').Append(Written(ModCatalog.ManifestIn(mod.Folder))).Append('|').Append(mod.Icon).Append('|').Append(Written(mod.Icon))

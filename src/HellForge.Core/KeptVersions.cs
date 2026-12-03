@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace HellForge.Core;
@@ -154,9 +153,9 @@ public static partial class KeptVersions
         Directory.EnumerateFileSystemEntries(install.Mods).Select(Path.GetFileName).OfType<string>()
             .Where(name => !name.StartsWith('.') && name != ModSettings.FileName && name != ModSettings.LegacyFileName).Order(StringComparer.Ordinal).ToList();
 
-    // Each version has its own mod list (mods/hellforge-mods.json, swapped with its data); the mods themselves are shared.
-    // A mod added to the mods folder since the version going in last ran is switched off in its list, so a mod turned on
-    // in another version is never on here unless the player turns it on. Returns the ids switched off.
+    // Each version has its own mod lists (profiles/, swapped with its data); the mods themselves are shared. A mod added
+    // to the mods folder since the version going in last ran is switched off in every profile, so a mod turned on in
+    // another version is never on here unless the player turns it on. Returns the ids switched off.
     static IReadOnlyList<string> SwitchOffNew(InstallLayout install, IReadOnlyList<string>? seen)
     {
         if (seen == null) return [];
@@ -166,13 +165,9 @@ public static partial class KeptVersions
         string Top(ModManifest mod) => mod.Archive ?? Path.GetRelativePath(install.Mods, mod.Folder).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
         var fresh = ModCatalog.Load(install.Mods).Mods.Where(m => m.Id != ModCatalog.LocalStatsId && !known.Contains(Top(m))).Select(m => m.Id).Distinct().ToList();
         if (fresh.Count == 0) return fresh;
-        var path = Path.Combine(install.Mods, ModSettings.FileName);
-        var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new InvalidDataException(path + " is not a JSON object.") : new JsonObject { ["format"] = 1 };
-        if (root["disabled"] is not JsonArray disabled) root["disabled"] = disabled = [];
-        var off = disabled.Select(d => d?.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in fresh.Where(id => !off.Contains(id))) disabled.Add(id);
-        File.WriteAllText(path + ".tmp", root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-        File.Move(path + ".tmp", path, overwrite: true);
+        var profiles = ModSettings.ProfileFolders(install.Mods).ToList();
+        if (profiles.Count == 0) ModSettings.SetEnabled(install.Mods, fresh, false);
+        else foreach (var profile in profiles) ModSettings.SetEnabled(install.Mods, profile, fresh, false);
         return fresh;
     }
 

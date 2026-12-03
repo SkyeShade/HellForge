@@ -25,7 +25,7 @@ public sealed class LiveMods
     public static readonly TimeSpan DataResultTimeout = TimeSpan.FromSeconds(120);
     readonly LiveEditServer live;
     readonly string modsFolder, sessionFile, modSetFile;
-    readonly string? cli;
+    readonly string? cli, profileFolder;
     readonly Action<string> log;
     readonly SemaphoreSlim one = new(1, 1);
     readonly object gate = new();
@@ -33,7 +33,9 @@ public sealed class LiveMods
     int changes;
 
     // cli: HellForge.Cli.exe, for changes that need builds or game data (null: those wait for the next session).
-    public LiveMods(LiveEditServer live, string modsFolder, string sessionFile, string modSetFile, Action<string> log, string? cli = null)
+    // profileFolder: the profile the session plays, whose list says which mods are on (null: the selected one).
+    public LiveMods(LiveEditServer live, string modsFolder, string sessionFile, string modSetFile, Action<string> log, string? cli = null,
+        string? profileFolder = null)
     {
         this.live = live;
         this.cli = cli;
@@ -41,6 +43,7 @@ public sealed class LiveMods
         this.sessionFile = sessionFile;
         this.modSetFile = modSetFile;
         this.log = log;
+        this.profileFolder = profileFolder;
         live.Received += Heard;
     }
 
@@ -72,7 +75,7 @@ public sealed class LiveMods
     public SessionMods Current() => SessionMods.Read(sessionFile);
 
     // The installation's mods as its Mods page has them, in load order.
-    public List<ModManifest> Installation() => ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(modsFolder).Mods));
+    public List<ModManifest> Installation() => ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(modsFolder, profileFolder: profileFolder).Mods));
 
     // The change from the session's mods to `target`, a mod built on premium content the player does not own held back.
     LiveModPlan Plan(SessionMods current, IReadOnlyList<ModManifest> target) =>
@@ -220,6 +223,7 @@ public sealed class LiveMods
         foreach (var argument in new[] { "mods-live", "--install", Path.GetDirectoryName(Path.GetFullPath(modsFolder))!, "--session-mods", sessionFile,
             "--target", target, "--seed", txn + ":" + digest + ":" + DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) })
             start.ArgumentList.Add(argument);
+        if (profileFolder != null) { start.ArgumentList.Add("--profile-dir"); start.ArgumentList.Add(profileFolder); }
         string output;
         try
         {
@@ -261,7 +265,7 @@ public sealed class LiveMods
     // null when some are not here as the host has them.
     List<ModManifest>? HostOrder(ModSyncSession sync)
     {
-        var (catalog, _) = ModCatalog.Load(modsFolder);
+        var (catalog, _) = ModCatalog.Load(modsFolder, profileFolder: profileFolder);
         return sync.Resolve(modsFolder, catalog).LoadOrder;
     }
 

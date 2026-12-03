@@ -314,9 +314,10 @@ static partial class Launch
     public static object Mods(Dictionary<string, string> options)
     {
         var install = Install(options);
+        var profileFolder = ProfileFolder(options, install);
         var dropped = ModInstaller.TakeDropped(install);
         dropped.AddRange(ModStaging.Notices(install)); // mod files written over through a staged link, as the Mods page shows them
-        var (mods, problems) = ModCatalog.Load(install.Mods);
+        var (mods, problems) = ModCatalog.Load(install.Mods, profileFolder: profileFolder);
         problems.InsertRange(0, dropped);
         var active = ModCatalog.Active(mods);
         var gameplay = active.Count(ModCatalog.Counted);
@@ -338,7 +339,7 @@ static partial class Launch
                 tags = Tags(m),
                 m.Folder, archive = m.Archive != null ? Path.Combine(install.Mods, m.Archive) : null,
                 removable = ModBatch.Removable(m),
-                // a cosmetic pack's options as its picker shows them (hellforge-mods.json "packs": "off" and the "sub" picks)
+                // a cosmetic pack's options as its picker shows them (the profile's mods.json "packs": "off" and the "sub" picks)
                 options = m.Pack?.Options.Select(o => new
                 {
                     o.Name, on = !m.PackChoice.Off.Contains(o.Name),
@@ -349,7 +350,9 @@ static partial class Launch
             problems,
             // what friends compare in co-op (the launcher's "Modlist code"), or null when no gameplay mod is on
             modlist = gameplay > 0 ? ModCatalog.Digest(ModCatalog.LoadOrder(active))[..8] : null,
-            settings = Path.Combine(install.Mods, ModSettings.FileName)
+            // the list's file (the profile's mods.json, or the shared one without profiles), and the settings every profile shares
+            settings = profileFolder != null ? Path.Combine(profileFolder, ModSettings.ProfileFileName) : Path.Combine(install.Mods, ModSettings.FileName),
+            sharedSettings = Path.Combine(install.Mods, ModSettings.FileName)
         };
     }
 
@@ -375,8 +378,18 @@ static partial class Launch
         if (SessionRunning()) throw new InvalidDataException("A HellForge session is running: change mods once it has ended.");
     }
 
-    static ModManifest Find(InstallLayout install, string id) =>
-        ModCatalog.Load(install.Mods).Mods.FirstOrDefault(m => m.Id == id) ?? throw new ArgumentException($"No mod with the id {id} in {install.Mods}.");
+    // --profile <name>: that profile's list; without it the selected profile's (ModSettings.ProfileFolder).
+    static string? ProfileFolder(Dictionary<string, string> options, InstallLayout install)
+    {
+        if (!options.TryGetValue("--profile", out var name)) return ModSettings.ProfileFolder(install.Mods);
+        var profiles = ProfileStore.List(new InstallSessionPaths(install));
+        return profiles.FirstOrDefault(p => p.Name == name)?.Folder
+            ?? throw new ArgumentException($"No profile named {name}; there are: {string.Join(", ", profiles.Select(p => p.Name))} (profiles --create makes one).");
+    }
+
+    static ModManifest Find(InstallLayout install, string id, string? profileFolder) =>
+        ModCatalog.Load(install.Mods, profileFolder: profileFolder).Mods.FirstOrDefault(m => m.Id == id) ??
+        throw new ArgumentException($"No mod with the id {id} in {install.Mods}.");
 
     // mod-add: a mod's .zip (.rar, .7z), a folder mod's hellforge-mod.json or a cosmetic pack's manifest.json, copied into
     // mods/ as the Mods page's Add mods... does; a mod with the same id is replaced (an update).
@@ -452,7 +465,7 @@ static partial class Launch
     {
         var install = Install(options);
         NoSession();
-        var mod = Find(install, id);
+        var mod = Find(install, id, ProfileFolder(options, install));
         if (!ModBatch.Removable(mod)) throw new InvalidDataException($"{id} ships with HellForge: switch it off instead (mod-switch).");
         var removed = ModInstaller.InstalledPath(install, mod);
         ModInstaller.Remove(install, mod);
@@ -464,7 +477,7 @@ static partial class Launch
     {
         var install = Install(options);
         NoSession();
-        var removed = ModBatch.Remove(install, ModBatch.Ids(ids));
+        var removed = ModBatch.Remove(install, ModBatch.Ids(ids), ProfileFolder(options, install));
         return new
         {
             done = removed.Count(r => r.Error == null),
@@ -477,10 +490,12 @@ static partial class Launch
     {
         var install = Install(options);
         NoSession();
+        var profileFolder = ProfileFolder(options, install);
         var enabled = on switch { "yes" => true, "no" => false, _ => throw new ArgumentException("--on takes yes or no.") };
-        Find(install, id);
+        Find(install, id, profileFolder);
         if (id == ModCatalog.LocalStatsId && !enabled) throw new InvalidDataException("Local Stats is always on: it holds the in-game editor's saved changes (reset them in the editor).");
-        ModSettings.SetEnabled(install.Mods, id, enabled);
+        if (profileFolder != null) ModSettings.SetEnabled(install.Mods, profileFolder, id, enabled);
+        else ModSettings.SetEnabled(install.Mods, id, enabled);
         return new { id, enabled };
     }
 
@@ -490,24 +505,26 @@ static partial class Launch
         var install = Install(options);
         NoSession();
         var enabled = on switch { "yes" => true, "no" => false, _ => throw new ArgumentException("--on takes yes or no.") };
-        var switched = ModBatch.Switch(install, ModBatch.Ids(ids), enabled);
+        var switched = ModBatch.Switch(install, ModBatch.Ids(ids), enabled, ProfileFolder(options, install));
         return new { done = switched.Count, failed = 0, enabled, mods = switched.Select(id => new { id, enabled }) };
     }
 
-    // mod-pack: a cosmetic pack's options as its picker sets them (hellforge-mods.json "packs"): --option <name> --on
+    // mod-pack: a cosmetic pack's options as its picker sets them (the profile's mods.json "packs"): --option <name> --on
     // yes | no switches one option, --variant <name> picks one of its variants; --all yes | no switches every option.
     public static object ModPack(Dictionary<string, string> options, string id)
     {
         var install = Install(options);
         NoSession();
-        var mod = Find(install, id);
+        var profileFolder = ProfileFolder(options, install);
+        var mod = Find(install, id, profileFolder);
         var pack = mod.Pack ?? throw new ArgumentException($"{id} is not a cosmetic pack with options.");
         var off = mod.PackChoice.Off.ToHashSet(StringComparer.Ordinal);
         var sub = new Dictionary<string, string>(mod.PackChoice.Sub, StringComparer.Ordinal);
         if (options.ContainsKey("--all")) PickAll(options, pack, off);
         else PickOption(options, id, pack, off, sub);
-        ModSettings.SetChoice(install.Mods, id, new CosmeticPacks.Choice(off, sub));
-        var saved = Find(install, id);
+        if (profileFolder != null) ModSettings.SetChoice(install.Mods, profileFolder, id, new CosmeticPacks.Choice(off, sub));
+        else ModSettings.SetChoice(install.Mods, id, new CosmeticPacks.Choice(off, sub));
+        var saved = Find(install, id, profileFolder);
         return new
         {
             id,
@@ -779,13 +796,15 @@ static partial class Launch
     {
         var install = Install(options);
         NoSession();
+        var profileFolder = ProfileFolder(options, install);
         var listed = ids.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
-        var mods = ModCatalog.Load(install.Mods).Mods;
+        var mods = ModCatalog.Load(install.Mods, profileFolder: profileFolder).Mods;
         foreach (var id in listed)
             if (mods.All(m => m.Id != id)) throw new ArgumentException($"No mod with the id {id} in {install.Mods}.");
         if (listed.Distinct(StringComparer.Ordinal).Count() != listed.Count) throw new ArgumentException("--ids lists a mod twice.");
         var order = listed.Concat(mods.Select(m => m.Id).Where(id => !listed.Contains(id))).ToList();
-        ModSettings.SetOrder(install.Mods, order);
+        if (profileFolder != null) ModSettings.SetOrder(install.Mods, profileFolder, order);
+        else ModSettings.SetOrder(install.Mods, order);
         // the mods read above, in the order just saved: the folder isn't read a second time
         return new { order = ModCatalog.Ordered(mods, order).Select(m => m.Id) };
     }
