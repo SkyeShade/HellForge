@@ -11,6 +11,8 @@ Every HellForge document, by who it is for, and what an installation holds. To i
 - [Using mods](mods.md): adding and removing mods, the Mods page, load order and playing with friends.
 - [Translating the in-game editor](editor-translations.md): showing the editor (F8) in another language, and writing a
   word list for one.
+- [Translating the launcher](launcher-translations.md): showing the launcher in another language, and writing a word
+  list for one.
 - [Lua mods](lua-bridge.md): Bingus Shared Loader, HD2Runtime and their mods on HellForge, and the Lua bridge behind them.
 - [The HellForge war](hellforge-war.md): the war every HellForge player shares, its server and its mission reports.
 - [War scripts](war-script.md): your own major orders, dispatches, reward mail and planet modifiers on top of the war.

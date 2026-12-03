@@ -5,8 +5,9 @@
  * when it is assembled (the Improved Heatcapacity's carry these very members). When an edit sets one (0 keeps the
  * weapon's own), the grown storage (AttGrow) gives the key a settings entry of its own: a copy of its components and
  * deltas with the added member, its value in the data. A changed value is written in place; one set or cleared makes the
- * storage again. No game function of its own: attachments.c's pins cover the lookups it relies on. Every player runs the
- * same stats, so every machine adds the same members. */
+ * storage again. The copied members keep following the game's (attachments.c AttDeltasMirror). No game function of its
+ * own: attachments.c's pins cover the lookups it relies on. Every player runs the same stats, so every machine adds the
+ * same members. */
 
 #define ATT_EXTRA_MAX 64
 #define ATT_HEAT 266u
@@ -19,8 +20,8 @@ typedef struct AttAddedMember
     uint64_t key;              /* the attachment's delta key (its resource) */
     uint32_t component, member;
     volatile uint32_t value;   /* the stats edit's; 0: not added */
-    uint32_t added;            /* in the grown storage: its data at live */
-    uint8_t* live;
+    uint32_t added;            /* in the grown storage: its data at `at` of the data array */
+    uint32_t at;
 } AttAddedMember;
 static AttAddedMember g_attExtras[ATT_EXTRA_MAX];
 static int g_attExtraCount;
@@ -81,17 +82,19 @@ static int AttExtrasPending(void)
 /* No storage made: each set extra counts as considered (2) until its value is cleared or set again. */
 static void AttExtrasUnmade(void)
 {
-    for (int i = 0; i < g_attExtraCount; i++) g_attExtras[i].added = g_attExtras[i].value ? 2 : 0, g_attExtras[i].live = NULL;
+    for (int i = 0; i < g_attExtraCount; i++) g_attExtras[i].added = g_attExtras[i].value ? 2 : 0;
 }
 
-/* A changed value of an added member, written where the grown storage holds it (the next assembly takes it). */
+/* A changed value of an added member, written where the grown storage holds it (the next assembly takes it). Its data
+ * is found through its pointer: the level's countdown (difficulty_countdown.c) moves it to a read-only copy. */
 static void AttExtrasLive(void)
 {
-    for (int i = 0; i < g_attExtraCount; i++)
+    uint8_t* data = g_attGrown != NULL ? *(uint8_t* const*)(g_attGrown + 0x40) : NULL;
+    for (int i = 0; data != NULL && i < g_attExtraCount; i++)
     {
         AttAddedMember* x = &g_attExtras[i];
         uint32_t v = x->value;
-        if (x->added == 1 && v && memcmp(x->live, &v, 4)) memcpy(x->live, &v, 4);
+        if (x->added == 1 && v && memcmp(data + x->at, &v, 4)) ApiWrite((uintptr_t)(data + x->at), &v, 4);
     }
 }
 
@@ -131,7 +134,8 @@ static uint32_t AttExtraDeltas(const uint8_t* s, uint64_t key, uint32_t componen
         uint32_t v = x->value, *nd = to->deltas + 3u * z->deltas++;
         nd[0] = x->member; nd[1] = 4; nd[2] = z->data;
         memcpy(to->data + z->data, &v, 4);
-        x->live = to->data + z->data;
+        x->added = 1;
+        x->at = z->data;
         z->data += 4;
         n++;
     }
@@ -146,9 +150,13 @@ static void AttExtrasKey(const uint8_t* s, int i, const AttArrays* to, AttSizes*
     const uint32_t* from = AttDeltaSetting(s, key);
     const uint32_t* oldComps = *(uint32_t* const*)(s + 0x20);
     uint32_t first = z->comps, count = from[0], heat = 0;
+    const uint32_t* oldDeltas = *(uint32_t* const*)(s + 0x30);
     for (uint32_t c = 0; c < from[0]; c++)
     {
-        uint32_t* nc = AttCopyComponent(s, oldComps + 3u * (from[1] + c), to, z);
+        const uint32_t* oc = oldComps + 3u * (from[1] + c);
+        uint32_t* nc = AttCopyComponent(s, oc, to, z);
+        for (uint32_t d = 0; d < oc[2]; d++) /* the game's members, followed (AttDeltasMirror) */
+            AttSpanAdd(oldDeltas[3u * (oc[1] + d) + 2], to->deltas[3u * (nc[1] + d) + 2], oldDeltas[3u * (oc[1] + d) + 1]);
         nc[2] += AttExtraDeltas(s, key, nc[0], to, z, i);
         heat |= nc[0] == ATT_HEAT;
     }
@@ -169,8 +177,8 @@ static void AttExtrasKey(const uint8_t* s, int i, const AttArrays* to, AttSizes*
 /* Each key with added members, made after the copies (AttGrow). */
 static void AttExtrasCopy(const uint8_t* s, const AttArrays* to, AttSizes* z)
 {
-    for (int i = 0; i < g_attExtraCount; i++) g_attExtras[i].added = 0, g_attExtras[i].live = NULL;
+    for (int i = 0; i < g_attExtraCount; i++) g_attExtras[i].added = 0;
     for (int i = 0; i < g_attExtraCount; i++) if (AttExtraLeads(s, i)) AttExtrasKey(s, i, to, z);
     /* 1 added; 2 set but not added (its key is not in the storage, or sets the member itself), so not made again for it */
-    for (int i = 0; i < g_attExtraCount; i++) g_attExtras[i].added = g_attExtras[i].live != NULL ? 1 : g_attExtras[i].value ? 2 : 0;
+    for (int i = 0; i < g_attExtraCount; i++) if (g_attExtras[i].added != 1) g_attExtras[i].added = g_attExtras[i].value ? 2 : 0;
 }

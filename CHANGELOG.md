@@ -16,6 +16,9 @@ On `dev`, since 0.5.0-beta.
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
   other planet. The HellForge war and the live war stay as their servers send them.
+- **The launcher can show other languages (#603).** Settings > LAUNCHER LANGUAGE picks one, or Auto follows Windows'
+  display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
+  ([launcher-translations.md](docs/launcher-translations.md)).
 
 ### Changed
 
@@ -31,6 +34,8 @@ On `dev`, since 0.5.0-beta.
   - The ship and menus: Ship Station Hotkeys, Mod Options Menu, Mod Bindings Menu, Clickable Scrollbars, Armory
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation can draw forecasts on the war table and briefing, without an additional loader (#595).
+- **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
+  no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
 
@@ -41,6 +46,11 @@ On `dev`, since 0.5.0-beta.
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
   logged instead of crashing.
+- **Magazine and attachment edits work with mods that add attachments or patterns (#582).** With a mod such as
+  Scope of Authority on, editor and stats file changes to a weapon's magazine size, starting and spare magazines and
+  attachments said "next respawn" but never reached the game. The game reads a copy of those values that HellForge
+  makes to add the mods' attachments, and the edits went to the original. The copy now follows them, from your next
+  respawn.
 - **A stratagem's Input code shows its arrows again (#566).** The in-game editor showed garbled text such as "â??"
   instead of the arrows, so the code could not be edited from what it showed. Type U, R, D and L, or the arrows.
 - **The editor no longer says NEXT BOOT for changes the game already took.** An attachment's or default magazine's
@@ -84,6 +94,16 @@ On `dev`, since 0.5.0-beta.
   NEW INSIGHT and WAYWARD, at Super Earth's spot with no sector. The map drew them on top of Super Earth, so its
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
+- **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
+  game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
+  `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
+  the build, for mapped globals too (#597, #604).
+
+### For mod makers
+
+- **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
+  loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
+  found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
 
 ## 0.5.0-beta (2026-11-18)
 

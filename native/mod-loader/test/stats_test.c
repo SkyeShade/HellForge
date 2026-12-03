@@ -6,6 +6,7 @@
 #include "loadout_preview_test.c"
 #include "armory_diag_test.c"
 #include "armory_list_test.c"
+#include "loadout_record_test.c"
 #include "live_sync_test.c"
 #include "channel_test.c"
 #include "rpc_test.c"
@@ -23,6 +24,7 @@
 #include "log_header_test.c"
 #include "mod_identity_test.c"
 #include "mod_status_test.c"
+#include "functions_test.c"
 #include "render_guards_test.c"
 #include "customize_guards_test.c"
 #include "overlay_cursor_test.c"
@@ -2489,6 +2491,16 @@ static void RefRequest(uintptr_t system, const uint64_t* ids, uint32_t count)
     g_refRequested[g_refRequestedCount++] = ids[0];
 }
 
+/* A mod's own "request" package with a new id, for filling HellForge's budget past the catalogue's packages. */
+static uint64_t PadPackage(void)
+{
+    static uint64_t id = 0x00000000feed0000ull;
+    char line[64];
+    snprintf(line, sizeof line, "package\tmod.pad\t%016llx\trequest", (unsigned long long)++id);
+    assert(PlanLine(line) == 0 && CataloguePackage(id) != NULL);
+    return id;
+}
+
 static void RefsFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, PKG_SYSTEM + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -2618,7 +2630,7 @@ static void RefsFixture(void)
     assert(ApiLoadPackage(mod, packageId) == HF_PACKAGE_RESIDENT);
 
     /* Co-op assets: this machine's own packages go to the session's backend ("packages"); the lobby's come back
-     * ("preload") and are asked for as friends', which neither count as this machine's own nor take its last 16. */
+     * ("preload") and are asked for as friends', which neither count as this machine's own nor take its last 64. */
     char list[PKG_MAX_HELD * 17 + 2], expect[64], line[4096], reply[512];
     snprintf(expect, sizeof expect, "%016llx", (unsigned long long)packageId);
     PackagesOwnList(list, sizeof list); assert(!strcmp(list, expect));
@@ -2637,17 +2649,19 @@ static void RefsFixture(void)
     strcpy(line, "preload\t23\tnot-hex-at-all!!"); LiveRequest(line, reply, sizeof reply); assert(!strncmp(reply, "23\trefused\t", 11));
     snprintf(line, sizeof line, "preload\t24\t+%015llx", (unsigned long long)friendId); LiveRequest(line, reply, sizeof reply);
     assert(!strncmp(reply, "24\trefused\t", 11));
-    /* friends' packages stop 16 short of the 64; this machine's own still get them */
-    size_t next = 0;
+    /* friends' packages stop PKG_OWN_RESERVE short of PKG_MAX_HELD; this machine's own still get them. The catalogue
+     * has fewer, so mods' own "request" packages (PadPackage) make up the rest */
+    size_t next = 0, catalogue = sizeof kRefPackages / sizeof kRefPackages[0];
     for (int n = 0; n < PKG_MAX_HELD; n++)
     {
-        while (next < sizeof kRefPackages / sizeof kRefPackages[0] && (kRefPackages[next].id == packageId || kRefPackages[next].id == friendId)) next++;
-        snprintf(line, sizeof line, "preload\t25\t%016llx", (unsigned long long)kRefPackages[next++].id);
+        while (next < catalogue && (kRefPackages[next].id == packageId || kRefPackages[next].id == friendId)) next++;
+        uint64_t id = next < catalogue ? kRefPackages[next++].id : PadPackage();
+        snprintf(line, sizeof line, "preload\t25\t%016llx", (unsigned long long)id);
         LiveRequest(line, reply, sizeof reply);
     }
     assert(g_heldCount == PKG_MAX_HELD - PKG_OWN_RESERVE);
-    while (kRefPackages[next].id == packageId || kRefPackages[next].id == friendId) next++;
-    assert(ApiLoadPackage(mod, kRefPackages[next].id) == HF_PACKAGE_LOADING && g_heldCount == PKG_MAX_HELD - PKG_OWN_RESERVE + 1);
+    assert(ApiLoadPackage(mod, PadPackage()) == HF_PACKAGE_LOADING && g_heldCount == PKG_MAX_HELD - PKG_OWN_RESERVE + 1);
+    g_modPackageCount = 0;
     /* SDK 17, a mod's own packages (the plan's package lines): known to load_package; "session" ones asked for once, on the
      * first update the package system is set up in, as this machine's own; malformed lines are skipped */
     char request[] = "package\tmod.a\t00000000abcdef01\trequest", session[] = "package\tmod.a\t00000000abcdef02\tsession";
@@ -2659,6 +2673,14 @@ static void RefsFixture(void)
     ModPackagesTick(); assert(g_heldCount == held + 1); /* once */
     assert(ApiLoadPackage(mod, 0xABCDEF01ull) == HF_PACKAGE_LOADING && g_heldCount == held + 2);
     g_modPackageCount = 0; g_modPackagesWanted = 0;
+    /* this machine's own fill the rest; the backend takes 64 a player, so only that many are sent, catalogue ones first */
+    while (g_heldCount < PKG_MAX_HELD) assert(ApiLoadPackage(mod, PadPackage()) == HF_PACKAGE_LOADING);
+    assert(ApiLoadPackage(mod, PadPackage()) == 0 && g_heldCount == PKG_MAX_HELD);
+    PackagesOwnList(list, sizeof list);
+    int sent = 1;
+    for (const char* c = list; *c; c++) sent += *c == ',';
+    assert(sent == PKG_SHARED_MAX && !strncmp(list, expect, 16));
+    g_modPackageCount = 0;
 
     g_statCount = 0;
     for (int i = 0; i < g_fakeRecordCount; i++) free(g_fakeRecords[i].bytes);
@@ -3884,6 +3906,19 @@ static void AttachmentsFixture(void)
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2); /* once */
     count = 1; memcpy(game + ATT_COUNT, &count, 4); /* the game loaded its items again */
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2 && StatePointer(state, ATT_DELTAS) == grown);
+    /* An edit of the game's deltas after the grown copy was made (the stats pass, set_stat: StatsDeltaRow keeps the game's
+     * storage) reaches the copy the game reads at its next compare, at the same offset; the mod's own copy keeps its unit (#582). */
+    const uint32_t edited = 0x0BADF00Du;
+    uint8_t* grownData = *(uint8_t* const*)(grown + 0x40);
+    memcpy(data, &edited, 4);
+    g_attMirrorAt = GetTickCount64() + 60000;
+    AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit); /* not before its next compare */
+    g_attMirrorAt = 0;
+    AttachmentsTick();
+    assert(*(const uint32_t*)grownData == edited && *(const uint32_t*)(grownData + 4) == (uint32_t)(baseUnit >> 32));
+    assert(*(const uint64_t*)(grownData + newDelta[2]) == modUnit && StatePointer(state, ATT_DELTAS) == grown);
+    memcpy(data, &baseUnit, 8); g_attMirrorAt = 0;
+    AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit);
     static char text[REG_ITEM_ROOM + 512];
     int n = AttachmentItems(text, 0, sizeof text);
     text[n] = 0;
@@ -4130,6 +4165,23 @@ static void AttachmentExtrasFixture(void)
     setting = AttDeltaSetting(grown, cooldown);
     delta = *(uint32_t* const*)(grown + 0x30) + 3 * (*(uint32_t* const*)(grown + 0x20))[3 * setting[1] + 1];
     assert(StatePointer(state, ATT_DELTAS) == grown && *(const uint32_t*)(bytes + delta[5]) == 7); /* in place */
+    /* The level's countdown moved the grown data to a read-only copy (difficulty_countdown.c): the added member's new
+     * value and edits of the game's deltas go there, the latter to the vanilla offsets and to each key's copy (#582). */
+    uint8_t* moved = (uint8_t*)VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    assert(moved != NULL);
+    memcpy(moved, bytes, 24); /* the game's 8 bytes, then each key's copy with its added member */
+    at = (uintptr_t)moved; memcpy(grown + 0x40, &at, 8);
+    DWORD protect; VirtualProtect(moved, 0x1000, PAGE_READONLY, &protect);
+    float colder = 9.5f, steadier = -6.0f;
+    memcpy(data, &colder, 4); memcpy(data + 4, &steadier, 4);
+    *spare = 8; g_attMirrorAt = 0;
+    AttachmentsTick();
+    assert(StatePointer(state, ATT_DELTAS) == grown && *(const float*)moved == 9.5f && *(const float*)(moved + 4) == -6.0f);
+    assert(*(const float*)(moved + delta[2]) == 9.5f && *(const uint32_t*)(moved + delta[5]) == 8 && *(const float*)(bytes + delta[2]) == 8.5f);
+    setting = AttDeltaSetting(grown, other);
+    comp = *(uint32_t* const*)(grown + 0x20) + 3 * setting[1];
+    assert(*(const float*)(moved + (*(uint32_t* const*)(grown + 0x30))[3 * comp[1] + 2]) == -6.0f);
+    memcpy(data, &cooling, 4); memcpy(data + 4, &ergonomics, 4);
     *spare = 0; *starting = 0;
     AttachmentsTick();
     uint8_t* again = StatePointer(state, ATT_DELTAS);
@@ -4143,6 +4195,7 @@ static void AttachmentExtrasFixture(void)
 
     g_attExtraCount = 0; g_attGrown = g_attGrownFrom = NULL;
     g_game = savedGame;
+    VirtualFree(moved, 0, MEM_RELEASE);
     VirtualFree(state, 0, MEM_RELEASE);
     VirtualFree(game, 0, MEM_RELEASE);
 }
@@ -5379,6 +5432,7 @@ int main(int argc, char** argv)
     LogHeaderFixture();
     ModIdentityFixture();
     StatusFixture();
+    FunctionsFixture();
     DifficultyFixture();
     GenerationCapacityFixture();
     ClusterRingsFixture();
@@ -5439,6 +5493,7 @@ int main(int argc, char** argv)
     SetEnvironmentVariableW(L"HELLFORGE_DIFFICULTY_FIELDWATCH", NULL);
     ArmoryDiagFixture();
     ArmoryListFixture();
+    LoadoutRecordFixture();
     ShieldBlockFixture();
     RenderGuardsFixture();
     OverlayCursorFixture();
