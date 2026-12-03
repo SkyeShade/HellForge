@@ -98,6 +98,9 @@ On `dev`, since 0.5.0-beta.
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
+- **Mod overlays show Simplified Chinese when Microsoft YaHei is installed (#609).** A mod's Chinese labels and text
+  in its settings window drew as empty boxes, because the overlay's font held only Latin. The overlay now reads the
+  system font and bakes the common Simplified Chinese glyphs into every size it draws.
 
 ### For mod makers
 
