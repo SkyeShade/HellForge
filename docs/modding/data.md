@@ -10,7 +10,8 @@ community's format, or as a data spec that HellForge builds on each player's mac
 mod ships no game bytes.
 
 - [Patch files](#patch-files) and [cosmetic packs](#cosmetic-packs)
-- [Data specs](#data-specs): copies and recolours, your own models, icons, sounds, edits to game shaders
+- [Data specs](#data-specs): copies and recolours, your own models, icons, sounds, edits to game shaders and to
+  [other mods' resources](#edits-of-another-mods-resources)
 - [Shaders](shaders.md): your own pixel shaders in a data spec
 - [Native edits in the manifest](#native-edits-in-the-manifest)
 
@@ -255,8 +256,44 @@ A texture edit can instead add layers to one of the game's array textures, after
 - The game's layers keep their numbers and the PNGs become the next ones, in order (a 5-layer texture's first added
   layer is 5). The weapons' camouflage is the use: [patterns](patterns.md#camouflage-shapes-on-weapons).
 - The game texture must be unstreamed, with a full mip chain, in a format HellForge encodes (`rgba8`, `bc1`, `bc3`,
-  `bc4`, `bc5`); each PNG is its size. Anything else is refused with the reason.
+  `bc4`, `bc5`, `bc7`); each PNG is its size. Anything else is refused with the reason.
 - `layers` takes no `stages`, `bytes` or `gpu`, and it counts as an edit for mod sync, as other edits do.
+
+A unit edit can instead rename material slots, so a weapon body on a slot of its own takes the game's paints:
+
+```json
+{ "type": "unit", "edit": "0xA6A735ACCB4A327F", "slots": { "0x7E928657": "m_weapon" } }
+```
+
+- Each key is a slot the unit has and each value the id it takes, by name or `0x<8 hex digits>`. A weapon paint
+  overrides 9 slots, `m_weapon` (`0x7C4A4A11`) among them; a body on any other slot keeps its own colours.
+- HellForge renames the slot in the unit's material table, kept sorted, and in every mesh's material list. Each
+  material stays with its slot.
+- A slot the unit lacks, or an id it already has, is refused.
+- Code that drives a material by its old slot name, such as a heat glow, no longer finds it.
+- `slots` takes no `stages`, `bytes` or `gpu`, and it counts as an edit for mod sync, as other edits do.
+
+### Edits of another mod's resources
+
+An `edit` with `"source": {"mod": "<mod id>"}` edits a resource that another installed mod ships in its patch files,
+such as a model only that mod adds. That mod keeps its own files; each player's HellForge builds the edit from them.
+
+```json
+{ "resources": [
+  { "type": "unit", "edit": "0x404214812BA6400C", "slots": { "0x93132D51": "m_weapon" }, "source": { "mod": "author.other-mod" } } ] }
+```
+
+- Such a patch holds only edits of that one mod's resources, and no `archives` or `package`. It is written for each
+  bundle the mod ships each resource in, edited from the copy the game loads from that mod: its highest patch there.
+- It is staged right after that mod's own patches, wherever your mod sits in the load order, so it stands for that
+  mod's version. A mod above both still wins.
+- A new version of that mod builds the edit again from its new files. With the same resource ids, nothing changes in
+  your spec.
+- When that mod is not enabled, no longer ships the resource, or no longer fits the edit (a slot renamed, other bytes),
+  only that patch is left out. The session's problems say which and why; the rest of the spec builds.
+- Only the mod's own `data/` and its chosen pack folders are read, never data another spec built.
+- Mod sync counts it as an edit. The other mod's bytes never leave the player's machine, but players need that mod too.
+- A mod changed while the game runs takes such an edit at the next session.
 
 ### Packages of your own
 
@@ -289,7 +326,8 @@ the built files, because with the same game build they are the same bytes on eve
 ### Building by hand
 
 `HellForge.Cli build-data --mod <folder>` checks a spec. With `--install <installation>` it builds into that
-installation's cache, and with `--game-data <game/data> --out <folder>` anywhere. In the repository, use
+installation's cache, and with `--game-data <game/data> --out <folder>` anywhere (`--source-mods <folders>` names the
+mods whose resources it edits, joined by the system's path separator). In the repository, use
 `scripts/Build-Mod.ps1 <folder> -Install <installation>`.
 
 Examples: `golden-liberator` (a model recoloured gold), `talon-liberator` (blue effect copies

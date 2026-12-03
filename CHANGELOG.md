@@ -105,6 +105,53 @@ On `dev`, since 0.5.0-beta.
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
 
+### For mod makers
+
+- **SDK 21: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+  an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
+  living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
+  type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
+  ([world calls](docs/modding/world.md)) (#600).
+- **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
+  them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
+  weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
+  primaries only and lists no support weapons, so a mod opens the game's customize screen for them
+  ([how it works](docs/internals-arrays.md#paints-on-secondaries)) (#599).
+- **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
+  paint item, base, name and swatch, so a mod can offer them in a picker of its own
+  ([finding content](docs/modding/content.md)) (#599).
+- **SDK 22: texts, menu tabs, stratagems placed and item picks.** `add_text` gives a mod's string a text id and
+  `set_text` answers one of the game's own ids ([texts](docs/modding/ui.md#texts-for-the-games-own-widgets)).
+  `add_menu_tab` puts a mod's label on the game's own tab bars: the Armory's four, the Loadout, the Space Station, the
+  customize screen and the Info Terminal ([tabs](docs/modding/ui.md#tabs-on-the-games-tab-bars)). `place_stratagem`
+  lists a vanilla or another mod's stratagem under a mod's selection heading, and `set_stratagem_icon` gives a vanilla
+  one a mod's icon ([headings](docs/modding/content.md#vanilla-stratagems-under-your-headings)). `item_pick` and
+  `set_item_pick` read and set a weapon's, pack's or emplacement's customization picks, as the customize screen does
+  ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
+- **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
+  the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
+- **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
+  game's own skinned layout, so belts, straps and cables bend between joints as clips move them
+  ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before (#598).
+- **BC7 textures.** A data spec texture can be `"format": "bc7"`, the game's own format for a weapon's `base_data`.
+  It keeps a normal map about twice as close to the PNG as `bc3`, at a quarter of `rgba8`'s size
+  ([textures](docs/modding/textures.md#formats)) (#598).
+- **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
+  weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
+  ([data](docs/modding/data.md#edit)) (#598).
+- **SDK 23: item lists, a SKINS page and the Armory's preview fit.**
+  - `add_list_rule` and `set_list_filter` hide rows of the Armory's weapon and armour grids and the stratagem picker.
+    A rule is a mod's own test; a filter is text in the name, `#` the heading, `@` the card's traits. `set_list_band`
+    makes room above a list for a mod's search box ([item lists](docs/modding/lists.md)).
+  - `HF_MENU_TABS_ARMORY_SKINS` puts a mod's tab on a SKINS page of the Armory. The Armory's tab bar widens so all
+    its labels show ([SKINS page](docs/modding/ui.md#the-skins-page-sdk-23)).
+  - `set_preview_fit` scales and moves an item in the Armory's 3D preview and grid thumbnail, such as a backpack shown
+    as a weapon ([preview fit](docs/modding/ui.md#an-items-size-in-the-3d-preview-sdk-23)) (#602).
+- **Data specs edit other mods' resources.** An `edit` with `"source": {"mod": "<id>"}` changes a model or texture
+  another installed mod ships, without changing that mod. It is built from that mod's own files, staged right after
+  them, and built again when that mod updates; without it, only that patch is left out
+  ([data](docs/modding/data.md#edits-of-another-mods-resources)) (#602).
+
 ## 0.5.0-beta (2026-11-18)
 
 [Release](https://github.com/SkyeShade/HellForge/releases/tag/v0.5.0-beta). Engine 0.1.58, mod SDK 20.
