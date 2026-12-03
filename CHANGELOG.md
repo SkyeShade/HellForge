@@ -114,7 +114,7 @@ On `dev`, since 0.5.0-beta.
 - **Mod lists belong to profiles.** `mods`, `mod-remove`, `mod-switch`, `mod-order` and `mod-pack` take `--profile
   <name>` and use the selected profile without it; `mods` prints the profile's `mods.json` as `settings` beside
   `sharedSettings`. `mods-stage` and `mods-live` take `--profile-dir <folder>`. A launcher that sends neither keeps
-  working as before ([external launchers](docs/external-launchers.md), #XXX).
+  working as before ([external launchers](docs/external-launchers.md), #612).
 
 ## 0.5.0-beta (2026-11-18)
 
