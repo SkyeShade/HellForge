@@ -35,7 +35,7 @@ public partial class MainWindow
         if (downpatchPicked == null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose the downpatch file",
+            Title = Translation.T("Choose the downpatch file"),
             AllowMultiple = false,
             FileTypeFilter = [new FilePickerFileType("HellForge downpatch file") { Patterns = ["*.zip"] }, FilePickerFileTypes.All],
         });
@@ -121,7 +121,7 @@ public partial class MainWindow
         }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Save the downpatch file",
+            Title = Translation.T("Save the downpatch file"),
             SuggestedFileName = Downpatch.FileName(source.Pin.BuildId, build.BuildId),
             DefaultExtension = "zip",
             FileTypeChoices = [new FilePickerFileType("HellForge downpatch file") { Patterns = ["*.zip"] }],

@@ -23,7 +23,7 @@ public partial class MainWindow
         var install = new InstallLayout(paths.InstallRoot);
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Add mods: their .zip (or .rar, .7z), or a folder mod's hellforge-mod.json or a pack's manifest.json",
+            Title = Translation.T("Add mods: their .zip (or .rar, .7z), or a folder mod's hellforge-mod.json or a pack's manifest.json"),
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Mods and cosmetic packs (.zip, .rar, .7z, hellforge-mod.json, manifest.json)")
                 { Patterns = ["*.zip", "*.rar", "*.7z", ModCatalog.ManifestName, CosmeticPacks.ManifestName] }]

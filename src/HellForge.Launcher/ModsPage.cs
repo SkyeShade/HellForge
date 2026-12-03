@@ -286,7 +286,7 @@ public partial class MainWindow
             // the host's name without its Steam account id ("Riggs (11000010838EA1C)"), which the tooltip keeps
             var from = System.Text.RegularExpressions.Regex.Replace(trusted.From, @"\s*\([0-9A-Fa-f]{6,}\)$", "");
             var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = $"{trusted.Name} {trusted.Version}", TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(Translation.Kept(new TextBlock { Text = $"{trusted.Name} {trusted.Version}", TextWrapping = TextWrapping.Wrap }));
             text.Children.Add(new TextBlock { Text = $"from {from}{(trusted.Stranger ? " (not a Steam friend; sandbox only)" : trusted.Sandboxed ? " (trusted in a sandboxed game; sandbox only)" : "")}{since}", Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             ToolTip.SetTip(text, $"{trusted.Id}, from {trusted.From}. Content hash {trusted.Hash}");
             row.Children.Add(text);
@@ -450,8 +450,8 @@ public partial class MainWindow
         var expanded = modsExpanded.Contains(mod.Id) || removeAsked == mod.Id || build?.Colour == Red || mod.Unsupported != null;
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 8, 0), Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand) };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        title.Children.Add(new TextBlock { Text = mod.Name, FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
-        if (mod.Version.Length > 0) title.Children.Add(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(Translation.Kept(new TextBlock { Text = mod.Name, FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center }));
+        if (mod.Version.Length > 0) title.Children.Add(Translation.Kept(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }));
         text.Children.Add(title);
         var summary = mod.Pack is { } p && p.Options.Count > 0 ? $"{p.Options.Count(o => !mod.PackChoice.Off.Contains(o.Name))} of {p.Options.Count} options on" + (mod.Description.Length > 0 ? " · " + mod.Description : "")
             : mod.Description;
@@ -637,7 +637,7 @@ public partial class MainWindow
             link.Click += (_, _) => OpenLink(url);
             details.Children.Add(link);
         }
-        details.Children.Add(new TextBlock { Text = $"{mod.Id}  ·  {mod.Archive ?? Path.GetFileName(mod.Folder)}", FontSize = 11, Classes = { "muted" } });
+        details.Children.Add(Translation.Kept(new TextBlock { Text = $"{mod.Id}  ·  {mod.Archive ?? Path.GetFileName(mod.Folder)}", FontSize = 11, Classes = { "muted" } }));
         if (RemoveConfirmation(mod) is { } confirm) details.Children.Add(confirm);
         return details;
     }
