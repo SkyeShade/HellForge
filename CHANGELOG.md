@@ -36,6 +36,10 @@ On `dev`, since 0.5.0-beta.
     not in the bundled copy.
 - **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
   no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
+- **Each profile has its own mods.** Which mods are on, their order and each cosmetic pack's options are now saved with
+  the profile, so two profiles can run different mods from the same `mods\` folder. Trusted and blocked mods, and the
+  mod sync settings, stay shared by every profile. An update moves your current list into the selected profile
+  ([mods](docs/mods.md), #612).
 
 ### Fixed
 
@@ -104,6 +108,13 @@ On `dev`, since 0.5.0-beta.
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
+
+### For launcher developers
+
+- **Mod lists belong to profiles.** `mods`, `mod-remove`, `mod-switch`, `mod-order` and `mod-pack` take `--profile
+  <name>` and use the selected profile without it; `mods` prints the profile's `mods.json` as `settings` beside
+  `sharedSettings`. `mods-stage` and `mods-live` take `--profile-dir <folder>`. A launcher that sends neither keeps
+  working as before ([external launchers](docs/external-launchers.md), #XXX).
 
 ## 0.5.0-beta (2026-11-18)
 
