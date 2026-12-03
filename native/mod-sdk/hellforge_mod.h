@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 20
+#define HF_MOD_SDK_VERSION 22
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -132,6 +132,11 @@ typedef struct HfWeapon
      * spray (a flamethrower, the Sterilizer: a SprayWeaponComponentData record): a spray has no shared settings row,
      * so the weapon gets that record of its own with the damage in it (docs/modding/content.md "Sprays"). */
     uint32_t spray_damage;
+    /* SDK 22: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
+     * of one (its id, the thin hash of its name). It becomes the weapon's default in that slot and the slot becomes one
+     * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
+     * none (a weapon with a projectile of its own then has no ammunition). */
+    uint32_t ammunition;
 } HfWeapon;
 
 /* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
@@ -273,15 +278,7 @@ typedef struct HfArc
 
 #include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
-
-/* The faction rosters of the enemy spawn director, for HfEnemy and HfEnemySwap (SDK 17). */
-#define HF_ENEMY_TERMINIDS 1u
-#define HF_ENEMY_AUTOMATONS 2u
-#define HF_ENEMY_ILLUMINATE 4u
-
-#define HF_ENEMY_LEVELS 10
-/* HfEnemy flags */
-#define HF_ENEMY_ALWAYS_LOADED 1u /* a mission loads its packages though no squad names its group (it spawns by other means) */
+#include "hellforge_world.h"         /* SDK 21: effects on entities, entities near a point, the armory's weapon; HfAbility */
 
 /* A new enemy in the spawn director's rosters (SDK 17, add_enemy): a row of its own, tied to no vanilla enemy. The
  * director spawns by group: a squad asks for some of a group's enemies, and the group's rows share the draw by their
@@ -726,37 +723,6 @@ typedef struct HfNotice
 #define HF_STATE_PREPARE_SHIP 5u
 #define HF_STATE_PREPARE_MISSION 6u
 
-/* A new ability (SDK 7, add_ability): a vanilla ability that HellForge holds before it runs, with sounds of its own, under
- * an id of its own (2868 and up). An entity runs it where its data names an ability: an explosive's armed ability
- * (HF_FIELD(Explosive, armed_ability): what it runs once it is set off), an ability weapon's fire modes
- * (HF_FIELD(AbilityWeapon, mode0_ability): what it runs when it fires). The hold is a countdown: the base runs as it
- * would have, hold_seconds later. Sounds play in the world at the entity (a silo countdown's at the silo), heard by
- * whoever is near it (Wwise event ids; 0 for none), and their bank must be loaded: package names the one holding it.
- *
- * HF_ABILITY_HOLDS_LINKED_LAUNCH makes it a silo countdown, for a copy of a silo's targeting remote: firing the remote
- * holds the launch of the missile it is linked to for hold_seconds (the countdown runs on the missile, so it goes on
- * once the remote is tossed), then launches it at the point the remote's laser marked last. While the laser stays on,
- * the launched missile follows it, as the silo's does. No base.
- *
- *     HfAbility countdown = {sizeof countdown};
- *     countdown.hold_seconds = 10.0f;
- *     countdown.flags = HF_ABILITY_HOLDS_LINKED_LAUNCH;
- *     uint32_t id = api->add_ability(mod, &countdown);
- *     // the remote copy: {HF_FIELD(AbilityWeapon, mode0_ability), HF_U32(id)}, likewise mode1_ability */
-#define HF_ABILITY_SILO_LAUNCH 2088u /* the MS-11 Solo Silo missile's armed ability: its flight, once launched */
-#define HF_ABILITY_HOLDS_LINKED_LAUNCH 0x1u /* HfAbility.flags: a targeting remote's countdown before its missile launches */
-typedef struct HfAbility
-{
-    uint32_t size;          /* sizeof(HfAbility) */
-    uint32_t base;          /* the vanilla ability it runs after its hold (HF_ABILITY_...), or 0: done when the hold ends */
-    float hold_seconds;     /* 0 .. 600 */
-    uint32_t start_event;   /* posted when it is set off */
-    uint32_t second_event;  /* posted every whole second of the hold after the first */
-    uint32_t final_event;   /* posted when the hold ends and the base starts */
-    uint64_t package;       /* the package holding the sounds' bank, loaded for the session (a catalogue package), or 0 */
-    uint32_t flags;         /* HF_ABILITY_... flags (HellForge 2026-10-18; older mods leave it out) */
-} HfAbility;
-
 /* Content mods added (SDK 7, content), for tools: the in-game editor gives each stratagem and arsenal weapon a page.
  * Strings live as long as the session. */
 typedef struct HfContent
@@ -764,7 +730,8 @@ typedef struct HfContent
     uint32_t size;          /* sizeof(HfContent): set by the caller */
     /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
      * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, once they are installed */
+     * HF_KIND_ARC, once they are installed, or (HellForge 2026-11-20) HF_KIND_WEAPON_PATTERN: a weapon pattern of
+     * add_pattern, id its paint item, base the paint it copies, title its name_text */
     uint32_t kind;
     uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
     uint64_t base;          /* the vanilla one of its kind it copies */
@@ -786,7 +753,12 @@ typedef struct HfContent
     uint32_t arc;
     /* SDK 20, a weapon: the damage its spray deals of a mod's (0: its base's) */
     uint32_t spray_damage;
+    /* HellForge 2026-11-20, a weapon pattern: its swatch (HfPattern.colours, linear RGB), or NULL */
+    const float (*colours)[3]; uint32_t colour_count;
 } HfContent;
+/* content() only, not find(): well past the catalogue's kinds (1 to 15, hellforge_content.h), so new ones there keep
+ * their numbers. */
+#define HF_KIND_WEAPON_PATTERN 64u
 
 typedef struct HfEventInfo
 {
@@ -1717,6 +1689,66 @@ typedef struct HfApi
     int (*ui_on)(HfMod* mod, int screen, const char* element, HfUiCallback callback, void* user);
     /* Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged). */
     int (*ui_close)(HfMod* mod, int screen);
+
+    /* ---- SDK 21: effects, entities and the armory (hellforge_world.h, docs/modding/world.md; check hf->size) ------- */
+    /* Plays a particle effect (see HfEffect) on this machine, and with HF_EFFECT_SHARED on every machine of the lobby,
+     * each on its copy of the entity. Game thread only. Its handle (1 and up), or 0 refused (the mod's log says why: the
+     * particles are not loaded, no such entity or node, a shared entity with no network id). */
+    uint32_t (*play_effect)(HfMod* mod, const HfEffect* effect);
+    /* Stops one of the mod's effects (HF_EFFECT_STOP or HF_EFFECT_DESTROY), on every machine that plays it. Game thread
+     * only. 1 stopped, 0 refused (not the mod's handle, or the effect already ended with its entity or the mission). */
+    int (*stop_effect)(HfMod* mod, uint32_t handle, uint32_t how);
+    /* The living entities with health that the query asks for (HfEntityQuery: the sides, within radius metres of
+     * centre, a type, a faction), nearest first: up to capacity of them in out, and how many were written. Any thread,
+     * in a mission; it reads every health record, so ask a few times a second at most. */
+    uint32_t (*find_entities)(HfMod* mod, const HfEntityQuery* query, HfFoundEntity* out, uint32_t capacity);
+    /* The loadout id of the weapon the armory's customize screen shows, or of the item selected in the Armory's grid
+     * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
+     * (may be NULL) gets the menu state on top (HF_MENU_ARMORY, HF_MENU_CUSTOMIZE, 0 when none reads). Any thread. */
+    uint32_t (*armory_weapon)(HfMod* mod, uint32_t* menu);
+    /* ---- SDK 22: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
+    /* A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a
+     * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new
+     * text for it takes the old one's place. A mod has room for 128 keys. Any thread. */
+    uint32_t (*add_text)(HfMod* mod, const char* key, const char* text);
+    /* Answers one of the game's own text ids (a label, a tip, a description) with text, in every language, from now on.
+     * Same table and room as add_text's; another mod's later set_text of the id takes its place. Any thread. 0 done, 1
+     * refused (the mod's log says why). */
+    int (*set_text)(HfMod* mod, uint32_t id, const char* text);
+    /* Adds label after the vanilla labels of one of the game's tab bars (HF_MENU_TABS_...: the Armory's four lists, the
+     * Loadout, the Space Station, the customize screen, the Info Terminal); a click or Q/E reaches it as the game's
+     * own. The game's select is not run for it: the screen keeps what it showed, for the mod to change. on_select runs
+     * on the game thread, selected 1 when picked, 0 when another tab is or the screen closes. Any thread. Its handle (1
+     * and up), or 0 refused (the mod's log says why: no room on the bar, or another game build). A tab is not shown
+     * either when the menus' code is not the reviewed one: that shows once the game has loaded, and the mod's log then
+     * says so. A mod's tabs go when it is taken out. */
+    uint32_t (*add_menu_tab)(HfMod* mod, uint32_t bar, const char* label, HfMenuTabCallback on_select, void* user);
+    /* Lists a stratagem under a selection heading (add_stratagem_category's handle) at selection_order, as
+     * HfStratagem's fields do for a mod's own: a vanilla one by its type (HF_STRATAGEM_..., 1 .. 149; name NULL), or
+     * another mod's by its name (type 0; as its add_stratagem gave it, such as "giblett/amw20_apex/apex"), which
+     * applies only where that mod adds it and leaves its selection_category 0, and does nothing when it is not
+     * installed. UI only: HUD and ping colours stay. A vanilla heading with nothing left under it is hidden. Call it
+     * from hellforge_mod_init. 0 done, 1 refused (the mod's log says why: neither or both of type and name, not a
+     * handle, or placed elsewhere). */
+    int (*place_stratagem)(HfMod* mod, uint32_t type, const char* name, uint32_t selection_category, int32_t selection_order);
+    /* Gives a vanilla stratagem (types 1 .. 149) the icon of that resource name, as HfStratagem.icon: a data spec icon
+     * of the mod's, in the stratagem icons archive. The selection screen and the HUD show it; mod stratagems copying it
+     * keep the game's icon unless they name one. An icon named but not built crashes the game. Call it from
+     * hellforge_mod_init. 0 done, 1 refused (the mod's log says why: another mod gave it a different icon). */
+    int (*set_stratagem_icon)(HfMod* mod, uint32_t type, const char* icon);
+    /* The item the player has in a slot (1 to 9: 2 optic, 3 paint, 4 muzzle, 5 magazine, 6 ammunition...) of an item
+     * (its loadout id: a weapon, or a card such as a pack's), in the template the armory shows; 0 for none, or before
+     * the game has the player's customizations. */
+    uint32_t (*item_pick)(HfMod* mod, uint32_t item, uint32_t slot);
+    /* Puts pick in an item's slot as the armory's customize screen does: saved with the player's customizations, and
+     * for a primary or secondary sent with the loadout, so friends' games build the weapon alike. The pick must be for
+     * that slot, and an attachment must be offered on the weapon. A game item must be the weapon's default there, or
+     * one the weapon offers in a slot the player may change. An item with no customization record (a pack's or
+     * emplacement's card) takes a paint only: a game paint or a mod's pattern, in slot 3. An item the game keeps no
+     * picks for gets an entry of its own, kept on this machine (not sent with the loadout); a vanilla support weapon is
+     * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
+     * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
+    int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

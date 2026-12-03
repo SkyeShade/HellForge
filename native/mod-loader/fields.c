@@ -1139,6 +1139,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
             return GIVE();
         }
     if (AddedRowContent(&index, size, &c)) return GIVE();
+    if (PatternContent(&index, size, &c)) return GIVE();
     return 0;
     #undef GIVE
 }
@@ -1221,3 +1222,5 @@ static void* ApiRecord(HfMod* mod, HfRef entity, const char* component, uint32_t
     }
     return record;
 }
+
+#include "attachment_sets.c" /* an attachment's own values, checked as named fields */
