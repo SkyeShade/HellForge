@@ -165,7 +165,8 @@ static uintptr_t StatsDeltaFind(const uint64_t* arrays, const StatsDeltaLayout* 
 }
 
 /* An entity delta's field ("<component>:<member>"), read through the table's own pointers: the loader may have moved
- * arrays 1 to 4. */
+ * arrays 1 to 4. Always the game's table: while the attachments' grown copy is swapped in, it follows the game's
+ * (attachments.c AttDeltasMirror, #582). */
 static uintptr_t StatsDeltaRow(const StatEdit* e, uintptr_t base)
 {
     const StatsDeltaLayout* d = &kStatsDelta;

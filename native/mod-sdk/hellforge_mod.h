@@ -105,7 +105,8 @@ typedef struct HfWeapon
     /* Components the weapon gets records of its own in, NULL-terminated ({"WeaponMagazineComponentData", NULL}), each a
      * copy of the base's: after HF_EVENT_ENTITIES_READY, component_record(name, weapon_entity(id), ...) finds them, and
      * changing them changes this weapon only. Any other component's record stays shared with the base (component_record
-     * refuses shared records, so the base can't be changed by mistake). NULL: none. */
+     * refuses shared records, so the base can't be changed by mistake). Its LoadoutEntryComponentData record (the
+     * armory traits) is always its own. NULL: none. */
     const char* const* own_components;
     /* SDK 3: the projectile it fires (a vanilla type, or one add_projectile returned; 0: its base's). Its own
      * ProjectileWeapon record names it and its default ammunition is removed, so it fires it like any vanilla weapon
@@ -1435,7 +1436,7 @@ typedef struct HfApi
     /* Loads a package (by its resource name hash, as mappings/references.json lists them, or since SDK 17 a data spec's
      * own "package" of any mod of the session) and holds it for the session, through the game's own package system on
      * the game thread: HF_PACKAGE_RESIDENT once the engine has all of it, HF_PACKAGE_LOADING until then (call it again
-     * to see), 0 refused or failed (neither kind, HellForge's 64 held already, or not loaded within 90 seconds; the
+     * to see), 0 refused or failed (neither kind, HellForge's 256 held already, or not loaded within 90 seconds; the
      * mod's log says why). Loading is per client: other players
      * load their own. A reference set_live or a stats file writes (a donor projectile, an explosion) loads its packages
      * itself. */
