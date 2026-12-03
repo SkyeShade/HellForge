@@ -17,15 +17,18 @@ public partial class MainWindow
         string ProfileFolder);
 
     // What the page shows. Error: the mods folder could not be read (the rest is then empty). Fingerprint: all of it that
-    // the page draws, so a load that finds the same need not draw the page again.
+    // the page draws, so a load that finds the same need not draw the page again. ProfileFolder: the list these rows and
+    // settings came from, which is where the page's writes go (not the profile selected since: a switch draws the other
+    // profile's rows only once its load ends, so a click before then belongs to these).
     sealed record ModsPageData(List<ModManifest> Mods, List<string> Problems, string? Error, string Compared, ModSettings.State Settings,
         int Downloaded, long DownloadedBytes, Dictionary<string, string> Statuses, DateTime StatusesWritten, ModSdk? Sdk, bool ToolsReady,
         bool HasSourceMods, HashSet<string> Bundled, Dictionary<string, (string Text, IBrush Colour)?> Builds, PremiumContent? Premium,
-        bool PremiumAtSession, Dictionary<string, Bitmap?> Icons, string Fingerprint = "");
+        bool PremiumAtSession, Dictionary<string, Bitmap?> Icons, string ProfileFolder, string Fingerprint = "");
 
     ModsPageData? modsData;
     bool modsLoading, modsLoadAgain, modsLoadAgainDraws, modsDrawAfterDrag;
     string? modsDrawn; // the fingerprint and page state of what is drawn (DrawnKey)
+    string? modsLoadingProfile; // the profile the load in flight reads: one for another profile is dropped, not drawn
 
     // The page loaded again: read in the background, then drawn. A load asked for while one runs follows it once. With
     // onlyIfChanged (showing the page) the page is drawn again only when the load finds something new: clicking the tab
@@ -36,20 +39,24 @@ public partial class MainWindow
         if (modsLoading) { modsLoadAgain = true; modsLoadAgainDraws |= !onlyIfChanged; return; }
         modsLoading = true;
         var request = new ModsPageRequest(paths.ModsFolder, paths.InstallRoot, paths.ProgressionFile, runDirectory, Selected.Name, Selected.Folder);
+        modsLoadingProfile = request.ProfileFolder;
         if (modsData == null) DrawMods(); // the first time: says it is loading
         Task.Run(() => LoadModsPage(request)).ContinueWith(task => Dispatcher.UIThread.Post(() =>
         {
             modsLoading = false;
-            // something changed while it read (a switch, a new mod): the next load is drawn, not this one
-            if (modsLoadAgain && modsData != null)
+            // the profile changed while it read (a switch, a new profile): its list is not this page's, so read the new one
+            var switched = modsLoadingProfile != Selected.Folder;
+            // a load asked for while this one ran: with rows already drawn they are the ones to replace, but the first load
+            // has nothing to replace and reading the folder again would only repeat the work (each load hashes every file)
+            if (switched || (modsLoadAgain && modsData != null))
             {
-                var draws = modsLoadAgainDraws || !onlyIfChanged;
+                var draws = modsLoadAgainDraws || !onlyIfChanged || switched;
                 (modsLoadAgain, modsLoadAgainDraws) = (false, false);
                 RefreshMods(!draws);
                 return;
             }
             modsData = task.IsCompletedSuccessfully ? task.Result
-                : EmptyModsPage("Could not read the mods folder: " + Privacy.Scrub(task.Exception?.GetBaseException().Message ?? "unknown error"));
+                : EmptyModsPage("Could not read the mods folder: " + Privacy.Scrub(task.Exception?.GetBaseException().Message ?? "unknown error"), request.ProfileFolder);
             ShowModImport();
             if (!onlyIfChanged || modsDrawn != DrawnKey())
             {
@@ -71,8 +78,8 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(DrawMods, DispatcherPriority.Background);
     }
 
-    static ModsPageData EmptyModsPage(string error) =>
-        new([], [], error, "", new ModSettings.State([], [], []), 0, 0, [], default, null, false, false, [], [], null, false, []);
+    static ModsPageData EmptyModsPage(string error, string profileFolder) =>
+        new([], [], error, "", new ModSettings.State([], [], []), 0, 0, [], default, null, false, false, [], [], null, false, [], profileFolder);
 
     // Everything the page reads from disk, on a worker thread.
     ModsPageData LoadModsPage(ModsPageRequest request)
@@ -91,7 +98,7 @@ public partial class MainWindow
         try { (mods, problems) = ModCatalog.Load(request.ModsFolder, profileFolder: request.ProfileFolder); problems.InsertRange(0, dropped); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return EmptyModsPage("Could not read the mods folder: " + Privacy.Scrub(error.Message));
+            return EmptyModsPage("Could not read the mods folder: " + Privacy.Scrub(error.Message), request.ProfileFolder);
         }
         // Local Stats is the in-game editor's (its saved changes, always on, never compared): not listed, so nobody thinks
         // friends must match it
@@ -109,7 +116,7 @@ public partial class MainWindow
             request.RunDirectory != null ? ModStatus.WrittenUtc(request.RunDirectory) : default, sdk, toolsReady,
             HasSourceMods(request.ModsFolder), [.. mods.Where(m => BundledMods.ShippedFiles(m.Folder) != null).Select(m => m.Id)],
             mods.Where(m => m.HasSource).ToDictionary(m => m.Id, m => BuildStateOf(m, request.InstallRoot, sdk, toolsReady)),
-            premium, atSession, Icons(mods));
+            premium, atSession, Icons(mods), request.ProfileFolder);
         return data with { Fingerprint = Fingerprint(data, request.ModsFolder, request.ProfileFolder) };
     }
 

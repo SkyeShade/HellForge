@@ -242,6 +242,15 @@ static class ModTests
             check(Text(Path.Combine(own, ModSettings.ProfileFileName)).Contains("test.mine", StringComparison.Ordinal) &&
                 !Text(Path.Combine(own, ModSettings.ProfileFileName)).Contains("test.old", StringComparison.Ordinal),
                 "The profile's own list did not stay as it was.");
+
+            // a write names its profile: one made for a profile that is not the selected one stays that profile's. The Mods
+            // page writes to the profile its rows were drawn for (ModsPageData.ProfileFolder), which a switch changes only
+            // once the new load ends, so this is what keeps a click before then out of the newly selected profile's list
+            var other = Path.Combine(ownRoot, "profiles", "other");
+            Directory.CreateDirectory(other);
+            ModSettings.SetEnabled(ownMods, other, "test.added", false);
+            check(ModSettings.Read(ownMods, other).Disabled.Contains("test.added"), "A write to a named profile did not reach it.");
+            check(!ModSettings.Read(ownMods).Disabled.Contains("test.added"), "A write to another profile reached the selected one.");
         });
 
         test("The modlist digest covers gameplay mods and their exact files", () =>
