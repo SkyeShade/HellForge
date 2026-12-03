@@ -564,6 +564,7 @@ static void ChannelInstall(uintptr_t game);
 #include "stats.c"
 #include "fields.c" /* after stats.c: it reports conflicts with stats edits */
 #include "fields_live.c" /* right after fields.c: its live edits */
+#include "provider.c"    /* the editor's mod-owned settings, after its identity and game-tick state */
 #include "refs.c"
 #include "passives.c"
 #include "perks.c"
@@ -1123,7 +1124,8 @@ static void ApiInit(void)
         ApiBrowseState, ApiBrowseLobby, ApiBrowseAsk, ApiFunction, ApiHookFunction, ApiGlobal, ApiSetStatus,
         ApiIsAuthority, ApiEntityOfNetwork, ApiSend, ApiShareSet, ApiShareGet, ApiShareRow,
         ApiLoadPhase, ApiUnhook, ApiAddExplosion, ApiExplosionRow, ApiAddBeam, ApiBeamRow, ApiAddArc, ApiArcRow, ApiAddAttachment, ApiAddEnemy, ApiAddEnemySwap, ApiAddEnemySquad, ApiRpcListen, ApiRpcSend,
-        ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose};
+        ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose,
+        ApiProviderRegister, ApiProviderGroup, ApiProviderField, ApiProviderSubmit, ApiProviderPoll, ApiProviderReport, ApiProviderEnumChoice};
 }
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
@@ -1151,7 +1153,7 @@ static void SetupMod(HfMod* mod)
     Note("%s: initializing", mod->id);
     mod->loaded = 1;
     g_callingMod = mod;
-    int result = init(&g_api, mod);
+    int result = ProviderBootResult(mod, init(&g_api, mod));
     g_callingMod = NULL;
     if (result != 0)
     {

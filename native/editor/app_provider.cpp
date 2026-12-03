@@ -1,0 +1,709 @@
+/* Render-independent provider model; F8's normal browsing code draws the native rows and value controls. */
+#include "app_provider.h"
+#include "app_internal.h"
+#include "provider_apply_scope.h"
+#include "provider_sdk.h"
+#include "provider_authoring.h"
+#include <algorithm>
+#include <cstring>
+
+namespace editorapp
+{
+using namespace provider;
+
+static Panel panel;
+static Sdk sdk;
+static ProviderRow input, paintedProvider;
+static AuthorPage authorPage;
+static std::vector<ProviderEntry> providerEntries;
+static unsigned providerEntryVersion;
+static uint64_t nextProviderEntries;
+static std::optional<ProviderEntry> providerReveal;
+struct PendingNativeReveal { const Object* object = nullptr; const Row* row = nullptr; int index = 0; };
+static PendingNativeReveal nativeReveal;
+/* Registration supplies presentation, not authority over an engine row. There is no checked
+ * owned-field authorization here; every reused native control retains the stock edit path. */
+static bool AuthorGrant(const ExistingClaim&)
+{
+    return false;
+}
+
+static ExistingPolicy NativePolicy(const Row& row)
+{
+    double saved = 0;
+    ExistingPolicy policy;
+    policy.hostLocked = Locked();
+    policy.nativeBlocked = !LockOf(&row).empty() || !SlotBlock(&row).empty();
+    policy.hasStockDraftOrSaved = PendingOf(&row) || Saved(&row, &saved);
+    const auto view = ViewOf(&row, false);
+    policy.hasNativeDefault = view.hasBase;
+    policy.nativeDefault = view.base;
+    return policy;
+}
+static std::optional<Identity> inputIdentity;
+static std::string buffer;
+static bool replaceOnType;
+static int enumIndex;
+
+static const HfApi* Attest()
+{
+#ifdef HF_PROVIDER_API_EXPORT
+    const auto loader = GetModuleHandleW(L"hellforge_modloader.dll");
+    if (loader)
+    {
+        const auto attest = reinterpret_cast<HfProviderApiExport>(GetProcAddress(loader, HF_PROVIDER_API_EXPORT));
+        if (attest) return attest();
+    }
+#endif
+    return nullptr;
+}
+
+#ifdef HF_PROVIDER_LAYOUT_EXPORT
+static const HfProviderLayoutApiV1* AttestLayouts()
+{
+    const auto loader = GetModuleHandleW(L"hellforge_modloader.dll");
+    if (!loader) return nullptr;
+    const auto attest = reinterpret_cast<HfProviderLayoutExport>(GetProcAddress(loader, HF_PROVIDER_LAYOUT_EXPORT));
+    return attest ? attest() : nullptr;
+}
+#endif
+
+void InitProviderSettings(const Host& host)
+{
+    paintedProvider = {};
+    CloseProviderSettings();
+    panel.Bind(sdk.Bind(host.api, host.mod, Attest()));
+#ifdef HF_PROVIDER_LAYOUT_EXPORT
+    if (panel.Bound()) sdk.BindLayout(AttestLayouts());
+#endif
+    authorPage = {};
+    providerEntries.clear();
+    ++providerEntryVersion;
+    ++g_markVersion;
+    nextProviderEntries = 0;
+    providerReveal.reset();
+    nativeReveal = {};
+    panel.GuardDispatch([](const Request& request)
+    {
+        return authorPage.CanSend(panel, request.expected, request.edits, NativePolicy, AuthorGrant);
+    });
+}
+
+static uint64_t Weapon(const Object* object)
+{
+    if (!object) return 0;
+    std::vector<WeaponRow> rows;
+    rows.reserve(object->rows.size());
+    for (const Row* row : object->rows)
+        rows.push_back({row->category, row->target, row->ref, row->component.find("ComponentData") != std::string::npos});
+    return WeaponPage(object->category, object->id, rows);
+}
+
+static PageTarget EditorPage(const Object* object)
+{
+    if (!object || !object->visible) return {};
+    if (object->id.empty() || object->category.empty() ||
+        std::count_if(g_catalog.objects.begin(), g_catalog.objects.end(), [&](const auto& page) {
+            return page->visible && page->category == object->category && page->id == object->id;
+        }) != 1) return Weapon(object);
+    return {Weapon(object), object->category, object->id};
+}
+
+static void RefreshProviderEntries(uint64_t now);
+static void ResolveProviderReveal();
+static void ResolveNativeReveal();
+
+void ProviderSettingsTick(uint64_t now)
+{
+    static uint64_t next;
+    if (!panel.Bound() || now < next) return;
+    next = now + 125;
+    panel.Watch(g_windowShown && g_view == BROWSE ? EditorPage(Current()) : PageTarget{});
+    panel.Tick();
+    authorPage.Prune(panel);
+    RefreshProviderEntries(now);
+    if (providerReveal || nativeReveal.row) ++g_layoutVersion; /* The watched page can change before the next frame. */
+    ResolveProviderReveal();
+    ResolveNativeReveal();
+}
+
+static void AddProviderGroup(std::vector<Item>& items, const Snapshot& snapshot, int depth)
+{
+    for (const auto& field : snapshot.fields)
+    {
+        Item item;
+        item.depth = depth;
+        item.key = "provider|" + snapshot.id.owner + "|" + snapshot.id.group + "|" + field.definition.key;
+        item.prefix = snapshot.title;
+        item.provider = {snapshot.id.owner, snapshot.id.group, field.definition.key, snapshot.id.generation};
+        items.push_back(std::move(item));
+    }
+}
+
+std::vector<Item> WeaponProviderItems(const Object& object, const std::string& section, int depth)
+{
+    std::vector<Item> items;
+    if (!panel.Bound()) return items;
+    const auto weapon = Weapon(&object);
+    for (auto* snapshot : panel.Snapshots())
+        if (Attached(snapshot->placement, weapon, object.id, section)) AddProviderGroup(items, *snapshot, depth);
+    return items;
+}
+
+static std::vector<AuthoredGroup> AuthorGroups(const Object& object)
+{
+    const auto weapon = EditorPage(&object);
+    if (!weapon) return {};
+    auto layouts = sdk.Layouts(weapon, panel.Snapshots());
+    return authorPage.Build(panel, object, weapon, layouts, NativePolicy, AuthorGrant);
+}
+
+static std::string AuthorGroupKey(const AuthoredGroup& group)
+{
+    return group.section + "|authored|" + group.identity.owner + "|" + group.identity.group;
+}
+
+const std::vector<ProviderEntry>& ProviderEntries() { return providerEntries; }
+unsigned ProviderEntryVersion() { return providerEntryVersion; }
+
+static std::optional<AuthoredGroup> PublishedGroup(const Object& object, const Snapshot& snapshot)
+{
+    const PageTarget target{0, object.category, object.id};
+    if (!TargetMatches(snapshot.placement, target)) return {};
+    const auto* section = AuthorPage::Section(snapshot, object, target);
+    if (!section && !snapshot.placement.section.empty()) return {};
+    const auto layouts = sdk.Layouts(target, {&snapshot});
+    if (layouts.size() != 1 || !AuthorPage::LayoutFits(layouts.front(), snapshot)) return {};
+    const auto& layout = layouts.front();
+    AuthoredGroup group{snapshot.id, layout.title, section ? section->key : std::string{}, layout.order, 0, {}};
+    for (const auto& member : layout.fields)
+        if (!member.native && member.reference.empty())
+            group.rows.push_back({snapshot.id, member.field, nullptr, {}, {}});
+    return group;
+}
+
+static void AppendProviderEntries(std::vector<ProviderEntry>& entries, const Snapshot& snapshot, const Object& object)
+{
+    const auto group = PublishedGroup(object, snapshot);
+    if (!group) return;
+    const std::string header = AuthorGroupKey(*group);
+    for (const auto& member : group->rows)
+    {
+        const auto found = std::find_if(snapshot.fields.begin(), snapshot.fields.end(),
+            [&](const Field& field) { return field.definition.key == member.field; });
+        if (found == snapshot.fields.end()) continue;
+        const auto& def = found->definition;
+        entries.push_back({&object, {snapshot.id.owner, snapshot.id.group, member.field, snapshot.id.generation},
+            group->section, header, group->title + SEP + (def.title.empty() ? member.field : def.title),
+            Text(def, found->base), Text(def, found->effective)});
+    }
+}
+
+static std::vector<ProviderEntry> BuildProviderEntries(const std::map<uint64_t, Snapshot>& snapshots)
+{
+    std::vector<ProviderEntry> entries;
+    if (snapshots.empty()) return entries;
+    std::map<std::pair<std::string, std::string>, const Object*> targets;
+    for (const auto& object : g_catalog.objects)
+        if (object->visible && !targets.emplace(std::make_pair(object->category, object->id), object.get()).second)
+            targets[{object->category, object->id}] = nullptr; /* same exact target twice: neither one */
+    for (const auto& [generation, snapshot] : snapshots)
+    {
+        auto at = targets.find({snapshot.placement.category, snapshot.placement.id});
+        if (at != targets.end() && at->second) AppendProviderEntries(entries, snapshot, *at->second);
+    }
+    return entries;
+}
+
+static void RefreshProviderEntries(uint64_t now)
+{
+    if (!g_windowShown || (g_view != BROWSE && g_view != MODS)) { nextProviderEntries = 0; return; }
+    if (now < nextProviderEntries) return;
+    nextProviderEntries = now + 250;
+    auto entries = BuildProviderEntries(sdk.BrowseSnapshots(g_view == MODS ? ModsProviderOwner() : std::string{}));
+    if (entries == providerEntries) return;
+    providerEntries = std::move(entries);
+    ++providerEntryVersion;
+    ++g_markVersion;
+}
+
+void RevealProviderEntry(const ProviderEntry& entry)
+{
+    if (!entry.object || !GotoObject(entry.object)) return;
+    g_view = BROWSE;
+    g_focus = FIELDS;
+    if (!entry.section.empty()) Toggle(entry.section, 1);
+    Toggle(entry.header, 1);
+    nativeReveal = {};
+    providerReveal = entry;
+}
+
+static void ResolveProviderReveal()
+{
+    if (!providerReveal) return;
+    const auto& entry = *providerReveal;
+    if (!g_windowShown || g_view != BROWSE || Current() != entry.object ||
+        std::none_of(providerEntries.begin(), providerEntries.end(), [&](const ProviderEntry& value)
+            { return value.object == entry.object && value.field == entry.field; }))
+    {
+        providerReveal.reset();
+        return;
+    }
+    const auto& items = Items(entry.object);
+    for (int i = 0; i < (int)items.size(); i++)
+        if (items[i].provider == entry.field)
+        {
+            FocusRevealedField(i);
+            providerReveal.reset();
+            break;
+        }
+}
+
+void RememberNativeReveal(const Row* row)
+{
+    providerReveal.reset();
+    if (panel.Bound()) nativeReveal = {row->object, row, g_field};
+}
+
+static void ResolveNativeReveal()
+{
+    auto intent = std::exchange(nativeReveal, {});
+    if (!intent.row || !g_windowShown || g_view != BROWSE || g_focus != FIELDS ||
+        Current() != intent.object || g_field != intent.index) return;
+    if (const auto header = ProviderAuthorHeader(intent.row); !header.empty()) Toggle(header, 1);
+    FocusNativeRow(intent.row);
+}
+
+static ProviderRow AuthorLink(const AuthoredRow& row)
+{
+    return {row.identity.owner, row.identity.group, row.field, row.identity.generation};
+}
+
+static Item AuthorItem(const Item& header, const AuthoredRow& row)
+{
+    Item item;
+    const auto native = row.field.empty() && row.stock;
+    item.key = header.key + "|" + (native ? "native|" + row.stock->key : row.field);
+    item.depth = 2;
+    item.prefix = row.prefix;
+    item.row = row.stock;
+    if (!native) item.provider = AuthorLink(row);
+    return item;
+}
+
+static bool HasProviderFields(const AuthoredGroup& group)
+{
+    return std::any_of(group.rows.begin(), group.rows.end(),
+        [](const AuthoredRow& row) { return !row.stock && !row.field.empty(); });
+}
+
+static void AppendAuthored(std::vector<Item>& out, const std::vector<AuthoredGroup>& groups, const std::string& section)
+{
+    for (const auto& group : groups)
+    {
+        if (group.section != section || group.rows.empty()) continue;
+        Item h;
+        h.header = true;
+        h.depth = 1;
+        h.title = group.title;
+        h.key = AuthorGroupKey(group);
+        h.open = g_open.count(h.key) != 0;
+        h.count = (int)group.rows.size();
+        h.providerFields = HasProviderFields(group);
+        for (const auto& row : group.rows) if (row.stock) h.rows.push_back(row.stock);
+        out.push_back(h);
+        if (!h.open) continue;
+        for (const auto& row : group.rows) out.push_back(AuthorItem(h, row));
+    }
+}
+
+static bool OwnedGroup(const AuthoredGroup& group, const ProviderRow& item)
+{
+    return group.identity.owner == item.owner && group.identity.group == item.group && group.identity.generation == item.generation;
+}
+
+static void CountAuthored(Item& category, const std::vector<AuthoredGroup>& groups)
+{
+    for (const auto& group : groups) if (group.section == category.key)
+    {
+        category.count = std::max(0, category.count + group.fieldCountDelta);
+        category.providerFields |= HasProviderFields(group);
+        if (!group.rows.empty()) category.parts++;
+    }
+}
+
+static bool ReplacedByAuthor(const Item& item, const AuthoredGroup& group, const std::string& section)
+{
+    if (group.section != section) return false;
+    if (item.provider && OwnedGroup(group, item.provider)) return true;
+    if (!item.row || item.header) return false;
+    return std::any_of(group.rows.begin(), group.rows.end(), [&](const AuthoredRow& row) { return row.stock == item.row; });
+}
+
+static std::set<const Row*> MovedNativeRows(const std::vector<AuthoredGroup>& groups, const std::string& section)
+{
+    std::set<const Row*> moved;
+    for (const auto& group : groups) if (group.section == section)
+        for (const auto& row : group.rows) if (row.stock) moved.insert(row.stock);
+    return moved;
+}
+
+static int EmptiedNativeParts(const Object& object, const Item& category, const std::set<const Row*>& moved)
+{
+    if (moved.empty()) return 0;
+    const auto source = std::find_if(object.page.begin(), object.page.end(),
+        [&](const catalog::Category& section) { return section.key == category.key; });
+    if (source == object.page.end()) return 0;
+    auto relocated = [&](const Row* row) {
+        return moved.count(row) && std::find(category.rows.begin(), category.rows.end(), row) != category.rows.end();
+    };
+    return (int)std::count_if(source->parts.begin(), source->parts.end(), [&](const catalog::Part& part) {
+        return std::any_of(part.rows.begin(), part.rows.end(), relocated) &&
+            std::all_of(part.rows.begin(), part.rows.end(), [&](const Row* row) { return relocated(row) || Hidden(row); });
+    });
+}
+
+static bool TrimMovedPart(Item& part, const std::set<const Row*>& moved)
+{
+    if (!part.header || part.category || moved.empty()) return false;
+    auto& rows = part.rows;
+    const auto end = std::remove_if(rows.begin(), rows.end(), [&](const Row* row) { return moved.count(row); });
+    if (end == rows.end()) return false;
+    rows.erase(end, rows.end());
+    part.count = (int)rows.size();
+    return std::all_of(rows.begin(), rows.end(), Hidden);
+}
+
+static void SetAuthorHeaders(const std::vector<AuthoredGroup>& groups, std::vector<std::string>& headers)
+{
+    for (const auto& group : groups)
+        if (!group.rows.empty()) headers.push_back(AuthorGroupKey(group));
+}
+
+int ApplyProviderAuthorLayout(const Object& object, std::vector<Item>& items, std::vector<std::string>* headers)
+{
+    const auto groups = AuthorGroups(object);
+    if (groups.empty()) return 0;
+    if (headers) { SetAuthorHeaders(groups, *headers); return 0; }
+    std::vector<Item> out;
+    std::string section;
+    std::set<const Row*> moved;
+    bool open = false;
+    for (auto& item : items)
+    {
+        if (item.header && item.category)
+        {
+            if (open) AppendAuthored(out, groups, section);
+            section = item.key;
+            open = item.open;
+            moved = MovedNativeRows(groups, section);
+            item.parts -= EmptiedNativeParts(object, item, moved);
+            CountAuthored(item, groups);
+        }
+        if (TrimMovedPart(item, moved)) continue;
+        const bool suppress = std::any_of(groups.begin(), groups.end(), [&](const AuthoredGroup& group)
+        { return ReplacedByAuthor(item, group, section); });
+        if (!suppress) out.push_back(std::move(item));
+    }
+    if (open) AppendAuthored(out, groups, section);
+    AppendAuthored(out, groups, "");
+    items = std::move(out);
+    int delta = 0;
+    for (const auto& group : groups) delta += group.fieldCountDelta;
+    return delta;
+}
+
+std::string ProviderAuthorHeader(const Row* row)
+{
+    if (!row || !row->object) return {};
+    for (const auto& group : AuthorGroups(*row->object))
+        for (const auto& member : group.rows) if (member.stock == row) return AuthorGroupKey(group);
+    return {};
+}
+
+static std::optional<AuthoredRow> FindNative(const Row* row, const ProviderRow& link)
+{
+    if (!link || !row || !row->object || Current() != row->object) return {};
+    for (const auto& group : AuthorGroups(*row->object))
+        for (const auto& member : group.rows)
+            if (member.stock == row && AuthorLink(member) == link) return member;
+    return {};
+}
+
+static Group* Match(const ProviderRow& row)
+{
+    auto* group = panel.FieldGroup(row.owner, row.group);
+    return group && group->Read()->id.generation == row.generation ? group : nullptr;
+}
+
+static ProviderRow FocusedProvider()
+{
+    if (!g_windowShown || g_view != BROWSE || g_focus != FIELDS) return {};
+    const auto& items = Items(Current());
+    return g_field >= 0 && g_field < (int)items.size() ? items[g_field].provider : ProviderRow{};
+}
+
+void CloseProviderSettings()
+{
+    input = {};
+    inputIdentity.reset();
+}
+
+static const Value& DraftValue(const Group& group, const Field& field)
+{
+    auto it = group.Drafts().find(field.definition.key);
+    return it == group.Drafts().end() ? field.configured : it->second;
+}
+
+std::optional<double> ProviderNativeValue(const Row* row, const ProviderRow& link, uint64_t* revision)
+{
+    const auto native = FindNative(row, link);
+    const auto* group = native ? Match(link) : nullptr;
+    const auto* field = group ? group->Get(link.field) : nullptr;
+    if (!field) return {};
+    if (revision) *revision = native->identity.revision;
+    const Value& configured = DraftValue(*group, *field);
+    const Value& value = std::holds_alternative<Automatic>(configured) ? field->effective : configured;
+    double number;
+    return ScalarNumber(*row, *field, value, number) ? std::optional<double>(number) : std::nullopt;
+}
+
+bool StageProviderNative(const Row* row, const ProviderRow& link, uint64_t revision, double number)
+{
+    const auto native = FindNative(row, link);
+    const auto scalar = native ? ScalarOf(*row) : std::optional<Type>{};
+    double checked;
+    std::string error;
+    if (!scalar || native->identity.revision != revision || !Valid(row, number, &checked, &error)) return false;
+    Value value;
+    switch (*scalar)
+    {
+        case Type::Bool: value = checked != 0; break;
+        case Type::Signed: value = (int64_t)checked; break;
+        case Type::Unsigned: value = (uint64_t)checked; break;
+        case Type::Real: value = checked; break;
+        default: return false;
+    }
+    return authorPage.StageStock(panel, *native, NativePolicy, AuthorGrant, value);
+}
+
+static bool Numeric(const Definition& def)
+{
+    return def.type == Type::Signed || def.type == Type::Unsigned || def.type == Type::Real;
+}
+
+static bool CanSet(const Group& group, const Field& field)
+{
+    const Definition& def = field.definition;
+    return field.editable && group.CanEdit() &&
+        (Numeric(def) || def.type == Type::Bool || (def.type == Type::Enum && !def.choices.empty()));
+}
+
+void StartProviderEdit(const ProviderRow& row)
+{
+    Group* group = Match(row);
+    const Field* field = group ? group->Get(row.field) : nullptr;
+    if (!field || !CanSet(*group, *field)) return;
+    if (field->definition.type == Type::Bool)
+    {
+        const bool* on = std::get_if<bool>(&DraftValue(*group, *field));
+        if (!on) on = std::get_if<bool>(&field->effective);
+        group->Stage(row.field, !(on && *on));
+        return;
+    }
+    input = row;
+    inputIdentity = group->Read()->id;
+    const Value& value = DraftValue(*group, *field);
+    if (field->definition.type == Type::Enum)
+    {
+        enumIndex = ChoiceIndex(field->definition, value);
+        g_scroll["provider-enum"] = std::max(0, enumIndex - 4);
+        g_seen.erase("provider-enum");
+        return;
+    }
+    buffer = Numeric(field->definition) && Accepts(field->definition, value, false) ? Text(value) : "";
+    replaceOnType = true;
+}
+
+void DiscardProviderEdit(const ProviderRow& row)
+{
+    if (auto* group = Match(row)) group->Discard(row.field);
+}
+
+static void RestoreAuto(const ProviderRow& row)
+{
+    Group* group = Match(row);
+    const Field* field = group ? group->Get(row.field) : nullptr;
+    if (field && CanSet(*group, *field)) group->Stage(row.field, Automatic{});
+}
+
+static void TypeInput(const std::vector<std::string>& chars, bool ctrl)
+{
+    if (!ctrl)
+        for (const auto& text : chars)
+        {
+            if (text.size() != 1 || !std::strchr("0123456789.-+eE", text[0]) || buffer.size() >= 31) continue;
+            if (replaceOnType) buffer.clear();
+            replaceOnType = false;
+            buffer += text;
+        }
+    if (!Pressed(ImGuiKey_Backspace)) return;
+    if (replaceOnType) buffer.clear();
+    else if (!buffer.empty()) buffer.pop_back();
+    replaceOnType = false;
+}
+
+static void StageChoice(Group& group, const Field& field, int index)
+{
+    const auto value = ChoiceAt(field.definition, index);
+    if (value && group.Stage(input.field, *value)) CloseProviderSettings();
+}
+
+static void EnumKeys(Group& group, const Field& field)
+{
+    if (Pressed(ImGuiKey_UpArrow)) enumIndex--;
+    if (Pressed(ImGuiKey_DownArrow)) enumIndex++;
+    if (Pressed(ImGuiKey_Home)) enumIndex = 0;
+    if (Pressed(ImGuiKey_End)) enumIndex = ChoiceCount(field.definition) - 1;
+    enumIndex = std::clamp(enumIndex, 0, ChoiceCount(field.definition) - 1);
+    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) StageChoice(group, field, enumIndex);
+}
+
+static bool EditKeys(const std::vector<std::string>& chars, bool ctrl, const ProviderRow& focused)
+{
+    Group* group = Match(input);
+    if (!group || !(focused == input) || !(*inputIdentity == group->Read()->id))
+    {
+        CloseProviderSettings();
+        return false;
+    }
+    if (Pressed(ImGuiKey_Escape) || Pressed(ImGuiKey_Delete)) { CloseProviderSettings(); return true; }
+    const Field* field = group->Get(input.field);
+    if (!field || !CanSet(*group, *field)) { CloseProviderSettings(); return true; }
+    if (field->definition.type == Type::Enum) { EnumKeys(*group, *field); return true; }
+    TypeInput(chars, ctrl);
+    if (!Pressed(ImGuiKey_Enter) && !Pressed(ImGuiKey_KeypadEnter) && !Pressed(ImGuiKey_Tab)) return true;
+    auto value = Parse(field->definition.type, buffer);
+    if (value && group->Stage(input.field, *value)) CloseProviderSettings();
+    else Toast("Enter a value for this field.", ERROR_);
+    return true;
+}
+
+bool ProviderSettingsKeys(const std::vector<std::string>& chars, bool ctrl)
+{
+    return inputIdentity && EditKeys(chars, ctrl, FocusedProvider());
+}
+
+void DrawProviderEnumPicker()
+{
+    if (!inputIdentity || !(FocusedProvider() == input)) return;
+    Group* group = Match(input);
+    const Field* field = group ? group->Get(input.field) : nullptr;
+    if (!field || !(*inputIdentity == group->Read()->id) || field->definition.type != Type::Enum || !CanSet(*group, *field)) return;
+    const Definition& def = field->definition;
+    const float w = 560, h = std::min(ChoiceCount(def) * 36.0f + 112, g_panelH - 96);
+    const float x = (PANEL_W - w) / 2, y = (g_panelH - h) / 2;
+    g_cv.Block();
+    g_cv.Rect(0, 0, PANEL_W, g_panelH, C(0, 0, 0, 120), 8);
+    g_cv.Rect(x, y, w, h, PANEL_ALT, 9);
+    g_cv.Frame(x, y, w, h, LINE_STRONG, 10);
+    g_cv.Rect(x, y, w, 3, GOLD, 10);
+    g_cv.Text(def.title.empty() ? def.key : def.title, x + 24, y + 27, Raw(T(SZ_LABEL, TEXT, ui::TITLE, ui::LEFT, w - 48, 11)));
+    ListOpts list;
+    list.x = x + 8; list.y = y + 48; list.w = w - 16; list.h = h - 100; list.rowH = 36; list.layer = 12;
+    list.count = ChoiceCount(def); list.selected = enumIndex; list.key = "provider-enum"; list.focused = true;
+    list.click = [&](int i) { StageChoice(*group, *field, i); };
+    list.draw = [&](int i, float rx, float ry, float rw, float rh, bool hover) {
+        g_cv.Rect(rx, ry + 1, rw, rh - 2, i == enumIndex ? SELECT : hover ? HOVER : PANEL_ALT, 12);
+        if (const auto value = ChoiceAt(def, i))
+            g_cv.Text(Text(def, *value), rx + 14, ry + rh / 2, Raw(T(SZ_LABEL, TEXT, ui::BODY, ui::LEFT, rw - 28, 13)));
+    };
+    List(list);
+    g_cv.Text("Enter stages the option. F9 applies the mod group.", x + 20, y + h - 24, T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, w - 178, 11));
+    if (Button("CANCEL", {x + w - 142, y + h - 40, 122, 30}, NORMAL, ui::Id("provider-enum-cancel"), 11)) CloseProviderSettings();
+}
+
+bool ProviderDraftsPending() { return panel.DraftsPending(); }
+
+static void ApplyProvider(const ProviderRow& row)
+{
+    if (authorPage.Queue(panel, row.owner, row.group, row.generation, NativePolicy, AuthorGrant)) return;
+    const auto* group = Match(row);
+    if (!group) Toast("This mod group changed. Review the field again.", ERROR_);
+    else if (!group->CanEdit()) Toast("This mod group is already applying.", PENDING);
+    else if (group->Drafts().empty()) Toast("No staged changes in this mod group.", PENDING);
+    else Toast("Some staged fields in this mod group are no longer editable.", ERROR_);
+}
+
+void RememberProviderApplyFocus() { paintedProvider = FocusedProvider(); }
+
+void ApplyFocusedShortcut()
+{
+    ProviderRow row = FocusedProvider();
+    switch (ChooseShortcutApply(bool(paintedProvider), bool(row), paintedProvider == row))
+    {
+        case ShortcutApplyRoute::Stock: Apply(); break;
+        case ShortcutApplyRoute::Provider: ApplyProvider(row); break;
+        case ShortcutApplyRoute::Changed: Toast("The focused mod field changed. Review the field before applying.", PENDING); break;
+    }
+}
+
+static std::string Detail(const Group& group, const Field& field, const ProviderRow& row)
+{
+    std::string detail = row.owner + " | Effective: " + Text(field.definition, field.effective);
+    if (group.LastOutcome() != Outcome::Idle) detail += " | " + StateText(group.LastOutcome(), group.LastPersistence());
+    if (group.LastTiming() != Timing::Unknown) detail += std::string(" | ") + TimingText(group.LastTiming());
+    if (!group.LastReason().empty()) detail += " | " + group.LastReason();
+    return detail;
+}
+
+std::optional<ProviderFace> ProviderDisplay(const ProviderRow& row)
+{
+    Group* group = Match(row);
+    const Field* field = group ? group->Get(row.field) : nullptr;
+    if (!field) return {};
+    const Value& value = DraftValue(*group, *field);
+    ProviderFace face;
+    face.label = field->definition.title.empty() ? row.field : field->definition.title;
+    face.base = Text(field->definition, field->base);
+    face.value = Text(field->definition, value);
+    face.effective = Text(field->definition, field->effective);
+    face.unit = field->definition.unit;
+    face.editing = field->definition.type != Type::Enum && inputIdentity && input == row && *inputIdentity == group->Read()->id;
+    if (face.editing) face.value = buffer + "_";
+    if (const auto* tick = std::get_if<bool>(&value)) face.tick = *tick;
+    face.editable = CanSet(*group, *field);
+    face.staged = group->Drafts().count(row.field) != 0;
+    face.state = face.staged && group->LastOutcome() == Outcome::Refused ? "REFUSED" :
+        face.staged ? "PENDING" : !face.editable ? "READ ONLY" : "MOD";
+    face.detail = Detail(*group, *field, row);
+    return face;
+}
+
+static bool FocusedNativeItem()
+{
+    if (!g_windowShown || g_view != BROWSE || g_focus != FIELDS) return false;
+    const auto& items = Items(Current());
+    return g_field >= 0 && g_field < (int)items.size() && items[g_field].row && items[g_field].provider;
+}
+
+bool DrawProviderFooter(const Area& at)
+{
+    ProviderRow row = FocusedProvider();
+    Group* group = Match(row);
+    const Field* field = group ? group->Get(row.field) : nullptr;
+    if (!field) return false;
+    g_cv.Text(inputIdentity && field->definition.type != Type::Enum ? "Type value   Enter confirm   Esc cancel" : ModApplyHint(PendingCount()),
+              at.x + 18, at.y + at.h / 2, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, at.w - 480));
+    float by = at.y + (at.h - 34) / 2, bx = at.x + at.w - 14;
+    const auto count = group->Drafts().size();
+    const bool edit = group->CanEdit();
+    if (Button(ApplyLabel(true, count, true), {bx - 194, by, 194, 34},
+               edit && count ? PRIMARY : DISABLED, ui::Id("provider-apply"))) ApplyProvider(row);
+    if (Button("DISCARD FIELD", {bx - 345, by, 141, 34}, edit && group->Drafts().count(row.field) ? NORMAL : DISABLED,
+               ui::Id("provider-discard"))) DiscardProviderEdit(row);
+    if (!FocusedNativeItem() && field->definition.automatic && Button("AUTO", {bx - 442, by, 87, 34}, CanSet(*group, *field) ? NORMAL : DISABLED,
+                                              ui::Id("provider-auto"))) { CloseProviderSettings(); RestoreAuto(row); }
+    return true;
+}
+}

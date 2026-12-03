@@ -10,7 +10,7 @@
  * must get in front of it again and still draw, the overlay still called, and the shared method table left alone (with
  * a real RivaTuner in the process, RivaTuner is that overlay). Then the overlay takes its hook off, the code put back as
  * it was before the editor: the editor must put its own hook back.
- * Usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder: editor-catalog*.json, game-icons.bin>]]
+ * Usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder> [<provider fixture DLL>]]]
  * HELLFORGE_EDITOR_TEST_D3D11=1: the window presents with Direct3D 11 instead, as the game does with --use-d3d11.
  * HELLFORGE_EDITOR_TEST_NO_OVERLAY_QUEUE=1: no overlay queue (a real overlay, RivaTuner say, tried on its own).
  * HELLFORGE_EDITOR_HDR=pq:200: the editor draws in HDR10 at 200 nits (the editor reads it), and its colours on screen must
@@ -344,9 +344,14 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
     return size == sizeof weapon ? &weapon : NULL;
 }
 
+#include "overlay_provider_probe.h"
+
 int main(int argc, char** argv)
 {
-    if (argc < 2) { puts("usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder>]]"); return 2; }
+    if (argc < 2) { puts("usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder> [<provider fixture DLL>]]]"); return 2; }
+    const bool providerFixture = argc > 4;
+    OverlayProviderProbe probe;
+    if (providerFixture && !probe.Load(argv[4])) { puts("FAIL the test-only provider loader did not load"); return 1; }
     SetProcessDPIAware(); /* the screenshot in real pixels, not a scaled copy */
     MH_Initialize();
     g_api.version = HF_MOD_SDK_VERSION; g_api.size = sizeof g_api;
@@ -444,6 +449,15 @@ int main(int argc, char** argv)
         }
     }
     g_mod.api = &g_api;
+    const HfApi* editorApi = &g_api;
+    HfMod* editorMod = &g_mod;
+    if (providerFixture)
+    {
+        if (!WriteProviderCatalogue(g_folder)) { puts("FAIL the standalone provider catalogue was not written"); return 1; }
+        g_api.content = EmptyOverlayContent;
+        editorApi = probe.start(&g_api, &editorMod);
+        if (!editorApi || !editorMod) { puts("FAIL fixture provider registration"); return 1; }
+    }
 
     WNDCLASSEXW type = {sizeof type, 0, DefWindowProcW, 0, 0, GetModuleHandleW(NULL), NULL, LoadCursor(NULL, IDC_ARROW), NULL, NULL, L"OverlayTest", NULL};
     RegisterClassExW(&type);
@@ -476,9 +490,9 @@ int main(int argc, char** argv)
     HMODULE editor = LoadLibraryA(argv[1]);
     typedef int (*Init)(const HfApi*, HfMod*);
     Init init = editor ? (Init)(void*)GetProcAddress(editor, "hellforge_mod_init") : NULL;
-    if (!init || init(&g_api, &g_mod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
-    g_ready(&g_mod, HF_EVENT_ENTITIES_READY, NULL);
-    if (catalogued)
+    if (!init || init(editorApi, editorMod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
+    g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
+    if (catalogued && !providerFixture)
     {
         printf("  mod stratagem: page %s, its saved cooldown sent to its own row %d time(s)\n", g_modPage ? "made" : "NOT made", g_modApplied);
         if (!g_modPage || g_modApplied != 1) { puts("FAIL a mod's stratagem got no page, or its saved value did not reach its own row"); return 1; }
@@ -589,19 +603,22 @@ int main(int argc, char** argv)
             printf("  brief notice: %d of %d pixels in the top right corner are not the clear colour\n", drawn, 360 * 40);
             if (drawn < 2000) { puts("FAIL the host's brief notice is not in the top right corner"); failures++; }
         }
-        /* to the objects, the next one back, to its fields, three rows down (past the category header, the projectile swap
-         * and the part header), 1200, F9 */
-        if (frame == 320 || frame == 330) Key(window, VK_TAB);
-        if (frame == 324) Key(window, VK_DOWN);
-        if (frame == 326) Key(window, VK_UP);
-        /* headers start closed: Right opens the category, Down past the projectile swap to the Flight header, Right opens
-         * it, Down to its first row */
-        if (frame == 332 || frame == 338) Key(window, VK_RIGHT);
-        if (frame == 334 || frame == 336 || frame == 340) Key(window, VK_DOWN);
-        if (frame == 342) Type(window, "1200");
-        if (frame == 350) Key(window, VK_RETURN);
-        if (frame == 356) Key(window, VK_F9);
-        if (g_modsView && (frame == 362 || frame == 366 || frame == 370)) Key(window, VK_F6); /* BROWSE, SEARCH, CHANGES, MODS */
+        if (!providerFixture)
+        {
+            /* to the objects, the next one back, to its fields, three rows down (past the category header, the projectile swap
+             * and the part header), 1200, F9 */
+            if (frame == 320 || frame == 330) Key(window, VK_TAB);
+            if (frame == 324) Key(window, VK_DOWN);
+            if (frame == 326) Key(window, VK_UP);
+            /* headers start closed: Right opens the category, Down past the projectile swap to the Flight header, Right opens
+             * it, Down to its first row */
+            if (frame == 332 || frame == 338) Key(window, VK_RIGHT);
+            if (frame == 334 || frame == 336 || frame == 340) Key(window, VK_DOWN);
+            if (frame == 342) Type(window, "1200");
+            if (frame == 350) Key(window, VK_RETURN);
+            if (frame == 356) Key(window, VK_F9);
+            if (g_modsView && (frame == 362 || frame == 366 || frame == 370)) Key(window, VK_F6); /* BROWSE, SEARCH, CHANGES, MODS */
+        }
         if (frame == 150 || frame == 200) /* the game resizes its swap chain */
         {
             if (!d3d11) { fence->SetEventOnCompletion(value, event); queue->Signal(fence, ++value); WaitForSingleObject(event, 2000); }
@@ -707,6 +724,20 @@ int main(int argc, char** argv)
             }
             free(pixels); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(NULL, screen);
         }
+    }
+    if (providerFixture)
+    {
+        const auto frames = [&](int n) {
+            for (int i = 0; i < n; i++)
+            {
+                MSG message;
+                while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+                if (FAILED(chain->Present(1, 0))) { puts("FAIL provider test Present"); failures++; }
+                probe.tick();
+            }
+        };
+        const int providerFailures = CheckProviderOverlay(probe, window, width, height, argv[2], frames);
+        return failures || providerFailures ? 1 : 0;
     }
     /* HELLFORGE_EDITOR_TEST_VIEW=enemies, a screenshot only: an Illuminate enemy found in the SEARCH view (F6 from BROWSE)
      * and opened in its category, with the faction emblems on the category, the rows and the header; the run ends there */

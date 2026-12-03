@@ -181,6 +181,7 @@ static void Draw()
     DrawFooter(g_panelH - FOOTER_H, FOOTER_H);
     if (Locked()) g_cv.Rect(0, bodyY, PANEL_W, g_panelH - bodyY, C(40, 42, 48, 150), 7); /* read-only: greyed, still browsable */
     DrawPicker();
+    DrawProviderEnumPicker();
     DrawErrors();
     DrawLobbies();
     DrawSync();
@@ -395,6 +396,7 @@ static std::wstring IconFile(const std::string& folder, const std::string& resou
 void Init(const Host& host)
 {
     g_host = host;
+    InitProviderSettings(host);
     LoadSettings();
     ApplyLanguage();
     ui::SetFontFolder(host.modFolder);
@@ -721,15 +723,47 @@ static bool AddWeaponPage(const HfContent& w, const std::vector<HfContent>& all)
     return true;
 }
 
-/* mods' explosions and projectiles, in the pickers and by name where a row shows one */
-static void AddModPicks(const std::vector<HfContent>& all)
+/* Mods' explosions use the original reference list. Projectile pages and their picker entries refresh together. */
+static void AddModExplosions(const std::vector<HfContent>& all)
 {
     for (const HfContent& c : all)
+        if (c.kind == HF_KIND_EXPLOSION && g_contentPages.insert(std::string("explosion:") + c.name).second)
+            g_catalog.references["explosion"].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+}
+
+static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfContent>& all)
+{
+    const HfApi* api = g_host.api;
+    std::vector<HfContent> installed;
+    if (api->size < offsetof(HfApi, projectile_row) + sizeof api->projectile_row || !api->projectile_row) return installed;
+    for (const HfContent& content : all)
+        if (content.kind == HF_KIND_PROJECTILE && content.id && content.id <= UINT32_MAX && api->projectile_row((uint32_t)content.id))
+            installed.push_back(content);
+    return installed;
+}
+
+static void AddModProjectiles(const std::vector<HfContent>& all)
+{
+    const catalog::Nav* nav = NavOf(g_cat);
+    bool browsingCopies = nav && nav->id == "projectiles";
+    const Object* selected = browsingCopies ? Current() : nullptr;
+    g_catalog.SyncModProjectiles(InstalledModProjectiles(all));
+    if (browsingCopies)
     {
-        const char* pick = c.kind == HF_KIND_EXPLOSION ? "explosion" : c.kind == HF_KIND_PROJECTILE ? "projectile" : nullptr;
-        if (pick != nullptr && g_contentPages.insert(std::string(pick) + ":" + c.name).second)
-            g_catalog.references[pick].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+        auto objects = Objects();
+        auto found = std::find(objects.begin(), objects.end(), selected);
+        if (found != objects.end()) g_obj = (int)(found - objects.begin());
+        else if (selected) { g_obj = -1; SelectObject(0); }
+        g_seen.erase("obj");
     }
+    if (g_picker.on && g_picker.row && g_picker.row->pick == "projectile")
+    {
+        PickerFill();
+        PickerSelect(ViewOf(g_picker.row).value);
+        g_scroll["picker"] = std::max(0, g_picker.index - 4);
+        g_seen.erase("picker");
+    }
+    g_markVersion++;
 }
 
 void AddModContent()
@@ -740,7 +774,8 @@ void AddModContent()
     LONGLONG started = QpcNow();
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
-    AddModPicks(all);
+    AddModExplosions(all);
+    AddModProjectiles(all);
     for (const HfContent& s : all)
     {
         if (s.kind == HF_KIND_STRATAGEM && g_contentPages.insert(s.name).second && AddStratagemPage(s, all)) pages++;
@@ -762,6 +797,7 @@ void Tick()
     ReadLobbies();
     static ULONGLONG next, nextNotice;
     ULONGLONG now = GetTickCount64();
+    ProviderSettingsTick(now);
     if (now >= nextNotice) { nextNotice = now + 250; ReadNotice(); }
     if (!g_catalogOk || g_modRole == -1) return;
     if (now >= next) { next = now + 250; ReadSession(); }
@@ -804,6 +840,7 @@ void Frame(ImDrawList* list, float width, float height, float dt)
     if (g_catalogOk || g_sync.on || g_lobbies.on) HandleKeys();
     else if (ImGui::IsKeyPressed(ImGuiKey_Escape)) g_host.close();
     Draw();
+    RememberProviderApplyFocus();
     DrawNotice();
     if (g_cv.Clicked()) Sound(sounds::CLICK);
     g_cv.End();
@@ -857,6 +894,8 @@ void Opened()
 void Closed()
 {
     g_windowShown = false;
+    RememberProviderApplyFocus();
+    CloseProviderSettings();
     /* the window closed on an offer: no, unless it is downloading (the dialog is back over the game when it is ready) */
     if (g_sync.on && !g_sync.sent && g_sync.state.state != HF_SYNC_DOWNLOADING) AnswerSync(HF_SYNC_DECLINE);
     g_lobbies.on = false; /* and the lobby browser in it goes */

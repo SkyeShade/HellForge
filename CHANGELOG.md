@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mod authors can group their settings with existing fields on supported Browse item pages in the in-game editor.
+
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -104,6 +106,11 @@ On `dev`, since 0.5.0-beta.
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
+
+- **Copied projectiles can have display titles.** Set `HfProjectile.title` to label your copy for tools without
+  changing its identity or what fires it.
+- **Mod-owned editor settings.** Authors can offer typed local settings and named choices on an existing Browse item
+  page. The editor can report when a setting takes effect and whether the mod saved it.
 
 ## 0.5.0-beta (2026-11-18)
 

@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "app.h"
+#include "app_provider.h"
 #include "canvas.h"
 #include "catalog.h"
 #include "json.h"
@@ -143,7 +144,15 @@ extern std::map<const Row*, Pend> g_pending;
 extern bool g_soundsOn;
 extern std::string g_language; /* the settings' language: "auto", "en" or a translation's tag */
 extern int g_logSource; /* the LOGS tab's source from the settings (0 HellForge's log, 1 the editor's) */
-struct Edit { bool on = false; const Row* row = nullptr; std::string buffer; bool fresh = false; };
+struct Edit
+{
+    bool on = false;
+    const Row* row = nullptr;
+    std::string buffer;
+    bool fresh = false;
+    ProviderRow provider;
+    uint64_t providerRevision = 0;
+};
 extern Edit g_edit;
 extern std::set<std::string> g_open; /* the headers open (every one starts closed), per item: kept in editor-settings.json */
 extern float g_uiScale;
@@ -233,12 +242,12 @@ bool PickerHas(int i);
 int PickerStep(int from, int step);
 void PickerSelect(double value);
 void PickerChoose(int i);
-void BeginEdit(const Row* row, const std::string& text, bool fresh);
+void BeginEdit(const Row* row, const std::string& text, bool fresh, const ProviderRow& provider = {});
 /* The row's range with its default in it (Row::RangeWith). */
 Row::Range RangeOf(const Row* row);
 bool Valid(const Row* row, double v, double* out, std::string* error);
 void CommitEdit();
-void Nudge(const Row* row, int direction, bool shift, bool ctrl);
+void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderRow& provider = {});
 void Revert(const Row* row);
 
 /* ---- drawing helpers (app_widgets.cpp) ---- */
@@ -286,13 +295,16 @@ struct Item
     const Row* row = nullptr;   /* a row (another object's when it is a payload view), or none for a note */
     std::string title, key, prefix, note;
     bool detail = false;        /* a note that only describes (faint), not a warning */
+    bool providerFields = false; /* the header contains fields supplied by a mod */
     int count = 0, parts = 0, depth = 0;
     std::vector<const Row*> rows;
+    ProviderRow provider;
 };
-const std::vector<Item>& Items(const Object* object);
+const std::vector<Item>& Items(const Object* object, int* fieldCount = nullptr);
 void Toggle(const std::string& key, int open = -1);
 void SetPageOpen(const Object* object, bool open);
 bool PageOpen(const Object* object);
+bool Hidden(const Row* row);
 std::string RowLabel(const Item& item, float max);
 struct ErrorsPopup { bool on = false; int index = 0; };
 extern ErrorsPopup g_errorsPopup;
@@ -305,6 +317,8 @@ void MoveCategory(int delta);
 void SelectObject(int i);
 bool GotoObject(const Object* object);
 void Reveal(const Row* row);
+void FocusRevealedField(int index);
+void FocusNativeRow(const Row* row);
 struct Result { Object* object; std::string sub; bool prefix; int order; };
 std::vector<Result> SearchResults(const std::string& text);
 struct Change { const Row* row; double value; int state; bool reset; }; /* state 0 edited, 1 pending, 2 error */
@@ -335,11 +349,19 @@ struct LogView
 extern LogView g_logs;
 void LogFilter();
 void LogRead(bool force);
-struct ModInfo { std::string id, name, detail, folder; uint32_t kind = 0; bool loaded = true; std::vector<const Row*> rows; };
+struct ModRow
+{
+    const Row* stock = nullptr;
+    ProviderEntry provider{};
+    const Object* Target() const { return stock ? stock->object : provider.object; }
+};
+struct ModInfo { std::string id, name, detail, folder; uint32_t kind = 0; bool loaded = true; std::vector<ModRow> rows; };
 struct ModEntry { std::string heading; int mod = -1; };
 extern int g_modEntry, g_modRow;
 std::vector<ModEntry> ModEntries();
-std::vector<const Row*> ModRows();
+const std::vector<ModRow>& ModRows();
+std::string ModsProviderOwner();
+void RevealModRow(int index);
 void ScanMods(bool now);
 void DrawMods(float y0, float h);
 void DrawLogs(float y0, float h);

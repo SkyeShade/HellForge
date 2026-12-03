@@ -28,7 +28,7 @@ int Category::Count() const
 std::vector<Object*> Catalog::Of(const std::string& nav) const
 {
     std::vector<Object*> out;
-    for (auto& o : objects) if (o->category == nav) out.push_back(o.get());
+    for (auto& o : objects) if (o->visible && o->category == nav) out.push_back(o.get());
     return out;
 }
 
@@ -42,9 +42,57 @@ const std::vector<Row*>& Catalog::Siblings(const Row* row) const
 const Row::Option* Catalog::Reference(const std::string& pick, double value) const
 {
     auto list = references.find(pick);
-    if (list == references.end()) return nullptr;
-    for (auto& o : list->second) if (o.value == value) return &o;
+    if (list != references.end())
+        for (auto& o : list->second) if (o.value == value) return &o;
     return nullptr;
+}
+
+static std::string ProjectileTitle(const HfContent& content, const std::string& identity)
+{
+    if (content.size >= offsetof(HfContent, title) + sizeof content.title && content.title && content.title[0])
+        return content.title;
+    size_t colon = identity.rfind(':');
+    return colon != std::string::npos && colon + 1 < identity.size() ? identity.substr(colon + 1) : identity;
+}
+
+/* A mod can leave or change its assigned type without restarting. Pages keep their addresses for the editor's caches;
+ * only active pages and the current type lookups are offered. */
+void Catalog::SyncModProjectiles(const std::vector<HfContent>& installed)
+{
+    for (auto& page : modProjectilePages) page.second->visible = false;
+    auto& picks = references["projectile"];
+    picks.erase(std::remove_if(picks.begin(), picks.end(), [&](const Row::Option& option) {
+        return modProjectileTypes.count(option.value) != 0;
+    }), picks.end());
+    modProjectileTypes.clear();
+    for (const HfContent& content : installed)
+    {
+        if (content.size < offsetof(HfContent, name) + sizeof content.name || content.kind != HF_KIND_PROJECTILE ||
+            !content.id || content.id > UINT32_MAX || !content.name || !content.name[0] || !content.mod || !content.mod[0] ||
+            Reference("projectile", (double)content.id)) continue;
+        auto key = std::make_pair(std::string(content.mod), std::string(content.name));
+        Object*& page = modProjectilePages[key];
+        if (page && page->visible) continue;
+        if (!page)
+        {
+            auto object = std::make_unique<Object>();
+            page = object.get();
+            page->id = "mod/projectile/" + key.first + "/" + key.second;
+            page->category = "projectiles";
+            objects.push_back(std::move(object));
+        }
+        page->visible = true;
+        page->name = ProjectileTitle(content, key.second);
+        const Row::Option* donor = Reference("projectile", (double)content.base);
+        std::string base = donor ? donor->label : "Projectile " + std::to_string(content.base);
+        page->subtitle = key.first + " | " + base;
+        page->search = page->name + " " + page->subtitle + " " + key.second + " " + std::to_string(content.id);
+        for (char& c : page->search) c = (char)tolower((unsigned char)c);
+        page->detail = "Added by " + key.first + " | Based on " + base + " | Type " + std::to_string(content.id) + " | " + key.second;
+        std::string note = page->subtitle + " | " + key.second + " | Type " + std::to_string(content.id);
+        picks.push_back({(double)content.id, page->name, "", std::move(note), "Mods", {}, 0, ""});
+        modProjectileTypes.insert((double)content.id);
+    }
 }
 
 static std::string SettingKey(const std::string& component, uint64_t ref, uint16_t offset)
