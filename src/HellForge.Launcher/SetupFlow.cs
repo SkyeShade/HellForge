@@ -805,7 +805,7 @@ public partial class MainWindow
             $"{build.TotalBytes / 1e9:0} GB into {SteamDepotDownload.TargetText(steamRoot, build, OperatingSystem.IsLinux() || LinuxNetworkBlock.UnderWine)} (your normal game is not touched). " +
             "Steam shows no progress in its library for this; the bar below does.";
         if (OperatingSystem.IsLinux())
-            DownloadIntro.Text += " Native Linux setup reads the Steam download directly from where Steam puts it; there is no move into the Proton prefix.";
+            DownloadIntro.Text = Translation.Source(DownloadIntro) + " Native Linux setup reads the Steam download directly from where Steam puts it; there is no move into the Proton prefix.";
         DownloadCommands.Children.Clear();
         foreach (var command in SteamDepotDownload.Commands(build))
         {
@@ -822,7 +822,7 @@ public partial class MainWindow
             row.Children.Add(text);
             DownloadCommands.Children.Add(row);
         }
-        _ = ShowDownloadSpace(steamRoot, DownloadIntro.Text);
+        _ = ShowDownloadSpace(steamRoot, Translation.Source(DownloadIntro));
         downloadTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) => await CheckDownload());
         downloadTimer.Start();
         _ = CheckDownload();
@@ -840,7 +840,7 @@ public partial class MainWindow
             var (states, folders) = await Task.Run(() => (SteamDepotDownload.Status(root, SupportedBuild.Current),
                 SteamDepotDownload.DownloadFolders(root, SupportedBuild.Current)));
             ShowDepotProgress(states, "Steam");
-            CopyText.Text += SteamDepotDownload.FoundText(folders);
+            CopyText.Text = Translation.Source(CopyText) + SteamDepotDownload.FoundText(folders);
             if (states.All(s => s.Complete))
             {
                 downloadTimer?.Stop();
@@ -863,7 +863,7 @@ public partial class MainWindow
         CopyText.Text = $"{who} downloads: " + string.Join("   ", states.Select(s => $"depot {s.Depot.Id}: {(s.Complete ? "done" : $"{s.Done / 1e9:0.0} of {s.Total / 1e9:0.0} GB")}"));
         var left = states.Where(s => !s.Complete).SelectMany(s => s.Waiting).ToList();
         if (left.Count is > 0 and <= 5)
-            CopyText.Text += "\nWaiting for " + string.Join(", ", left.Select(f => f.Path + (f.Have < 0 ? " (not there yet)"
+            CopyText.Text = Translation.Source(CopyText) + "\nWaiting for " + string.Join(", ", left.Select(f => f.Path + (f.Have < 0 ? " (not there yet)"
                 : f.Have > f.Size ? $" ({f.Have:N0} bytes, larger than this build's {f.Size:N0}: another build's file; delete it and run the download_depot command again)"
                 : $" ({f.Have:N0} of {f.Size:N0} bytes)")));
     }
@@ -877,7 +877,7 @@ public partial class MainWindow
             var build = SupportedBuild.Current;
             var note = await Task.Run(() => SteamDepotDownload.SpaceNote(DiskSpace.ForFolder(SteamDepotDownload.DownloadTarget(steamRoot, build)),
                 build.TotalBytes - SteamDepotDownload.Status(steamRoot, build).Sum(depot => depot.Done), OfferedChoices.Count > 1));
-            if (note != null && DownloadIntro.Text == intro) DownloadIntro.Text = intro + " " + note;
+            if (note != null && Translation.Source(DownloadIntro) == intro) DownloadIntro.Text = intro + " " + note;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
     }

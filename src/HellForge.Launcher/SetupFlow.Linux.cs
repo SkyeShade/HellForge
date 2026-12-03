@@ -61,7 +61,7 @@ public partial class MainWindow
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose Steam's folder (the one that holds steamapps)",
+            Title = Translation.T("Choose Steam's folder (the one that holds steamapps)"),
             AllowMultiple = false
         });
         var chosen = folders.Select(folder => folder.Path.LocalPath).FirstOrDefault();

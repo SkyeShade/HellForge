@@ -49,7 +49,7 @@ public partial class MainWindow
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose where prefix backups are saved (default beside the prefix)",
+            Title = Translation.T("Choose where prefix backups are saved (default beside the prefix)"),
             AllowMultiple = false
         });
         if (folders.Count > 0) LinuxBackupFolder.Text = folders[0].Path.LocalPath;
@@ -132,7 +132,7 @@ public partial class MainWindow
             backupFolder = await StorageProvider.TryGetFolderFromPathAsync(Path.GetFullPath(backupText));
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose a prefix backup to restore",
+            Title = Translation.T("Choose a prefix backup to restore"),
             AllowMultiple = false,
             SuggestedStartLocation = backupFolder,
             FileTypeFilter = [new FilePickerFileType("Prefix backups (.tar.zst, .tar.gz)")
