@@ -42,7 +42,9 @@ Write it as [Write the list](editor-translations.md#write-the-list) says for the
 ## What stays in English
 
 - The console's log lines, and what the player types.
-- Names of mods, profiles, players and lobbies, and file paths, unless one is exactly a string the list translates.
+- Mod names, versions and ids, the Settings page's paths, and the Steam console commands: never translated, not even
+  by a fragment. Other names (profiles, players, lobbies) stay as they are unless one is exactly a string the list
+  translates.
 - Messages from the session runner and the game, unless the list has a line or a fragment for them.
 - The window's title bar and the file pickers' titles follow the list. The rest of the file pickers are Windows' own.
 
