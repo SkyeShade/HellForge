@@ -97,7 +97,7 @@ On `dev`, since 0.5.0-beta.
 - **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
-  the build (#597).
+  the build, for mapped globals too (#597, #604).
 
 ### For mod makers
 

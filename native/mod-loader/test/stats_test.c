@@ -24,6 +24,7 @@
 #include "log_header_test.c"
 #include "mod_identity_test.c"
 #include "mod_status_test.c"
+#include "functions_test.c"
 #include "render_guards_test.c"
 #include "customize_guards_test.c"
 #include "overlay_cursor_test.c"
@@ -5431,6 +5432,7 @@ int main(int argc, char** argv)
     LogHeaderFixture();
     ModIdentityFixture();
     StatusFixture();
+    FunctionsFixture();
     DifficultyFixture();
     GenerationCapacityFixture();
     ClusterRingsFixture();
