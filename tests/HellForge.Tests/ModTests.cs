@@ -179,6 +179,80 @@ static class ModTests
             check(ModSettings.Disabled(mods).SetEquals(["test.rival"]), "Switch state not saved.");
         });
 
+        test("Each profile has its own mod list, while mod sync's settings and the mods are shared", () =>
+        {
+            static void Mod(string mods, string folder, string id, string example)
+            {
+                Directory.CreateDirectory(Path.Combine(mods, folder));
+                File.WriteAllText(Path.Combine(mods, folder, ModCatalog.ManifestName), example.Replace("\"test.ammo\"", $"\"{id}\""));
+            }
+            static string Text(string path) => File.ReadAllText(path);
+            var rootFolder = Path.Combine(root, "mods-profiles");
+            var mods = Path.Combine(rootFolder, "mods");
+            var first = Path.Combine(rootFolder, "profiles", "first");
+            var second = Path.Combine(rootFolder, "profiles", "second");
+            Directory.CreateDirectory(first);
+            Directory.CreateDirectory(second);
+            File.WriteAllText(Path.Combine(rootFolder, "launcher-settings.json"), """{"selectedProfile":"first"}""");
+            Mod(mods, "one", "test.one", Example);
+            Mod(mods, "two", "test.two", Example);
+            ModSettings.SetEnabled(mods, first, "test.one", false);
+            ModSettings.SetEnabled(mods, second, "test.two", false);
+            ModSettings.SetBlocked(mods, "test.two", true);
+            check(ModSettings.Read(mods, first).Disabled.SetEquals(["test.one"]) &&
+                ModSettings.Read(mods, second).Disabled.SetEquals(["test.two"]) && ModSettings.Read(mods).Disabled.SetEquals(["test.one"]),
+                "A profile's switches are not its own.");
+            check(ModSettings.Read(mods, first).Blocked.Contains("test.two") && ModSettings.Read(mods, second).Blocked.Contains("test.two"),
+                "A block is not shared by the profiles.");
+            check(!Text(Path.Combine(mods, ModSettings.FileName)).Contains("disabled", StringComparison.Ordinal) &&
+                Text(Path.Combine(mods, ModSettings.FileName)).Contains("blocked", StringComparison.Ordinal) &&
+                Text(Path.Combine(first, ModSettings.ProfileFileName)).Contains("disabled", StringComparison.Ordinal) &&
+                !Text(Path.Combine(first, ModSettings.ProfileFileName)).Contains("blocked", StringComparison.Ordinal),
+                "The shared file and the profile's list do not hold what each one should.");
+
+            // an installation from before profiles: its one list moves into the selected profile, once
+            var oldRoot = Path.Combine(root, "mods-profiles-old");
+            var oldMods = Path.Combine(oldRoot, "mods");
+            var selected = Path.Combine(oldRoot, "profiles", "selected");
+            Directory.CreateDirectory(oldMods);
+            Directory.CreateDirectory(selected);
+            File.WriteAllText(Path.Combine(oldRoot, "launcher-settings.json"), """{"selectedProfile":"selected"}""");
+            File.WriteAllText(Path.Combine(oldMods, ModSettings.FileName),
+                """{"format":1,"disabled":["test.old"],"order":["test.old"],"share":false}""");
+            var migrated = ModSettings.Read(oldMods);
+            check(migrated.Disabled.SetEquals(["test.old"]) && migrated.Order.SequenceEqual(["test.old"]) && !migrated.Share,
+                "The old list or its shared settings did not survive the move.");
+            check(Text(Path.Combine(selected, ModSettings.ProfileFileName)).Contains("test.old", StringComparison.Ordinal) &&
+                !Text(Path.Combine(oldMods, ModSettings.FileName)).Contains("disabled", StringComparison.Ordinal),
+                "The old list was not moved into the selected profile.");
+
+            // a profile that has its own list keeps it: the old one is never copied over it
+            var ownRoot = Path.Combine(root, "mods-profiles-own");
+            var ownMods = Path.Combine(ownRoot, "mods");
+            var own = Path.Combine(ownRoot, "profiles", "own");
+            Directory.CreateDirectory(ownMods);
+            Directory.CreateDirectory(own);
+            File.WriteAllText(Path.Combine(ownRoot, "launcher-settings.json"), """{"selectedProfile":"own"}""");
+            File.WriteAllText(Path.Combine(ownMods, ModSettings.FileName),
+                """{"format":1,"disabled":["test.old"],"share":false}""");
+            File.WriteAllText(Path.Combine(own, ModSettings.ProfileFileName),
+                """{"format":1,"disabled":["test.mine"]}""");
+            var kept = ModSettings.Read(ownMods);
+            check(kept.Disabled.SetEquals(["test.mine"]) && !kept.Share, "A profile's own list was overwritten by the old one.");
+            check(Text(Path.Combine(own, ModSettings.ProfileFileName)).Contains("test.mine", StringComparison.Ordinal) &&
+                !Text(Path.Combine(own, ModSettings.ProfileFileName)).Contains("test.old", StringComparison.Ordinal),
+                "The profile's own list did not stay as it was.");
+
+            // a write names its profile: one made for a profile that is not the selected one stays that profile's. The Mods
+            // page writes to the profile its rows were drawn for (ModsPageData.ProfileFolder), which a switch changes only
+            // once the new load ends, so this is what keeps a click before then out of the newly selected profile's list
+            var other = Path.Combine(ownRoot, "profiles", "other");
+            Directory.CreateDirectory(other);
+            ModSettings.SetEnabled(ownMods, other, "test.added", false);
+            check(ModSettings.Read(ownMods, other).Disabled.Contains("test.added"), "A write to a named profile did not reach it.");
+            check(!ModSettings.Read(ownMods).Disabled.Contains("test.added"), "A write to another profile reached the selected one.");
+        });
+
         test("The modlist digest covers gameplay mods and their exact files", () =>
         {
             var mods = Path.Combine(root, "mods-digest");

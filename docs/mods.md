@@ -103,7 +103,7 @@ everything else waits for the next session ([Changing mods while you play](#chan
 While a session runs, its mod files are held read-only, so nothing the game runs can change a mod that loads as yours
 next time. HellForge's own files stay writable:
 
-- the page's settings file
+- the page's settings files: `mods/hellforge-mods.json` and the profile's `mods.json`
 - Local Stats
 - the in-game editor's settings, presets and the host's files beside it
 - the mod sync downloads in `mods/.synced`, each checked again, by its hash, whenever a session would use it.
@@ -111,7 +111,12 @@ next time. HellForge's own files stay writable:
 When the session ends, anything else that appeared in `mods/` is listed in the Console. A new mod, or a mod whose
 folder gained files, is switched off until you switch it on here. Only switch it on again if you put those files there.
 
-The page saves its switches, order and pack options in `mods/hellforge-mods.json`.
+The page saves the selected profile's switches, order and pack options in `<installation>/profiles/<name>/mods.json`.
+Settings every profile shares, such as trusted and blocked mods, stay in `mods/hellforge-mods.json`.
+
+An installation from before profiles keeps its one list in `mods/hellforge-mods.json`. The launcher moves it into the
+selected profile the first time it reads the list, and the file keeps only the shared settings. A profile that already
+has its own `mods.json` keeps it: the old list is never copied over it.
 
 ## Changing mods while you play
 
@@ -323,7 +328,7 @@ What a trust covers:
   must not let a mod out of the sandbox later. The warning says so, and the Mods page marks it "sandbox only".
 - **Trusting again.** Trust it again outside the sandbox, unsandboxed or on the launcher's own prompt, to play it there.
   Trusting a mod again never narrows a trust you gave it before.
-- **Where it is kept.** Trust lives with your mods (`mods/hellforge-mods.json`), so a HellForge update leaves it alone.
+- **Where it is kept.** Trust lives with your mods (`mods/hellforge-mods.json`), so every profile shares it.
   A mod you trusted downloads from any host after that with no prompt. Everything is still checked as below.
 - **Taking it back.** Trusted mods are listed on the launcher's Mods page (MOD SYNC card) with who hosted them and
   when. **Untrust** takes the trust back and deletes the downloaded copy.

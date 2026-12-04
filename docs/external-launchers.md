@@ -54,8 +54,8 @@ optional shortcuts, `HellForge.lnk` on the Desktop and in the Start menu, point 
 | `app\cli\HellForge.Cli.exe` | the commands below |
 | `app-versions\<name>\` | a version an update kept: `app\`, `HellForge.exe`, `data\` and `kept-version.json` (see [Kept versions](#kept-versions)) |
 | `game\` | the copy of HELLDIVERS 2 that sessions run (`bin\helldivers2.exe`, `data\`); the player's Steam install is never used |
-| `mods\` | every mod, and `hellforge-mods.json` (on/off, order, pack options) |
-| `profiles\<name>\` | HellForge profiles: each one's progress and inventory |
+| `mods\` | every mod, and `hellforge-mods.json` (settings every profile shares: trust, blocked mods, sharing) |
+| `profiles\<name>\` | HellForge profiles: each one's progress, inventory and mod list (`mods.json`: on/off, order, pack options) |
 | `launcher-settings.json` | the launcher's choices (selected profile, war, multiplayer...) |
 | `logs\` | session logs (see [Logs](#logs)) |
 | `userdata\` | the game's own settings, saves, logs and crash dumps |
@@ -71,12 +71,12 @@ standard error and exits with 1.
 |---|---|
 | `status` | Prints the versions (HellForge, engine, mod SDK, game build), readiness (`ready.gameCopy`, `ready.sessionRunner`, `ready.linuxNamespace`), how the copy is kept off the internet (`networkBlock`: `wfp`, `firewall` or `linux-netns`), the launcher's settings, the last session, whether one is running, and the language packs in the copy (`languages`; English is always there). |
 | `profiles` | Lists the profiles (name, template, folder, used, selected) and the templates. `--create <name> --template <template>` makes a profile; the name is 1 to 32 lowercase letters, digits or hyphens. |
-| `mods` | Prints the Mods page's list, top first. Each mod has its id, name, version, description, enabled, group, tags, folder, archive (its zip, if it came as one), removable, and a pack's options. It also has `unsupported` (why this HellForge can't run it, or null), `premium` (the premium items it was built on, each with its `requirement` and `name`), `url`, `icon`, and a source mod's `build` (see [Source mod builds](#source-mod-builds)). Also printed: the folder's problems, the modlist code friends compare (null when no gameplay mod is on) and the path of `hellforge-mods.json`. |
+| `mods [--profile <name>]` | Prints the Mods page's list, top first, for the selected profile or `--profile`'s. Each mod has its id, name, version, description, enabled, group, tags, folder, archive (its zip, if it came as one), removable, and a pack's options. It also has `unsupported` (why this HellForge can't run it, or null), `premium` (the premium items it was built on, each with its `requirement` and `name`), `url`, `icon`, and a source mod's `build` (see [Source mod builds](#source-mod-builds)). Also printed: the folder's problems, the modlist code friends compare (null when no gameplay mod is on), the profile's `mods.json` (`settings`) and `hellforge-mods.json` (`sharedSettings`). |
 | `mod-add --file <path>` | Adds a mod the way the Mods page's "Add mods..." does: a `.zip`, `.rar` or `.7z`, a folder mod's `hellforge-mod.json`, or a cosmetic pack's `manifest.json`. A mod with the same id is replaced (an update). Give `--file` more than once to add several (see [Several mods at once](#several-mods-at-once)). |
-| `mod-remove --id <id>` | Deletes the mod's zip or folder, with the folders around it that hold no other mod; `removed` names what went. Mods HellForge ships (tag `bundled`) come back by themselves: switch these off instead. Local Stats (tag `local-stats`) cannot be removed. `--ids <id,id,...>` removes several. |
-| `mod-switch --id <id> --on yes\|no` | Switches a mod on or off. Local Stats (tag `local-stats`) is always on and refuses `--on no`. `--ids <id,id,...>` switches several. |
-| `mod-order --ids <id,id,...>` | Puts the listed mods first, top first, in that order. The others keep their order after them. Gameplay mods stay above cosmetic ones, so the order changes within each group. |
-| `mod-pack --id <pack id> --option <name> [--on yes\|no] [--variant <name>]` | Switches one of a cosmetic pack's options, or picks one of its variants, as the pack's picker on the Mods page does. `--all yes\|no` switches every option at once. Prints the pack's options. |
+| `mod-remove [--profile <name>] (--id <id> \| --ids <id,id,...>)` | Deletes the mod's zip or folder, with the folders around it that hold no other mod; `removed` names what went. Mods HellForge ships (tag `bundled`) come back by themselves: switch these off instead. Local Stats (tag `local-stats`) cannot be removed. |
+| `mod-switch [--profile <name>] (--id <id> \| --ids <id,id,...>) --on yes\|no` | Switches a mod on or off in the selected profile's list. Local Stats (tag `local-stats`) is always on and refuses `--on no`. |
+| `mod-order [--profile <name>] --ids <id,id,...>` | Puts the listed mods first, top first, in that order in the selected profile's list. The others keep their order after them. Gameplay mods stay above cosmetic ones, so the order changes within each group. |
+| `mod-pack [--profile <name>] --id <pack id> --option <name> [--on yes\|no] [--variant <name>]` | Switches one of a cosmetic pack's options, or picks one of its variants, as the pack's picker on the Mods page does. `--all yes\|no` switches every option at once. Prints the pack's options. |
 | `settings [options]` | Prints the choices `play` and HellForge.exe start from, after saving any option given (see [Profiles and settings](#profiles-and-settings)). |
 | `mod-sync [--untrust <id> --hash <hash>] [--block <id>] [--unblock <id>] [--delete-downloaded yes]` | Prints what mod sync keeps for the player: the mods trusted on the MOD SYNC prompt (`trusted`), the blocked mods (`blocked`) and the mods downloaded from hosts (`downloaded`). Its options change them as the Mods page's Sharing card does (see [Mod sync lists](#mod-sync-lists)). |
 | `planets [--planet <index or name> [--faction <key> \| war] [--subfactions <key,...> \| war \| none] [--enemies <group>=surge\|none\|normal,...] [--reset yes]] [--reset-all yes] [--catalogue yes]` | Prints the planet modifiers, as the Planets page shows them, and changes one planet's first (see [Planet modifiers](#planet-modifiers)). |
@@ -155,6 +155,9 @@ Everything in `mods\` appears on HellForge's Mods page, whoever put it there. A 
 `hellforge-mod.json`. A cosmetic pack's id is `pack.<its manifest's Guid>`, or `pack.<its name, as a slug>` when the
 manifest has no Guid. `mods` prints them.
 
+The mods are shared, but each profile has its own list: `mods`, `mod-remove`, `mod-switch`, `mod-order` and `mod-pack`
+read and change the selected profile's, or another's with `--profile <name>`.
+
 The page has three groups:
 
 - Gameplay mods: friends need the same ones in co-op, and they make up the modlist code.
@@ -165,7 +168,8 @@ The page has three groups:
 
 The page reads from the bottom up: the bottom mod loads first and the top one wins.
 
-If you write `mods\hellforge-mods.json` yourself, it looks like this:
+Each profile has its own list in `profiles\<name>\mods.json`; `mods\hellforge-mods.json` keeps the settings every
+profile shares. If you write them yourself, they look like this:
 
 ```json
 {
@@ -173,22 +177,36 @@ If you write `mods\hellforge-mods.json` yourself, it looks like this:
   "disabled": ["owner.mod-id"],
   "order": ["top.mod", "next.mod"],
   "packs": { "pack.<guid>": { "off": ["Option name"], "sub": { "Option name": "Variant name" } } },
-  "blocked": ["owner.mod-id"],
-  "share": true,
-  "showEditedStats": false,
-  "listPublic": true
+  "importDone": true
 }
 ```
 
-| Field | Meaning |
-|---|---|
-| `disabled` | Mods are on unless `disabled` lists them. |
-| `order` | Top first. Mods missing from it go to the top of their group. |
-| `packs` | A pack's `off` lists the options switched off, and `sub` the variant picked for an option that has variants (otherwise the first one is used). |
-| `blocked` | The mods mod sync never offers (see [mods.md](mods.md#playing-with-other-mods)). |
-| `share` | Default true. Lets players who join you download your gameplay mods. |
-| `showEditedStats` | Default false. Shows public lobbies with host-enforced stat changes. |
-| `listPublic` | Default true. Lists the player's own Public lobbies on other HellForge players' Galactic Map. |
+```json
+{
+  "format": 1,
+  "blocked": ["owner.mod-id"],
+  "share": true,
+  "showEditedStats": false,
+  "listPublic": true,
+  "hostStats": false
+}
+```
+
+| Field | File | Meaning |
+|---|---|---|
+| `disabled` | profile | Mods are on unless `disabled` lists them. |
+| `order` | profile | Top first. Mods missing from it go to the top of their group. |
+| `packs` | profile | A pack's `off` lists the options switched off, and `sub` the variant picked for an option that has variants (otherwise the first one is used). |
+| `importDone` | profile | True once the player took or dismissed the offer to import a kept version's list. |
+| `blocked` | shared | The mods mod sync never offers (see [mods.md](mods.md#playing-with-other-mods)). |
+| `share` | shared | Default true. Lets players who join you download your gameplay mods. |
+| `showEditedStats` | shared | Default false. Shows public lobbies with host-enforced stat changes. |
+| `listPublic` | shared | Default true. Lists the player's own Public lobbies on other HellForge players' Galactic Map. |
+| `hostStats` | shared | Default false. Friends play with your editor changes instead of their own. |
+
+`trusted`, `strangers`, `liveChanges`, `strangersWarned` and `forgeCreditChance` are shared too, and described where
+their commands are. An installation from before profiles keeps its one list in `hellforge-mods.json`; the launcher
+moves it into the selected profile the first time it reads the list, and only when that profile has no `mods.json` yet.
 
 Write the whole file at once, to a temporary file and then a rename, as HellForge does.
 
@@ -618,7 +636,7 @@ memory and cannot be scrubbed: ask the player before passing `--dump yes`. The J
 An update on Windows keeps the version it replaces in `app-versions\<name>\`, the last two (1 to 5 with `--keep`). `<name>` is
 `<version>-<commit>`, such as `0.5.0-beta-19626f6`. Each kept version holds its `app\`, its `HellForge.exe` and its
 data: `profiles\`, `account-snapshot\`, `catalogue\`, `launcher-settings.json` and `mods\hellforge-mods.json`. So each
-version has its own mod list, while the mods stay shared.
+version has its own mod lists, one per profile, while the mods stay shared.
 
 The installed launcher always stays the launcher. A switch picks the version sessions play with:
 
@@ -630,9 +648,9 @@ The installed launcher always stays the launcher. A switch picks the version ses
 While a kept version is played with, `app\cli\` is that version's CLI, with that version's commands. The installed
 one is in `app-versions\.installed\app\cli\`.
 
-After an update, the new list turns off every mod but the version's bundled ones. Its `hellforge-mods.json` has no
+After an update, each profile's list turns off every mod but the version's bundled ones. Its `mods.json` has no
 `importDone` until the player imports or dismisses the Mods page's offer. A switch adds the mods put in `mods\` since
-the version going in last ran to its list's `disabled`.
+the version going in last ran to every profile's `disabled`.
 
 | Command | What it does |
 |---|---|

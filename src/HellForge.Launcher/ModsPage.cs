@@ -13,7 +13,7 @@ namespace HellForge.Launcher;
 // ones; the order is up to them), per-player gameplay mods (each player keeps their own) and client-only ones (cosmetic
 // packs, Lua mods; only on this PC). Within a group a row is dragged anywhere
 // on it into order: the bottom mod loads first, so the top one wins where two change the same thing (ModCatalog.
-// LoadOrder). Switches, the order and each pack's options are saved in hellforge-mods.json (ModSettings). A session
+// LoadOrder). Switches, the order and each pack's options are saved in the selected profile's mods.json (ModSettings). A session
 // loads the enabled mods when it starts; while one runs, a switch the game can take goes to it at once (ModsLive.cs) and
 // the rest of the page is locked (docs/mods.md). The page follows the mods folder: a mod dropped into it (or removed)
 // shows at once, and a running game takes a stats mod's edited files.
@@ -385,14 +385,20 @@ public partial class MainWindow
         ModsList.Children.Add(section);
     }
 
+    // What the drawn rows belong to: the profile the page was loaded for. Null while nothing is drawn, so a click before
+    // the first load ends changes nothing.
+    string? LoadedProfile => modsData?.ProfileFolder;
+
     // A row's switch: saved at once (and taken by a running game where it can), off for a mod HellForge never loads.
     ToggleSwitch ModSwitch(ModManifest mod)
     {
         var toggle = new ToggleSwitch { IsChecked = mod.Enabled, OnContent = null, OffContent = null, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 4, 0) };
         toggle.IsCheckedChanged += (_, _) =>
         {
-            if (paths.ModsFolder == null || (modsLocked && !LiveSwitches)) return;
-            try { ModSettings.SetEnabled(paths.ModsFolder, mod.Id, toggle.IsChecked == true); }
+            // the profile these rows were drawn for: a switch to another profile draws its rows only once its load ends,
+            // so a click before then would otherwise save this row's switch into the newly selected profile's list
+            if (paths.ModsFolder == null || LoadedProfile is not { } profile || (modsLocked && !LiveSwitches)) return;
+            try { ModSettings.SetEnabled(paths.ModsFolder, profile, mod.Id, toggle.IsChecked == true); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Append("Could not save the mod switch: " + error.Message, Red); }
             if (LiveSwitches) ApplyLive();
             RefreshMods();
@@ -661,8 +667,8 @@ public partial class MainWindow
     {
         void Save(CosmeticPacks.Choice choice)
         {
-            if (paths.ModsFolder == null || modsLocked) return;
-            try { ModSettings.SetChoice(paths.ModsFolder, mod.Id, choice); }
+            if (paths.ModsFolder == null || LoadedProfile is not { } profile || modsLocked) return;
+            try { ModSettings.SetChoice(paths.ModsFolder, profile, mod.Id, choice); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Append("Could not save the pack's options: " + error.Message, Red); }
             RefreshMods();
         }
@@ -761,7 +767,8 @@ public partial class MainWindow
     // Saves the group's new order (the other groups' as they are) and shows it.
     void MoveMod(List<(ModManifest Mod, Border Row)> rows, int from, int to, List<ModManifest> all)
     {
-        if (paths.ModsFolder == null || modsLocked || from < 0 || from >= rows.Count) return;
+        // the profile these rows were drawn for, read before they move: a switch's load replaces them only once it ends
+        if (paths.ModsFolder == null || LoadedProfile is not { } profile || modsLocked || from < 0 || from >= rows.Count) return;
         var at = Math.Clamp(to > from ? to - 1 : to, 0, rows.Count - 1);
         var group = GroupOf(rows[from].Mod);
         // the rows move at once, renumbered; the page is loaded again once that is drawn (the modlist code, a pack's place)
@@ -778,7 +785,7 @@ public partial class MainWindow
         var ids = rows.Select(r => r.Mod.Id).ToList();
         var order = Enumerable.Range(0, 3).SelectMany(g => g == group ? ids
             : all.Where(m => GroupOf(m) == g && !ids.Contains(m.Id)).Select(m => m.Id));
-        try { ModSettings.SetOrder(paths.ModsFolder, order.ToList()); }
+        try { ModSettings.SetOrder(paths.ModsFolder, profile, order.ToList()); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Append("Could not save the mod order: " + error.Message, Red); }
         Dispatcher.UIThread.Post(() => RefreshMods(), DispatcherPriority.Background);
     }

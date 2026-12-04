@@ -15,7 +15,7 @@ public static class ModSyncRun
     // Whether the run's game shows the prompt itself: the in-game editor is one of the mods the session runs
     // (<run>/session-mods.json, written when the session stages its mods and again on a live change). A session keeps
     // the mods it started with, so the mods folder as it is now is not asked. Before the run has staged its mods, or
-    // with no run, this is the editor's switch on the Mods page (hellforge-mods.json), which the next session starts
+    // with no run, this is the editor's switch on the Mods page (the selected profile's mods.json), which the next session starts
     // from.
     public static bool InGamePrompt(string? run, string modsFolder)
     {

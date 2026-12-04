@@ -30,8 +30,8 @@ try
             create-install --root <folder>
             prepare-session --install <folder> --profile <name> [--user-data <root>] [--verify-all yes | no]
             migrate --install <folder> --from <artifacts/host-startup> [--appdata <folder>]
-            mods-stage --install <folder> [--plan <mod loader plan file> --logs <session folder>] [--modset <file>] [--sync <mod sync session file>] [--sandbox yes|no] [--session-mods <file>]
-            mods-live --install <folder> --session-mods <file> --target <file of mod folders, in load order> --seed <text>
+            mods-stage --install <folder> [--profile-dir <folder>] [--plan <mod loader plan file> --logs <session folder>] [--modset <file>] [--sync <mod sync session file>] [--sandbox yes|no] [--session-mods <file>]
+            mods-live --install <folder> [--profile-dir <folder>] --session-mods <file> --target <file of mod folders, in load order> --seed <text>
             build-source-mods --install <folder> [--progress <file>] [--sync yes|no] [--sandbox yes|no]
             build-data --mod <mod folder> [--install <folder> | --game-data <game data folder> [--steam-data <Steam's game data folder>] --out <folder>]
             check-stats --mod <mod folder>
@@ -55,17 +55,17 @@ try
             status [--install <folder>]
             profiles [--install <folder>] [--create <name> --template <template>]
             fetch-war [--install <folder>] [--war hellforge | live] [--war-server <url>]
-            mods [--install <folder>]
+            mods [--install <folder>] [--profile <name>]
             languages [--install <folder>] [--steam-root <Steam folder>]
             language-add [--install <folder>] --name <language> [--steam-root <Steam folder>] [--keep yes | no]
             versions [--install <folder>] [--keep <1-5>]
             versions-switch [--install <folder>] --to <version> [--wait-pid <pid,pid,...>] [--restart yes | no]
             versions-keep [--install <folder>] --new-app <the new app folder> [--fresh-mods yes | no]
             mod-add [--install <folder>] --file <.zip, .rar, .7z, hellforge-mod.json or manifest.json> [--file <another> ...]
-            mod-remove [--install <folder>] (--id <mod id> | --ids <id,id,...>)
-            mod-switch [--install <folder>] (--id <mod id> | --ids <id,id,...>) --on yes | no
-            mod-order [--install <folder>] --ids <id,id,... top first>
-            mod-pack [--install <folder>] --id <pack id> (--option <name> [--on yes | no] [--variant <name>] | --all yes | no)
+            mod-remove [--install <folder>] [--profile <name>] (--id <mod id> | --ids <id,id,...>)
+            mod-switch [--install <folder>] [--profile <name>] (--id <mod id> | --ids <id,id,...>) --on yes | no
+            mod-order [--install <folder>] [--profile <name>] --ids <id,id,... top first>
+            mod-pack [--install <folder>] [--profile <name>] --id <pack id> (--option <name> [--on yes | no] [--variant <name>] | --all yes | no)
             settings [--install <folder>] [--profile <name>] [--war hellforge | live | frozen | open | custom] [--war-server <url> | default] [--local-playfab yes | no]
                      [--multiplayer yes | no] [--engine-log yes | no] [--crash-dump yes | no] [--sandbox yes | no]
                      [--steam-udp yes | no] [--strangers yes | no | default] [--live-changes yes | no] [--forge-credits <0-100> | default] [--game-options <options>]
@@ -178,8 +178,8 @@ try
         "create-install" => ["--root"],
         "prepare-session" => ["--install", "--profile", "--user-data", "--verify-all"],
         "migrate" => ["--install", "--from", "--appdata"],
-        "mods-stage" => ["--install", "--plan", "--logs", "--progress", "--modset", "--sync", "--sandbox", "--premium-snapshot", "--premium-locked", "--session-mods", "--mod-warbonds"],
-        "mods-live" => ["--install", "--session-mods", "--target", "--seed"],
+        "mods-stage" => ["--install", "--profile-dir", "--plan", "--logs", "--progress", "--modset", "--sync", "--sandbox", "--premium-snapshot", "--premium-locked", "--session-mods", "--mod-warbonds"],
+        "mods-live" => ["--install", "--profile-dir", "--session-mods", "--target", "--seed"],
         "build-source-mods" => ["--install", "--progress", "--sync", "--sandbox"],
         "build-data" => ["--mod", "--install", "--game-data", "--steam-data", "--out"],
         "unit-joints" => ["--install", "--game-data", "--unit"],
@@ -197,14 +197,14 @@ try
         "mod-tools" => ["--install", "--ide"],
         "play" => ["--install", "--profile", "--war", "--war-server", "--local-playfab", "--multiplayer", "--engine-log", "--crash-dump", "--sandbox", "--steam-udp", "--game-options", "--full-ownership-check", "--wait", "--dry-run"],
         "stop" => ["--install", "--run", "--wait", "--now"],
-        "status" or "mods" => ["--install"],
+        "status" or "mods" => ["--install", "--profile"],
         "fetch-war" => ["--install", "--war", "--war-server"],
         "profiles" => ["--install", "--create", "--template"],
         "mod-add" => ["--install", "--file"],
-        "mod-remove" => ["--install", "--id", "--ids"],
-        "mod-switch" => ["--install", "--id", "--ids", "--on"],
-        "mod-order" => ["--install", "--ids"],
-        "mod-pack" => ["--install", "--id", "--option", "--on", "--variant", "--all"],
+        "mod-remove" => ["--install", "--id", "--ids", "--profile"],
+        "mod-switch" => ["--install", "--id", "--ids", "--on", "--profile"],
+        "mod-order" => ["--install", "--ids", "--profile"],
+        "mod-pack" => ["--install", "--id", "--option", "--on", "--variant", "--all", "--profile"],
         "settings" => ["--install", "--profile", "--war", "--war-server", "--local-playfab", "--multiplayer", "--engine-log", "--crash-dump", "--sandbox", "--steam-udp", "--strangers", "--live-changes", "--forge-credits", "--game-options", "--deal-subfactions", "--deal-seaf", "--war-seed", "--share-mods", "--list-public", "--show-edited-stats", "--host-stats"],
         "mod-sync" => ["--install", "--untrust", "--hash", "--block", "--unblock", "--delete-downloaded"],
         "mod-sync-offer" => ["--install", "--run", "--answer", "--version", "--mod"],
@@ -402,7 +402,8 @@ try
             bundledProblems.AddRange(ModInstaller.TakeDropped(modInstall));
             // a mod that ships a recipe for its game patch files has them rebuilt from this PC's game first (ModAssets)
             var assetProblems = ModAssets.PrepareAll(modInstall, Console.Error.WriteLine);
-            var (mods, modProblems) = ModCatalog.Load(Path.Combine(modInstall.Root, "mods"));
+            // --profile-dir: the profile the session plays, whose list decides what is on (the selected one when absent)
+            var (mods, modProblems) = ModCatalog.Load(Path.Combine(modInstall.Root, "mods"), profileFolder: options.GetValueOrDefault("--profile-dir"));
             modProblems.InsertRange(0, bundledProblems);
             var loadOrder = ModCatalog.LoadOrder(ModCatalog.Active(mods)); // bottom of the Mods page first
             // --sync: the session after a mod sync plays the host's gameplay mods (ModSyncSession); if they are not all here
@@ -535,7 +536,7 @@ try
             var targetLines = File.ReadAllLines(Required("--target"));
             // a recipe's game patch files are rebuilt before the change is planned (ModAssets); one that cannot be stays out
             var liveAssetProblems = ModAssets.Prepare(targetLines.Where(l => l.Length > 0 && Directory.Exists(l)), () => GameBuilds.Local(liveInstall), Console.Error.WriteLine);
-            var liveTarget = LiveModPlan.TargetOf(liveInstall.Mods, targetLines);
+            var liveTarget = LiveModPlan.TargetOf(liveInstall.Mods, targetLines, options.GetValueOrDefault("--profile-dir"));
             var livePlan = LiveModPlan.Make(running, liveTarget);
             var changing = livePlan.Changes.Select(c => c.Mod).OfType<ModManifest>().Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
             // every data mod of the target with its data built (the change's, and those that stay: their bytes come back

@@ -4,9 +4,17 @@ namespace HellForge.Core;
 // can bring a kept version's list over.
 public static partial class ModSettings
 {
-    // A new version's own list after an update: the given mods off, no order, pack choices or trust; the sharing and
-    // lobby switches stay, as the rest of the player's settings do.
-    public static void StartFresh(string modsFolder, IEnumerable<string> off) => Change(modsFolder, state =>
+    // A new version's own list after an update: every profile starts with the given mods off, no order, pack choices,
+    // blocked or trusted mods, or import offer. The mods themselves stay, as the rest of the player's settings do.
+    public static void StartFresh(string modsFolder, IEnumerable<string> off)
+    {
+        var fresh = off.ToList();
+        var profiles = ProfileFolders(modsFolder).ToList();
+        if (profiles.Count == 0) { Change(modsFolder, state => Fresh(state, fresh)); return; }
+        foreach (var profile in profiles) Change(modsFolder, profile, state => Fresh(state, fresh));
+    }
+
+    static void Fresh(State state, IReadOnlyCollection<string> off)
     {
         state.Disabled.Clear();
         state.Disabled.UnionWith(off);
@@ -15,7 +23,7 @@ public static partial class ModSettings
         state.Blocked.Clear();
         state.Trusted.Clear();
         state.ImportDone = false;
-    });
+    }
 
     // Another version's list brought over for the mods it knew (ids): on or off as there, its order first, its pack choices,
     // blocked and trusted mods added. Mods it never knew keep their state here.
