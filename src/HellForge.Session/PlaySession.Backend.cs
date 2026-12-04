@@ -11,13 +11,31 @@ sealed partial class PlaySession
     {
         start.ArgumentList.Add("--mission-stats");
         start.ArgumentList.Add(Path.Combine(install.Mods, BundledMods.EditorFolder, SandboxStats.ModValuesName));
-        if (!options.Sandbox) return;
-        start.ArgumentList.Add("--mission-stats-changes");
-        start.ArgumentList.Add(Path.Combine(gameOut, "sandbox-stats", SandboxStats.ChangesName));
+        if (options.Sandbox)
+        {
+            start.ArgumentList.Add("--mission-stats-changes");
+            start.ArgumentList.Add(Path.Combine(gameOut, "sandbox-stats", SandboxStats.ChangesName));
+        }
+        var pin = SupportedBuild.Current;
+        if (string.Equals((string?)result["gameExeSha256"], pin.ExeSha256, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals((string?)result["gameDllSha256"], pin.GameDllSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            start.ArgumentList.Add("--verified-game-build");
+            start.ArgumentList.Add(pin.BuildId);
+            if (Guid.TryParseExact((string?)result["runId"], "N", out var id))
+            {
+                start.ArgumentList.Add("--mission-role-session");
+                start.ArgumentList.Add(id.ToString("N"));
+                Environment.SetEnvironmentVariable("HELLFORGE_MISSION_ROLE_SESSION", id.ToString("N"));
+            }
+        }
     }
 
     void StartBackend(string realSteamApi)
     {
+        Say("Mission decisions: local receipt and XP decisions are recorded in backend/mission-decisions.log.");
+        if (!options.Sandbox)
+            Environment.SetEnvironmentVariable("HELLFORGE_MISSION_RECEIPT_DIR", Path.Combine(run, "mission-deployment"));
         var evidence = Path.Combine(run, "backend");
         var backend = Path.Combine(app, "backend", "HellForge.LocalBackend.exe");
         if (!File.Exists(backend)) throw new SessionFailure("The local backend is missing; reinstall HellForge.");

@@ -70,11 +70,13 @@ sealed class MissionRewardOperations
         return null;
     }
 
-    public void Started(JsonElement body, string missionId)
+    public string Started(JsonElement body, string missionId)
     {
-        if (Key(body) is not { } key) return;
-        var operation = known[key.Op];
-        started[key] = new(operation, key.Index, missionId);
+        if (Key(body) is not { } key) return missionId;
+        // An outstanding Start for this operation and slot is a retry, not a second launch.
+        if (started.TryGetValue(key, out var prior)) return prior.Id;
+        started.Add(key, new(known[key.Op], key.Index, missionId));
+        return missionId;
     }
 
     public Mission? Finished(JsonElement body)

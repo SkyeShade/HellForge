@@ -19,7 +19,8 @@ sealed class MissionIdentityEvidence(string path)
     int remaining = 128;
     int observation;
 
-    public void Observe(string kind, JsonElement body, string? issued = null, long? experience = null)
+    public void Observe(string kind, JsonElement body, string? issued = null, long? experience = null,
+        MissionSelection.LobbyDecision? decision = null)
     {
         lock (aliases)
         {
@@ -28,8 +29,8 @@ sealed class MissionIdentityEvidence(string path)
             {
                 observation++;
                 if (kind == "/Operation/Create") Created(body);
-                else if (kind == "local-lobby") LocalSelection(body);
-                else Write(kind, body, "operationId", issued, experience: experience);
+                else if (kind == "local-lobby") LocalSelection(body, decision);
+                else Write(kind, body, "operationId", issued, evidence: (experience, decision));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { remaining = 0; }
         }
@@ -44,11 +45,11 @@ sealed class MissionIdentityEvidence(string path)
         }
     }
 
-    void LocalSelection(JsonElement body)
+    void LocalSelection(JsonElement body, MissionSelection.LobbyDecision? decision)
     {
         var seed = Text(body, "seed");
-        if (seed == null && !Entries(body, "operationMissionStates").Any()) return;
-        Write("local-lobby", body, "operationId", null);
+        if (decision == null && seed == null && !Entries(body, "operationMissionStates").Any()) return;
+        Write("local-lobby", body, "operationId", null, evidence: (null, decision));
         Slots("local-lobby-slot", body, "operationMissionStates", Alias("op", Text(body, "operationId")));
     }
 
@@ -60,7 +61,7 @@ sealed class MissionIdentityEvidence(string path)
     }
 
     void Write(string kind, JsonElement body, string opKey, string? issued, int? parent = null, int? position = null,
-        long? experience = null)
+        (long? Experience, MissionSelection.LobbyDecision? Decision) evidence = default)
     {
         if (remaining-- <= 0) return;
         var seed = Text(body, "seed");
@@ -73,12 +74,18 @@ sealed class MissionIdentityEvidence(string path)
             ["mission"] = Alias("mission", issued ?? Text(body, "missionId")),
             ["operationSeed"] = Alias("operation-seed", Text(body, kind == "create" ? "seed" : "operationSeed")),
             ["seed"] = validSeed ? Alias("seed", seed) : null, ["seedTypeToken"] = validSeed ? seed![52..60] : null,
-            ["experience"] = experience,
+            ["experience"] = evidence.Experience,
             ["titleId"] = Number(body, "titleId"), ["nameId"] = Number(body, "nameId"),
             ["missionType"] = Number(body, "missionType"), ["type"] = Number(body, "type"),
             ["faction"] = Number(body, "race", 4), ["difficulty"] = Number(body, "difficulty", 11),
             ["difficultyType"] = Number(body, "difficultyType", 11)
         };
+        if (evidence.Decision is { } lobby)
+        {
+            row["selectionIdentity"] = lobby.Identity.ToString();
+            row["selectionBefore"] = lobby.Before.ToString();
+            row["selectionAfter"] = lobby.After.ToString();
+        }
         File.AppendAllText(path, row.ToJsonString() + "\n");
     }
 

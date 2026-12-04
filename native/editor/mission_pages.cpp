@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <set>
@@ -115,8 +116,58 @@ static RawScope ReadHeader(const uint8_t* bytes)
     return row;
 }
 
-std::vector<Scope> Read(uintptr_t game, size_t size, const std::function<bool(uintptr_t, void*, size_t)>& read)
+static RoleRow ReadRoleRow(const RawScope& scope, const uint8_t* bytes)
 {
+    RoleRow row{scope, false, {}};
+    std::map<uint32_t, uint32_t> classes;
+    std::set<std::pair<uint32_t, uint32_t>> seen;
+    for (uint32_t i = 0; i < 32; ++i)
+    {
+        uint32_t id, nativeClass;
+        const uint8_t* entry = bytes + 0x40 + i * 0x18;
+        std::memcpy(&id, entry, 4);
+        std::memcpy(&nativeClass, entry + 0xC, 4);
+        if (!id || !seen.emplace(id, nativeClass).second) continue;
+        const auto [found, added] = classes.emplace(id, nativeClass);
+        if (!added && found->second != nativeClass) row.ambiguous = true;
+        row.pairs.push_back({id, nativeClass});
+    }
+    return row;
+}
+
+std::string EncodeRoleSnapshot(const RoleSnapshot& snapshot, std::string_view session)
+{
+    if (!snapshot.complete || session.size() != 32 || session.find_first_not_of("0123456789abcdef") != session.npos ||
+        session.find_first_not_of('0') == session.npos) return {};
+    std::string result = "v1 " + std::string(session) + " 25480438 loaded_candidates\n";
+    unsigned count = 0;
+    for (const auto& row : snapshot.rows)
+    {
+        const auto& scope = row.scope;
+        if (scope.faction < 2 || scope.faction > 4 || scope.low > 10 || (scope.high > 11 && scope.high != 100) ||
+            row.pairs.empty() || std::any_of(row.pairs.begin(), row.pairs.end(), [](auto p) { return p.nativeClass > 4; }))
+            continue;
+        result += std::to_string(scope.id) + ' ' + std::to_string(scope.title) + ' ' + std::to_string(scope.faction) +
+            ' ' + std::to_string(scope.low) + ' ' + std::to_string(scope.high) + ' ' + (row.ambiguous ? "1 " : "0 ");
+        bool first = true;
+        for (const auto& pair : row.pairs)
+        {
+            if (!first) result += ',';
+            first = false;
+            char text[18];
+            std::snprintf(text, sizeof text, "%08X:%08X", (unsigned)pair.id, (unsigned)pair.nativeClass);
+            result += text;
+        }
+        result += '\n';
+        ++count;
+    }
+    return count ? result + "end " + std::to_string(count) + '\n' : std::string{};
+}
+
+std::vector<Scope> Read(uintptr_t game, size_t size, const std::function<bool(uintptr_t, void*, size_t)>& read, RoleSnapshot* roles)
+{
+    if (roles) *roles = {};
+    RoleSnapshot pending;
     if (!game || size < kMissionRva + kMissionRows * kMissionStride || !read) return {};
     std::vector<Scope> scopes;
     for (uint32_t row = 0; row < kMissionRows; ++row)
@@ -124,7 +175,15 @@ std::vector<Scope> Read(uintptr_t game, size_t size, const std::function<bool(ui
         uint8_t bytes[0x344];
         if (!read(game + kMissionRva + row * kMissionStride, bytes, sizeof bytes)) return {};
         Scope scope{};
-        if (Decode(ReadHeader(bytes), scope)) scopes.push_back(scope);
+        const RawScope header = ReadHeader(bytes);
+        if (!Decode(header, scope)) continue;
+        scopes.push_back(scope);
+        if (roles) pending.rows.push_back(ReadRoleRow(header, bytes));
+    }
+    if (roles)
+    {
+        pending.complete = true;
+        *roles = std::move(pending);
     }
     return scopes;
 }

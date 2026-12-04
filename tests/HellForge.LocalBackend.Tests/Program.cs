@@ -36,6 +36,9 @@ if (args is ["--mission-stats"])
 {
     MissionStatsTests.Run(root, Check);
     await MissionSelectionTests.Run(root, Check);
+    await MissionSelectionTests.CheckBuildGate(root, Check);
+    await MissionLobbyEvidenceTests.Run(root, Check);
+    await MissionReceiptOrderingTests.Run(root, Check);
     Console.WriteLine($"PASS {checks} mission stats checks");
     return 0;
 }
@@ -718,6 +721,9 @@ try
     Console.WriteLine("PASS all-planets war: a liberation on every planet, Super Earth's mega cities attacked, nearest fronts, served in place of the frozen war");
     MissionStatsTests.Run(root, Check);
     await MissionSelectionTests.Run(root, Check);
+    await MissionSelectionTests.CheckBuildGate(root, Check);
+    await MissionLobbyEvidenceTests.Run(root, Check);
+    await MissionReceiptOrderingTests.Run(root, Check);
     await WarServicesTests.Run(root, Check);
     results.Add(new { mode = "war-services", outcome = "passed" });
     await PlanetModifiersTests.Run(root, Check);

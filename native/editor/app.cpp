@@ -423,16 +423,47 @@ static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages:
     return titles;
 }
 
+static std::wstring MissionReceiptDirectory();
+
+static std::string MissionRoleSession()
+{
+    char text[33];
+    if (GetEnvironmentVariableA("HELLFORGE_MISSION_ROLE_SESSION", text, sizeof text) != 32) return {};
+    return std::string(text, 32);
+}
+
+// Same-directory atomic publish. Role candidates are local to this run; do not send them to a lobby.
+static void PublishMissionRoles(const missionpages::RoleSnapshot& roles, const std::string& session)
+{
+    const auto payload = missionpages::EncodeRoleSnapshot(roles, session);
+    if (payload.empty()) return;
+    const auto folder = MissionReceiptDirectory();
+    if (folder.empty()) return;
+    const auto destination = folder + L"\\mission-objective-roles.v1";
+    const auto temporary = destination + L".tmp";
+    HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    const bool ok = WriteFile(file, payload.data(), (DWORD)payload.size(), &written, nullptr) && written == payload.size();
+    CloseHandle(file);
+    if (!ok || !MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING))
+        DeleteFileW(temporary.c_str());
+}
+
 void AddMissionPages()
 {
     if (!g_catalogOk || g_layout != 25480438 || !g_host.api->module_base || !g_host.api->read) return;
     size_t size = 0;
     uintptr_t game = g_host.api->module_base("game.dll", &size);
-    auto scopes = missionpages::Read(game, size, [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; });
+    missionpages::RoleSnapshot roles;
+    const auto session = MissionRoleSession();
+    auto scopes = missionpages::Read(game, size, [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; },
+        session.empty() ? nullptr : &roles);
+    if (!session.empty()) PublishMissionRoles(roles, session);
     auto titles = MissionTitles();
     if (!scopes.empty()) titles.merge(IndexedMissionTitles(scopes));
     size_t before = g_catalog.navs.size();
-    missionpages::Add(g_catalog, scopes, titles, !localstats::SandboxFolder().empty());
+    missionpages::Add(g_catalog, scopes, titles, true);
     if (g_catalog.navs.size() != before) BuildCategoryList();
     if (!scopes.empty() && titles.empty()) g_host.api->log(g_host.mod, "editor: mission titles unavailable; only operation bonuses shown");
 }
@@ -810,9 +841,16 @@ void AddModContent()
             applied, ms);
 }
 
-static std::optional<missiontimer::Deployment> ReadTimerDeployment()
+static std::wstring MissionReceiptDirectory()
 {
-    const auto folder = localstats::SandboxFolder();
+    wchar_t path[MAX_PATH];
+    const DWORD length = GetEnvironmentVariableW(L"HELLFORGE_MISSION_RECEIPT_DIR", path, MAX_PATH);
+    if (length >= MAX_PATH) return {};
+    return length ? std::wstring(path, length) : localstats::SandboxFolder();
+}
+
+static std::optional<missiontimer::Deployment> ReadTimerDeployment(const std::wstring& folder)
+{
     if (folder.empty()) return {};
     const auto path = folder + L"\\mission-timer-deployment.txt";
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -828,13 +866,28 @@ static std::optional<missiontimer::Deployment> ReadTimerDeployment()
     return ok ? missiontimer::Decode(std::string_view(bytes, length)) : std::nullopt;
 }
 
+static void LogExtractionDecision(const char* prefix, const char* status)
+{
+    static unsigned remaining = 128;
+    if (!status || !remaining) return;
+    --remaining;
+    g_host.api->log(g_host.mod, "%s%s", prefix, status);
+}
+
 static void ExtractionTimerTick()
 {
+    static missiontimer::ScopeTrace trace;
     if (!HasGetLive() || g_host.api->size < offsetof(HfApi, game_state) + sizeof(void*) ||
-        !g_host.api->game_state || !g_host.api->set_live) return;
+        !g_host.api->game_state || !g_host.api->set_live)
+    {
+        LogExtractionDecision("editor: extraction ", trace.Unavailable());
+        return;
+    }
     static missiontimer::Layer layer;
-    const bool inMission = g_host.api->game_state(g_host.mod) == HF_STATE_MISSION && g_session.role != HF_SESSION_JOINER;
-    const auto deployment = inMission ? ReadTimerDeployment() : std::nullopt;
+    const bool inMission = g_host.api->game_state(g_host.mod) == HF_STATE_MISSION;
+    const auto folder = inMission ? MissionReceiptDirectory() : std::wstring{};
+    LogExtractionDecision("editor: extraction ", trace.Observe(inMission, !folder.empty()));
+    const auto deployment = ReadTimerDeployment(folder);
     std::optional<float> preference;
     if (deployment)
     {
@@ -860,6 +913,8 @@ static void ExtractionTimerTick()
             }
         }
         return true;
+    }, [](missiontimer::Outcome outcome) {
+        LogExtractionDecision("editor: local extraction outcome=", missiontimer::OutcomeLabel(outcome));
     });
 }
 
@@ -873,9 +928,9 @@ void Tick()
     if (now >= nextNotice) { nextNotice = now + 250; ReadNotice(); }
     if (!g_catalogOk || g_modRole == -1) return;
     if (now >= next) { next = now + 250; ReadSession(); }
+    SyncModValues();
     static ULONGLONG nextTimer;
     if (now >= nextTimer) { nextTimer = now + 250; ExtractionTimerTick(); }
-    SyncModValues();
     if (g_windowShown || !g_holdersRead) HolderTick(500); /* closed: the first pass only, so the marks are ready when it opens */
 }
 

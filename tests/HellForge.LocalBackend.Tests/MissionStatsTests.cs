@@ -58,6 +58,7 @@ static class MissionStatsTests
         var profileDir = Path.Combine(dir, "profile");
         var missionBaseXp = MissionService.Rewards.Experience(4, true, 0);
         CheckOperationReceipts(dir, check);
+        CheckPrimaryObjectiveExperience(check);
         string first;
         using (var p = ProfileStore.Open(profileDir))
         {
@@ -65,8 +66,8 @@ static class MissionStatsTests
             Create(s, 100);
             first = Start(s, 100, 1);
             var a = End(s, 100, 1, first, objectives: """[{"succeeded":true},{"succeeded":true},{"succeeded":false}]""");
-            check((long)a["experience"]! == missionBaseXp + 600 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
-                "Objective XP replaced the total or failed to preserve the base mission XP, medals or requisition.");
+            check((long)a["experience"]! == missionBaseXp + 100 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
+                "Unclassified objective XP changed stock base/bonus or altered medals or requisition.");
             check(Amount(a, Forge) == 3 && Amount(a, Common) == 7 && Amount(a, Rare) == 5 && Amount(a, Super) == 2 &&
                 Amount(a, Common, "lootedItemRewards") == 0 && Held(p, Common) == 7, "Configured sample amount was not the exact mission total.");
             check(Amount(End(s, 100, 1, first), Forge) == 0 && Held(p, Forge) == 3, "A repeated mission paid again.");
@@ -76,7 +77,7 @@ static class MissionStatsTests
             var final = End(s, 100, 0, Start(s, 100, 0));
             check(Amount(final, Forge) == 20 && Held(p, Forge) == 26,
                 "The out-of-order final success did not pay exactly one operation award.");
-            check((long)final["experience"]! == missionBaseXp + 600 + 41 && Amount(final, Common) == 11 && Amount(final, Super) == 3,
+            check((long)final["experience"]! == missionBaseXp + 50 + 41 && Amount(final, Common) == 11 && Amount(final, Super) == 3,
                 "Operation XP and samples did not settle on the final mission.");
             check(Amount(final, Rare) == 5 && Amount(final, Medals) == 2 && Amount(final, Requisition) == 117,
                 "Operation medals, requisition, or zero rare samples were not applied independently.");
@@ -93,7 +94,7 @@ static class MissionStatsTests
             Amount(End(service, 100, 0, Start(service, 100, 0)), Forge) == 3, "A replay or a new ID in an old operation repeated its bonus.");
         Create(service, 101, faction: 2);
         var bug = End(service, 101, 0, Start(service, 101, 0));
-        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == missionBaseXp + 250 && Amount(bug, Medals) == 9, "Two factions' Blitz payouts leaked.");
+        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == missionBaseXp + 50 && Amount(bug, Medals) == 9, "Two factions' Blitz payouts leaked.");
         Create(service, 102, difficulty: 5);
         check(Amount(End(service, 102, 0, Start(service, 102, 0), difficulty: 5), Medals) == 8, "Two difficulties' Blitz payouts leaked.");
         Create(service, 109);
@@ -113,13 +114,59 @@ static class MissionStatsTests
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"xp","value":0},{"category":"mod:mission-stats","target":"3:4000000060:4","key":"common_samples","value":0}]}""");
         Create(service, 118);
         var zero = End(service, 118, 0, Start(service, 118, 0));
-        check((long)zero["experience"]! == missionBaseXp && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 0,
-            "Explicit zero must remove only objective XP and the configured sample payout.");
+        check((long)zero["experience"]! == missionBaseXp + 50 && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 0,
+            "Unclassified zero XP must keep stock XP while zero samples removes only its sample payout.");
         File.WriteAllText(changes, """{"format":1,"changes":[]}""");
         Create(service, 106);
         var bad = End(service, 106, 0, Start(service, 106, 0));
         check((long)bad["experience"]! == MissionService.Rewards.Experience(4, true, 1) && Amount(bad, Rare) == 0 &&
             Amount(bad, Common) == 0 && Amount(bad, Super) == 2, "One bad setting suppressed valid siblings or was paid.");
+    }
+
+    // Synthetic role attestations exercise only the arithmetic. They do not describe the game's report schema.
+    static void CheckPrimaryObjectiveExperience(Action<bool, string> check)
+    {
+        static long Xp(int stock, uint? configured, int? primary, bool won = true) =>
+            MissionService.Rewards.ExperienceWithPrimary(3, won, stock, configured, primary);
+
+        check(Xp(2, 123, 1) == 473, "Replacing primary XP changed the base or stock optional award.");
+        check(Xp(2, 0, 1) == 350, "Explicit zero also removed the stock secondary award.");
+        check(Xp(2, null, 1) == 400, "Blank primary XP did not preserve the stock total.");
+        check(Xp(2, 123, null) == 400 && Xp(2, 123, -1) == 400 && Xp(2, 123, 3) == 400,
+            "An absent, contradictory or impossible role attestation paid a primary override.");
+        check(Xp(2, 123, 0) == 400 && Xp(0, 123, 0) == 300,
+            "No completed primary objective must not manufacture a primary award.");
+        check(Xp(3, 123, 2) == 473 && Xp(3, 0, 2) == 350,
+            "Two classified primary successes or repeated primary report entries multiplied the once-per-mission replacement.");
+        check(Xp(3, 123, null) == 450,
+            "Ambiguous repeated rows or steps with no verified classification must keep the stock objective total.");
+        // The same definition may have different roles in different launch instances. The caller supplies each result.
+        const int sharedDefinitionOccurrence = 1;
+        check(Xp(sharedDefinitionOccurrence, 123, 1) == 423 && Xp(sharedDefinitionOccurrence, 123, 0) == 350,
+            "Two selections with the same objective definition did not follow their own role attestations.");
+        // Owner-supplied Broadcast scope, represented only as synthetic caller attestations.
+        const uint broadcastDefinition = 1276162350;
+        var broadcastCases = new (uint Definition, string Context, int Difficulty, int? AttestedPrimary, long Expected)[]
+        {
+            (broadcastDefinition, "Selected Broadcast mission", 1, 1, 273),
+            (broadcastDefinition, "Selected Broadcast mission", 2, 1, 323),
+            (broadcastDefinition, "Unsupported selection/difficulty pairing", 3, null, 350),
+            (broadcastDefinition, "Unsupported selection/difficulty pairing", 10, null, 1550),
+            (broadcastDefinition, "Synthetic different-mission optional Broadcast", 1, 0, 200),
+            (broadcastDefinition, "Metropolis D2 optional Broadcast", 2, 0, 250)
+        };
+        foreach (var fixture in broadcastCases)
+        {
+            var result = MissionService.Rewards.ExperienceWithPrimary(fixture.Difficulty, true, 1, 123, fixture.AttestedPrimary);
+            check(result == fixture.Expected,
+                $"Broadcast definition {fixture.Definition}, {fixture.Context}, D{fixture.Difficulty}: wrong scope payout.");
+        }
+        check(Xp(2, 123, 1, won: false) == 250 && Xp(2, 0, 1, won: false) == 250,
+            "Failure must keep the existing half-base and stock objective values, regardless of settings.");
+        check(Xp(24, 123, 2) == 1323 && Xp(24, 123, 22) == 423 && Xp(24, 123, null) == 1300,
+            "Primary entries did not consume the original stock cap or alter fallback correctly.");
+        check(Xp(2, uint.MaxValue, 1) == uint.MaxValue && Xp(int.MaxValue, 123, 1) == 1373,
+            "Large data exceeded the experience cap or overflowed.");
     }
 
     static void CheckOperationReceipts(string dir, Action<bool, string> check)

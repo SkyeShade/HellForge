@@ -8,6 +8,23 @@
 #include <limits>
 #include "../catalog.h"
 #include "../mission_pages.h"
+#include "../app_badges.h"
+
+using editorapp::EditedBadge;
+
+static_assert(EditedBadge(false, false, "mission", true) == "EDITED");
+static_assert(EditedBadge(false, false, "mission", false) == "EDITED");
+static_assert(EditedBadge(false, false, "boot", true) == "NEXT BOOT");
+static_assert(EditedBadge(false, false, "boot", false) == "NEXT BOOT");
+static_assert(EditedBadge(false, false, "debrief", true) == "EDITED");
+static_assert(EditedBadge(false, false, "debrief", false) == "NEXT BOOT");
+static_assert(EditedBadge(true, false, "boot", true) == "EDITED");
+static_assert(EditedBadge(false, true, "boot", false) == "EDITED");
+
+static_assert(!editorapp::ShowApplyTiming("mission"));
+static_assert(editorapp::ShowApplyTiming("boot"));
+static_assert(editorapp::ShowApplyTiming("debrief"));
+static_assert(editorapp::ShowApplyTiming("respawn"));
 
 static const catalog::Row* Field(const catalog::Catalog& catalogue, const char* category, const char* target, const char* key)
 {
@@ -187,6 +204,59 @@ static void ExtractionLayer()
     puts("PASS: confirmed generations, blank, same-tuple retry, abort, duplicate no-write, owner restoration");
 }
 
+static void ExtractionOutcomeLog()
+{
+    using namespace missiontimer;
+    Layer layer;
+    std::vector<Outcome> events;
+    auto report = [&](Outcome event) { events.push_back(event); };
+    auto active = Decode("2:active:13:0:3:8:987:11111111111111111111111111111111");
+    auto second = Decode("2:active:13:0:3:8:987:22222222222222222222222222222222");
+    int writes = 0;
+    bool allowRestore = false, allowApply = true;
+    auto write = [&](std::optional<float> seconds) { ++writes; return seconds ? allowApply : allowRestore; };
+    layer.Update({}, {}, write, report);
+    layer.Update(active, {}, write, report);
+    layer.Update(active, {}, write, report);
+    layer.Update(active, 7.0f, write, report);
+    layer.Update(active, 7.0f, write, report);
+    layer.Update({}, {}, write, report);
+    layer.Update({}, {}, write, report);
+    assert((events == std::vector<Outcome>{Outcome::ReceiptStock, Outcome::Applied, Outcome::RestoreRetry}));
+    assert(writes == 3);
+    allowRestore = true;
+    layer.Update({}, {}, write, report);
+    layer.Update(active, 7.0f, write, report); // duplicate generation remains ignored
+    assert(writes == 4 && events.back() == Outcome::Restored);
+    allowApply = false;
+    layer.Update(second, 0.0f, write, report);
+    layer.Update(second, 0.0f, write, report);
+    assert(writes == 6 && events.size() == 6 && events[4] == Outcome::ReceiptOverride && events[5] == Outcome::ApplyRefused);
+    allowApply = true;
+    layer.Update(second, 0.0f, write, report);
+    layer.Update(second, 0.0f, write, report);
+    assert(writes == 7 && events.size() == 7 && events.back() == Outcome::Applied);
+    layer.Update({}, {}, write, report);
+    layer.Update(second, 0.0f, write, report);
+    assert(writes == 8 && events.size() == 8 && events.back() == Outcome::Restored);
+    assert(!strcmp(OutcomeLabel(Outcome::ApplyRefused), "apply_refused"));
+}
+
+static void ExtractionScopeLog()
+{
+    missiontimer::ScopeTrace trace;
+    assert(!trace.Observe(false, false));
+    assert(!strcmp(trace.Observe(true, false), "scope=local outcome=local_receipt_feed_unavailable"));
+    assert(!trace.Observe(true, false)); // repeated missing-feed observations do not spam
+    assert(!trace.Observe(false, false));
+    assert(!strcmp(trace.Observe(true, true), "scope=local outcome=local_receipt_waiting"));
+    assert(!trace.Observe(true, true));
+    assert(!trace.Observe(false, true));
+    assert(!strcmp(trace.Observe(true, true), "scope=local outcome=local_receipt_waiting"));
+    assert(!strcmp(trace.Unavailable(), "scope=unknown outcome=local_receipt_api_unavailable"));
+    assert(!trace.Unavailable());
+}
+
 static void MissionTimeLimit()
 {
     using namespace missionlimit;
@@ -252,9 +322,32 @@ static void MissionTimeLimit()
     puts("PASS: scoped mission time limits, invalid bounds, stock blank, and synthetic launch selection/retry/isolation");
 }
 
+static void LocalRoleSnapshot()
+{
+    using namespace missionpages;
+    const std::string session = "01010101010101010101010101010101";
+    RoleSnapshot snapshot{true, {
+        {{1, 1, 3, 2, 3, 2}, false, {{7, 0}, {8, 3}}},
+        {{2, 1, 1, 2, 3, 4}, false, {{1, 0}}},
+        {{3, 1, 3, 11, 11, 4}, false, {{1, 0}}},
+        {{4, 1, 3, 4, 4, 4}, false, {{1, 7}}},
+        {{5, 1, 3, 5, 5, 6}, true, {{2, 0}, {2, 3}}},
+    }};
+    assert(EncodeRoleSnapshot(snapshot, session) ==
+        "v1 01010101010101010101010101010101 25480438 loaded_candidates\n"
+        "1 2 3 2 3 0 00000007:00000000,00000008:00000003\n"
+        "5 6 3 5 5 1 00000002:00000000,00000002:00000003\nend 2\n");
+    assert(EncodeRoleSnapshot(snapshot, "wrong-run").empty());
+    snapshot.complete = false;
+    assert(EncodeRoleSnapshot(snapshot, session).empty());
+}
+
 int main()
 {
+    LocalRoleSnapshot();
     ExtractionLayer();
+    ExtractionOutcomeLog();
+    ExtractionScopeLog();
     MissionTimeLimit();
     ReadIndexedTitles();
     ScopePages();

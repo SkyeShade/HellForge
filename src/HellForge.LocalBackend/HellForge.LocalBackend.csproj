@@ -12,6 +12,7 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../HellForge.Core/HellForge.Core.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="HellForge.LocalBackend.Tests" /></ItemGroup>
   <!-- The data files are embedded resources: no loose copies beside the program, nor the web SDK's assets manifest. -->
   <ItemGroup><Content Update="*.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" /></ItemGroup>
   <PropertyGroup><GenerateStaticWebAssetsManifest>false</GenerateStaticWebAssetsManifest><StaticWebAssetsEnabled>false</StaticWebAssetsEnabled></PropertyGroup>

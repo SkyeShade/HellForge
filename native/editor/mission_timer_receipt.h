@@ -47,33 +47,111 @@ inline std::optional<Deployment> Decode(std::string_view source)
     return result;
 }
 
+// This describes the local receipt feature, not a live progression or reward result.
+class ScopeTrace
+{
+    enum class Mode { Inactive, Unsupported, NoLocalFeed, Local };
+    Mode last = Mode::Inactive;
+
+    const char* Update(Mode next)
+    {
+        if (next == last) return nullptr;
+        last = next;
+        switch (next)
+        {
+            case Mode::Unsupported: return "scope=unknown outcome=local_receipt_api_unavailable";
+            case Mode::NoLocalFeed: return "scope=local outcome=local_receipt_feed_unavailable";
+            case Mode::Local: return "scope=local outcome=local_receipt_waiting";
+            case Mode::Inactive: return nullptr;
+        }
+        return nullptr;
+    }
+
+public:
+    const char* Unavailable() { return Update(Mode::Unsupported); }
+    const char* Observe(bool inMission, bool hasFeed)
+    {
+        return Update(!inMission ? Mode::Inactive : hasFeed ? Mode::Local : Mode::NoLocalFeed);
+    }
+};
+
+enum class Outcome { ReceiptStock, ReceiptOverride, Applied, ApplyRefused, Restored, RestoreRetry };
+inline const char* OutcomeLabel(Outcome event)
+{
+    switch (event)
+    {
+        case Outcome::ReceiptStock: return "receipt_accepted_stock";
+        case Outcome::ReceiptOverride: return "receipt_accepted_override";
+        case Outcome::Applied: return "applied_verified";
+        case Outcome::ApplyRefused: return "apply_refused";
+        case Outcome::Restored: return "override_removed";
+        case Outcome::RestoreRetry: return "restore_refused_retrying";
+    }
+    return "";
+}
+
+struct Silent { void operator()(Outcome) const {} };
+
 class Layer
 {
     std::string active;
     std::set<std::string> retired;
     std::optional<float> attempted;
-    bool applied = false;
+    bool applied = false, restoreReported = false, applyReported = false;
+
+    template<class Write, class Report>
+    bool ResetOverride(Write& write, Report& report)
+    {
+        if (applied && !RestoreOverride(write, report)) return false;
+        applied = false;
+        attempted.reset();
+        applyReported = false;
+        return true;
+    }
+
+    template<class Write, class Report>
+    bool RestoreOverride(Write& write, Report& report)
+    {
+        if (!write(std::nullopt))
+        {
+            if (!restoreReported) report(Outcome::RestoreRetry);
+            restoreReported = true;
+            return false;
+        }
+        restoreReported = false;
+        report(Outcome::Restored);
+        return true;
+    }
+
+    bool StartGeneration(const std::string& next)
+    {
+        if (!active.empty() && retired.size() < 4096) retired.insert(active);
+        active.clear();
+        if (next.empty() || retired.size() == 4096 || retired.count(next)) return false;
+        active = next;
+        return true;
+    }
+
 public:
-    template<class Write>
-    void Update(const std::optional<Deployment>& deployment, std::optional<float> requested, Write write)
+    template<class Write, class Report = Silent>
+    void Update(const std::optional<Deployment>& deployment, std::optional<float> requested, Write write, Report report = {})
     {
         const std::string next = deployment ? deployment->generation : "";
-        if (next != active || requested != attempted)
-        {
-            if (applied && !write(std::nullopt)) return;
-            applied = false;
-            attempted.reset();
-        }
+        if ((next != active || requested != attempted) && !ResetOverride(write, report)) return;
         if (next != active)
         {
-            if (!active.empty() && retired.size() < 4096) retired.insert(active);
-            active.clear();
-            if (next.empty() || retired.size() == 4096 || retired.count(next)) return;
-            active = next;
+            if (!StartGeneration(next)) return;
+            report(requested ? Outcome::ReceiptOverride : Outcome::ReceiptStock);
         }
-        if (active.empty() || !requested || requested == attempted) return;
+        if (active.empty() || !requested || applied) return;
         attempted = requested;
         applied = write(requested);
+        if (applied) report(Outcome::Applied);
+        else if (!applyReported)
+        {
+            report(Outcome::ApplyRefused);
+            applyReported = true;
+        }
     }
 };
 }

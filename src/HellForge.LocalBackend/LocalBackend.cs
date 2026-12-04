@@ -22,6 +22,9 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public string? MissionStatsPath { get; init; }
     public string? MissionStatsChangesPath { get; init; }
     public string? SandboxStatsDirectory { get; init; }
+    public string? MissionReceiptDirectory { get; init; }
+    public string? VerifiedGameBuild { get; init; }
+    internal MissionObjectiveRoleSnapshot.Authority? MissionRoleAuthority { get; init; }
     public IReadOnlyDictionary<(int Faction, uint Token), uint>? MissionDefinitionTitles { get; init; }
     public WarClock? WarClock { get; init; }
     public AccountKeys? AccountKeys { get; init; }
@@ -157,13 +160,21 @@ public static partial class LocalBackend
     static (MissionService? Service, MissionSelection? Selection) MissionRewards(BackendSettings settings, ProfileStore? profile, HellForgeWar? hellforgeWar)
     {
         if (profile == null) return (null, null);
-        var titles = settings.SandboxStatsDirectory != null ? settings.MissionDefinitionTitles ?? MissionDefinitionTitleMap.Load() : null;
-        var missionSelection = titles is { Count: > 0 } ? new MissionSelection(titles, MissionTimers(settings.SandboxStatsDirectory), MissionCountdownWitness.TryCreate(settings)) : null;
+        var receiptDirectory = settings.SandboxStatsDirectory ?? settings.MissionReceiptDirectory;
+        var titles = receiptDirectory != null && settings.Mode == LoginMode.LocalSession
+            ? settings.MissionDefinitionTitles ?? MissionDefinitionTitleMap.Load() : null;
+        var trace = new MissionDecisionTrace(settings.EvidenceDirectory, observeOnly: titles is not { Count: > 0 });
+        var missionSelection = titles is { Count: > 0 }
+            ? new MissionSelection(titles, MissionTimers(receiptDirectory), MissionCountdownWitness.TryCreate(settings)) { Trace = trace } : null;
         var missions = new MissionService(profile, settings.Pickups)
         {
             Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
             MissionStatsPath = settings.MissionStatsPath, MissionStatsChangesPath = settings.MissionStatsChangesPath,
-            ResolveMissionType = missionSelection != null ? missionSelection.Resolve : null
+            ResolveMissionType = missionSelection != null ? missionSelection.Resolve : null,
+            ResolveMissionScope = missionSelection != null ? missionSelection.ResolveScope : null,
+            ResolveObjectiveRoles = settings.MissionRoleAuthority is { } authority
+                ? scope => authority.ReadFor(scope, settings.VerifiedGameBuild) : null,
+            Trace = trace
         };
         return (missions, missionSelection);
     }
@@ -180,7 +191,7 @@ public static partial class LocalBackend
             if (timers.Clear()) return timers;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        Console.Error.WriteLine("Sandbox mission timer: deployment handoff unavailable for this session.");
+        Console.Error.WriteLine("Local mission timer: deployment handoff unavailable for this session.");
         return null;
     }
 

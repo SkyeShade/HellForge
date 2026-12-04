@@ -236,7 +236,13 @@ try
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null,
         MissionStatsPath = options.GetValueOrDefault("--mission-stats"),
         MissionStatsChangesPath = options.GetValueOrDefault("--mission-stats-changes"),
-        SandboxStatsDirectory = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null
+        VerifiedGameBuild = options.GetValueOrDefault("--verified-game-build"),
+        MissionRoleAuthority = MissionObjectiveRoleSnapshot.LocalAuthority(evidence, options.GetValueOrDefault("--mission-role-session"),
+            options.GetValueOrDefault("--verified-game-build"), sandboxed,
+            startupFixtures && mode == LoginMode.LocalSession && options.ContainsKey("--mission-stats")),
+        SandboxStatsDirectory = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null,
+        MissionReceiptDirectory = !sandboxed && startupFixtures && options.ContainsKey("--mission-stats")
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "mission-deployment") : null
     });
     await app.StartAsync(lifetime.Token);
     var pipeName = options.GetValueOrDefault("--pipe");

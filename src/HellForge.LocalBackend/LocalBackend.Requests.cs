@@ -296,8 +296,8 @@ public static partial class LocalBackend
                 {
                     using var body = await LobbyBodyAsync(context);
                     Presence.SetLocalLobby(body.RootElement);
-                    MissionIdentity?.Observe("local-lobby", body.RootElement);
-                    MissionSelection?.Lobby(body.RootElement);
+                    var decision = MissionSelection?.Lobby(body.RootElement, observe: MissionIdentity != null);
+                    MissionIdentity?.Observe("local-lobby", body.RootElement, decision: decision);
                     return new(StatusCodes.Status200OK, "lobby_published", new JsonObject());
                 }
                 case "member":
@@ -305,7 +305,8 @@ public static partial class LocalBackend
                     return new(StatusCodes.Status200OK, "lobby_member_alive", new JsonObject());
                 case "clear":
                     Presence.ClearLocal();
-                    MissionSelection?.ClearLobby();
+                    var cleared = MissionSelection?.ClearLobby(observe: MissionIdentity != null);
+                    MissionIdentity?.Observe("local-lobby-clear", default, decision: cleared);
                     return new(StatusCodes.Status200OK, "lobby_cleared", new JsonObject());
                 case "live" when request.Method == "PUT":
                 {

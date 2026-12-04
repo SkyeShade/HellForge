@@ -41,6 +41,8 @@ public sealed class MissionService
     public string? MissionStatsChangesPath { get; init; }
     // A resolver must identify this exact local mission, operation and slot. Return the stock title nameId, not a broad engine kind.
     public Func<string, long, int, uint?>? ResolveMissionType { get; init; }
+    internal Func<string, long, int, MissionObjectiveReport.Scope?>? ResolveMissionScope { get; init; }
+    internal Func<MissionObjectiveReport.Scope, MissionObjectiveRoles?>? ResolveObjectiveRoles { get; init; }
 
     // This session's mod weapons, set by LocalBackend: their packages earn too.
     public RegisteredItems? Registered { get; init; }
@@ -144,8 +146,7 @@ public sealed class MissionService
 
     JsonObject Start(JsonElement body)
     {
-        var id = Guid.NewGuid().ToString();
-        rewardOperations.Started(body, id);
+        var id = rewardOperations.Started(body, Guid.NewGuid().ToString());
         return new JsonObject { ["missionId"] = id };
     }
 
@@ -183,13 +184,18 @@ public sealed class MissionService
         lock (operationsGate) return rewardOperations.HasStarted(id);
     }
 
+    internal MissionDecisionTrace? Trace { get; init; }
+
     (JsonNode Reply, string Outcome) EndAnswer(JsonElement body)
     {
         var mission = rewardOperations.Finished(body);
         var id = FindString(body, "missionId");
         // An inconsistent report cannot spend a pending Start receipt on stock rewards.
         if (mission == null && rewardOperations.HasStarted(id))
+        {
+            Trace?.ReceiptConflict();
             return (EndReply(body, id, 0, [], [], []), "mission_receipt_conflict");
+        }
         return (End(body, id, mission), "mission_ended");
     }
 
@@ -205,10 +211,13 @@ public sealed class MissionService
             missionId = mission.Id;
             difficulty = mission.Operation.Difficulty;
         }
-        var row = mission != null && ResolveMissionType?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is uint title and not 0
-                ? rules.Mission(mission.Operation.Faction, title, difficulty) : default;
+        var title = mission != null ? ResolveMissionType?.Invoke(mission.Id, mission.Operation.Id, mission.Index) : null;
+        var row = title is uint resolved and not 0 && mission != null ? rules.Mission(mission.Operation.Faction, resolved, difficulty) : default;
         var objectiveXp = success ? MissionRewardRules.Number(row, "xp") : null;
-        var experience = Rewards.Experience(difficulty, success, CountSucceededObjectives(body), objectiveXp);
+        var succeeded = CountSucceededObjectives(body);
+        var objectiveRoles = ObjectiveClassification(mission);
+        var primary = CountConfiguredPrimary(body, objectiveXp, objectiveRoles);
+        var experience = Rewards.ExperienceWithPrimary(difficulty, success, succeeded, objectiveXp, primary);
         var operationExperience = 0L;
         var looted = SumItems(body, "lootedItems");
         var heavy = SumItems(body, "heavyLootedItems");
@@ -241,7 +250,22 @@ public sealed class MissionService
             looted.Clear();
             rewards.Clear();
         }
+        Trace?.Reward(new(RewardReason(paid, success, mission != null, title is uint and not 0, row.ValueKind, objectiveXp, (primary, succeeded)),
+            difficulty, succeeded, primary, objectiveXp, Rewards.Experience(difficulty, success, succeeded), operationExperience, experience), MissionObjectiveReport.Describe(FindAll(body, "objectives"), objectiveRoles));
         return EndReply(body, missionId, experience, Items(looted), Items(rewards), updates);
+    }
+
+    static string RewardReason(bool paid, bool success, bool receipt, bool scoped, JsonValueKind row, uint? configured,
+        (int? Primary, int Succeeded) objectives)
+    {
+        if (!paid) return "not-paid";
+        if (!success) return "mission-failed";
+        if (!receipt) return "no-receipt";
+        if (!scoped) return "no-verified-scope";
+        if (row == JsonValueKind.Undefined) return "no-preset-row";
+        if (configured == null) return "no-configured-xp";
+        if (objectives.Primary == null) return "primary-unverified";
+        return objectives.Primary > 0 && objectives.Primary <= objectives.Succeeded ? "primary-applied" : "no-succeeded-primary";
     }
 
     static JsonObject EndReply(JsonElement body, string? missionId, long experience, JsonArray looted, JsonArray rewards, JsonArray updates) =>
@@ -338,11 +362,25 @@ public sealed class MissionService
 
     public static class Rewards
     {
-        public static long Experience(int difficulty, bool success, int objectives, uint? objectiveXp = null)
+        public static long Experience(int difficulty, bool success, int objectives)
         {
             var base_ = DifficultyExperience[Math.Clamp(difficulty, 0, DifficultyExperience.Length - 1)];
-            var objectiveReward = success && objectiveXp is uint configured ? configured : 50L * Math.Clamp(objectives, 0, 20);
+            var objectiveReward = 50L * Math.Clamp(objectives, 0, 20);
             return Math.Min(uint.MaxValue, (success ? base_ : base_ / 2) + objectiveReward);
+        }
+
+        // The caller must attest the roles of the same entries counted for stock XP for this exact deployment.
+        // Unclassified or ambiguous report entries must not supply a primary count.
+        public static long ExperienceWithPrimary(int difficulty, bool success, int stockSucceededCount,
+            uint? primaryOverride, int? trustedSucceededPrimaryCount)
+        {
+            if (!success || primaryOverride is not uint configured || trustedSucceededPrimaryCount is not int primary ||
+                primary <= 0 || primary > stockSucceededCount)
+                return Experience(difficulty, success, stockSucceededCount);
+
+            var remainingStockSlots = Math.Max(0, 20 - primary);
+            var secondary = Math.Min(stockSucceededCount - primary, remainingStockSlots);
+            return Math.Min(uint.MaxValue, Experience(difficulty, true, secondary) + configured);
         }
 
         // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,
@@ -367,6 +405,18 @@ public sealed class MissionService
         // A won mission's medals.
         public static long Medals(int difficulty) => DifficultyMedals[Math.Clamp(difficulty, 1, DifficultyMedals.Length - 1)];
     }
+
+    Func<uint, bool?>? ObjectiveClassification(MissionRewardOperations.Mission? mission)
+    {
+        if (mission == null || ResolveMissionScope?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is not { } scope ||
+            scope.Difficulty != mission.Operation.Difficulty || scope.Faction != mission.Operation.Faction ||
+            ResolveObjectiveRoles?.Invoke(scope) is not { } roles) return null;
+        return id => roles.TryClassify(scope.Definition, scope.Title, scope.Faction, scope.Difficulty, id, out var primary) ? primary : null;
+    }
+
+    static int? CountConfiguredPrimary(JsonElement body, uint? configured, Func<uint, bool?>? classify) =>
+        configured != null && classify != null
+            ? MissionObjectiveReport.CountSucceededPrimary(default, FindAll(body, "objectives"), (_, id) => classify(id)) : null;
 
     static int CountSucceededObjectives(JsonElement body)
     {
