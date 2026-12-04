@@ -280,7 +280,7 @@ static LRESULT SoundMessage()
     return 0;
 }
 
-/* F8: the window opens or closes. */
+/* The settings' key (F8 unless changed): the window opens or closes. */
 static void ToggleWindow()
 {
     LONG open = !g_open;
@@ -305,10 +305,37 @@ static void MouseAt(HWND window, UINT message, LPARAM l)
     }
 }
 
+/* A key the editor took (the toggle, or the one SETTINGS waited for): the character it types goes too, so a letter
+ * doesn't land in a search box or the game's chat. */
+static bool g_keyTaken;
+
+/* A key press the editor takes: SETTINGS' new key when it waits for one, else the toggle (held, its repeats go
+ * nowhere). */
+static bool TakeKey(UINT message, WPARAM w, LPARAM l)
+{
+    if (message != WM_KEYDOWN && message != WM_SYSKEYDOWN) return false;
+    bool repeat = (l & 0x40000000) != 0;
+    if (g_open && editorapp::KeyWanted() && !repeat) { editorapp::KeyPressed((unsigned)w); return true; }
+    if ((unsigned)w != editorapp::ToggleKey()) return false;
+    if (!repeat) ToggleWindow();
+    return true;
+}
+
+/* The character of the key the editor just took: swallowed. Any other key message ends the wait for it. */
+static bool TakenKeyChar(UINT message)
+{
+    bool character = message == WM_CHAR || message == WM_SYSCHAR || message == WM_DEADCHAR || message == WM_SYSDEADCHAR;
+    if (!character && (message < WM_KEYFIRST || message > WM_KEYLAST)) return false;
+    bool taken = character && g_keyTaken;
+    g_keyTaken = false;
+    return taken;
+}
+
 static LRESULT CALLBACK EditorProc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_EDITOR_SOUND) return SoundMessage();
-    if (message == WM_KEYDOWN && w == VK_F8 && !(l & 0x40000000)) { ToggleWindow(); return 0; }
+    if (TakeKey(message, w, l)) { g_keyTaken = true; return 0; }
+    if (TakenKeyChar(message)) return 0;
     if ((g_open || g_modal) && g_ready)
     {
         EnterCriticalSection(&g_lock);

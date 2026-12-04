@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "hellforge.booster-probe",
+  "name": "Booster probe (in-game test)",
+  "version": "1.0.0",
+  "description": "In-game test only, never shipped: two boosters of its own (SDK 21, add_booster), one with its base's effect, their refusals, find and content, and booster_active in the mission, one PROBE line per check for the development harness (tests/in-game/README.md).",
+  "gameplay": true,
+  "code": { "dll": "booster_probe.dll", "sdk": 21 }
+}

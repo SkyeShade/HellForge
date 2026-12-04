@@ -6096,6 +6096,13 @@
       "layout": "25480438",
       "meaning": "a booster definition (game.dll +0x32FDA90, a row by the booster's value: HF_BOOSTER_...)",
       "fields": {
+        "id": {
+          "offset": 0,
+          "type": "u32",
+          "meaning": "The booster's id: its catalogue item (itemId = mixId, progressionCategory 5). Every lookup by id searches it; it must stay",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
         "granted_stratagem": {
           "offset": 4,
           "type": "u32",
@@ -6109,6 +6116,55 @@
           "meaning": "The booster's tuning value, read where its effect applies (what it is depends on the booster: mappings/boosters.json)",
           "verified": false,
           "source": "HD2Runtime research booster-native-F5FEE03DCFDB.json, sdk/BoosterAuthoringCapabilities.json"
+        },
+        "enabled": {
+          "offset": 12,
+          "type": "u8",
+          "meaning": "0 hides the booster from the loadout's picker",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "title": {
+          "offset": 16,
+          "type": "u32",
+          "meaning": "The text id of its name in the picker",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "item_name": {
+          "offset": 20,
+          "type": "u32",
+          "meaning": "The text id of its name where items are named (the catalogue's item lookups)",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "description": {
+          "offset": 24,
+          "type": "u32",
+          "meaning": "The text id of its description; number_format inserts its tuning",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "icon": {
+          "offset": 32,
+          "type": "u64",
+          "meaning": "Its icon: a sprite of the game's texture atlases (mappings/hud-icons.json), in the picker, the loadout and item cards",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "number_format": {
+          "offset": 48,
+          "type": "u32",
+          "meaning": "How the description shows tuning: 0 not at all, 1 its bits as an integer, 2 a positive integer, 3 a percentage (x 100), 4 a whole number",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
+        },
+        "package": {
+          "offset": 52,
+          "type": "u32",
+          "meaning": "The thin hash of a package the mission loads while a player holds the booster (0: none)",
+          "verified": false,
+          "source": "HellForge research custom-boosters (static, build 25480438: the readers at game.dll 0x18D8540, 0x191FBC0, 0x11F86D0, 0x1893D40, 0x8568A0)"
         }
       },
       "applies": "now",

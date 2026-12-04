@@ -37,6 +37,7 @@ public sealed partial class RegisteredItems
         if (item.IsDifficulty && (item.CopyOf != LevelTenItem || item.Name.Length == 0 || item.MixId != EngineHash.Id32(item.Name + "#item")))
             return "it is not a level copied from level 10 under its name's id";
         if (Taken(item.MixId, game)) return "its id is the game's or a paid item's";
+        if (item.IsBooster && game?.Boosters.Contains(item.CopyOf) == false) return $"its base {item.CopyOf} is not one of the game's boosters";
         if (item.IsStratagem && (game?.StratagemItems.ContainsKey(item.Stable) == true || ReservedStratagemId?.Invoke(item.Stable) == true ||
             ReservedStratagemId?.Invoke(item.MixId) == true))
             return $"its stable id {item.Stable} is a game stratagem's";

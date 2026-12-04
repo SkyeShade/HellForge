@@ -115,6 +115,37 @@ static void DrawLanguageSetting(float x, float y)
     Sound(sounds::CLICK);
 }
 
+/* The key that opens the window: a click waits for the next key pressed (Escape or a second click: no change), and
+ * RESET puts back F8. */
+static void DrawToggleKeySetting(float x, float y)
+{
+    if (unsigned caught = TakeCaughtKey(); caught != 0)
+    {
+        if (ToggleKeyAllowed(caught) && caught != ToggleKey())
+        {
+            SetToggleKey(caught);
+            SaveSettings();
+            Toast(Named("{1} opens and closes the editor now", {KeyName(caught)}), OK);
+        }
+        Sound(caught == VK_ESCAPE ? sounds::BACK : sounds::CLICK);
+    }
+    uint64_t id = ui::Id("togglekey");
+    bool waiting = KeyWanted();
+    if (waiting) g_cv.Rect(x - 8, y - 14, 560, 28, SELECT, 1);
+    else if (g_cv.Hovered() == id) g_cv.Rect(x - 8, y - 14, 560, 28, HOVER, 1);
+    g_cv.Text("Key that opens and closes the editor", x, y, T(SZ_LABEL, DIM));
+    if (waiting) Chip("PRESS A KEY", x + 540, y, INVERSE, PENDING, true);
+    else Chip(RawText{KeyName(ToggleKey())}, x + 540, y, INVERSE, GOLD, true);
+    if (g_cv.Hit(x - 8, y - 14, 560, 28, id)) { WaitForKey(!waiting); Sound(sounds::CLICK); }
+    if (ToggleKey() != VK_F8 && Button("RESET TO F8", {x + 562, y - 13, 120, 26}, NORMAL, ui::Id("togglekeyreset")))
+    {
+        WaitForKey(false);
+        SetToggleKey(VK_F8);
+        SaveSettings();
+        Sound(sounds::CLICK);
+    }
+}
+
 void DrawSettings(float y0, float h)
 {
     g_cv.Rect(0, y0, PANEL_W, h, PANEL, 1);
@@ -142,6 +173,12 @@ void DrawSettings(float y0, float h)
     if (g_cv.Hit(x - 8, y - 14, 560, 28, soundsId)) { g_soundsOn = !g_soundsOn; sounds::SetEnabled(g_soundsOn); SaveSettings(); Sound(sounds::CLICK); }
     y += 34;
     DrawLanguageSetting(x, y);
+    y += 34;
+    DrawToggleKeySetting(x, y);
+    y += 34;
+    if (KeyWanted()) g_cv.Text(Named("Press the key to use, or Escape to keep {1}.", {KeyName(ToggleKey())}), x, y, Raw(T(SZ_SMALL, PENDING, ui::BODY, ui::LEFT, PANEL_W - 60)));
+    else g_cv.Text("The game no longer gets this key, and it closes the open editor too: pick one you don't play or type with.", x, y,
+        T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 60));
     y += 34;
     g_cv.Text("The window is 1260 units wide on a 1080-unit-tall screen, centred: 100% fills the same share of every screen.", x, y, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 60));
     y += 26;
