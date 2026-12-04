@@ -28,12 +28,13 @@ static class MissionStatsTests
     static string Start(MissionService service, int id, int slot) =>
         Call(service, "Mission/Start", $$"""{"operationId":{{id}},"missionIndex":{{slot}}}""")["missionId"]!.GetValue<string>();
 
-    static JsonNode End(MissionService service, int op, int slot, string missionId, bool win = true, int difficulty = 4)
+    static JsonNode End(MissionService service, int op, int slot, string missionId, bool win = true, int difficulty = 4,
+        string objectives = """[{"succeeded":true}]""")
     {
         var success = win ? "true" : "false";
         return Call(service, "Mission/end", $$"""
             {"operationId":{{op}},"missionIndex":{{slot}},"missionId":"{{missionId}}","difficultyType":{{difficulty}},"missionSuccess":{{success}},
-             "objectives":[{"succeeded":true}],"lootedItems":[{"mixId":{{Common}},"amount":2}]}
+             "objectives":{{objectives}},"lootedItems":[{"mixId":{{Common}},"amount":2}]}
             """);
     }
 
@@ -55,6 +56,7 @@ static class MissionStatsTests
             MissionStatsPath = path, MissionStatsChangesPath = changes, ResolveMissionType = Title
         };
         var profileDir = Path.Combine(dir, "profile");
+        var missionBaseXp = MissionService.Rewards.Experience(4, true, 0);
         CheckOperationReceipts(dir, check);
         string first;
         using (var p = ProfileStore.Open(profileDir))
@@ -62,9 +64,9 @@ static class MissionStatsTests
             var s = Service(p);
             Create(s, 100);
             first = Start(s, 100, 1);
-            var a = End(s, 100, 1, first);
-            check((long)a["experience"]! == 600 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
-                "Exact XP, explicit zero medals, or requisition was ignored.");
+            var a = End(s, 100, 1, first, objectives: """[{"succeeded":true},{"succeeded":true},{"succeeded":false}]""");
+            check((long)a["experience"]! == missionBaseXp + 600 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
+                "Objective XP replaced the total or failed to preserve the base mission XP, medals or requisition.");
             check(Amount(a, Forge) == 3 && Amount(a, Common) == 7 && Amount(a, Rare) == 5 && Amount(a, Super) == 2 &&
                 Amount(a, Common, "lootedItemRewards") == 0 && Held(p, Common) == 7, "Configured sample amount was not the exact mission total.");
             check(Amount(End(s, 100, 1, first), Forge) == 0 && Held(p, Forge) == 3, "A repeated mission paid again.");
@@ -74,7 +76,7 @@ static class MissionStatsTests
             var final = End(s, 100, 0, Start(s, 100, 0));
             check(Amount(final, Forge) == 20 && Held(p, Forge) == 26,
                 "The out-of-order final success did not pay exactly one operation award.");
-            check((long)final["experience"]! == 641 && Amount(final, Common) == 11 && Amount(final, Super) == 3,
+            check((long)final["experience"]! == missionBaseXp + 600 + 41 && Amount(final, Common) == 11 && Amount(final, Super) == 3,
                 "Operation XP and samples did not settle on the final mission.");
             check(Amount(final, Rare) == 5 && Amount(final, Medals) == 2 && Amount(final, Requisition) == 117,
                 "Operation medals, requisition, or zero rare samples were not applied independently.");
@@ -91,7 +93,7 @@ static class MissionStatsTests
             Amount(End(service, 100, 0, Start(service, 100, 0)), Forge) == 3, "A replay or a new ID in an old operation repeated its bonus.");
         Create(service, 101, faction: 2);
         var bug = End(service, 101, 0, Start(service, 101, 0));
-        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == 250 && Amount(bug, Medals) == 9, "Two factions' Blitz payouts leaked.");
+        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == missionBaseXp + 250 && Amount(bug, Medals) == 9, "Two factions' Blitz payouts leaked.");
         Create(service, 102, difficulty: 5);
         check(Amount(End(service, 102, 0, Start(service, 102, 0), difficulty: 5), Medals) == 8, "Two difficulties' Blitz payouts leaked.");
         Create(service, 109);
@@ -111,8 +113,8 @@ static class MissionStatsTests
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"xp","value":0},{"category":"mod:mission-stats","target":"3:4000000060:4","key":"common_samples","value":0}]}""");
         Create(service, 118);
         var zero = End(service, 118, 0, Start(service, 118, 0));
-        check((long)zero["experience"]! == 0 && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 0,
-            "Explicit zero did not replace XP and collected sample payout for a win.");
+        check((long)zero["experience"]! == missionBaseXp && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 0,
+            "Explicit zero must remove only objective XP and the configured sample payout.");
         File.WriteAllText(changes, """{"format":1,"changes":[]}""");
         Create(service, 106);
         var bad = End(service, 106, 0, Start(service, 106, 0));

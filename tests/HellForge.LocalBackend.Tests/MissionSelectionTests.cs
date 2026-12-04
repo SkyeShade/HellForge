@@ -108,19 +108,20 @@ static class MissionSelectionTests
         var collected = Holdings(profile);
         check(pickup["rewards"]!.AsArray().Count == 1 && collected[1] > beforePickup[1], "The medal pickup was not credited before debrief.");
         var beforeExperience = Experience(profile);
+        var missionBaseXp = MissionService.Rewards.Experience(3, true, 0);
         var firstReply = await Settle(Operation, 1, first);
-        check((long)firstReply["experience"]! == 123 && Amount(firstReply, Medals) == 0 &&
+        check((long)firstReply["experience"]! == missionBaseXp + 123 && Amount(firstReply, Medals) == 0 &&
             File.ReadAllText(obsoleteQueue) == WrongQueuedTitle,
             "A legacy queue file overrode the confirmed mission reward or was modified.");
-        check((long)firstReply["experience"]! == 123 && Experience(profile) - beforeExperience == 123,
-            "Slot 1 lost exact mission XP or awarded the operation's XP early.");
+        check((long)firstReply["experience"]! == missionBaseXp + 123 && Experience(profile) - beforeExperience == missionBaseXp + 123,
+            "Slot 1 lost exact objective XP plus base XP or awarded the operation's XP early.");
         CheckItems(firstReply, profile, collected, [16, 0, 5, 7, 0, 1], [16, 0, 5, 7, 0, 1], check, "first slot");
         check(firstReply["lootedItemRewards"]!.AsArray().Count == 0, "Configured sample tiers did not replace their settlement loot.");
         check(Timer() == "2:closed", "The matching End did not close the timer handoff.");
         var afterFirst = Holdings(profile);
         var replay = await Settle(Operation, 1, first);
         check((long)replay["experience"]! == 0 && replay["rewards"]!.AsArray().Count == 0 &&
-            Holdings(profile).SequenceEqual(afterFirst) && Experience(profile) - beforeExperience == 123,
+            Holdings(profile).SequenceEqual(afterFirst) && Experience(profile) - beforeExperience == missionBaseXp + 123,
             "Replayed End changed the reply or profile.");
         await Lobby(1, eradicate, faction: 0, difficulty: 0);
         await Lobby(1, airBase);
@@ -134,8 +135,8 @@ static class MissionSelectionTests
         await Lobby(2, airBase);
         var secondReply = await Settle(Operation, 0, second);
         var req = MissionService.Rewards.Requisition(3);
-        check((long)secondReply["experience"]! == 25 && Experience(profile) - beforeExperience == 148,
-            "Reverse-ordered final slot did not apply its explicit zero XP plus the operation XP.");
+        check((long)secondReply["experience"]! == missionBaseXp + 25 && Experience(profile) - beforeExperience == 2 * missionBaseXp + 123 + 25,
+            "Reverse-ordered final slot did not apply its base XP, zero objective XP and the operation XP.");
         CheckItems(secondReply, profile, afterFirst, [req + 70, 17, 7, 4, 0, 2], [req + 70, 17, 7, 6, 3, 4], check, "final slot");
         check(Amount(secondReply, Common, "lootedItemRewards") == 2 && Amount(secondReply, Rare, "lootedItemRewards") == 3,
             "Blank sample values did not preserve the normal extracted loot.");
@@ -201,7 +202,7 @@ static class MissionSelectionTests
             "An End with a known Start GUID and conflicting slot or difficulty paid stock and consumed the legitimate receipt.");
         check(Timer() == Active(wrongReceipt), "An inconsistent End closed a committed timer receipt.");
         var boundAfterWrong = await Settle(Operation, 1, wrongReceipt);
-        check((long)boundAfterWrong["experience"]! == 123 && Amount(boundAfterWrong, Medals) == 0,
+        check((long)boundAfterWrong["experience"]! == missionBaseXp + 123 && Amount(boundAfterWrong, Medals) == 0,
             "An unrelated End removed the validated receipt or replayed the operation award.");
 
         await Lobby(1, eradicate);
@@ -257,7 +258,7 @@ static class MissionSelectionTests
             check(Timer() == $"2:active:{op}:0:3:{level}:390605646:{Guid.Parse(id):N}",
                 $"The countdown scope change suppressed D{level} extraction identity.");
             var result = await Settle(op, 0, id, difficulty: level);
-            check((long)result["experience"]! == xp && Timer() == "2:closed" && Phase() == "closed",
+            check((long)result["experience"]! == MissionService.Rewards.Experience(level, true, 0) + xp && Timer() == "2:closed" && Phase() == "closed",
                 $"The countdown scope change affected D{level} automatic rewards or extraction settlement.");
         }
 

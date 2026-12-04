@@ -35,12 +35,14 @@ void AddField(catalog::Catalog& catalogue, catalog::Object& page, catalog::Part&
     row.category = type ? MISSION : OPERATION;
     row.target = target;
     row.key = field.key;
-    row.label = field.label;
+    const bool objectiveXp = type && std::strcmp(field.key, "xp") == 0;
+    row.label = objectiveXp ? "Objective XP" : field.label;
     row.type = HF_TYPE_U32;
     row.hasMin = true;
     row.applies = "debrief";
     row.note = type ? "Exact reward on success. Leave blank for the stock amount."
                     : "Paid once on completion. Leave blank for no separate reward.";
+    if (objectiveXp) row.note = "Total objective XP on success. Base mission XP is unchanged. Leave blank for stock.";
     row.link = row.category + '\t' + target + '\t' + row.key;
     part.rows.push_back(&row);
     page.rows.push_back(&row);
@@ -86,7 +88,7 @@ void AddPage(catalog::Catalog& catalogue, uint32_t faction, uint32_t type, const
     page->name = title;
     page->id = page->category + "/" + std::to_string(type);
     page->subtitle = kFactions[faction];
-    page->detail = type ? "Exact mission rewards for this faction and mission type. Blank uses stock."
+    page->detail = type ? "Mission rewards for this faction and mission type. Blank uses stock."
                         : "Separate local rewards paid once when all missions in the operation are won.";
     for (uint32_t level : levels) AddLevel(catalogue, *page, faction, type, level, sandboxTimers, launchTimeLimitSupported);
     catalogue.objects.push_back(std::move(page));

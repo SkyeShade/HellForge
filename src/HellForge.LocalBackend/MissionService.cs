@@ -207,8 +207,8 @@ public sealed class MissionService
         }
         var row = mission != null && ResolveMissionType?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is uint title and not 0
                 ? rules.Mission(mission.Operation.Faction, title, difficulty) : default;
-        var experience = (success ? MissionRewardRules.Number(row, "xp") : null) is uint xp
-            ? xp : Rewards.Experience(difficulty, success, CountSucceededObjectives(body));
+        var objectiveXp = success ? MissionRewardRules.Number(row, "xp") : null;
+        var experience = Rewards.Experience(difficulty, success, CountSucceededObjectives(body), objectiveXp);
         var operationExperience = 0L;
         var looted = SumItems(body, "lootedItems");
         var heavy = SumItems(body, "heavyLootedItems");
@@ -338,10 +338,11 @@ public sealed class MissionService
 
     public static class Rewards
     {
-        public static long Experience(int difficulty, bool success, int objectives)
+        public static long Experience(int difficulty, bool success, int objectives, uint? objectiveXp = null)
         {
             var base_ = DifficultyExperience[Math.Clamp(difficulty, 0, DifficultyExperience.Length - 1)];
-            return Math.Min(uint.MaxValue, (success ? base_ : base_ / 2) + 50L * Math.Clamp(objectives, 0, 20));
+            var objectiveReward = success && objectiveXp is uint configured ? configured : 50L * Math.Clamp(objectives, 0, 20);
+            return Math.Min(uint.MaxValue, (success ? base_ : base_ / 2) + objectiveReward);
         }
 
         // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,

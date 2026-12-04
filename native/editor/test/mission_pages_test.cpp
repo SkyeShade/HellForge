@@ -42,6 +42,9 @@ static void ScopePages()
     assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:7", "forge_credits"));
     assert(Field(catalogue, "mod:mission-stats", "3:2400000001:9", "xp")->target == "3:2400000001:9");
     assert(Field(catalogue, "mod:mission-stats", "4:251:11", "xp")->target == "4:251:11");
+    const auto* objectiveXp = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "xp");
+    assert(objectiveXp->label == "Objective XP" && objectiveXp->note.find("Base mission XP is unchanged") != std::string::npos);
+    assert(Field(catalogue, "mod:operation-stats", "3:5", "xp")->label == "XP");
     assert(Field(catalogue, "mod:operation-stats", "3:5", "forge_credits")->object->name == "Operation completion");
     assert(!catalogue.Entry("mod:operation-stats", "3:2400000001:5", "forge_credits"));
     for (const auto* key : {"xp", "medals", "requisition", "forge_credits", "common_samples", "rare_samples", "super_samples"})
