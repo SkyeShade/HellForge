@@ -19,6 +19,10 @@ On `dev`, since 0.5.0-beta.
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
   other planet. The HellForge war and the live war stay as their servers send them.
+- **Mods can add boosters (SDK 21).** `add_booster` puts a booster of the mod's own in the loadout's booster picker,
+  with its own name, description and icon. Its effect is the mod's code (`booster_active` says when the mission has it)
+  or its base booster's. All mods share 10 boosters. `examples/mods/booster-example` adds two
+  ([boosters](docs/modding/content.md#boosters)).
 - **The launcher can show other languages (#603).** Settings > LAUNCHER LANGUAGE picks one, or Auto follows Windows'
   display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
   ([launcher-translations.md](docs/launcher-translations.md)).

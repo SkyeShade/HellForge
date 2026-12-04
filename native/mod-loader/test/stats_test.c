@@ -5065,6 +5065,7 @@ static void FieldWatchCapFixture(void)
 #include "stratagem_cap_test.c" /* after live_content_test.c (ContentGame, ContentMod) */
 #include "paid_guard_test.c" /* after live_content_test.c: its fake catalogue */
 #include "explosions_test.c"
+#include "boosters_test.c"
 #include "beam_arc_test.c"
 
 /* Mods' content in stats lines: a row past the game's in the moved tables, by number and by the name the mod added it
@@ -5209,6 +5210,7 @@ int main(int argc, char** argv)
     StratagemCapFixture();
     ExplosionsFixture();
     ExplosionsWidthFixture();
+    BoostersFixture();
     ExplosionCoverFixture();
     BeamArcFixture();
     ContentWeaponsFixture();
