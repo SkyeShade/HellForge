@@ -412,6 +412,11 @@ sealed partial class PlaySession
                 };
                 if (back.Skipped + environment.Skipped > 0)
                     Say($"{back.Skipped + environment.Skipped} file(s) the game wrote were not copied back (links, or over the size limit).");
+                // Leave the cache in failed or interrupted runs; it may be the only copy of what the game wrote.
+                if (OperatingSystem.IsWindows() && (string?)result["status"] == "observed" &&
+                    (string?)result["gameExitCode"] == "0x00000000" &&
+                    SandboxShaderCache.RemoveRedundantCopy(install, run, back, environment) is { } bytes)
+                    result["sandboxShaderCacheDiscardedBytes"] = bytes;
             });
         if (options.Sandbox && (bool?)result["jobEmpty"] == true)
             Try("sandboxStatsError", () =>
