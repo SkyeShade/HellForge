@@ -1,6 +1,7 @@
 /* The editor's window (app_internal.h): the header, BROWSE's panes, the status bar and the footer. */
 #include <algorithm>
 #include "app_internal.h"
+#include "provider_apply_scope.h"
 #include "icons.h"
 
 namespace editorapp
@@ -324,7 +325,9 @@ static void DrawHeaderItem(const Item& item, const Area& at, bool selected, bool
     float indent = FX_LABEL + item.depth * INDENT;
     HeaderBackground(item, at, selected, focused, hovered);
     Arrow(x + indent, cy, item.open, GOLD);
-    float mx = DrawMarks(RowsMarks(item.rows), x + lw - 14, cy, 28);
+    Marks marks = RowsMarks(item.rows);
+    marks.mod |= item.providerFields;
+    float mx = DrawMarks(marks, x + lw - 14, cy, 28);
     float right = mx < x + lw - 14 ? mx - 8 : x + lw - 18, reserve = x + lw - right;
     if (item.depth == 0)
     {
@@ -413,6 +416,54 @@ static float DrawDifficultyBadge(const Row* row, float x, float lx, float cy, fl
     return lx + bw + 8;
 }
 
+/* Use the same default column, value box and tick glyph as an ordinary weapon field. */
+static void DrawProviderRow(const Item& item, const Area& at, float lx, bool selected)
+{
+    auto face = ProviderDisplay(item.provider);
+    if (!face) return;
+    const float cy = at.y + at.h / 2, bx = at.x + FX_BOX;
+    const std::string label = item.prefix.empty() ? face->label : item.prefix + " | " + face->label;
+    g_cv.Text(label, at.x + lx, cy, Raw(T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, FX_DEFAULT_RIGHT - 96 - lx)));
+    g_cv.Text(face->base, at.x + FX_DEFAULT_RIGHT, cy, Raw(T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 84)));
+    ImU32 edge = face->editing ? BOX_FOCUS : face->staged ? PENDING : BOX_EDGE;
+    ImU32 ink = face->staged ? PENDING : face->editable ? MOD : FAINT;
+    if (face->tick)
+    {
+        RowView toggle;
+        toggle.has = true;
+        toggle.value = *face->tick;
+        DrawToggle(toggle, at, edge, ink);
+    }
+    else
+    {
+        g_cv.Rect(bx, at.y + 4, FX_BOX_W, at.h - 8, BOX, 3);
+        g_cv.Frame(bx, at.y + 4, FX_BOX_W, at.h - 8, edge, 4);
+        g_cv.Text(face->value, bx + FX_BOX_W - 10, cy, Raw(T(SZ_LABEL, ink, ui::BODY, ui::RIGHT, FX_BOX_W - 16)));
+    }
+    if (!face->unit.empty()) g_cv.Text(face->unit, at.x + FX_UNIT, cy, Raw(T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, 56)));
+    Chip(face->state, at.x + at.w + FX_BADGE_RIGHT, cy, ink, LINE, true);
+}
+
+static bool DrawNonNativeItem(const Item& item, const Area& at, float lx, bool selected)
+{
+    if (item.row) return false;
+    if (item.provider) DrawProviderRow(item, at, lx, selected);
+    else g_cv.Text(item.note, at.x + lx, at.y + at.h / 2,
+        T(SZ_SMALL, item.detail ? FAINT : PENDING, ui::BODY, ui::LEFT, at.w - lx - 24));
+    return true;
+}
+
+static void ReadNativeProvider(const Item& item, RowView& value, bool& blocked)
+{
+    if (!item.provider || !item.row) return;
+    const auto scoped = ProviderNativeValue(item.row, item.provider);
+    const auto face = ProviderDisplay(item.provider);
+    value.has = scoped.has_value();
+    if (scoped) value.value = *scoped;
+    if (face) value.source = face->staged ? STAGED : MODDED;
+    blocked |= !face || !face->editable;
+}
+
 /* A field's row (or a note): its label, default, value box, unit and badge. */
 static void DrawRowItem(const Item& item, const Area& at, bool selected, bool focused, bool hovered)
 {
@@ -421,10 +472,11 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     if (selected) { g_cv.Rect(x + 6, y + 1, lw - 12, rowH - 2, focused ? SELECT : GOLD_WASH, 2); g_cv.Rect(x + 6, y + 1, 3, rowH - 2, focused ? GOLD : GOLD_DIM, 3); }
     else if (hovered) g_cv.Rect(x + 6, y + 1, lw - 12, rowH - 2, HOVER, 2);
     float lx = FX_LABEL + (item.depth > 0 ? (item.depth + 1) * INDENT : 0);
-    if (row == nullptr) { g_cv.Text(item.note, x + lx, cy, T(SZ_SMALL, item.detail ? FAINT : PENDING, ui::BODY, ui::LEFT, lw - lx - 24)); return; }
+    if (DrawNonNativeItem(item, at, lx, selected)) return;
     lx = DrawDifficultyBadge(row, x, lx, cy, rowH);
     bool locked = !LockOf(row).empty(), blocked = !SlotBlock(row).empty();
     RowView v = ViewOf(row);
+    ReadNativeProvider(item, v, blocked);
     std::string def = v.hasBase ? Format(row, v.base) : "\xE2\x80\x94";
     float dw = std::min(84.0f, g_cv.Measure(def, SZ_SMALL));
     float labelMax = FX_DEFAULT_RIGHT - std::max(dw, 24.0f) - 12 - lx;
@@ -454,7 +506,9 @@ void DrawFields(float y0, float h)
     int edited = 0;
     /* staged or saved (ViewOf's STAGED or EDITED), without its live value: an enemy's 300 fields every frame */
     for (const Row* row : object->rows) { double saved; if ((!Locked() && PendingOf(row)) || Saved(row, &saved)) edited++; }
-    std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(object->rows.size()) + " fields" +
+    int fieldCount;
+    auto items = Items(object, &fieldCount);
+    std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(fieldCount) + " fields" +
         (edited > 0 ? "   " + std::to_string(edited) + " edited" : "");
     g_cv.Text(sub, hx, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, w - 40 - (hx - x0)));
     float hy = y0 + 66;
@@ -463,7 +517,6 @@ void DrawFields(float y0, float h)
     g_cv.Text("DEFAULT", x0 + FX_DEFAULT_RIGHT, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
     g_cv.Text("VALUE", x0 + FX_BOX + FX_BOX_W - 8, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
     g_cv.Text("SOURCE", x0 + w + FX_BADGE_RIGHT, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
-    auto items = Items(object);
     g_field = std::clamp(g_field, 0, std::max(0, (int)items.size() - 1));
     bool focused = g_focus == FIELDS;
     float ly = hy + 24, rh = ROW_H;
@@ -473,12 +526,17 @@ void DrawFields(float y0, float h)
         g_field = i;
         g_focus = FIELDS;
         if (items[i].header) { Toggle(items[i].key); return; }
-        if (items[i].row == nullptr) return;
+        if (items[i].row == nullptr && !items[i].provider) return;
         float ux, uy;
         g_cv.ToUnits(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y, &ux, &uy);
-        if (ux >= x0 + FX_BOX && ux <= x0 + FX_BOX + FX_BOX_W) BeginEdit(items[i].row, "", true);
+        if (ux < x0 + FX_BOX || ux > x0 + FX_BOX + FX_BOX_W) return;
+        if (items[i].row) BeginEdit(items[i].row, "", true, items[i].provider);
+        else StartProviderEdit(items[i].provider);
     };
-    o.rightClick = [&](int i) { if (!items[i].header && items[i].row) Revert(items[i].row); };
+    o.rightClick = [&](int i) {
+        if (items[i].provider) DiscardProviderEdit(items[i].provider);
+        else if (!items[i].header && items[i].row) Revert(items[i].row);
+    };
     o.draw = [&](int i, float x, float y, float lw, float rowH, bool hovered) {
         const Item& item = items[i];
         if (item.header) DrawHeaderItem(item, {x, y, lw, rowH}, i == g_field, focused, hovered);
@@ -609,6 +667,17 @@ static const char* ViewHint()
         "Settings are saved with the editor and apply at once.";
 }
 
+static bool ProviderStatus(float cy, float width)
+{
+    if (g_view != BROWSE || g_focus != FIELDS) return false;
+    const auto& items = Items(Current());
+    if (g_field < 0 || g_field >= (int)items.size() || !items[g_field].provider) return false;
+    const auto face = ProviderDisplay(items[g_field].provider);
+    if (!face) return false;
+    g_cv.Text(face->detail, 18, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, width)));
+    return true;
+}
+
 void DrawStatus(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, HEADER, 1);
@@ -618,6 +687,7 @@ void DrawStatus(float y, float h)
     if (g_toast.on) g_cv.Text(g_toast.text, PANEL_W - 18, cy, T(SZ_SMALL, g_toast.colour, ui::BODY, ui::RIGHT, 520));
     float maxw = g_toast.on ? PANEL_W - 580 : PANEL_W - 40;
     if (!g_catalogOk) { g_cv.Text("The editor's catalogue could not be read: " + g_catalogError, 18, cy, T(SZ_SMALL, ERROR_, ui::BODY, ui::LEFT, maxw)); return; }
+    if (ProviderStatus(cy, maxw)) return;
     if (g_view == BROWSE) { StatusBrowse(cy, maxw); return; }
     g_cv.Text(ViewHint(), 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
 }
@@ -643,8 +713,11 @@ void DrawFooter(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, FOOTER, 1);
     g_cv.Rect(0, y, PANEL_W, 1, LINE_STRONG, 2);
+    if (DrawProviderFooter({0, y, PANEL_W, h})) return;
+    const bool modDrafts = ProviderDraftsPending();
     bool closes;
     const char* hint = FooterHint(&closes);
+    if (modDrafts && !g_edit.on && !g_search.active) hint = "F9 applies stock edits only. Mod group drafts stay staged.";
     TextOpts hintOpts = T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 560);
     if (closes) g_cv.Text(Named("{1} close", {KeyName(ToggleKey())}) + "   " + Translated(hint), 18, y + h / 2, Raw(hintOpts));
     else g_cv.Text(hint, 18, y + h / 2, hintOpts);
@@ -657,6 +730,6 @@ void DrawFooter(float y, float h)
     bw = 110; bx -= bw + 10;
     if (Button("DISCARD", {bx, by, bw, bh}, pending > 0 && !Locked() ? NORMAL : DISABLED, ui::Id("discard"))) Discard();
     bw = 150; bx -= bw + 10;
-    if (Button(pending > 0 ? "APPLY  " + std::to_string(pending) : "APPLY", {bx, by, bw, bh}, pending > 0 && !Locked() ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
+    if (Button(provider::ApplyLabel(false, pending, modDrafts), {bx, by, bw, bh}, pending > 0 && !Locked() ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
 }
 } // namespace editorapp

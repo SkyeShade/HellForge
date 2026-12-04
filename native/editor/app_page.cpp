@@ -71,18 +71,20 @@ Object* Current()
 
 static bool IsOpen(const std::string& key) { return g_open.count(key) != 0; }
 
-static std::vector<Item> ItemsNow(const Object* object);
-const std::vector<Item>& Items(const Object* object)
+static std::vector<Item> ItemsNow(const Object* object, int& fieldCount);
+const std::vector<Item>& Items(const Object* object, int* fieldCount)
 {
     static const Object* cachedFor;
     static unsigned frame, version, layout, stats;
     static std::vector<Item> cached;
+    static int cachedFieldCount;
     unsigned now = localstats::Version();
     if (cachedFor != object || frame != g_frame || version != g_markVersion || layout != g_layoutVersion || stats != now)
     {
-        cached = ItemsNow(object);
+        cached = ItemsNow(object, cachedFieldCount);
         cachedFor = object; frame = g_frame; version = g_markVersion; layout = g_layoutVersion; stats = now;
     }
+    if (fieldCount) *fieldCount = cachedFieldCount;
     return cached;
 }
 
@@ -121,7 +123,7 @@ static const std::vector<std::pair<std::string, std::vector<const Row*>>>& Weapo
 static void AddNote(std::vector<Item>& items, const std::string& text, int depth) { Item it; it.note = text; it.depth = depth; items.push_back(it); }
 
 /* a row a reference locks is hidden, unless it holds a change of its own (then it shows, LOCKED) */
-static bool Hidden(const Row* r) { double held; return !LockOf(r).empty() && !PendingOf(r) && !Saved(r, &held); }
+bool Hidden(const Row* r) { double held; return !LockOf(r).empty() && !PendingOf(r) && !Saved(r, &held); }
 
 /* The rows of other pages on a settings record's fields (component, ref, offsets), where the catalogue has them, at a
  * depth under a prefix; how many. */
@@ -148,7 +150,9 @@ static void AddDonorViews(std::vector<Item>& items, const Row* r, int depth, dou
     std::string donor = "Donor " + RefLabel(r, value);
     int shown = AddViews(items, depth, donor, "ProjectileSettings", (uint64_t)value, {32, 36, 40, 44, 28, 52, 56, 64, 160, 176, 180, 184, 144, 156});
     double hurt;
-    if (ReadSetting("ProjectileSettings", (uint64_t)value, 60, HF_TYPE_U32, &hurt) && hurt != 0)
+    if (g_catalog.Setting("ProjectileDamage", (uint64_t)value, 4))
+        shown += AddViews(items, depth, donor, "ProjectileDamage", (uint64_t)value, {4, 8, 12, 16, 20, 24, 28, 32, 36, 44, 52, 60, 68});
+    else if (ReadSetting("ProjectileSettings", (uint64_t)value, 60, HF_TYPE_U32, &hurt) && hurt != 0)
         shown += AddViews(items, depth, donor, "DamageInfo", (uint64_t)hurt, {4, 8, 12, 16, 20, 24, 28, 32, 36, 44, 52, 60, 68});
     if (shown == 0) AddNote(items, donor + ": no item of the editor shows its round", depth);
 }
@@ -225,20 +229,22 @@ static void AddPart(std::vector<Item>& items, const catalog::Part& p)
     if (s.open) for (const Row* r : p.rows) AddRow(items, r, 2, "");
 }
 
-static void AddCategory(std::vector<Item>& items, const catalog::Category& c)
+static void AddCategory(std::vector<Item>& items, const catalog::Category& c, std::vector<Item> fields)
 {
     Item h;
-    h.header = h.category = true; h.title = c.title; h.key = c.key; h.open = IsOpen(c.key); h.count = c.Count(); h.parts = (int)c.parts.size();
+    h.header = h.category = true; h.title = c.title; h.key = c.key; h.open = IsOpen(c.key); h.count = c.Count() + (int)fields.size(); h.parts = (int)c.parts.size();
     for (auto& p : c.parts) h.rows.insert(h.rows.end(), p.rows.begin(), p.rows.end());
     items.push_back(h);
     if (!h.open) return;
-    if (c.flat) { for (const Row* r : c.parts[0].rows) AddRow(items, r, 1, ""); return; }
-    for (auto& p : c.parts) AddPart(items, p);
+    if (c.flat) for (const Row* r : c.parts[0].rows) AddRow(items, r, 1, "");
+    else for (auto& p : c.parts) AddPart(items, p);
+    for (auto& field : fields) items.push_back(std::move(field));
 }
 
-static std::vector<Item> ItemsNow(const Object* object)
+static std::vector<Item> ItemsNow(const Object* object, int& fieldCount)
 {
     std::vector<Item> items;
+    fieldCount = object ? (int)object->rows.size() : 0;
     if (object == nullptr) return items;
     if (!object->detail.empty())
     {
@@ -255,10 +261,23 @@ static std::vector<Item> ItemsNow(const Object* object)
     }
     for (auto& c : object->page)
     {
-        if (c.plain) { AddRow(items, c.parts[0].rows[0], 0, c.prefix); continue; }
+        if (c.plain)
+        {
+            AddRow(items, c.parts[0].rows[0], 0, c.prefix);
+            auto fields = WeaponProviderItems(*object, c.key, 0);
+            fieldCount += (int)fields.size();
+            for (auto& field : fields) items.push_back(std::move(field));
+            continue;
+        }
         if (const Row::Option* swapped = SwappedWeapon(c)) AddSwappedCategory(items, c, swapped);
-        else AddCategory(items, c);
+        else
+        {
+            auto fields = WeaponProviderItems(*object, c.key, 1);
+            fieldCount += (int)fields.size();
+            AddCategory(items, c, std::move(fields));
+        }
     }
+    fieldCount += ApplyProviderAuthorLayout(*object, items);
     return items;
 }
 
@@ -303,6 +322,10 @@ void SetPageOpen(const Object* object, bool open)
     g_layoutVersion++;
     Item focused = g_field < (int)before.size() ? before[g_field] : Item{};
     for (auto& c : object->page) if (!c.plain) SetCategoryOpen(c, open);
+    std::vector<Item> unused;
+    std::vector<std::string> authorHeaders;
+    ApplyProviderAuthorLayout(*object, unused, &authorHeaders);
+    for (const auto& header : authorHeaders) SetOpen(header, open);
     SaveSettings();
     auto after = Items(object);
     g_field = FocusAfter(after, focused);
@@ -316,7 +339,10 @@ bool PageOpen(const Object* object)
         if (c.plain) continue;
         if (IsOpen(c.key)) return true;
     }
-    return false;
+    std::vector<Item> unused;
+    std::vector<std::string> authorHeaders;
+    ApplyProviderAuthorLayout(*object, unused, &authorHeaders);
+    return std::any_of(authorHeaders.begin(), authorHeaders.end(), IsOpen);
 }
 
 std::string RowLabel(const Item& item, float max)
@@ -438,6 +464,19 @@ bool GotoObject(const Object* object)
     return false;
 }
 
+void FocusRevealedField(int index)
+{
+    g_field = index;
+    g_scroll["fields"] = std::max(0, index - 5);
+    g_seen.erase("fields");
+}
+
+void FocusNativeRow(const Row* row)
+{
+    const auto& items = Items(row->object);
+    for (int i = 0; i < (int)items.size(); i++) if (items[i].row == row) FocusRevealedField(i);
+}
+
 /* Opens a field in BROWSE: its object, the headers holding it opened, the row selected and scrolled into view. */
 void Reveal(const Row* row)
 {
@@ -445,10 +484,11 @@ void Reveal(const Row* row)
     for (auto& c : row->object->page)
         for (auto& p : c.parts)
             if (std::find(p.rows.begin(), p.rows.end(), row) != p.rows.end()) { Toggle(c.key, 1); Toggle(p.key, 1); }
-    auto items = Items(row->object);
-    for (int i = 0; i < (int)items.size(); i++) if (items[i].row == row) { g_field = i; g_scroll["fields"] = std::max(0, i - 5); g_seen.erase("fields"); }
+    if (const auto header = ProviderAuthorHeader(row); !header.empty()) Toggle(header, 1);
+    FocusNativeRow(row);
     g_view = BROWSE;
     g_focus = FIELDS;
+    RememberNativeReveal(row); /* The next provider refresh can put the same row in another part. */
 }
 
 /* ---- search (SEARCH: every object, by name and group; a word of four letters or more also names a category) ---- */
