@@ -323,7 +323,7 @@ public sealed class HellForgeWar : IServedWar, IAsyncDisposable
             End(mission, false, "abandoned");
     }
 
-    static HashSet<long> AbandonedOperations(JsonElement body)
+    internal static HashSet<long> AbandonedOperations(JsonElement body)
     {
         var abandoned = new HashSet<long>();
         if (body.ValueKind != JsonValueKind.Object) return abandoned;
