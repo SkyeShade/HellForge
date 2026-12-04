@@ -30,6 +30,8 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
+  other items' settings.
 
 ### Changed
 

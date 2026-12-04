@@ -10,6 +10,8 @@
 static int g_failures;
 static void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "  ok  " : "  FAIL", what); if (!ok) g_failures++; }
 
+#include "item_preset_store_fixture.h"
+
 static std::string Read(const std::string& path)
 {
     std::string text;
@@ -37,6 +39,7 @@ int main()
     GetTempPathA(sizeof temp, temp);
     std::string mods = std::string(temp) + "hellforge-local-stats-test-" + std::to_string(GetCurrentProcessId());
     CreateDirectoryA(mods.c_str(), NULL);
+    ItemPresetFixture(hfjson::Wide(mods) + L"\\presets");
     std::string folder = mods + "\\zz.local.stats", stats = folder + "\\hellforge-stats.json", manifest = folder + "\\hellforge-mod.json";
     std::string error;
 
