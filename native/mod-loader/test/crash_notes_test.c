@@ -1,7 +1,8 @@
 /* The crash note (crash_notes.c): every fatal code it watches is noted, at most four times per code, so one code's
  * faults leave the others theirs; an access violation says what it read, the other codes say nothing of an access; a
  * stack overflow is written by the crash worker, for the crashed thread; a code it does not watch is left alone. The
- * first noted fault leaves the small dump (crash-<pid>.dmp, written by the worker), the only one of the session.
+ * first noted fault leaves the small dump (crash-<pid>.dmp, written by the worker), the only one of the session. A Lua
+ * error (LuaJIT's 0xE24C4A00 + status) is noted eight times with its status, and the fail-fast note repeats the last.
  * Included by stats_test.c. */
 
 /* How often `needle` occurs in text. */
@@ -73,6 +74,10 @@ static void CrashNotesFixture(void)
     CrashRaise(&info, EXCEPTION_ILLEGAL_INSTRUCTION, 1);
     CrashRaise(&info, 0xE06D7363, 1);                      /* a C++ exception: not a crash yet */
     CrashRaise(&info, EXCEPTION_STACK_OVERFLOW, 1);        /* through the worker */
+    CrashRaise(&info, LUA_ERROR_CODE + 2, 9);               /* Lua errors: the first eight noted, the last kept */
+    CrashRaise(&info, LUA_ERROR_CODE + 4, 1);
+    static uintptr_t frames[512];
+    FailFastNote((uintptr_t)frames, (uintptr_t)GetModuleHandleW(NULL) + 0x10); /* repeats the last Lua error */
 
     static char text[64 * 1024];
     CrashLogText(path, text, sizeof text);
@@ -82,6 +87,15 @@ static void CrashNotesFixture(void)
     assert(CrashCount(text, "crash: c0000374 ") == 1 && CrashCount(text, "crash: c0000094 ") == 1 && CrashCount(text, "crash: c000001d ") == 1);
     assert(CrashCount(text, "crash: c00000fd ") == 1 && CrashCount(text, thread) == 8 && CrashCount(text, "(0x1234); rax 0 ") == 4);
     assert(CrashCount(text, "e06d7363") == 0 && CrashCount(text, "crash: by module: at no module") == 8);
+    char lua[160];
+    snprintf(lua, sizeof lua, "raised: no message (a runtime error, thread %lu); stack:; outside the game: none", GetCurrentThreadId());
+    assert(CrashCount(text, "crash: Lua error e24c4a02 ") == 8 && CrashCount(text, lua) == 8 && CrashCount(text, "e24c4a04") == 0);
+    snprintf(lua, sizeof lua, "crash: the last Lua error raised before it: no message (out of memory, thread %lu)", GetCurrentThreadId());
+    assert(CrashCount(text, lua) == 1 && CrashCount(text, "WwiseFlowCallbacks") == 0 && g_luaErrors == 10);
+    assert(strstr(text, lua) > strstr(text, "crash: fail-fast about to end the game"));
+    uintptr_t initLevel[3] = {0, 0x7000 + CRASH_FLOW_CALLBACKS_RETURN, 0};           /* InitLevel's return on the stack */
+    assert(LuaErrorAtFlowCallbacks(initLevel, 3, 0x7000) && !LuaErrorAtFlowCallbacks(initLevel, 3, 0x8000));
+    assert(!LuaErrorAtFlowCallbacks(initLevel, 3, 0) && GameLuaState(0) == 0 && !strcmp(LuaStatusName(LUA_ERROR_CODE + 9), "an unknown status"));
     char dumped[64];
     snprintf(dumped, sizeof dumped, "crash dump: small dump written (thread %lu, ", GetCurrentThreadId());
     assert(CrashCount(text, dumped) == 1 && CrashCount(text, "crash dump:") == 1 && g_crashWorkerReady);
@@ -99,6 +113,8 @@ static void CrashNotesFixture(void)
     RemoveDirectoryW(folder);
     memset((void*)g_crashNoted, 0, sizeof g_crashNoted);
     g_crashDumped = 0;
+    g_luaErrors = 0;
     puts("PASS crash notes: access violations, illegal instructions, heap corruption, stack overflow (by the worker) and "
-        "divide by zero, four of each code; the small dump of the first, by the worker");
+        "divide by zero, four of each code; the small dump of the first, by the worker; Lua errors, eight noted, the last "
+        "repeated by the fail-fast note");
 }

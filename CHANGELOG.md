@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
+  closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
+  gets the key you pick (#592).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -24,8 +27,16 @@ On `dev`, since 0.5.0-beta.
   display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
   ([launcher-translations.md](docs/launcher-translations.md)).
 
+- **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
+  `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
+  Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+
 ### Changed
 
+- **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
+  The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
+  setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
+  them. The launcher's log lists what it removed (#593).
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
   on or off on the MODS tab of the escape menu, and it comes on. Vanilla Plus's three fixes are three of them. An update
   moves the old Vanilla Plus, and any Megapack copy you added yourself, to `mods-retired`. Your Megapack settings stay.
@@ -46,6 +57,8 @@ On `dev`, since 0.5.0-beta.
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
+- **Windows Sandbox leaves less data after a normal quit (#586, #587).** Finished sessions no longer keep a second
+  copy of the verified shader cache. The next launch still reuses the saved copy.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
@@ -108,6 +121,40 @@ On `dev`, since 0.5.0-beta.
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
+- The crash note in `modloader.log` covers Lua errors too (`crash: Lua error e24c4a02 raised: "..."`), with the
+  message, the game addresses on the stack and the modules outside the game. One that no Lua call catches ends the
+  game. The game's log then says only `Unhandled exception: 3796650498 (0xe24c4a02)`. This happens at the first planet
+  hover when a Lua mod replaced the game's boot script and did not start it, and the note says so (#568, #581, #605).
+- **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
+  game's own skinned layout, so belts, straps and cables bend between joints as clips move them
+  ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before (#598).
+- **BC7 textures.** A data spec texture can be `"format": "bc7"`, the game's own format for a weapon's `base_data`.
+  It keeps a normal map about twice as close to the PNG as `bc3`, at a quarter of `rgba8`'s size
+  ([textures](docs/modding/textures.md#formats)) (#598).
+- **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
+  weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
+  ([data](docs/modding/data.md#edit)) (#598).
+- **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
+  Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
+  showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
+- **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
+  element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
+  and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
+- **Animation events and states by name.** `hf_fn_TriggerAnimationEvent` and `hf_fn_SetAnimationVariable` send an
+  entity's animation state machine an event or a variable, as the game's own code does, and both can be hooked.
+  `hf_global_AnimationManager` is the manager they use. Three more start one part of the way in or at a speed,
+  like the game's reloads. Seven unit calls reach a unit's state machine directly. They check for an event and send
+  one now, queued, or with a start and a speed. Others read each layer's state, switch a layer straight to a state,
+  or queue a variable ([SDK reference](docs/sdk-reference.md#functions)) (#572).
+- **First-person animations.** First person is a unit of its own with its own state machine, and
+  `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
+  sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+
+### For launcher developers
+
+- **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
+  is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
+  copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
 
 ## 0.5.0-beta (2026-11-18)
 

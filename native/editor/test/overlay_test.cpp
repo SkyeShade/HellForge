@@ -815,6 +815,41 @@ int main(int argc, char** argv)
         { puts("FAIL the projectile swap did not reach set_live with a donor"); failures++; }
         Key(window, VK_DELETE); frames(10);
         Key(window, VK_F9); frames(20);
+        /* the key that opens the editor (SETTINGS' fourth row): a click waits for a key and F7 becomes it, saved; closed,
+         * F8 no longer opens it and F7 does; RESET TO F8, right of the row, puts F8 back */
+        {
+            float unit = (float)height / 1080.0f, ox = (float)(int)(((float)width / unit - 1260) / 2 + 0.5f), oy = (1080 - 930) / 2.0f;
+            auto clickAt = [&](float x, float y) {
+                LPARAM where = MAKELPARAM((int)((ox + x) * unit), (int)((oy + y) * unit));
+                SendMessageW(window, WM_MOUSEMOVE, 0, where); frames(3);
+                SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, where); frames(2);
+                SendMessageW(window, WM_LBUTTONUP, 0, where); frames(4);
+            };
+            auto savedKey = [&]() {
+                char path[MAX_PATH], text[8192] = {};
+                snprintf(path, sizeof path, "%s\\editor-settings.json", g_folder);
+                if (FILE* file = fopen(path, "rb")) { fread(text, 1, sizeof text - 1, file); fclose(file); }
+                const char* at = strstr(text, "\"toggle_key\"");
+                return at && (at = strchr(at, ':')) ? (int)strtol(at + 1, NULL, 10) : -1;
+            };
+            float rowY = 58 + 64 + 3 * 34;
+            for (int i = 0; i < 6; i++) { Key(window, VK_F6); frames(2); } /* SEARCH, CHANGES, MODS, PRESETS, LOGS, SETTINGS */
+            clickAt(224, rowY);
+            Key(window, VK_F7); frames(6);
+            int rebound = savedKey(), opens = g_editorOpens;
+            if (argc > 2 && dot) { snprintf(dot, (size_t)(shot + sizeof shot - dot), "-togglekey.bmp"); Screenshot(shot, width, height); }
+            Key(window, VK_F7); frames(6); /* closed */
+            Key(window, VK_F8); frames(6);
+            bool f8Idle = g_editorOpens == opens;
+            Key(window, VK_F7); frames(6);
+            bool f7Opens = g_editorOpens == opens + 1;
+            clickAt(24 + 562 + 60, rowY);
+            int reset = savedKey();
+            printf("  toggle key: saved %d after F7 (118), F8 left it closed %s, F7 opened it %s, RESET saved %d (119)\n", rebound,
+                f8Idle ? "yes" : "NO", f7Opens ? "yes" : "NO", reset);
+            if (rebound != VK_F7 || !f8Idle || !f7Opens || reset != VK_F8) { puts("FAIL the editor's key did not change, take or reset"); failures++; }
+            Key(window, VK_F6); frames(2); /* BROWSE */
+        }
         /* a preset (HD2R Editor's format) imported from the PRESETS view (F6 x4): a number, unlimited uses, no impact
          * explosion and a status staged; an enemy (no HellForge row) skipped, a status no damage applies refused */
         {

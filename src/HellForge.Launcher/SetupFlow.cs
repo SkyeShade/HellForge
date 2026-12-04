@@ -916,7 +916,8 @@ public partial class MainWindow
     static Task<bool> NetworkBlockInPlace(InstallLayout install) => Task.FromResult(LinuxNetworkBlock.InPlace(install.Root));
 
     // The mods HellForge ships (BundledMods: the in-game editor, Hell Forge) are in mods/ from the start, not only once a
-    // session has run. In the background: the editor's catalogue takes a moment to write.
+    // session has run, and GameGuard's unused files go (GameGuardFiles), so a new version cleans up as soon as it starts.
+    // In the background: the editor's catalogue takes a moment to write.
     // PLAY waits for it: the session's own sync would write the same files.
     bool bundledSyncing;
 
@@ -930,9 +931,11 @@ public partial class MainWindow
             try { return BundledMods.Sync(install); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { return [error.Message]; }
         });
+        var gameGuard = await Task.Run(() => GameGuardFiles.Clean(install, SteamLocator.SteamRoot(install)));
         bundledSyncing = false;
         UpdateButton();
         foreach (var problem in problems) Append(problem, Orange);
+        foreach (var line in gameGuard) Append(line.Text, line.Problem ? Orange : Grey);
         if (ModsPage.IsVisible) RefreshMods();
     }
 
