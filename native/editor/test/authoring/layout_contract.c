@@ -3,9 +3,12 @@
 #include "native/mod-loader/test/provider_test.c"
 #undef main
 
+_Static_assert(offsetof(HfApi, provider_register) == offsetof(HfApi, booster_active) + sizeof(((HfApi*)0)->booster_active),
+    "The provider table must follow the stock SDK booster slots.");
+
 int main(void)
 {
-    const HfProviderLayoutApiV1* layouts = hellforge_provider_layout_api_v1();
+    const HfProviderLayoutApiV1* layouts = hellforge_provider_layout_api_v2();
     assert(layouts != NULL && layouts->core == &g_api && layouts->size >= sizeof *layouts);
     const HfProviderField field = {.size = sizeof field, .type = HF_PROVIDER_F64, .flags = HF_PROVIDER_EDITABLE,
         .key = "ratio", .title = "Ratio"};

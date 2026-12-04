@@ -226,10 +226,10 @@ static void EnumCases(void)
 
 int main(void)
 {
-    assert(!hellforge_provider_api_v1());
+    assert(!hellforge_provider_api_v2());
     g_api.provider_report = ApiProviderReport;
     g_api.size = sizeof g_api;
-    assert(hellforge_provider_api_v1() == &g_api);
+    assert(hellforge_provider_api_v2() == &g_api);
     g_owner.staging = 1;
     uint64_t gen = Register("profile");
     assert(gen && !Register("profile"));

@@ -3047,16 +3047,41 @@ HF_ASSERT_OFFSET(HfSprayWeapon, damage, 200);
 #define HfBoosterSettings_INFO "BoosterSettings", 25480438u
 typedef struct HfBoosterSettings
 {
-    uint8_t _unknown_00[4];
+    uint32_t id;                                 /* +0x00 The booster's id: its catalogue item (itemId = mixId, progressionCategory 5). Every lookup by id searches it; it must stay (unverified) [now?] */
     uint32_t granted_stratagem;                  /* +0x04 The stratagem type the booster grants (15 for Surplus EAT Allocation, else 0) (unverified) [now?] */
     float tuning;                                /* +0x08 The booster's tuning value, read where its effect applies (what it is depends on the booster: mappings/boosters.json) (unverified) [now?] */
-    uint8_t _unknown_0C[44];
+    uint8_t enabled;                             /* +0x0C 0 hides the booster from the loadout's picker (unverified) [now?] */
+    uint8_t _unknown_0D[3];
+    uint32_t title;                              /* +0x10 The text id of its name in the picker (unverified) [now?] */
+    uint32_t item_name;                          /* +0x14 The text id of its name where items are named (the catalogue's item lookups) (unverified) [now?] */
+    uint32_t description;                        /* +0x18 The text id of its description; number_format inserts its tuning (unverified) [now?] */
+    uint8_t _unknown_1C[4];
+    uint64_t icon;                               /* +0x20 Its icon: a sprite of the game's texture atlases (mappings/hud-icons.json), in the picker, the loadout and item cards (unverified) [now?] */
+    uint8_t _unknown_28[8];
+    uint32_t number_format;                      /* +0x30 How the description shows tuning: 0 not at all, 1 its bits as an integer, 2 a positive integer, 3 a percentage (x 100), 4 a whole number (unverified) [now?] */
+    uint32_t package;                            /* +0x34 The thin hash of a package the mission loads while a player holds the booster (0: none) (unverified) [now?] */
 } HfBoosterSettings;
 HF_ASSERT_SIZE(HfBoosterSettings, 56);
+HF_ASSERT_OFFSET(HfBoosterSettings, id, 0);
+#define HF_TYPE_BoosterSettings_id HF_TYPE_U32
 HF_ASSERT_OFFSET(HfBoosterSettings, granted_stratagem, 4);
 #define HF_TYPE_BoosterSettings_granted_stratagem HF_TYPE_U32
 HF_ASSERT_OFFSET(HfBoosterSettings, tuning, 8);
 #define HF_TYPE_BoosterSettings_tuning HF_TYPE_F32
+HF_ASSERT_OFFSET(HfBoosterSettings, enabled, 12);
+#define HF_TYPE_BoosterSettings_enabled HF_TYPE_U8
+HF_ASSERT_OFFSET(HfBoosterSettings, title, 16);
+#define HF_TYPE_BoosterSettings_title HF_TYPE_U32
+HF_ASSERT_OFFSET(HfBoosterSettings, item_name, 20);
+#define HF_TYPE_BoosterSettings_item_name HF_TYPE_U32
+HF_ASSERT_OFFSET(HfBoosterSettings, description, 24);
+#define HF_TYPE_BoosterSettings_description HF_TYPE_U32
+HF_ASSERT_OFFSET(HfBoosterSettings, icon, 32);
+#define HF_TYPE_BoosterSettings_icon HF_TYPE_U64
+HF_ASSERT_OFFSET(HfBoosterSettings, number_format, 48);
+#define HF_TYPE_BoosterSettings_number_format HF_TYPE_U32
+HF_ASSERT_OFFSET(HfBoosterSettings, package, 52);
+#define HF_TYPE_BoosterSettings_package HF_TYPE_U32
 
 /* PassiveModifier (16-byte table rows, found by id): an armor passive's bonus (id: passive * 16 + index; shared by every wearer) */
 #define HfPassiveModifier_INFO "PassiveModifier", 25480438u

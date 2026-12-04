@@ -2629,6 +2629,8 @@ static void RefsFixture(void)
     /* load_package: catalogue packages only */
     assert(ApiLoadPackage(mod, 0x1234) == 0);
     assert(ApiLoadPackage(mod, packageId) == HF_PACKAGE_RESIDENT);
+    /* the FRVs' call-in packages, which copies of an FRV load */
+    assert(CataloguePackage(0x149F685717737CAEull) && CataloguePackage(0x0BDF199F7AC14F43ull) && CataloguePackage(0x2CEE40DFBD0B174Dull));
 
     /* Co-op assets: this machine's own packages go to the session's backend ("packages"); the lobby's come back
      * ("preload") and are asked for as friends', which neither count as this machine's own nor take its last 64. */
@@ -5064,6 +5066,7 @@ static void FieldWatchCapFixture(void)
 #include "stratagem_cap_test.c" /* after live_content_test.c (ContentGame, ContentMod) */
 #include "paid_guard_test.c" /* after live_content_test.c: its fake catalogue */
 #include "explosions_test.c"
+#include "boosters_test.c"
 #include "beam_arc_test.c"
 
 /* Mods' content in stats lines: a row past the game's in the moved tables, by number and by the name the mod added it
@@ -5209,6 +5212,7 @@ int main(int argc, char** argv)
     StratagemCapFixture();
     ExplosionsFixture();
     ExplosionsWidthFixture();
+    BoostersFixture();
     ExplosionCoverFixture();
     BeamArcFixture();
     ContentWeaponsFixture();

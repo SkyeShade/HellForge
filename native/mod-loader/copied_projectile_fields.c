@@ -96,3 +96,14 @@ static void CopyFieldChanged(const FieldEdit* e, const uint8_t* bytes, int resto
     else CopyDamageSet(&p->damageEdit, e->field->offset, bits);
     CopyPublish(p);
 }
+
+static uintptr_t TableRowOf(const char* component, uint64_t id, int* ready);
+
+/* The table row lookup edits use; the native fixture replaces it. */
+static uintptr_t EditorTableRowOf(const char* component, uint64_t id, int* ready)
+{
+    *ready = 1;
+    if (!strcmp(component, kCopyDamage.name)) return CopyEditorRow(&kCopyDamage, id, ready);
+    if (!strcmp(component, kCopyLink.name)) return CopyEditorRow(&kCopyLink, id, ready);
+    return TableRowOf(component, id, ready);
+}

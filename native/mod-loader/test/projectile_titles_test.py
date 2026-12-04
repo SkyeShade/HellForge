@@ -15,6 +15,8 @@ def loader_functions():
     add = projectile[projectile.index("static const Projectile* ProjectileNamed"):projectile.index("static uintptr_t ApiProjectileRow")]
     content = fields[fields.index("static uint32_t ContentAt"):fields.index("/* Vanilla content of a kind by its catalog name")]
     return limits + decls + r"""
+/* The projectile fixture registers no boosters. */
+static int BoosterContent(uint32_t* index, uint32_t size, HfContent* c) { return 0; }
 static Projectile shadow;
 static HfMod* g_liveSetup;
 static int gone, tomb;

@@ -133,7 +133,7 @@ int FixtureStartLayout(unsigned extension)
 const HfProviderLayoutApiV1* FixtureLayouts(void)
 {
     g_api = *FixtureApi();
-    return hellforge_provider_layout_api_v1();
+    return hellforge_provider_layout_api_v2();
 }
 void FixturePump(void) { ProviderTick(); }
 void FixtureUnloadAuthor(void) { ProviderRetire(&g_owner); }

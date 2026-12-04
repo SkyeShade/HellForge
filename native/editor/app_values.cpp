@@ -26,6 +26,47 @@ static double ChoiceGet(const Row* row)
 bool ChoiceSaved(const Row* row) { return IsMount(row) ? Mounts().count(MountKey(row)) > 0 : !Locked() && g_choice[ChoiceIndex(row)] >= 0; }
 
 /* ---- settings (the editor's folder, editor-settings.json) ---- */
+/* The key that opens the window, and SETTINGS' wait for a new one: the window's thread reads and catches, the frame
+ * sets and saves. */
+static volatile LONG g_toggleKey = VK_F8, g_keyWanted, g_keyCaught;
+
+/* Any key the window's thread sees as a key press, but Escape (it cancels the wait) and the IME's stand-ins. */
+bool ToggleKeyAllowed(unsigned vk)
+{
+    return vk > VK_XBUTTON2 && vk < 0xFF && vk != VK_ESCAPE && vk != VK_PROCESSKEY && vk != VK_PACKET;
+}
+
+std::string KeyName(unsigned vk)
+{
+    if (vk >= VK_F1 && vk <= VK_F24) return "F" + std::to_string(vk - VK_F1 + 1);
+    UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX);
+    LONG l = (LONG)((scan & 0xFF) << 16);
+    bool extended = (scan & 0xFF00) != 0;
+    switch (vk) /* the keys the keyboard has twice: the name of the one off the number pad */
+    {
+    case VK_INSERT: case VK_DELETE: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+    case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN: case VK_DIVIDE: case VK_NUMLOCK: extended = true; break;
+    }
+    if (extended) l |= 1 << 24;
+    wchar_t name[64];
+    int n = (scan & 0xFF) != 0 ? GetKeyNameTextW(l, name, 64) : 0;
+    if (n <= 0)
+    {
+        char code[16];
+        snprintf(code, sizeof code, "KEY %02X", vk);
+        return code;
+    }
+    CharUpperBuffW(name, (DWORD)n);
+    return Narrow(std::wstring(name, (size_t)n));
+}
+
+unsigned ToggleKey() { return (unsigned)g_toggleKey; }
+void SetToggleKey(unsigned vk) { InterlockedExchange(&g_toggleKey, ToggleKeyAllowed(vk) ? (LONG)vk : VK_F8); }
+bool KeyWanted() { return g_keyWanted != 0; }
+void KeyPressed(unsigned vk) { InterlockedExchange(&g_keyCaught, (LONG)vk); InterlockedExchange(&g_keyWanted, 0); }
+void WaitForKey(bool on) { InterlockedExchange(&g_keyCaught, 0); InterlockedExchange(&g_keyWanted, on ? 1 : 0); }
+unsigned TakeCaughtKey() { return (unsigned)InterlockedExchange(&g_keyCaught, 0); }
+
 static std::wstring SettingsPath() { return hfjson::Wide(g_host.modFolder) + L"\\editor-settings.json"; }
 /* Sandboxed, the game cannot write into its mods folder: settings and exported presets go to the session's sandbox
  * folder, and HellForge puts them in place once the game is gone (SandboxStats.cs). */
@@ -43,6 +84,7 @@ void LoadSettings()
     g_soundsOn = root.GetBool("ui_sounds", true);
     g_language = root.GetString("language", "auto");
     g_logSource = (int)root.GetNumber("log_source", 0);
+    SetToggleKey((unsigned)root.GetNumber("toggle_key", VK_F8));
     float scale = (float)root.GetNumber("ui_scale", 1);
     for (float s : UI_SCALES) if (fabsf(s - scale) < 0.001f) g_uiScale = s;
     if (const hfjson::Value* open = root.Find("open"))
@@ -64,6 +106,7 @@ void SaveSettings()
     root.members.emplace_back("ui_sounds", hfjson::Value::MakeBool(g_soundsOn));
     root.members.emplace_back("language", hfjson::Value::MakeString(g_language));
     root.members.emplace_back("log_source", hfjson::Value::MakeNumber(g_logSource, true));
+    root.members.emplace_back("toggle_key", hfjson::Value::MakeNumber(ToggleKey(), true));
     hfjson::Value open;
     open.kind = hfjson::Value::Array;
     for (auto& key : g_open) open.items.push_back(hfjson::Value::MakeString(key));
