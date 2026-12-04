@@ -425,8 +425,14 @@ const MarkCache& Markers()
     };
     /* content a mod added (a custom stratagem): the mod's mark on it and its category, as on its fields */
     for (auto& o : g_catalog.objects)
-        if (o->id.rfind("mod/", 0) == 0) { g_marks.objects[o.get()].mod = true; g_marks.navs[o->category].mod = true; }
+        if (o->visible && o->id.rfind("mod/", 0) == 0) { g_marks.objects[o.get()].mod = true; g_marks.navs[o->category].mod = true; }
     MarkHolders();
+    for (const auto& entry : ProviderEntries())
+    {
+        const Object* object = entry.object;
+        g_marks.objects[object].mod = true;
+        g_marks.navs[object->category].mod = true;
+    }
     for (auto& e : g_errors) { g_marks.objects[e.first->object].error = true; g_marks.navs[e.first->object->category].error = true; }
     for (auto& p : g_pending) mark(p.first, 1);
     for (const Row* row : SavedRows()) mark(row, 2);
@@ -565,18 +571,41 @@ void PickerChoose(int i)
     Sound(sounds::CLICK);
 }
 
-void BeginEdit(const Row* row, const std::string& text, bool fresh)
+static void StartScalarInput(const Row* row, const std::string& text, bool fresh,
+    const std::optional<double>& value, const ProviderRow& provider, uint64_t revision)
+{
+    g_edit.on = true;
+    g_edit.row = row;
+    g_edit.provider = provider;
+    g_edit.providerRevision = revision;
+    g_edit.fresh = fresh && text.empty();
+    g_edit.buffer = !text.empty() ? text : value ? Format(row, *value) : "";
+}
+
+static void BeginProviderScalar(const Row* row, const std::string& text, bool fresh, const ProviderRow& provider)
+{
+    uint64_t revision = 0;
+    const auto scoped = ProviderNativeValue(row, provider, &revision);
+    if (!revision || (row->toggle && !scoped)) { Toast("This mod field is no longer available.", ERROR_); return; }
+    if (row->toggle)
+    {
+        StageProviderNative(row, provider, revision, *scoped != 0 ? 0 : 1);
+        Sound(sounds::CLICK);
+        return;
+    }
+    StartScalarInput(row, text, fresh, scoped, provider, revision);
+}
+
+void BeginEdit(const Row* row, const std::string& text, bool fresh, const ProviderRow& provider)
 {
     if (RefuseLocked()) return;
     std::string lock = LockOf(row), block = SlotBlock(row);
     if (!lock.empty() || !block.empty()) { Toast("Locked for now: " + (lock.empty() ? block : lock), ERROR_); return; }
+    if (provider) { BeginProviderScalar(row, text, fresh, provider); return; }
     if (row->toggle) { Stage(row, ViewOf(row).value != 0 ? 0 : 1); Sound(sounds::CLICK); return; }
     if (!row->choice.empty() || !row->pick.empty() || row->Valued()) { OpenPicker(row); return; }
     RowView v = ViewOf(row);
-    g_edit.on = true;
-    g_edit.row = row;
-    g_edit.fresh = fresh && text.empty();
-    g_edit.buffer = !text.empty() ? text : v.has ? Format(row, v.value) : "";
+    StartScalarInput(row, text, fresh, v.has ? std::optional<double>(v.value) : std::nullopt, {}, 0);
 }
 
 /* The direction at text[*i] (1 up, 2 right, 3 down, 4 left: a letter U R D L or an arrow, *i moved past it), or 0. */
@@ -669,6 +698,11 @@ void CommitEdit()
     std::string error;
     if (g_edit.buffer.empty()) return;
     if (!Parse(g_edit.row, g_edit.buffer, &v, &error)) { Toast(error, ERROR_); return; }
+    if (g_edit.provider)
+    {
+        if (!StageProviderNative(g_edit.row, g_edit.provider, g_edit.providerRevision, v)) Toast("This mod field cannot be edited now.", ERROR_);
+        return;
+    }
     Stage(g_edit.row, v);
 }
 
@@ -709,10 +743,17 @@ static double InRange(const Row* row, double next)
     return next;
 }
 
-void Nudge(const Row* row, int direction, bool shift, bool ctrl)
+void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderRow& provider)
 {
     if (!row->pick.empty() || !LockOf(row).empty() || !SlotBlock(row).empty()) return;
     RowView v = ViewOf(row);
+    if (provider)
+    {
+        uint64_t revision = 0;
+        if (const auto current = ProviderNativeValue(row, provider, &revision))
+            StageProviderNative(row, provider, revision, InRange(row, *current + direction * NudgeStep(row, *current, shift, ctrl)));
+        return;
+    }
     if (row->unlimited && NudgeUses(row, v.value, direction)) return;
     if (!row->choice.empty() || row->Valued()) { NudgeOption(row, v.value, direction); return; }
     if (!v.has) return;

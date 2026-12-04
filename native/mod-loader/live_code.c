@@ -451,6 +451,7 @@ static const char* CodeRemovable(const HfMod* mod, char* why, size_t size)
 static int CodeRemove(HfMod* mod, uint32_t reason)
 {
     InterlockedExchange(&mod->removing, 1);
+    ProviderRetire(mod);
     int failed = !g_liveOnGameThread(ForgetOnGameThread, mod);
     CallbacksForget(mod);
     OverlayForget(mod);
@@ -523,6 +524,7 @@ static void CodeReplay(HfMod* mod)
     g_liveSetup = mod;
     for (LONG i = 0; i < g_fireCount; i++) DeliverTo(g_fireOrder[i], mod);
     g_liveSetup = NULL;
+    ProviderActivate(mod);
     Note("%s: loaded while the game runs (%ld load event(s) delivered)", mod->id, (long)g_fireCount);
 }
 

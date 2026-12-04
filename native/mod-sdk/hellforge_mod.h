@@ -471,6 +471,7 @@ typedef struct HfProjectile
      * base's). */
     uint32_t impact_explosion;
     uint32_t expiry_explosion;
+    const char* title;      /* optional display title, UTF-8, up to 127 bytes; name remains the identity */
 } HfProjectile;
 
 /* A network field type: kind 1 is an integer of `bits` bits starting at `min` (range min .. min + 2^bits - 1). */
@@ -772,7 +773,7 @@ typedef struct HfContent
     const char* mod;        /* the id of the mod that added it, and that mod's folder (UTF-8) */
     const char* folder;
     const char* name;       /* its identity */
-    const char* title;      /* a stratagem's, entity's or weapon's name for players, or NULL for its base's */
+    const char* title;      /* player-facing title when supplied; a projectile's title does not replace its name */
     const char* icon;       /* a stratagem's icon resource name, or NULL for its base's */
     uint64_t editor_like;   /* a stratagem: the stratagem whose editor page it takes */
     const HfEditorEntity* editor_entities; /* a stratagem: the entities its page shows, ending in {0} */
@@ -1281,6 +1282,8 @@ typedef struct HfGenerationCapacity
     struct { uint32_t at, places; } regions[HF_GEN_REGIONS];
 } HfGenerationCapacity;
 
+#include "hellforge_provider.h"
+
 typedef struct HfApi
 {
     uint32_t version; /* HF_MOD_SDK_VERSION of the loader; functions are only ever added at the end. */
@@ -1725,6 +1728,7 @@ typedef struct HfApi
     /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
      * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
     int (*booster_active)(HfMod* mod, uint32_t booster);
+    HF_PROVIDER_API_FIELDS
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
@@ -1757,15 +1761,7 @@ static inline uint32_t hf_wwise_id(const char* name)
     return h;
 }
 
-/* set_live's flags. */
-#define HF_LIVE_SHARED 0x1u /* the target's record may be one other entities share */
-#define HF_LIVE_BASE 0x2u   /* with value NULL: back to the field's base (get_live), not just to the value from before
-                             * this mod's live edit: an editor removing a change it saved into Local Stats */
-
-
-/* A live change: hf_live(mod, HF_ENTITY_..., WeaponMagazine, capacity, HF_U32(60), 0) returns HF_APPLIES_... or 0. */
-static inline int hf_live_field_(HfMod* mod, HfRef target, HfField field, HfValue value, uint32_t flags) { return HF_API(mod)->set_live(mod, target, &field, &value, flags); }
-#define hf_live(mod, target, C, f, value, flags) hf_live_field_((mod), (target), HF_LITERAL(HfField) HF_FIELD(C, f), HF_LITERAL(HfValue) value, (flags))
+HF_PROVIDER_LIVE_HELPER
 
 /* ---- typed events (SDK 16's header; any loader of SDK 7 on) ---------------------------------------------------------
  * hf_on_<event>(mod, listener, user, priority) listens to one kind of game event (subscribe) with a listener that takes

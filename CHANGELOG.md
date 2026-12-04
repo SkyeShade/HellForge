@@ -15,6 +15,9 @@ On `dev`, since 0.5.0-beta.
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
+- Mod authors can group their settings with existing fields on supported Browse item pages in the
+  in-game editor (#617).
+
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -155,6 +158,11 @@ On `dev`, since 0.5.0-beta.
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
+
+- **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
+  changing its identity or what fires it.
+- **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
+  item page. The editor can report when a setting takes effect and whether the mod saved it.
 
 ## 0.5.0-beta (2026-11-18)
 

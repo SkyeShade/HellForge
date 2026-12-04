@@ -1122,7 +1122,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
     if ((at = ContentAt(LC_PROJECTILE, g_projectileCount, &index)) < g_projectileCount)
     {
         Projectile* p = &g_projectiles[at];
-        c = (HfContent){size, HF_KIND_PROJECTILE, p->type, p->base, p->damage, p->mod->id, p->mod->folder, p->name, NULL, NULL, 0, NULL};
+        c = (HfContent){size, HF_KIND_PROJECTILE, p->type, p->base, p->damage, p->mod->id, p->mod->folder, p->name, p->title, NULL, 0, NULL};
         return GIVE();
     }
     if ((at = ContentAt(LC_DAMAGE, g_damageCount, &index)) < g_damageCount)
