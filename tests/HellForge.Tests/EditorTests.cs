@@ -7,6 +7,64 @@ static class EditorTests
 {
     public static void Register(Action<string, Action> test, Action<bool, string> check, Action<Action> reject, string root)
     {
+        test("Mission titles resolve requested stock IDs without guessing on a conflicting string table", () =>
+        {
+            const uint english = 0x03F97B57;
+            static byte[] Strings(uint language, params (uint Id, string Text)[] entries)
+            {
+                using var buffer = new MemoryStream();
+                using var writer = new BinaryWriter(buffer);
+                writer.Write(0u);
+                writer.Write(1u);
+                writer.Write(entries.Length);
+                writer.Write(language);
+                foreach (var (id, _) in entries) writer.Write(id);
+                var cursor = 16 + 8 * entries.Length;
+                foreach (var (_, value) in entries)
+                {
+                    writer.Write(cursor);
+                    cursor += System.Text.Encoding.UTF8.GetByteCount(value) + 1;
+                }
+                foreach (var (_, value) in entries)
+                {
+                    writer.Write(System.Text.Encoding.UTF8.GetBytes(value));
+                    writer.Write((byte)0);
+                }
+                return buffer.ToArray();
+            }
+            uint[] requested = [18, 2147483650, 22, 99];
+            byte[][] resources = [
+                Strings(english, (18u, "Launch ICBM"), (2147483650u, "Destroy Command Bunkers"), (22u, "Ambiguous"), (44u, "Unrequested")),
+                Strings(english, (22u, "Other meaning")), Strings(123u, (99u, "Different language")), [0, 1],
+            ];
+            var titles = MissionTitles.Resolve(requested, resources);
+            check(titles.Count == 2 && titles[18u] == "Launch ICBM" && titles[2147483650u] == "Destroy Command Bunkers",
+                "Only unique, requested names in the selected language are used, including a full unsigned ID.");
+
+            using var output = new MemoryStream();
+            var indexed = MissionTitles.WriteIndex(resources, output, CancellationToken.None);
+            using var reader = new BinaryReader(output);
+            output.Position = 0;
+            check(reader.ReadBytes(8).SequenceEqual("HFMTIDX\0"u8.ToArray()) && reader.ReadUInt32() == 1 &&
+                reader.ReadUInt32() == 25480438 && reader.ReadInt32() == indexed && indexed == 3 && reader.ReadInt32() == 60,
+                "The index contains all eligible strings in the pinned format, with no ambiguous ID.");
+            var entries = Enumerable.Range(0, indexed).Select(_ =>
+                (Id: reader.ReadUInt32(), Offset: reader.ReadInt32(), Length: reader.ReadInt32())).ToArray();
+            check(entries.Select(entry => entry.Id).SequenceEqual(new uint[] { 18, 44, 2147483650 }),
+                "The index is sorted by the whole unsigned ID.");
+            output.Position = entries[2].Offset;
+            check(System.Text.Encoding.UTF8.GetString(reader.ReadBytes(entries[2].Length)) == "Destroy Command Bunkers",
+                "The fixed-width index points directly to title bytes.");
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            try
+            {
+                MissionTitles.WriteIndex(resources, output, canceled.Token);
+                check(false, "A canceled generation must stop.");
+            }
+            catch (OperationCanceledException) { }
+        });
+
         test("The editor's catalogue is an index and a file per category, each well under what the editor reads", () =>
         {
             var files = EditorCatalog.Files();

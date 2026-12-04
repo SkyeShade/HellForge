@@ -35,6 +35,12 @@ public sealed class MissionService
     readonly ProfileStore profile;
     readonly ConcurrentDictionary<long, int> operationDifficulty = new();
     readonly PickupRelay? pickups;
+    readonly MissionRewardOperations rewardOperations = new();
+    readonly object operationsGate = new();
+    public string? MissionStatsPath { get; init; }
+    public string? MissionStatsChangesPath { get; init; }
+    // A resolver must identify this exact local mission, operation and slot. Return the stock title nameId, not a broad engine kind.
+    public Func<string, long, int, uint?>? ResolveMissionType { get; init; }
 
     // This session's mod weapons, set by LocalBackend: their packages earn too.
     public RegisteredItems? Registered { get; init; }
@@ -56,13 +62,18 @@ public sealed class MissionService
 
     public (JsonNode Reply, string Outcome) Handle(string path, JsonElement body)
     {
-        var answer = Answer(path, body);
+        (JsonNode Reply, string Outcome) answer;
+        if (path is "/Operation/Create" or "/Operation/Mission/Start" or "/Operation/Mission/end" or "/Operation/Abandon")
+        {
+            lock (operationsGate) answer = Answer(path, body);
+        }
+        else answer = Answer(path, body);
         // after the reply is made, so a report can neither delay nor change it (each runs in the background)
         switch (path)
         {
             case "/Operation/Create": Reports?.OperationsCreated(body); break;
             case "/Operation/Mission/Start": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
-            case "/Operation/Mission/end": Reports?.MissionEnded(body); break;
+            case "/Operation/Mission/end" when answer.Outcome == "mission_ended": Reports?.MissionEnded(body); break;
             case "/Operation/Abandon": Reports?.OperationAbandoned(body); break;
         }
         return answer;
@@ -71,8 +82,9 @@ public sealed class MissionService
     (JsonNode Reply, string Outcome) Answer(string path, JsonElement body) => path switch
     {
         "/Operation/Create" => (Create(body), "operation_created"),
-        "/Operation/Mission/Start" => (new JsonObject { ["missionId"] = Guid.NewGuid().ToString() }, "mission_started"),
-        "/Operation/Mission/end" => (End(body), "mission_ended"),
+        "/Operation/Mission/Start" => (Start(body), "mission_started"),
+        "/Operation/Abandon" => (Abandon(body), "acknowledged"),
+        "/Operation/Mission/end" => EndAnswer(body),
         "/Operation/Mission/Activity" => (Activity(body), "mission_activity"),
         "/Progression/inventory/consume" => (new JsonObject(), "items_consumed"),
         _ => (new JsonObject(), "acknowledged")
@@ -130,6 +142,19 @@ public sealed class MissionService
     bool Credit(PickupRelay.Pickup pickup) =>
         PileOf(pickup.Activity, pickup.Pile) is { } paid && profile.ApplyPickup(pickup.Mission, pickup.Pile, paid.Held, paid.Amount);
 
+    JsonObject Start(JsonElement body)
+    {
+        var id = Guid.NewGuid().ToString();
+        rewardOperations.Started(body, id);
+        return new JsonObject { ["missionId"] = id };
+    }
+
+    JsonObject Abandon(JsonElement body)
+    {
+        rewardOperations.Abandon(body, profile);
+        return new JsonObject();
+    }
+
     JsonObject Create(JsonElement body)
     {
         var operations = new JsonArray();
@@ -139,6 +164,7 @@ public sealed class MissionService
                 if (!TryInt(operation, "id", out var id)) continue;
                 var level = TryInt(operation, "difficulty", out var difficulty) ? (int)difficulty : 1;
                 operationDifficulty[id] = level;
+                rewardOperations.Created(operation, id);
                 // The planet card's reward: the medals the operation's missions pay when all are won (parser 0x10558f0).
                 var missions = operation.TryGetProperty("missions", out var listed) && listed.ValueKind == JsonValueKind.Array ? listed.GetArrayLength() : 0;
                 var medals = Rewards.Medals(level) * Math.Max(1, missions);
@@ -152,34 +178,52 @@ public sealed class MissionService
         return new JsonObject { ["operations"] = operations };
     }
 
-    JsonObject End(JsonElement body)
+    internal bool HasValidatedStart(string id)
+    {
+        lock (operationsGate) return rewardOperations.HasStarted(id);
+    }
+
+    (JsonNode Reply, string Outcome) EndAnswer(JsonElement body)
+    {
+        var mission = rewardOperations.Finished(body);
+        var id = FindString(body, "missionId");
+        // An inconsistent report cannot spend a pending Start receipt on stock rewards.
+        if (mission == null && rewardOperations.HasStarted(id))
+            return (EndReply(body, id, 0, [], [], []), "mission_receipt_conflict");
+        return (End(body, id, mission), "mission_ended");
+    }
+
+    JsonObject End(JsonElement body, string? missionId, MissionRewardOperations.Mission? mission)
     {
         var success = FindBool(body, "missionSuccess") ?? FindBool(body, "succeeded") ?? false;
         var difficulty = (int)(FindInt(body, "difficultyType") ?? (FindInt(body, "operationId") is { } op &&
             operationDifficulty.TryGetValue(op, out var known) ? known : 1));
-        var objectives = CountSucceededObjectives(body);
-        var experience = Rewards.Experience(difficulty, success, objectives);
+        var rules = MissionRewardRules.Read(MissionStatsPath, MissionStatsChangesPath);
+        if (mission != null)
+        {
+            success = body.GetProperty("missionSuccess").GetBoolean();
+            missionId = mission.Id;
+            difficulty = mission.Operation.Difficulty;
+        }
+        var row = mission != null && ResolveMissionType?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is uint title and not 0
+                ? rules.Mission(mission.Operation.Faction, title, difficulty) : default;
+        var experience = (success ? MissionRewardRules.Number(row, "xp") : null) is uint xp
+            ? xp : Rewards.Experience(difficulty, success, CountSucceededObjectives(body));
+        var operationExperience = 0L;
         var looted = SumItems(body, "lootedItems");
         var heavy = SumItems(body, "heavyLootedItems");
-        var requisition = success ? Rewards.Requisition(difficulty) : 0;
-        var medals = success ? Rewards.Medals(difficulty) : 0;
+        var rewards = CompletionRewards(difficulty, success, row);
+        if (success) ReplaceConfiguredLoot(row, looted, heavy);
         var grants = new Dictionary<uint, long>();
-        foreach (var source in new[] { looted, heavy })
+        foreach (var source in new[] { looted, heavy, rewards })
             foreach (var (mix, amount) in source) grants[mix] = grants.GetValueOrDefault(mix) + amount;
-        if (requisition > 0) grants[RequisitionMixId] = grants.GetValueOrDefault(RequisitionMixId) + requisition;
-        if (medals > 0) grants[MedalsMixId] = grants.GetValueOrDefault(MedalsMixId) + medals;
-        static JsonArray Items(Dictionary<uint, long> items) =>
-            new(items.Select(item => (JsonNode?)new JsonObject { ["mixId"] = item.Key, ["amount"] = item.Value }).ToArray());
-        var rewards = new JsonArray();
-        if (requisition > 0) rewards.Add((JsonNode)new JsonObject { ["mixId"] = RequisitionMixId, ["amount"] = requisition });
-        if (medals > 0) rewards.Add((JsonNode)new JsonObject { ["mixId"] = MedalsMixId, ["amount"] = medals });
-        // A retried end (its reply was lost) is answered with nothing earned: the first one paid.
-        var missionId = FindString(body, "missionId");
         var player = LocalParticipant(body);
         var tracks = ReportedTracks(player);
         var updates = new JsonArray();
         var paid = profile.ApplyMissionRewards(experience, grants, missionId, (progression, inventory) =>
         {
+            if (mission != null && MissionRewardOperations.Complete(progression, mission, success))
+                operationExperience = SettleOperation(rules.Operation(mission.Operation.Faction, difficulty), progression, inventory, rewards);
             foreach (var track in tracks)
             {
                 var earned = WeaponMastery.Earn(track, progression, inventory, experience, id => profile.Grantable(id, inventory));
@@ -189,13 +233,19 @@ public sealed class MissionService
                 updates.Add((JsonNode)update);
             }
         });
+        if (mission != null) rewardOperations.Forget(mission);
+        experience = Math.Min(uint.MaxValue, experience + operationExperience);
         if (!paid)
         {
             experience = 0;
             looted.Clear();
             rewards.Clear();
         }
-        return new JsonObject
+        return EndReply(body, missionId, experience, Items(looted), Items(rewards), updates);
+    }
+
+    static JsonObject EndReply(JsonElement body, string? missionId, long experience, JsonArray looted, JsonArray rewards, JsonArray updates) =>
+        new()
         {
             ["operationId"] = FindInt(body, "operationId") ?? 0, ["missionIndex"] = FindInt(body, "missionIndex") ?? 0,
             ["missionId"] = missionId ?? "", ["experience"] = experience, ["multipliers"] = new JsonArray(),
@@ -203,10 +253,55 @@ public sealed class MissionService
             ["othersImpactCommunityTarget"] = 0, ["othersImpactPlanetEvent"] = 0, ["progressionPackageUpdates"] = updates,
             // Heavy loot is granted above, but its reply list wants {id32, rewards: [...]} per heavy item (parser 0x105e6b0;
             // {mixId, amount} there made the client refuse the whole reply), and which id32 is not known yet.
-            ["lootedItemRewards"] = Items(looted), ["lootedHeavyItemRewards"] = new JsonArray(),
+            ["lootedItemRewards"] = looted, ["lootedHeavyItemRewards"] = new JsonArray(),
             ["rewards"] = rewards,
             ["repeatingPlayer"] = false
         };
+
+    static JsonArray Items(Dictionary<uint, long> items) =>
+        new(items.Select(item => (JsonNode?)new JsonObject { ["mixId"] = item.Key, ["amount"] = item.Value }).ToArray());
+
+    static readonly (uint Id, string Key)[] CompletionItems =
+    [
+        (RequisitionMixId, "requisition"), (MedalsMixId, "medals"),
+        (PaidContentSet.ForgeCreditsWallet, "forge_credits"),
+        (0xEDF6EAF5, "common_samples"), (0xB1ED1C41, "rare_samples"), (0xDAC0E9DB, "super_samples")
+    ];
+
+    static void ReplaceConfiguredLoot(JsonElement row, Dictionary<uint, long> looted, Dictionary<uint, long> heavy)
+    {
+        foreach (var (id, key) in CompletionItems)
+        {
+            if (MissionRewardRules.Number(row, key) == null) continue;
+            looted.Remove(id);
+            heavy.Remove(id);
+        }
+    }
+
+    static long SettleOperation(JsonElement row, JsonObject progression, JsonArray inventory, Dictionary<uint, long> rewards)
+    {
+        foreach (var (id, key) in CompletionItems)
+        {
+            if (MissionRewardRules.Number(row, key) is not uint amount || amount == 0) continue;
+            var credited = ProfileStore.AddItem(inventory, id, amount);
+            if (credited > 0) rewards[id] = Math.Min(uint.MaxValue, rewards.GetValueOrDefault(id) + credited);
+        }
+        return MissionRewardRules.Number(row, "xp") is uint xp && xp != 0
+            ? ProfileStore.AddMissionExperience(progression, xp) : 0;
+    }
+
+    static Dictionary<uint, long> CompletionRewards(int difficulty, bool win, JsonElement row)
+    {
+        var rewards = new Dictionary<uint, long>();
+        if (!win) return rewards;
+        void Add(uint id, string key, long stock = 0)
+        {
+            var amount = MissionRewardRules.Number(row, key) is { } value ? value : stock;
+            if (amount > 0) rewards.Add(id, amount);
+        }
+        foreach (var (id, key) in CompletionItems)
+            Add(id, key, id == RequisitionMixId ? Rewards.Requisition(difficulty) : id == MedalsMixId ? Rewards.Medals(difficulty) : 0);
+        return rewards;
     }
 
     // This player's entry of the report: the one with their account, else the first. A host's report lists every player, its
@@ -246,7 +341,7 @@ public sealed class MissionService
         public static long Experience(int difficulty, bool success, int objectives)
         {
             var base_ = DifficultyExperience[Math.Clamp(difficulty, 0, DifficultyExperience.Length - 1)];
-            return (success ? base_ : base_ / 2) + 50L * Math.Clamp(objectives, 0, 20);
+            return Math.Min(uint.MaxValue, (success ? base_ : base_ / 2) + 50L * Math.Clamp(objectives, 0, 20));
         }
 
         // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,

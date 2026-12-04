@@ -40,7 +40,7 @@ struct Row
         }
         return r;
     }
-    std::string unit, applies, link;        /* applies: now, respawn, mission, boot */
+    std::string unit, applies, link;        /* applies: now, respawn, mission, debrief, boot */
     std::vector<std::string> also;            /* the other items a change reaches */
     std::vector<std::string> alsoIf;          /* ... only when they equip the same ammunition (alsoAmmo) */
     std::string alsoAmmo;

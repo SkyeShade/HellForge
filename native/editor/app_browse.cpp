@@ -395,7 +395,8 @@ static void DrawRowBadge(const Row* row, const RowView& v, float bxr, float cy, 
     else if (locked) Chip("LOCKED", bxr, cy, FAINT, LINE, true);
     else if (blocked && v.source != STAGED) Chip("IN ORDER", bxr, cy, FAINT, LINE, true);
     else if (v.source == STAGED) Chip(v.reset ? "PENDING RESET" : "PENDING", bxr, cy, PENDING, PENDING_SOFT, true);
-    else if (v.source == EDITED) Chip(row->Live() || LiveStat(row) ? "EDITED" : "NEXT BOOT", bxr, cy, GOLD, GOLD_WASH, true);
+    else if (v.source == EDITED) Chip(row->Live() || LiveStat(row) || row->applies == "debrief" ? "EDITED" : "NEXT BOOT",
+        bxr, cy, GOLD, GOLD_WASH, true);
     else if (v.source == MODDED && IsLuaHolder(v.holder)) Chip("LUA", bxr, cy, LUA, LUA_SOFT, true);
     else if (v.source == MODDED) Chip("MOD", bxr, cy, MOD, MOD_SOFT, true);
 }

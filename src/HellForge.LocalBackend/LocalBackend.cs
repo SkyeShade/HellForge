@@ -18,6 +18,11 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public string? ItemCatalog { get; init; }
     public string? FixtureOverride { get; init; }
     public bool CaptureMissionBodies { get; init; }
+    public bool ObserveCountdown { get; init; }
+    public string? MissionStatsPath { get; init; }
+    public string? MissionStatsChangesPath { get; init; }
+    public string? SandboxStatsDirectory { get; init; }
+    public IReadOnlyDictionary<(int Faction, uint Token), uint>? MissionDefinitionTitles { get; init; }
     public WarClock? WarClock { get; init; }
     public AccountKeys? AccountKeys { get; init; }
     public LiveWar? LiveWar { get; init; }
@@ -149,6 +154,36 @@ public static partial class LocalBackend
         return fixtures;
     }
 
+    static (MissionService? Service, MissionSelection? Selection) MissionRewards(BackendSettings settings, ProfileStore? profile, HellForgeWar? hellforgeWar)
+    {
+        if (profile == null) return (null, null);
+        var titles = settings.SandboxStatsDirectory != null ? settings.MissionDefinitionTitles ?? MissionDefinitionTitleMap.Load() : null;
+        var missionSelection = titles is { Count: > 0 } ? new MissionSelection(titles, MissionTimers(settings.SandboxStatsDirectory), MissionCountdownWitness.TryCreate(settings)) : null;
+        var missions = new MissionService(profile, settings.Pickups)
+        {
+            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
+            MissionStatsPath = settings.MissionStatsPath, MissionStatsChangesPath = settings.MissionStatsChangesPath,
+            ResolveMissionType = missionSelection != null ? missionSelection.Resolve : null
+        };
+        return (missions, missionSelection);
+    }
+
+
+    static MissionTimerHandoff? MissionTimers(string? directory)
+    {
+        if (directory == null) return null;
+        var timers = new MissionTimerHandoff(directory);
+        try
+        {
+            // The backend starts before the copied game's editor directory is needed.
+            Directory.CreateDirectory(directory);
+            if (timers.Clear()) return timers;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        Console.Error.WriteLine("Sandbox mission timer: deployment handoff unavailable for this session.");
+        return null;
+    }
+
     public static WebApplication Create(BackendSettings settings)
     {
         CheckSettings(settings);
@@ -156,10 +191,7 @@ public static partial class LocalBackend
         var (hellforgeWar, liveWar) = Wars(settings);
         var profile = settings.Profile;
         if (settings.StartupFixtures) profile ??= ProfileStore.Open(null);
-        var missions = profile != null ? new MissionService(profile, settings.Pickups)
-        {
-            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar
-        } : null;
+        var (missions, missionSelection) = MissionRewards(settings, profile, hellforgeWar);
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();
         var playFab = new PlayFabService(presence);
@@ -213,7 +245,7 @@ public static partial class LocalBackend
         var requests = new Requests
         {
             Mode = settings.Mode, StartupFixtures = settings.StartupFixtures, Profile = profile, Missions = missions, Purchases = purchases, War = warServices, Presence = presence,
-            PlayFab = playFab, CaptureBodies = captureBodies, SeasonPassDetails = seasonPassDetails, WarClock = warClock,
+            PlayFab = playFab, MissionIdentity = MissionIdentityEvidence.TryCreate(settings), MissionSelection = missionSelection, CaptureBodies = captureBodies, SeasonPassDetails = seasonPassDetails, WarClock = warClock,
             AccountKeys = accountKeys, RegisteredItems = settings.RegisteredItems, ModWarbonds = settings.ModWarbonds, Startup = startup, AuditPath = auditPath, Browse = settings.Browse,
             LiveMods = settings.LiveMods, Planets = settings.Planets
         };

@@ -7,6 +7,15 @@ namespace HellForge.Session;
 // ones this session was built with (HellForge.Core BackendPin), with this session's run, profile, mods and war.
 sealed partial class PlaySession
 {
+    void MissionStatsArguments(ProcessStartInfo start)
+    {
+        start.ArgumentList.Add("--mission-stats");
+        start.ArgumentList.Add(Path.Combine(install.Mods, BundledMods.EditorFolder, SandboxStats.ModValuesName));
+        if (!options.Sandbox) return;
+        start.ArgumentList.Add("--mission-stats-changes");
+        start.ArgumentList.Add(Path.Combine(gameOut, "sandbox-stats", SandboxStats.ChangesName));
+    }
+
     void StartBackend(string realSteamApi)
     {
         var evidence = Path.Combine(run, "backend");
@@ -24,6 +33,7 @@ sealed partial class PlaySession
                      "--catalogue", GameCatalog.CopyForSession(install.Root, run) ?? throw new SessionFailure(GameCatalog.SyncFirst) }) start.ArgumentList.Add(argument);
         if (options.Template != null) { start.ArgumentList.Add("--profile-template"); start.ArgumentList.Add(options.Template); }
         if (options.Sandbox) { start.ArgumentList.Add("--sandbox"); start.ArgumentList.Add("true"); }
+        MissionStatsArguments(start);
         WarArguments(start);
         // --modset: joiners lacking this session's mods may download them (ModSync); --mods: co-op plays with the host's
         // Local Stats (StatsShare).

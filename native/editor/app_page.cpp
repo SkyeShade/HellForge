@@ -232,7 +232,12 @@ static void AddCategory(std::vector<Item>& items, const catalog::Category& c)
     for (auto& p : c.parts) h.rows.insert(h.rows.end(), p.rows.begin(), p.rows.end());
     items.push_back(h);
     if (!h.open) return;
-    if (c.flat) { for (const Row* r : c.parts[0].rows) AddRow(items, r, 1, ""); return; }
+    if (c.flat)
+    {
+        auto& rows = c.parts[0].rows;
+        for (const Row* r : rows) AddRow(items, r, 1, "");
+        return;
+    }
     for (auto& p : c.parts) AddPart(items, p);
 }
 

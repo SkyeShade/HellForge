@@ -233,7 +233,10 @@ try
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
         DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets,
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
-        WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null
+        WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null,
+        MissionStatsPath = options.GetValueOrDefault("--mission-stats"),
+        MissionStatsChangesPath = options.GetValueOrDefault("--mission-stats-changes"),
+        SandboxStatsDirectory = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null
     });
     await app.StartAsync(lifetime.Token);
     var pipeName = options.GetValueOrDefault("--pipe");

@@ -79,6 +79,36 @@ public static partial class SandboxStats
         static string Pretty(JsonObject document) => document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 
+    // Reads the saved mod values and the running sandbox's pending copies without opening other sandbox data.
+    public static string? ReadModValuesOverlay(string? valuesPath, string? changesPath)
+    {
+        var saved = OptionalModValuesText(valuesPath);
+        try
+        {
+            if (OptionalModValuesText(changesPath) is not { } changesJson) return saved;
+            var changes = Read(changesJson).Changes.Where(c => c.Category.StartsWith("mod:", StringComparison.Ordinal)).ToList();
+            if (changes.Count == 0) return saved;
+            JsonObject? document = null;
+            try { if (saved != null) document = JsonNode.Parse(saved) as JsonObject; }
+            catch (JsonException) { }
+            document ??= new JsonObject { ["format"] = 1 };
+            foreach (var change in changes) Put(document, change);
+            return document.ToJsonString();
+        }
+        catch (Exception error) when (error is InvalidDataException or JsonException) { return saved; }
+    }
+
+    static string? OptionalModValuesText(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return File.Exists(full) ? Text(full, MaxChangesBytes, Path.GetDirectoryName(full)!) : null;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
     // The editor's list: {"format":1,"changes":[{"category","target","key","value"} or {..., "remove":true}]}. A change
     // of another shape is counted as refused.
     public static (List<Change> Changes, int Refused) Read(string json)

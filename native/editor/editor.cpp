@@ -1175,6 +1175,7 @@ static void HookD3D11(HfMod* mod, void* present, void* present1, void* resize)
 static void Start(HfMod* mod, HfEvent event, void* user)
 {
     InterlockedExchange(&g_started, 1);
+    editorapp::AddMissionPages();
     editorapp::AddModContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
     /* game.dll runs by now (its code is unpacked once it starts): the menu sounds can be checked */
     g_api->log(mod, "editor: menu sounds %s", sounds::Init(g_api, mod) ? "on (the game's UI sound function checked)" : "off");

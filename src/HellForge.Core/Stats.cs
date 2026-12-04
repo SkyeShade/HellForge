@@ -1028,7 +1028,7 @@ public sealed record StatsEdit(string Label, string Kind, string Component, ulon
     public string Key => $"{Kind}:{Component}:{(Own || Record < 0 ? $"entity-{Resource:X16}" : RecordName ?? Record.ToString(CultureInfo.InvariantCulture))}:{Offset}";
 }
 
-public static class StatsData
+public static partial class StatsData
 {
     public const string FileName = "hellforge-stats.json";
     public const int MaxEdits = 8192;
@@ -1063,21 +1063,6 @@ public static class StatsData
         if (edits.Select(ConflictKey).Distinct(StringComparer.Ordinal).Count() != edits.Count)
             throw new InvalidDataException("Stats file sets the same field more than once (possibly through an alias or shared record).");
         return edits;
-    }
-
-    // A section's edits ("raw", or a category's targets): how many of the stats it names were retired.
-    static int SectionEdits(StatsSchema schema, EntityProfile profile, JsonProperty section, List<StatsEdit> edits)
-    {
-        if (section.Name == "raw")
-        {
-            RawEdits(section.Value, profile, edits);
-            return 0;
-        }
-        if (!schema.Targets.TryGetValue(section.Name, out var targets)) throw new InvalidDataException($"Unknown stats category {section.Name}.");
-        Object(section.Value);
-        var retired = 0;
-        foreach (var entry in section.Value.EnumerateObject()) retired += TargetEdits(schema, section.Name, targets, entry, edits);
-        return retired;
     }
 
     static void RawEdits(JsonElement section, EntityProfile profile, List<StatsEdit> edits)

@@ -1,0 +1,262 @@
+// Assertions are the acceptance checks even under the optimized Zig test profile.
+#undef NDEBUG
+#include "../mission_time_limit.h"
+#include "../mission_timer_receipt.h"
+#include <assert.h>
+#include <stdio.h>
+#include <cstring>
+#include <limits>
+#include "../catalog.h"
+#include "../mission_pages.h"
+
+static const catalog::Row* Field(const catalog::Catalog& catalogue, const char* category, const char* target, const char* key)
+{
+    const catalog::Row* row = catalogue.Entry(category, target, key);
+    assert(row != nullptr);
+    return row;
+}
+
+static unsigned PageCount(const catalog::Catalog& catalogue, const char* nav, const char* title)
+{
+    unsigned count = 0;
+    for (const auto* object : catalogue.Of(nav)) if (object->name == title) ++count;
+    return count;
+}
+
+static void ScopePages()
+{
+    catalog::Catalog catalogue;
+    const std::vector<missionpages::Scope> scopes = {
+        {3, 2400000001u, 4, 6}, {2, 2400000001u, 5, 5}, {3, 2400000001u, 6, 6}, {3, 2400000001u, 9, 9},
+        {4, 251, 10, 11}, {3, 251, 10, 11}, {3, 252, 10, 11}, {3, 253, 10, 11}
+    };
+    const missionpages::Titles names{{2400000001u, "Blitz"}, {251, "Launch ICBM"}, {252, "Destroy Command Bunkers"}};
+    missionpages::Add(catalogue, scopes, names);
+    assert(PageCount(catalogue, "missions-automatons", "Blitz") == 1);
+    assert(PageCount(catalogue, "missions-terminids", "Blitz") == 1);
+    assert(PageCount(catalogue, "missions-illuminate", "Blitz") == 0);
+    const auto* bot = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "forge_credits");
+    const auto* bug = Field(catalogue, "mod:mission-stats", "2:2400000001:5", "forge_credits");
+    assert(bot != bug && bot->object != bug->object && bot->link != bug->link);
+    assert(catalogue.Siblings(bot).size() == 1 && catalogue.Siblings(bot).front() == bot);
+    assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:7", "forge_credits"));
+    assert(Field(catalogue, "mod:mission-stats", "3:2400000001:9", "xp")->target == "3:2400000001:9");
+    assert(Field(catalogue, "mod:mission-stats", "4:251:11", "xp")->target == "4:251:11");
+    assert(Field(catalogue, "mod:operation-stats", "3:5", "forge_credits")->object->name == "Operation completion");
+    assert(!catalogue.Entry("mod:operation-stats", "3:2400000001:5", "forge_credits"));
+    for (const auto* key : {"xp", "medals", "requisition", "forge_credits", "common_samples", "rare_samples", "super_samples"})
+    {
+        const auto* row = Field(catalogue, "mod:mission-stats", "3:2400000001:5", key);
+        const auto* op = Field(catalogue, "mod:operation-stats", "3:5", key);
+        assert(!row->hasBase && row->Whole() && !op->hasBase && op->Whole());
+        assert(op->object->name == "Operation completion" && row->link != op->link);
+    }
+    assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:5", "duration"));
+    const auto* icbm = Field(catalogue, "mod:mission-stats", "3:251:10", "xp");
+    const auto* bunkers = Field(catalogue, "mod:mission-stats", "3:252:10", "xp");
+    assert(icbm->object != bunkers->object && icbm->link != bunkers->link);
+    assert(icbm->object->name == "Launch ICBM" && bunkers->object->name == "Destroy Command Bunkers");
+    assert(!catalogue.Entry("mod:mission-stats", "3:253:10", "xp"));
+    catalog::Catalog sandboxCatalogue;
+    missionpages::Add(sandboxCatalogue, scopes, names, true);
+    const auto* botTimer = Field(sandboxCatalogue, "mod:mission-stats", "3:2400000001:5", "extraction_seconds");
+    const auto* bugTimer = Field(sandboxCatalogue, "mod:mission-stats", "2:2400000001:5", "extraction_seconds");
+    assert(botTimer->link != bugTimer->link && !botTimer->Live() && !botTimer->Whole() && botTimer->hasMax && botTimer->max == 300);
+    assert(!sandboxCatalogue.Entry("mod:operation-stats", "3:5", "extraction_seconds"));
+    assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:5", "extraction_seconds"));
+    assert(!sandboxCatalogue.Entry(missionpages::MISSION, "3:2400000001:5", missionlimit::Key));
+    catalog::Catalog provedCatalogue;
+    missionpages::Add(provedCatalogue, scopes, names, true, true);
+    const auto* time = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", missionlimit::Key);
+    const auto* extraction = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", "extraction_seconds");
+    assert(time->label == "Mission Time Limit (s)" && !time->hasBase && !time->Live() && !time->Whole());
+    assert(time->hasMin && time->min == 60 && time->hasMax && time->max == 2500 && time->link != extraction->link);
+    assert(extraction->min == 0 && extraction->max == 300 && catalogue.Siblings(bot).size() == 1);
+    assert(time->link != Field(provedCatalogue, missionpages::MISSION, "3:2400000001:4", missionlimit::Key)->link);
+    assert(time->link != Field(provedCatalogue, missionpages::MISSION, "2:2400000001:5", missionlimit::Key)->link);
+    assert(!provedCatalogue.Entry(missionpages::OPERATION, "3:5", missionlimit::Key));
+    const size_t rows = catalogue.rows.size();
+    missionpages::Add(catalogue, scopes, names);
+    assert(catalogue.rows.size() == rows && PageCount(catalogue, "missions-automatons", "Blitz") == 1);
+}
+
+static void DecodeRange()
+{
+    const missionpages::RawScope row{19, 1, 3, 4, 100, 6};
+    missionpages::Scope scope{};
+    assert(missionpages::Decode(row, scope));
+    assert(scope.faction == 3 && scope.type == 6 && scope.low == 4 && scope.high == 11);
+    auto invalid = row;
+    invalid.enabled = 0;
+    assert(!missionpages::Decode(invalid, scope));
+    invalid = row;
+    invalid.faction = 223;
+    assert(!missionpages::Decode(invalid, scope));
+    invalid = row;
+    invalid.low = 10;
+    invalid.high = 9;
+    assert(!missionpages::Decode(invalid, scope));
+    invalid = row;
+    invalid.title = 0;
+    assert(!missionpages::Decode(invalid, scope));
+}
+
+static void ReadSupportedRows()
+{
+    constexpr uintptr_t game = 0x1000000, rva = 0x3773420;
+    constexpr size_t stride = 0x380, rows = 162, image = rva + rows * stride;
+    unsigned readCount = 0;
+    const auto read = [&](uintptr_t at, void* out, size_t bytes) {
+        assert(bytes == 0x344 && at == game + rva + readCount * stride);
+        std::memset(out, 0, bytes);
+        auto* header = (uint8_t*)out;
+        const auto write = [&](size_t offset, uint32_t value) { std::memcpy(header + offset, &value, 4); };
+        if (++readCount == 1 || readCount == rows)
+        {
+            write(0, readCount);
+            header[4] = 1;
+            write(8, readCount == 1 ? 3 : 2);
+            write(0xC, 5);
+            write(0x10, 7);
+            write(0x34, 1); // The common internal kind never becomes the display type.
+            write(0x340, 2400000001u);
+        }
+        return true;
+    };
+    assert(missionpages::Read(game, image - 1, read).empty() && readCount == 0);
+    const auto result = missionpages::Read(game, image, read);
+    assert(readCount == rows && result.size() == 2);
+    assert(result.front().faction == 3 && result.back().faction == 2);
+    assert(result.front().type == 2400000001u && result.back().type == 2400000001u);
+    assert(result.front().low == 5 && result.front().high == 7);
+    readCount = 0;
+    assert(missionpages::Read(game, image, [&](uintptr_t at, void* out, size_t bytes) {
+        return readCount < 1 && read(at, out, bytes);
+    }).empty()); // A partial table must not create partially valid pages.
+}
+
+static void ReadIndexedTitles()
+{
+    uint32_t raw[15] = {0x544d4648, 0x00584449, 1, 25480438, 3, 60, 55, 60, 4, 71, 64, 5, 2400000001u, 69, 5};
+    std::vector<uint8_t> data(sizeof raw + 14);
+    memcpy(data.data(), raw, sizeof raw);
+    memcpy(data.data() + 60, "ZeroOtherBlitz", 14);
+    const std::vector<missionpages::Scope> scopes{{3, 2400000001u, 5, 5}, {2, 2400000001u, 5, 5}, {3, 80, 5, 5}};
+    int reads = 0;
+    auto reader = [&](size_t at, void* out, size_t len) {
+        reads++;
+        if (at > data.size() || len > data.size() - at) return false;
+        memcpy(out, data.data() + at, len);
+        return true;
+    };
+    auto names = missionpages::ReadTitleIndex(data.size(), scopes, reader);
+    assert(names.size() == 1 && names.at(2400000001u) == "Blitz" && reads <= 6);
+    uint32_t invalid = 90;
+    memcpy(data.data() + 64 - 12, &invalid, 4);
+    assert(missionpages::ReadTitleIndex(data.size(), scopes, reader).empty());
+    data[12] = 0;
+    assert(missionpages::ReadTitleIndex(data.size(), scopes, reader).empty());
+}
+
+static void ExtractionLayer()
+{
+    using namespace missiontimer;
+    Layer layer;
+    int writes = 0;
+    float effective = 120;
+    const auto set = [&](std::optional<float> seconds) {
+        ++writes;
+        effective = seconds.value_or(120.0f);
+        return true;
+    };
+    auto a = Decode("2:active:13:0:3:8:987:11111111111111111111111111111111");
+    auto b = Decode("2:active:13:0:3:8:987:22222222222222222222222222222222");
+    assert(a && b && a->generation != b->generation && a->title == b->title);
+    assert(!Decode("2:closed") && !Decode("2:hover:13:0:3:8:987:11111111111111111111111111111111"));
+    layer.Update({}, 99.0f, set); assert(writes == 0);
+    layer.Update(a, {}, set); assert(writes == 0);
+    layer.Update(a, 12.0f, set); assert(effective == 12 && writes == 1);
+    layer.Update(a, 12.0f, set); assert(writes == 1);
+    layer.Update({}, {}, set); assert(effective == 120 && writes == 2);
+    layer.Update(a, 5.0f, set); assert(writes == 2);
+    layer.Update(b, 16.0f, set); assert(effective == 16 && writes == 3);
+    layer.Update(b, {}, set); assert(effective == 120 && writes == 4);
+    puts("PASS: confirmed generations, blank, same-tuple retry, abort, duplicate no-write, owner restoration");
+}
+
+static void MissionTimeLimit()
+{
+    using namespace missionlimit;
+    const Scope hover{3, 390605646, 5}, committed{3, 1255258576, 5};
+    const Scope levelSix{3, committed.title, 6}, otherFaction{2, committed.title, 5};
+    using Fields = std::map<std::string, double>;
+    std::map<std::string, Fields> saved{
+        {Target(hover), {{Key, 601}}},
+        {Target(committed), {{Key, 842}, {"extraction_seconds", 9}}},
+        {Target(levelSix), {{Key, 1092}}}
+    };
+    const auto get = [&](const std::string& category, const std::string& target, const std::string& key, double* result) {
+        assert(category == missionpages::MISSION);
+        const auto row = saved.find(target);
+        if (row == saved.end()) return false;
+        const auto value = row->second.find(key);
+        if (value == row->second.end()) return false;
+        *result = value->second;
+        return true;
+    };
+
+    assert(Read(hover, get) == 601 && Read(committed, get) == 842);
+    assert(Read(levelSix, get) == 1092 && !Read(otherFaction, get));
+    assert(!Read({0, committed.title, 5}, get) && !Read({3, 0, 5}, get) && !Read({3, committed.title, 12}, get));
+    for (const auto value : {59.0, 2501.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
+    {
+        saved[Target(committed)][Key] = value;
+        assert(!Read(committed, get));
+    }
+    saved[Target(committed)][Key] = 60;
+    assert(Read(committed, get) == 60);
+    saved[Target(committed)][Key] = 2500;
+    assert(Read(committed, get) == 2500);
+    saved[Target(committed)][Key] = 842;
+
+    // Synthetic launch boundary only. The native consumer must prove when it can supply this committed scope.
+    struct Timers { float mission, extraction; };
+    const Timers shared{2400, 120};
+    std::optional<Scope> pending;
+    const auto spawn = [&]() {
+        Timers instance = shared;
+        if (!pending) return instance;
+        const Scope active = *pending;
+        pending.reset();
+        if (auto limit = Read(active, get)) instance.mission = *limit;
+        return instance;
+    };
+    pending = committed;
+    const auto instance = spawn();
+    assert(instance.mission == 842 && instance.extraction == 120 && shared.mission == 2400);
+    assert(saved[Target(committed)]["extraction_seconds"] == 9 && spawn().mission == 2400);
+    pending = hover;
+    const auto sibling = spawn();
+    assert(sibling.mission == 601 && instance.mission == 842 && sibling.extraction == 120);
+    pending = committed;
+    pending.reset();
+    assert(spawn().mission == 2400);
+    pending = committed;
+    assert(spawn().mission == 842);
+    saved[Target(committed)].erase(Key);
+    pending = committed;
+    assert(spawn().mission == 2400 && saved[Target(committed)]["extraction_seconds"] == 9);
+    puts("PASS: scoped mission time limits, invalid bounds, stock blank, and synthetic launch selection/retry/isolation");
+}
+
+int main()
+{
+    ExtractionLayer();
+    MissionTimeLimit();
+    ReadIndexedTitles();
+    ScopePages();
+    DecodeRange();
+    ReadSupportedRows();
+    puts("mission pages: faction, mission title, difficulty, operation bonuses and stock fallback passed");
+    return 0;
+}

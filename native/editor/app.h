@@ -18,6 +18,7 @@ struct Host
 };
 
 void Init(const Host& host);
+void AddMissionPages();
 /* Content mods added (SDK 7, HfApi.content), once every mod has registered it: a page for each custom stratagem, and
  * its saved values (mod-stats.json) applied. Before the editor first draws (its icons go into the atlas); again after a
  * live change of the session's mods, for the stratagems it added (pages already made stay). */
