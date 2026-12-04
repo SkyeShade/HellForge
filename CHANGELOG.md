@@ -119,9 +119,6 @@ On `dev`, since 0.5.0-beta.
   message, the game addresses on the stack and the modules outside the game. One that no Lua call catches ends the
   game. The game's log then says only `Unhandled exception: 3796650498 (0xe24c4a02)`. This happens at the first planet
   hover when a Lua mod replaced the game's boot script and did not start it, and the note says so (#568, #581, #605).
-
-### For mod makers
-
 - **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
   game's own skinned layout, so belts, straps and cables bend between joints as clips move them
   ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before (#598).
@@ -131,18 +128,21 @@ On `dev`, since 0.5.0-beta.
 - **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
   weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
   ([data](docs/modding/data.md#edit)) (#598).
-
-### For mod makers
-
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
-
-### For mod makers
-
 - **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
   element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
   and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
+- **Animation events and states by name.** `hf_fn_TriggerAnimationEvent` and `hf_fn_SetAnimationVariable` send an
+  entity's animation state machine an event or a variable, as the game's own code does, and both can be hooked.
+  `hf_global_AnimationManager` is the manager they use. Three more start one part of the way in or at a speed,
+  like the game's reloads. Seven unit calls reach a unit's state machine directly. They check for an event and send
+  one now, queued, or with a start and a speed. Others read each layer's state, switch a layer straight to a state,
+  or queue a variable ([SDK reference](docs/sdk-reference.md#functions)) (#572).
+- **First-person animations.** First person is a unit of its own with its own state machine, and
+  `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
+  sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
 
 ## 0.5.0-beta (2026-11-18)
 
