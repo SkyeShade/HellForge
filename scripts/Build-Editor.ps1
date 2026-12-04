@@ -129,6 +129,12 @@ if($Test -and -not $SkipOverlayTest){
     try { & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen11-scrgb.bmp') $out }
     finally { Remove-Item Env:HELLFORGE_EDITOR_HDR; Remove-Item Env:HELLFORGE_EDITOR_TEST_D3D11 }
     if($LASTEXITCODE){throw 'The overlay test failed in scRGB on Direct3D 11.'}
+    # A new session can assign different IDs to the same registered projectile and damage source.
+    $previousReplay=$env:HELLFORGE_EDITOR_TEST_COPIED_REPLAY
+    $env:HELLFORGE_EDITOR_TEST_COPIED_REPLAY='1'
+    try { & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen-copied-replay.bmp') $out }
+    finally { $env:HELLFORGE_EDITOR_TEST_COPIED_REPLAY=$previousReplay }
+    if($LASTEXITCODE){throw 'The copied projectile replay test failed.'}
 }
 if($Test){
     $testOut=Join-Path $project 'artifacts/editor/test'
