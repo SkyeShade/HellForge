@@ -90,8 +90,11 @@ public static class LinuxUninstall
     public static string LauncherMenuEntryPath(LinuxUninstallLocations locations) =>
         Path.Combine(locations.Home, ".local", "share", "applications", LauncherMenuEntryFile);
 
+    public static string LauncherIconThemePath(LinuxUninstallLocations locations) =>
+        Path.Combine(locations.Home, ".local", "share", "icons", "hicolor");
+
     public static string LauncherIconPath(LinuxUninstallLocations locations) =>
-        Path.Combine(locations.Home, ".local", "share", "icons", "hicolor", "512x512", "apps", LauncherIconName + ".png");
+        Path.Combine(LauncherIconThemePath(locations), "512x512", "apps", LauncherIconName + ".png");
 
     public static string LauncherExecLine(string launcher)
     {

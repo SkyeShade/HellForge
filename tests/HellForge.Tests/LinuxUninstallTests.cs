@@ -42,6 +42,8 @@ static class LinuxUninstallTests
             check(LinuxUninstall.LauncherIconPath(defaults) ==
                 Path.Combine("/home/me/.local/share/icons/hicolor/512x512/apps", "hellforge.png"),
                 "Default launcher icon path.");
+            check(LinuxUninstall.LauncherIconThemePath(defaults) == Path.Combine("/home/me/.local/share/icons/hicolor"),
+                "Default launcher icon theme path.");
             var custom = new LinuxUninstallLocations("/home/me", "/cfg", "/data");
             check(LinuxUninstall.OldConfigPath(custom) == Path.Combine("/cfg", "hellforge-linux", "config"), "XDG config path.");
             check(LinuxUninstall.OldMenuEntryPath(custom) == Path.Combine("/data/applications", "hellforge-linux.desktop"), "XDG data path.");

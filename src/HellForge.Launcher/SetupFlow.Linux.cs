@@ -165,6 +165,14 @@ public partial class MainWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             Append("Could not install the app-menu icon: " + error.Message, Orange);
+            return;
+        }
+        try { UpdateIconCache(LinuxUninstall.LauncherIconThemePath(locations)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception
+            or InvalidOperationException or NotSupportedException)
+        {
+            // The icon is in place; only the optional theme cache could not be refreshed.
+            Append("Could not update the icon cache: " + error.Message, Orange);
         }
     }
 
@@ -212,6 +220,24 @@ public partial class MainWindow
         };
         start.ArgumentList.Add(applications);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("update-desktop-database did not start.");
+        if (!process.WaitForExit(5000)) process.Kill();
+    }
+
+    // gtk-update-icon-cache is optional too. The user's hicolor folder usually has no index.theme, so the cache is built
+    // without one; a desktop without the program still reads the theme's folders directly.
+    static void UpdateIconCache(string theme)
+    {
+        var start = new ProcessStartInfo("gtk-update-icon-cache")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath()
+        };
+        start.ArgumentList.Add("--force");
+        start.ArgumentList.Add("--ignore-theme-index");
+        start.ArgumentList.Add("--quiet");
+        start.ArgumentList.Add(theme);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("gtk-update-icon-cache did not start.");
         if (!process.WaitForExit(5000)) process.Kill();
     }
 }

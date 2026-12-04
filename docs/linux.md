@@ -176,10 +176,10 @@ when the prefix and Steam share a drive. A prefix backup is about the size of th
 `hellforge-backups` beside the prefix, on the same drive; choose another folder with **Choose folder**.
 
 Setup writes only these into the home (about 25 KB): `~/Desktop/HellForge.desktop`,
-`~/.local/share/applications/hellforge.desktop` and its icon `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`.
-The launcher, game copy, logs, profiles, mods, temporary files and backups are in the prefix. HellForge writes no settings
-folder in the home. A crash report goes to the Desktop only when you choose. A Steam folder elsewhere is recorded in
-`<installation>/steam-selection.json`.
+`~/.local/share/applications/hellforge.desktop` and its icon `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`,
+with the icon cache `~/.local/share/icons/hicolor/icon-theme.cache` beside it. The launcher, game copy, logs, profiles,
+mods, temporary files and backups are in the prefix. A crash report goes to the Desktop only when you choose. A Steam
+folder elsewhere is recorded in `<installation>/steam-selection.json`.
 
 ### Setup wizard
 

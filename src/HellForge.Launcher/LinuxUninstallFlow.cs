@@ -80,7 +80,7 @@ public partial class MainWindow
                 result = new([], [error.Message], []);
             }
             WriteLinuxUninstallLog(plan, result);
-            if (plan.LauncherFiles.Count > 0) RefreshLinuxMenu(plan);
+            if (plan.LauncherFiles.Count > 0 || plan.LauncherIcon != null) RefreshLinuxMenu(plan);
             var removing = prefix == null ? "this installation" : "this installation and its Proton prefix";
             UninstallText.Text = result.Failed.Count == 0
                 ? $"Removing {removing} after the launcher closes..."
@@ -282,14 +282,25 @@ public partial class MainWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
-    // The app-menu entry was removed before the launcher exits; refresh the menu that indexes it, if the desktop has the tool.
+    // The app-menu entry and icon were removed before the launcher exits; refresh the menu and icon indexes, if the
+    // desktop has the tools.
     void RefreshLinuxMenu(LinuxUninstallPlan plan)
     {
-        try { UpdateDesktopDatabase(Path.GetDirectoryName(plan.LauncherFiles[0].Path)!); }
+        if (plan.LauncherFiles.Count > 0)
+        {
+            try { UpdateDesktopDatabase(Path.GetDirectoryName(plan.LauncherFiles[0].Path)!); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception
+                or InvalidOperationException or NotSupportedException)
+            {
+                Append("Could not update the desktop database: " + error.Message, Orange);
+            }
+        }
+        if (plan.LauncherIcon == null) return;
+        try { UpdateIconCache(LinuxUninstall.LauncherIconThemePath(UninstallLocations())); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception
             or InvalidOperationException or NotSupportedException)
         {
-            Append("Could not update the desktop database: " + error.Message, Orange);
+            Append("Could not update the icon cache: " + error.Message, Orange);
         }
     }
 
