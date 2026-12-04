@@ -23,6 +23,10 @@ On `dev`, since 0.5.0-beta.
   display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
   ([launcher-translations.md](docs/launcher-translations.md)).
 
+- **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
+  `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
+  Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+
 ### Changed
 
 - **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
