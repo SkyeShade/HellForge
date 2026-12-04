@@ -129,6 +129,7 @@ static RoleRow ReadRoleRow(const RawScope& scope, const uint8_t* bytes)
         std::memcpy(&nativeClass, entry + 0xC, 4);
         if (!id || !seen.emplace(id, nativeClass).second) continue;
         const auto [found, added] = classes.emplace(id, nativeClass);
+        // One objective ID with conflicting roles cannot safely identify primary XP.
         if (!added && found->second != nativeClass) row.ambiguous = true;
         row.pairs.push_back({id, nativeClass});
     }
@@ -167,6 +168,7 @@ std::string EncodeRoleSnapshot(const RoleSnapshot& snapshot, std::string_view se
 std::vector<Scope> Read(uintptr_t game, size_t size, const std::function<bool(uintptr_t, void*, size_t)>& read, RoleSnapshot* roles)
 {
     if (roles) *roles = {};
+    // Publish roles only after every row is readable, so a partial scan cannot decide rewards.
     RoleSnapshot pending;
     if (!game || size < kMissionRva + kMissionRows * kMissionStride || !read) return {};
     std::vector<Scope> scopes;

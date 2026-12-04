@@ -16,7 +16,7 @@ internal sealed class MissionTimerHandoff(string sandboxStatsDirectory)
 
     bool Write(string receipt)
     {
-        // The run directory is private to this Sandbox session and is not merged into saved preferences.
+        // The receipt belongs to this launcher run in either mode and is not copied to saved preferences.
         // Replace atomically so a reader sees a complete deployment record or a complete tombstone.
         try
         {
