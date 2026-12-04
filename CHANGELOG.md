@@ -104,6 +104,10 @@ On `dev`, since 0.5.0-beta.
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
+- The crash note in `modloader.log` covers Lua errors too (`crash: Lua error e24c4a02 raised: "..."`), with the
+  message, the game addresses on the stack and the modules outside the game. One that no Lua call catches ends the
+  game. The game's log then says only `Unhandled exception: 3796650498 (0xe24c4a02)`. This happens at the first planet
+  hover when a Lua mod replaced the game's boot script and did not start it, and the note says so (#568, #581, #605).
 
 ## 0.5.0-beta (2026-11-18)
 
