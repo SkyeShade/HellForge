@@ -37,9 +37,50 @@ static class LinuxUninstallTests
                 "Default command path.");
             check(LinuxUninstall.OldMenuEntryPath(defaults) == Path.Combine("/home/me/.local/share/applications", "hellforge-linux.desktop"),
                 "Default menu path.");
+            check(LinuxUninstall.LauncherMenuEntryPath(defaults) == Path.Combine("/home/me/.local/share/applications", "hellforge.desktop"),
+                "Default launcher menu path.");
+            check(LinuxUninstall.LauncherIconPath(defaults) ==
+                Path.Combine("/home/me/.local/share/icons/hicolor/512x512/apps", "hellforge.png"),
+                "Default launcher icon path.");
             var custom = new LinuxUninstallLocations("/home/me", "/cfg", "/data");
             check(LinuxUninstall.OldConfigPath(custom) == Path.Combine("/cfg", "hellforge-linux", "config"), "XDG config path.");
             check(LinuxUninstall.OldMenuEntryPath(custom) == Path.Combine("/data/applications", "hellforge-linux.desktop"), "XDG data path.");
+            check(LinuxUninstall.LauncherMenuEntryPath(custom) == Path.Combine("/home/me/.local/share/applications", "hellforge.desktop"),
+                "The launcher menu used XDG_DATA_HOME.");
+            check(LinuxUninstall.LauncherIconPath(custom) ==
+                Path.Combine("/home/me/.local/share/icons/hicolor/512x512/apps", "hellforge.png"),
+                "The launcher icon used XDG_DATA_HOME.");
+        });
+
+        test("The current launcher's desktop entry names its icon and belongs to an installation by its Exec line", () =>
+        {
+            var launcher = "/home/me/prefix/pfx/drive_c/HellForge/app/launcher-linux/HellForge.Launcher";
+            var exec = LinuxUninstall.LauncherExecLine(launcher);
+            check(exec == "Exec=\"" + launcher + "\"", "The Exec line differs: " + exec);
+            var entry = LinuxUninstall.LauncherMenuEntry(exec, LinuxUninstall.LauncherIconName);
+            check(entry.Contains("Icon=" + LinuxUninstall.LauncherIconName + "\n", StringComparison.Ordinal), "The icon is missing.");
+            check(entry.Contains("Categories=Game;\n", StringComparison.Ordinal), "The category is missing.");
+            check(!LinuxUninstall.LauncherMenuEntry(exec, null).Contains("Icon=", StringComparison.Ordinal),
+                "An icon was written without a source.");
+            check(LinuxUninstall.LauncherMenuEntryBelongs(entry, exec), "The entry was not recognised.");
+            check(LinuxUninstall.LauncherMenuEntryBelongs(entry.Replace("Name=HellForge", "Name=Another app"), exec),
+                "A different Name hid the same Exec line.");
+            check(!LinuxUninstall.LauncherMenuEntryBelongs(
+                LinuxUninstall.LauncherMenuEntry(exec + " --other", LinuxUninstall.LauncherIconName), exec),
+                "Another Exec line was recognised.");
+        });
+
+        test("Setup leaves an app-menu entry that starts another installation", () =>
+        {
+            var ours = LinuxUninstall.LauncherExecLine("/home/me/one/HellForge.Launcher");
+            var other = LinuxUninstall.LauncherExecLine("/home/me/two/HellForge.Launcher");
+            var path = Path.Combine(root, "foreign-app-menu", "hellforge.desktop");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            check(!LinuxUninstall.LauncherMenuEntryForeign(path, ours), "A missing entry was treated as foreign.");
+            File.WriteAllText(path, LinuxUninstall.LauncherMenuEntry(ours, null));
+            check(!LinuxUninstall.LauncherMenuEntryForeign(path, ours), "Our own entry was treated as foreign.");
+            File.WriteAllText(path, LinuxUninstall.LauncherMenuEntry(other, null));
+            check(LinuxUninstall.LauncherMenuEntryForeign(path, ours), "Another installation's entry was not treated as foreign.");
         });
 
         test("The old settings belong to this installation only when their PFX is its prefix", () =>
@@ -113,6 +154,17 @@ static class LinuxUninstallTests
             var config = LinuxUninstall.OldConfigPath(locations);
             Directory.CreateDirectory(Path.GetDirectoryName(config)!);
             File.WriteAllText(config, LinuxUninstall.OldConfigHeader + "\nPFX=" + prefix + "\n");
+            var launcher = Path.Combine(install.App, "launcher-linux", "HellForge.Launcher");
+            var launcherMenu = LinuxUninstall.LauncherMenuEntryPath(locations);
+            Directory.CreateDirectory(Path.GetDirectoryName(launcherMenu)!);
+            File.WriteAllText(launcherMenu, LinuxUninstall.LauncherMenuEntry(
+                LinuxUninstall.LauncherExecLine(launcher), LinuxUninstall.LauncherIconName));
+            var launcherIcon = LinuxUninstall.LauncherIconPath(locations);
+            var sourceIcon = Path.Combine(Path.GetDirectoryName(launcher)!, "hellforge-icon.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(sourceIcon)!);
+            File.WriteAllBytes(sourceIcon, [1, 2, 3]);
+            Directory.CreateDirectory(Path.GetDirectoryName(launcherIcon)!);
+            File.WriteAllBytes(launcherIcon, [1, 2, 3]);
 
             var plan = LinuxUninstall.Plan(install, build, locations, steam, Path.Combine(sandbox, "uninstall.log"), removeSteam: true);
             check(plan.RemoveSteam, "The Steam download choice was not kept.");
@@ -122,12 +174,16 @@ static class LinuxUninstallTests
             check(plan.Steam!.Patches.Count == 2, "Steam's state patches were not planned.");
             check(plan.Steam.AppFolders.Count == 1, "The empty download folder was not planned.");
             check(plan.OldScript.Count == 3, "Old installer files not planned: " + string.Join(", ", plan.OldScript.Select(item => item.Path)));
+            check(plan.LauncherFiles.Count == 1 && plan.LauncherFiles[0].Path == launcherMenu, "The app-menu entry was not planned.");
+            check(plan.LauncherIcon is { } plannedIcon && plannedIcon.Path == launcherIcon, "The app-menu icon was not planned.");
 
             var result = LinuxUninstall.Remove(plan);
             check(result.Failed.Count == 0, "Removal failed: " + string.Join("; ", result.Failed));
             check(!Directory.Exists(content), "Steam's download folder remains.");
             check(!File.Exists(patch) && !File.Exists(nearby) && !File.Exists(config) && !File.Exists(command) && !File.Exists(menu),
                 "A planned file remains.");
+            check(!File.Exists(launcherMenu), "The app-menu entry remains.");
+            check(!File.Exists(launcherIcon), "The app-menu icon remains.");
             check(File.Exists(keep), "A file outside the download was removed.");
             check(Directory.Exists(install.Root) && Directory.Exists(prefix), "The installation or prefix was touched.");
         });
@@ -227,6 +283,27 @@ static class LinuxUninstallTests
             check(plan.Left.Any(note => note.Contains(config, StringComparison.Ordinal)), "The other prefix's settings were not reported.");
             check(LinuxUninstall.Remove(plan).Failed.Count == 0, "Nothing should have been attempted.");
             check(File.Exists(config) && File.Exists(command) && File.Exists(menu), "Another prefix's old files were removed.");
+        });
+
+        test("Linux uninstall leaves an app-menu entry that starts another installation", () =>
+        {
+            if (!OperatingSystem.IsLinux()) { Console.WriteLine("  (skipped: native Linux uninstall)"); return; }
+            var sandbox = Path.Combine(root, "linux-uninstall-other-menu");
+            var home = Path.Combine(sandbox, "home");
+            var prefix = Path.Combine(home, ".local", "share", "hellforge-prefix");
+            var install = new InstallLayout(Path.Combine(prefix, "pfx", "drive_c", "HellForge"));
+            install.Create(SupportedBuild.Current.BuildId);
+            var locations = new LinuxUninstallLocations(home);
+            var menu = LinuxUninstall.LauncherMenuEntryPath(locations);
+            Directory.CreateDirectory(Path.GetDirectoryName(menu)!);
+            var other = Path.Combine(home, "other", "HellForge.Launcher");
+            File.WriteAllText(menu, LinuxUninstall.LauncherMenuEntry(LinuxUninstall.LauncherExecLine(other), null));
+
+            var plan = LinuxUninstall.Plan(install, SupportedBuild.Current, locations, null, Path.Combine(sandbox, "uninstall.log"));
+            check(plan.LauncherFiles.Count == 0, "Another installation's app-menu entry was planned.");
+            check(plan.Left.Any(note => note.Contains(menu, StringComparison.Ordinal)), "The other app-menu entry was not reported.");
+            check(LinuxUninstall.Remove(plan).Failed.Count == 0, "Nothing should have been attempted.");
+            check(File.Exists(menu), "Another installation's app-menu entry was removed.");
         });
 
         test("Removal refuses a linked depot, reports failures and still removes the other paths", () =>

@@ -80,6 +80,7 @@ public partial class MainWindow
                 result = new([], [error.Message], []);
             }
             WriteLinuxUninstallLog(plan, result);
+            if (plan.LauncherFiles.Count > 0) RefreshLinuxMenu(plan);
             var removing = prefix == null ? "this installation" : "this installation and its Proton prefix";
             UninstallText.Text = result.Failed.Count == 0
                 ? $"Removing {removing} after the launcher closes..."
@@ -104,7 +105,7 @@ public partial class MainWindow
         var plan = LinuxUninstall.Plan(install, SupportedBuild.Current, locations, SteamLocator.SteamRoot(install), log);
         var launcher = LocalInstall.FullPath(Path.Combine(install.App, "launcher-linux", "HellForge.Launcher"));
         var shortcut = LinuxDesktopShortcutPath();
-        var expected = LinuxDesktopExecLine(launcher);
+        var expected = LinuxUninstall.LauncherExecLine(launcher);
         try
         {
             if (LinuxUninstall.Exists(shortcut))
@@ -153,6 +154,7 @@ public partial class MainWindow
         if (plan.ShortcutRemovable) text.AppendLine($"  - its desktop shortcut after the launcher closes: {plan.Shortcut}");
         else if (plan.Shortcut != null) text.AppendLine($"  - no desktop shortcut (the one at {plan.Shortcut} is not unchanged HellForge's; it is left)");
         else text.AppendLine("  - a desktop shortcut: none found");
+        AppendLauncherMenuRemoval(text, plan);
         AppendSteamRemovals(text, plan);
         AppendOldScriptRemovals(text, plan.OldScript);
         if (LinuxCapture.HelperInstalled())
@@ -234,6 +236,15 @@ public partial class MainWindow
         return string.Join(Environment.NewLine, lines);
     }
 
+    static void AppendLauncherMenuRemoval(StringBuilder text, LinuxUninstallPlan plan)
+    {
+        if (plan.LauncherFiles.Count == 0)
+            text.AppendLine("  - its app-menu entry: none found, or it was changed (it is left)");
+        else
+            foreach (var item in plan.LauncherFiles) text.AppendLine($"  - its {item.Description}: {item.Path}");
+        if (plan.LauncherIcon is { } icon) text.AppendLine($"  - its {icon.Description}: {icon.Path}");
+    }
+
     static void AppendOldScriptRemovals(StringBuilder text, IReadOnlyList<LinuxUninstallItem> oldScript)
     {
         if (oldScript.Count == 0)
@@ -269,6 +280,17 @@ public partial class MainWindow
             File.WriteAllText(plan.LogPath, text.ToString());
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    // The app-menu entry was removed before the launcher exits; refresh the menu that indexes it, if the desktop has the tool.
+    void RefreshLinuxMenu(LinuxUninstallPlan plan)
+    {
+        try { UpdateDesktopDatabase(Path.GetDirectoryName(plan.LauncherFiles[0].Path)!); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception
+            or InvalidOperationException or NotSupportedException)
+        {
+            Append("Could not update the desktop database: " + error.Message, Orange);
+        }
     }
 
     void StartLinuxUninstallHelper(InstallLayout install, LinuxUninstallPlan plan, string? prefix)

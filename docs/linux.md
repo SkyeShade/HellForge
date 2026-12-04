@@ -175,10 +175,10 @@ Steam app's download needs about another 24 GB on the drive that holds Steam. Al
 when the prefix and Steam share a drive. A prefix backup is about the size of the prefix. Its default folder is
 `hellforge-backups` beside the prefix, on the same drive; choose another folder with **Choose folder**.
 
-What stays in the home is small: `~/Desktop/HellForge.desktop`, the shortcut setup writes (a few hundred bytes). The
-launcher, game copy, logs, profiles, mods, temporary files and backups are in the prefix. HellForge does not write
-`~/.local/share/applications`, and it has no settings folder in the home. A crash report is saved to the Desktop only
-when you choose to. A Steam folder you chose outside the usual places is recorded in
+Setup writes only these into the home (about 25 KB): `~/Desktop/HellForge.desktop`,
+`~/.local/share/applications/hellforge.desktop` and its icon `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`.
+The launcher, game copy, logs, profiles, mods, temporary files and backups are in the prefix. HellForge writes no settings
+folder in the home. A crash report goes to the Desktop only when you choose. A Steam folder elsewhere is recorded in
 `<installation>/steam-selection.json`.
 
 ### Setup wizard
@@ -207,8 +207,8 @@ The wizard runs natively. In order, it:
    file against Steam's hashes. When the copy came from Steam's depot download and **Delete Steam's download after
    copying** is ticked, the download is deleted afterwards.
 9. Installs the namespace marker, only after `hellforge-linux.sh`'s offline self-test passes.
-10. Creates `~/Desktop/HellForge.desktop`, syncs the bundled mods and shows Ready to play. Your desktop may ask you to
-    allow launching the shortcut.
+10. Creates `~/Desktop/HellForge.desktop` and the app-menu entry with its icon, syncs the bundled mods and shows Ready to
+    play. Your desktop may ask you to allow launching the shortcut.
 
 #### The ownership check
 
@@ -531,7 +531,7 @@ Settings > Installation > Check and repair reruns the native setup:
 4. Confirms Steam ownership.
 5. Verifies the game copy, copying missing or damaged files from Steam, a complete depot download or a build patch.
 6. Checks the namespace marker, installing it with the self-test when it is missing.
-7. Renews the desktop shortcut and the bundled mods.
+7. Renews the desktop shortcut, the app-menu entry and the bundled mods.
 
 Use it after changing Proton, when the game copy is damaged, or after replacing `app` by hand.
 

@@ -479,43 +479,6 @@ public partial class MainWindow
         return process.ExitCode == 0;
     }
 
-    void CreateLinuxDesktopShortcut(InstallLayout install)
-    {
-        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Linux desktop shortcuts are only supported on Linux.");
-        var launcher = Path.Combine(install.App, "launcher-linux", "HellForge.Launcher");
-        if (!File.Exists(launcher)) throw new SetupStopped("The native Linux launcher is missing: " + launcher);
-        var executable = LocalInstall.FullPath(launcher);
-        try
-        {
-            if (executable.Contains('\n') || executable.Contains('\r'))
-                throw new InvalidDataException("The launcher path cannot be represented in a desktop shortcut.");
-            var desktop = Path.GetDirectoryName(LinuxDesktopShortcutPath())!;
-            Directory.CreateDirectory(desktop);
-            var shortcut = LinuxDesktopShortcutPath();
-            try
-            {
-                if ((File.GetAttributes(shortcut) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("The desktop shortcut path is a link; remove it and run setup again.");
-            }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
-            File.WriteAllText(shortcut,
-                "[Desktop Entry]\nType=Application\nName=HellForge\nComment=HellForge native Linux launcher\n" +
-                LinuxDesktopExecLine(executable) + "\nTerminal=false\nCategories=Game;\n");
-            File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            // The installation is complete and usable without a shortcut: report the shortcut on its own row and let setup finish.
-            SetRow(SetupStep.Shortcuts, false, "The desktop shortcut could not be created: " + Privacy.Scrub(error.Message) +
-                " HellForge is installed; start it from " + Privacy.Scrub(executable) + ".");
-            Append("Could not create the desktop shortcut: " + error.Message, Red);
-            return;
-        }
-        SetRow(SetupStep.Shortcuts, true, "Desktop shortcut created. Your desktop may ask you to allow launching it.");
-    }
-
     // Finds HELLDIVERS 2 for setup: the installed supported build or Steam's console download of it; else the download
     // from Steam's servers, copying from Steam's installed game when there is one. Stops while that game is busy.
     async Task<SetupSource> FindGameStep(InstallLayout install)
@@ -1010,13 +973,6 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(desktop))
             desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
         return Path.Combine(desktop, "HellForge.desktop");
-    }
-
-    static string LinuxDesktopExecLine(string launcher)
-    {
-        static string ExecArgument(string value) =>
-            "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("`", "\\`").Replace("%", "%%") + "\"";
-        return "Exec=" + ExecArgument(launcher);
     }
 
     // Deletes only a HellForge installation: its marker, no links in its path, and never a drive, the user's folder or
