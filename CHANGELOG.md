@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **F8 mission and operation settings (#620).** Set Sandbox mission rewards by faction, mission type and
+  difficulty, operation completion bonuses by faction and difficulty, and the normal Pelican call-in delay per mission.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
