@@ -8,6 +8,7 @@
 #include "armory_list_test.c"
 #include "loadout_record_test.c"
 #include "live_sync_test.c"
+#include "copied_projectile_fields_fixture.c"
 #include "channel_test.c"
 #include "rpc_test.c"
 #include "director_test.c"
@@ -5179,6 +5180,7 @@ static void ProjectileWaitFixture(void)
 
 int main(int argc, char** argv)
 {
+    CopiedProjectileFieldsFixture();
     strcpy(g_build, "25480438");
     /* the fixtures write entries of these growable arrays directly, as the game's tables would hold them */
     assert(WeaponRoom(4096) && NetworkTypeRoom());

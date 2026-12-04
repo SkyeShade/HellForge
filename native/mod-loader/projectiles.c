@@ -53,6 +53,8 @@ static const uint8_t kBoundAPin[12] = {0x48, 0x3d, 0x5f, 0x01, 0x00, 0x00, 0x0f,
 static const uint8_t kBoundBPin[13] = {0x49, 0x81, 0xfe, 0x5f, 0x01, 0x00, 0x00, 0x0f, 0x83, 0xe4, 0x00, 0x00, 0x00};
 static const uint8_t kClearPin[6] = {0x41, 0xb8, 0xf8, 0x0a, 0x00, 0x00};
 
+#include "copied_projectile_damage.h"
+_Static_assert(PRJ_MAX_NEW == DMG_COPIES, "one private damage row per copied projectile");
 typedef struct Projectile
 {
     HfMod* mod;
@@ -61,6 +63,9 @@ typedef struct Projectile
     uint64_t spawnEffect, flightEffect;
     uint8_t* row; /* HellForge's row, once installed */
     const char* title;
+    uint32_t damageSource, damageDefault;
+    CopyDamage damageEdit;
+    uint8_t linkView[PRJ_DAMAGE_AT + 4];
 } Projectile;
 
 #include "projectile_sites.h"
@@ -335,6 +340,8 @@ static int ProjectileRow(Projectile* p, uintptr_t game, const char** why)
     if (SafeRead(base, p->row, PRJ_ROW) || *(uint32_t*)p->row != p->base) return -1;
     if (look != 0 && SafeRead(look + PRJ_VISUAL_AT, p->row + PRJ_VISUAL_AT, PRJ_VISUAL_SIZE)) return 0;
     ProjectileRowGiven(p);
+    memcpy(&p->damageDefault, p->row + PRJ_DAMAGE_AT, 4);
+    p->damageSource = p->damageDefault;
     memcpy(p->row, &p->type, 4);
     return 1;
 }
@@ -398,7 +405,7 @@ static int ProjectileGraceOver(void)
 /* The lists the new rows may name, moved first. */
 static int ProjectileListsIn(uintptr_t game, int graceOver)
 {
-    return InstallDamage(game, graceOver) && InstallRows(&g_arcs, game, graceOver) && InstallRows(&g_beams, game, graceOver) &&
+    return InstallDamage(game, graceOver, g_projectileCount != 0) && InstallRows(&g_arcs, game, graceOver) && InstallRows(&g_beams, game, graceOver) &&
         InstallExplosions(game, graceOver);
 }
 

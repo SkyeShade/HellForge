@@ -208,7 +208,9 @@ static int LiveIncoming(const HfMod* mod)
 /* Whether an edit names a settings row of the kind by its number (fields.c). */
 static int LiveRowEdit(const FieldEdit* e, int kind, uint32_t number)
 {
-    return kLiveKinds[kind].table != NULL && e->table && e->entity == number && !strcmp(e->component->component, kLiveKinds[kind].table);
+    if (!e->table || e->entity != number) return 0;
+    if (kind == LC_PROJECTILE && (e->component == &kCopyLink || e->component == &kCopyDamage)) return 1;
+    return kLiveKinds[kind].table != NULL && !strcmp(e->component->component, kLiveKinds[kind].table);
 }
 
 /* An edit of a row that would stay with the row a takeover replaces, where a boot of these mods applies it to the new
@@ -552,7 +554,7 @@ static const char* LiveStratagems(LivePlan* plan, char* why, size_t size)
 static uint8_t* LiveDamageList(uintptr_t game, const char** failed)
 {
     if ((*failed = DamageSitesFailed(game)) != NULL) return NULL;
-    uint8_t* table = AllocateNearGame(game, (size_t)(DMG_VANILLA + DMG_MAX_NEW) * 8);
+    uint8_t* table = AllocateNearGame(game, (size_t)DMG_POINTERS * 8);
     *failed = "no memory near game.dll for the moved list";
     return table != NULL && !SafeRead(game + DMG_TABLE, table, DMG_VANILLA * 8) ? table : NULL;
 }
@@ -560,10 +562,11 @@ static uint8_t* LiveDamageList(uintptr_t game, const char** failed)
 static const char* LiveDamage(LivePlan* plan, char* why, size_t size)
 {
     const char* refused;
-    if (!LiveKindInstalls(LC_DAMAGE, g_damageState, why, size, &refused)) return refused;
+    int explicitDamage = LiveKindInstalls(LC_DAMAGE, g_damageState, why, size, &refused);
+    if (!explicitDamage && (refused || g_damageTable || g_damageState != 1 || !LiveChanged(LC_PROJECTILE))) return refused;
     const char* failed = NULL;
     uint8_t* table = g_damageTable != NULL ? g_damageTable : LiveDamageList(plan->game, &failed);
-    if (table == NULL) return LiveFailed(why, size, "damage", failed);
+    if (table == NULL) return explicitDamage ? LiveFailed(why, size, "damage", failed) : NULL;
     static uint8_t* rows;
     static uint32_t rowsUsed;
     uint8_t *entry, *home;

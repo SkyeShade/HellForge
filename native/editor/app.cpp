@@ -225,6 +225,17 @@ static std::vector<localstats::Entry> ModEntriesOf(const hfjson::Value& document
     return out;
 }
 
+static bool ReplayValue(const Row* row, const localstats::Entry& entry, double* value)
+{
+    if (g_catalog.CopiedDamageValue(*row, entry.key, entry.value, value))
+    {
+        if (row->component == "CopiedProjectileLink") ClearError(row);
+        return true;
+    }
+    SetError(row, "The saved damage source is unavailable; the projectile keeps its original source.");
+    return false;
+}
+
 /* The mod content rows these entries set, and their values (-1: unlimited). */
 static std::map<const Row*, double> WantedValues(const std::vector<localstats::Entry>& entries)
 {
@@ -232,8 +243,10 @@ static std::map<const Row*, double> WantedValues(const std::vector<localstats::E
     for (const localstats::Entry& e : entries)
     {
         if (!localstats::IsMod(e.category)) continue;
-        const Row* row = g_catalog.Entry(e.category, e.target, e.key);
-        if (row != nullptr && row->Live()) want[row] = row->unlimited && e.value == -1 ? 4294967295.0 : e.value;
+        const Row* row = g_catalog.SavedEntry(e.category, e.target, e.key);
+        if (!row || !row->Live()) continue;
+        double value;
+        if (ReplayValue(row, e, &value)) want[row] = row->unlimited && value == -1 ? 4294967295.0 : value;
     }
     return want;
 }
@@ -244,7 +257,7 @@ static std::set<const Row*> HeldRows()
     std::set<const Row*> undo;
     for (auto& held : g_modLive) undo.insert(held.first);
     for (const localstats::Entry& e : localstats::OwnEntries())
-        if (const Row* row = localstats::IsMod(e.category) ? g_catalog.Entry(e.category, e.target, e.key) : nullptr; row != nullptr && row->Live()) undo.insert(row);
+        if (const Row* row = localstats::IsMod(e.category) ? g_catalog.SavedEntry(e.category, e.target, e.key) : nullptr; row != nullptr && row->Live()) undo.insert(row);
     return undo;
 }
 
@@ -265,7 +278,11 @@ static int UndoValues(const std::set<const Row*>& undo, const std::map<const Row
 static int SetValues(const std::map<const Row*, double>& want, const char* refused)
 {
     int applied = 0;
-    for (auto& [row, value] : want)
+    std::vector<std::pair<const Row*, double>> ordered(want.begin(), want.end());
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return catalog::CopiedProjectileOrder(*a.first, a.second) < catalog::CopiedProjectileOrder(*b.first, b.second);
+    });
+    for (const auto& [row, value] : ordered)
     {
         HfField field = FieldOf(row);
         HfValue v{row->type, value, 0};
@@ -742,12 +759,40 @@ static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfConten
     return installed;
 }
 
+static void RetireProjectileRows(const std::vector<const Row*>& prior)
+{
+    for (const Row* row : prior)
+    {
+        g_holders.erase(row);
+        if (row->ref != 0) continue;
+        g_modLive.erase(row);
+        g_pending.erase(row);
+        ClearError(row);
+        if (g_edit.row == row) g_edit = {};
+        if (g_picker.row == row) g_picker = {};
+    }
+}
+
+static void SyncModDamage(const std::vector<HfContent>& all)
+{
+    const HfApi* api = g_host.api;
+    std::vector<HfContent> damage;
+    if (api->size >= offsetof(HfApi, damage_row) + sizeof api->damage_row && api->damage_row)
+        for (const HfContent& item : all)
+            if (item.kind == HF_KIND_DAMAGE && item.id <= UINT32_MAX && api->damage_row((uint32_t)item.id)) damage.push_back(item);
+    g_catalog.SyncModDamage(damage);
+}
+
 static void AddModProjectiles(const std::vector<HfContent>& all)
 {
     const catalog::Nav* nav = NavOf(g_cat);
     bool browsingCopies = nav && nav->id == "projectiles";
     const Object* selected = browsingCopies ? Current() : nullptr;
+    std::vector<const Row*> prior;
+    for (const auto& page : g_catalog.modProjectilePages)
+        if (page.second->visible) prior.insert(prior.end(), page.second->rows.begin(), page.second->rows.end());
     g_catalog.SyncModProjectiles(InstalledModProjectiles(all));
+    RetireProjectileRows(prior);
     if (browsingCopies)
     {
         auto objects = Objects();
@@ -775,6 +820,7 @@ void AddModContent()
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
     AddModExplosions(all);
+    SyncModDamage(all);
     AddModProjectiles(all);
     for (const HfContent& s : all)
     {
