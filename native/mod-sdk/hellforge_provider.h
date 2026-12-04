@@ -104,7 +104,7 @@ typedef struct HfProviderEnumDef
 /* Optional presentation on the existing target section. NATIVE references an exact catalogue key in
  * that section; its original editor validation, Apply, Host authority and saving remain unchanged.
  * FIELD names a field owned by this provider. Include each FIELD exactly once; NATIVE is not a field. */
-#define HF_PROVIDER_LAYOUT_EXPORT "hellforge_provider_layout_api_v1"
+#define HF_PROVIDER_LAYOUT_EXPORT "hellforge_provider_layout_api_v2"
 #define HF_PROVIDER_LAYOUT_MAX_MEMBERS 128u
 #define HF_PROVIDER_LAYOUT_ENTRY_BYTES 128
 enum { HF_PROVIDER_LAYOUT_FIELD = 1, HF_PROVIDER_LAYOUT_NATIVE };
@@ -171,7 +171,7 @@ typedef struct HfProviderReceipt
 } HfProviderReceipt;
 
 /* Resolve the exact named loader export from the running process. A valid size alone cannot distinguish SDK forks. */
-#define HF_PROVIDER_API_EXPORT "hellforge_provider_api_v1"
+#define HF_PROVIDER_API_EXPORT "hellforge_provider_api_v2"
 struct HfApi;
 typedef const struct HfApi* (*HfProviderApiExport)(void);
 

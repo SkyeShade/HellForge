@@ -118,7 +118,7 @@ stops, see [troubleshooting](docs/troubleshooting.md).
    checks the network block and starts the game.
 3. The first launch of a new installation can stop in the cryo pod, and the launcher tells you when it does. Press STOP,
    then PLAY again.
-4. In game, press F8 to open the editor.
+4. In game, press F8 to open the editor. Its SETTINGS tab can change the key.
 
 To play with your own account's items and progression, run Sync Inventory once (Profile > Account sync). It opens the
 normal game through Steam and copies your inventory after you log in.

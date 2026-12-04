@@ -177,6 +177,7 @@ static void Draw()
     else if (g_view == PRESETS) DrawPresets(bodyY, bodyH);
     else if (g_view == LOGS) DrawLogs(bodyY, bodyH);
     else DrawSettings(bodyY, bodyH);
+    if (g_view != SETTINGS && KeyWanted()) WaitForKey(false); /* left SETTINGS while it waited for a key */
     DrawStatus(g_panelH - FOOTER_H - STATUS_H, STATUS_H);
     DrawFooter(g_panelH - FOOTER_H, FOOTER_H);
     if (Locked()) g_cv.Rect(0, bodyY, PANEL_W, g_panelH - bodyY, C(40, 42, 48, 150), 7); /* read-only: greyed, still browsable */
@@ -896,6 +897,7 @@ void Closed()
     g_windowShown = false;
     RememberProviderApplyFocus();
     CloseProviderSettings();
+    WaitForKey(false);
     /* the window closed on an offer: no, unless it is downloading (the dialog is back over the game when it is ready) */
     if (g_sync.on && !g_sync.sent && g_sync.state.state != HF_SYNC_DOWNLOADING) AnswerSync(HF_SYNC_DECLINE);
     g_lobbies.on = false; /* and the lobby browser in it goes */

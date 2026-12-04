@@ -94,6 +94,9 @@ Full parity with the HD2R Editor, in three steps:
   enemy weights ([roadmap.md](roadmap.md#difficulty-11-and-custom-missions)).
 - Subfactions set by a mod per mission or planet, once the research finds what makes a subfaction active
   ([roadmap.md](roadmap.md#subfactions)). A subfaction is set up with the mission, never swapped in per spawn.
+- Boosters (SDK 21, `add_booster`). Left: an icon from a mod's own texture, since the game's setters take atlas
+  sprites only. A copy's own numbers with its base's effect. An event when the squad's boosters change. More than 10,
+  since a pick travels in 5 bits.
 - Mod content in progression: a level requirement or a price for a mod's stratagems and weapons
   ([roadmap.md](roadmap.md#progression)). Warbonds are declared by file only (`hellforge-warbonds.json`,
   [modding/warbonds.md](modding/warbonds.md)), code mods included. A warbond is fixed before the game starts (its art is

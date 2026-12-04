@@ -433,7 +433,7 @@ static int ApiProviderLayout(HfMod* mod, uint64_t generation, uint64_t revision,
     return found;
 }
 
-HF_MOD_EXPORT const HfProviderLayoutApiV1* hellforge_provider_layout_api_v1(void)
+HF_MOD_EXPORT const HfProviderLayoutApiV1* hellforge_provider_layout_api_v2(void)
 {
     static const HfProviderLayoutApiV1 api = {sizeof api, &g_api, ApiProviderLayout};
     return &api;
@@ -692,7 +692,7 @@ static int ProviderBootResult(HfMod* mod, int result)
 }
 
 /* Divergent development loaders may append unrelated functions at the same HfApi offsets. */
-HF_MOD_EXPORT const HfApi* hellforge_provider_api_v1(void)
+HF_MOD_EXPORT const HfApi* hellforge_provider_api_v2(void)
 {
     return g_api.provider_report != NULL ? &g_api : NULL;
 }
