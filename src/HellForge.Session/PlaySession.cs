@@ -37,8 +37,7 @@ sealed partial class PlaySession(PlayOptions options)
     // Linux it is the Z: path of <hostRun>/game: the overlay masks the installation through C:, so only Z: exposes it.
     string profileName = "";
     string gameOut = "", run = "", copy = "", exe = "", gameDll = "", bundle = "", shimOriginals = "", app = "";
-    string? normal, hint, erlBackup, profileFolder;
-    string[] erlBefore = [];
+    string? normal, hint, profileFolder;
     FileStream? lease;
     HostBoundedProcess? job;
     SessionEndSignal? endSignal; // SDK 16: the mods hear the session's end before a stop takes the game down
@@ -745,7 +744,6 @@ sealed partial class PlaySession(PlayOptions options)
     void Play()
     {
         ThrowIfStopRequested();
-        BackUpGameGuard();
         var build = Tools.ReadJson(Path.Combine(Shims, "build.json"))!;
         result["sdkShims"] = options.Multiplayer;
         if (options.Multiplayer) SwapInShims(build);
@@ -788,19 +786,6 @@ sealed partial class PlaySession(PlayOptions options)
         Save();
         Say($"The game is running against the local backend (PID {job!.Process.Id}).");
         Observe(playFab, clearMatchmaking, requestLog, blockRules);
-    }
-
-    // Only copies made before HellForge stopped copying the GameGuard files have this folder; without it there are no
-    // logs to keep.
-    void BackUpGameGuard()
-    {
-        var guardFolder = Path.Combine(copy, "bin", "GameGuard");
-        if (Directory.Exists(guardFolder))
-        {
-            erlBackup = Directory.CreateDirectory(Path.Combine(run, "gameguard-originals")).FullName;
-            erlBefore = Directory.GetFiles(guardFolder, "*.erl").Select(Path.GetFileName).ToArray()!;
-            foreach (var name in erlBefore) File.Copy(Path.Combine(guardFolder, name), Path.Combine(erlBackup, name));
-        }
     }
 
     void SwapInShims(JsonNode build)

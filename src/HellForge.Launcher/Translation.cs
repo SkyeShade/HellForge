@@ -21,6 +21,12 @@ static class Translation
         AvaloniaProperty.RegisterAttached<Control, bool>("Keep", typeof(Translation), inherits: true);
     public static bool GetKeep(Control control) => control.GetValue(KeepProperty);
     public static void SetKeep(Control control, bool keep) => control.SetValue(KeepProperty, keep);
+    // A control made in code whose text is a name, a path or a command: new TextBlock { ... } wrapped in Kept(...).
+    public static T Kept<T>(T control) where T : Control
+    {
+        SetKeep(control, true);
+        return control;
+    }
 
     static readonly AttachedProperty<string?> EnglishProperty =
         AvaloniaProperty.RegisterAttached<AvaloniaObject, string?>("English", typeof(Translation));
@@ -42,6 +48,8 @@ static class Translation
         Window.TitleProperty.Changed.AddClassHandler<Window>((window, change) => Remember(window, change.GetNewValue<string?>(), Window.TitleProperty));
         // a block set before it joined a kept panel is put back to English once it joins
         KeepProperty.Changed.AddClassHandler<TextBlock>((block, _) => Show(block, TextBlock.TextProperty));
+        // a block outside every window's tree at a switch (a closed menu, flyout or drop-down) catches up when it shows
+        Control.LoadedEvent.AddClassHandler<TextBlock>((block, _) => Show(block, TextBlock.TextProperty));
     }
 
     // A choice made in Settings: every open window shows the new language at once.
@@ -55,6 +63,10 @@ static class Translation
             foreach (var block in window.GetVisualDescendants().OfType<TextBlock>()) Show(block, TextBlock.TextProperty);
         }
     }
+
+    // The English behind what a block shows, for code that adds to its text: X.Text = Translation.Source(X) + more, as
+    // X.Text += more would keep the shown language as the new English.
+    public static string Source(TextBlock block) => block.GetValue(EnglishProperty) ?? block.Text ?? "";
 
     // For text no control shows (file pickers' titles, which Windows draws).
     public static string T(string english) => Current.Get(english);

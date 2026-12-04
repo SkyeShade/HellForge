@@ -559,6 +559,7 @@ a player:
 | `report` | the opening facts of `session.log` as JSON |
 | `ownershipCheck` | `full` when it asked Steam, `recent` when it reused a check that passed at `ownershipConfirmedUtc` |
 | `shaderCache` | the game's shader cache at the start and end: `atStart` and `atEnd` (`files`, `bytes`, `newestUtc`), `written`, and `seededFromGame` when a new installation took the normal game's. While `atStart.files` is 0 and `firstBackendRequestSeconds` is not there yet, the game is most likely building it behind a black screen |
+| `sandboxShaderCacheDiscardedBytes` | bytes removed when Windows Sandbox discards the verified duplicate of `pipeline_library.cache` after a normal exit and successful copy-back. Absent otherwise; the installation's cache is kept |
 | `gameClose` | how a `stop` went: `outcome` (`ClosedByItself`, `TimedOut`, `NoWindow`, `Hung`, `AlreadyExited` or `EndedAtOnce`), `windows`, `closedByItself`, `seconds` |
 | `prepare`, `connect` | how the two launch edits ended: `outcome`, `waitedMilliseconds`, and for `connect` `gameDllSeenMilliseconds` (-1 when `game.dll` never appeared) |
 | `windowsCrash` | Windows' record of a game that crashed (`module`, `offset`, `code`, `modulePath`, `owner`: `windows`, `installation`, `other` or `unknown`), or `none` when Windows had none |

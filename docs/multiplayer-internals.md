@@ -315,7 +315,16 @@ The friends list and the in-game state of friends come from `FriendPresence.cs`.
 ## GameGuard
 
 GameGuard, the anti-cheat the supported build shipped with, does not run in a HellForge session, which is offline and
-blocked from the internet. HellForge does not copy GameGuard's files into an installation.
+blocked from the internet. HellForge does not copy GameGuard's files into an installation. When the launcher starts
+and before each session, `GameGuardFiles` (HellForge.Core) removes them where they are left over:
+
+- the installation's game copy, which held them when it was set up before HellForge left them out;
+- Steam's download of the supported build, when setup kept it;
+- Steam's own HELLDIVERS 2, but only when its executable is an Easy Anti-Cheat build (not the supported build, and it
+  names `EOS_AntiCheat`). A game downpatched in place, or any other build, keeps its GameGuard files.
+
+The files are `bin/GameGuard/`, `bin/GameGuard.des`, `tools/GGSetup.exe` and `tools/gguninst.exe`. The launcher's log
+and the session's `cli-output.txt` say what was removed.
 
 ## Tests
 

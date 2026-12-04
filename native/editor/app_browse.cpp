@@ -892,26 +892,32 @@ void DrawStatus(float y, float h)
     g_cv.Text(ViewHint(), 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
 }
 
-/* The footer's keys for what has the focus. */
-static const char* FooterHint()
+/* The footer's keys for what has the focus; closes: the key that closes the window goes in front. */
+static const char* FooterHint(bool* closes)
 {
     auto items = g_view == BROWSE ? Items(Current()) : std::vector<Item>{};
     bool header = g_focus == FIELDS && g_field < (int)items.size() && items[g_field].header;
+    *closes = false;
     if (g_edit.on) return "Type a number   Backspace erase   Tab / \xE2\x86\x91\xE2\x86\x93 confirm   Del cancel";
     if (g_search.active) return "Type to filter   Backspace erase   Tab done   Del clear";
     if (g_view == SEARCH) return "Type to search   \xE2\x86\x91\xE2\x86\x93 select   Enter open   Backspace erase   Del clear";
+    *closes = true;
     if (g_view == BROWSE && g_focus == FIELDS && header)
-        return "F8 close   Enter open / close   \xE2\x86\x90\xE2\x86\x92 open, close   Ctrl+\xE2\x86\x91 collapse all   Ctrl+\xE2\x86\x93 expand all   F9 apply";
+        return "Enter open / close   \xE2\x86\x90\xE2\x86\x92 open, close   Ctrl+\xE2\x86\x91 collapse all   Ctrl+\xE2\x86\x93 expand all   F9 apply";
     if (g_view == BROWSE && g_focus == FIELDS)
-        return "F8 close   \xE2\x86\x90\xE2\x86\x92 adjust (Shift x10, Ctrl \xC3\xB7" "10)   digits type a value   Del revert   F9 apply";
-    return "F8 close   \xE2\x86\x91\xE2\x86\x93 select   \xE2\x86\x90\xE2\x86\x92 panes   Tab next pane   Shift+Tab next tab   F9 apply";
+        return "\xE2\x86\x90\xE2\x86\x92 adjust (Shift x10, Ctrl \xC3\xB7" "10)   digits type a value   Del revert   F9 apply";
+    return "\xE2\x86\x91\xE2\x86\x93 select   \xE2\x86\x90\xE2\x86\x92 panes   Tab next pane   Shift+Tab next tab   F9 apply";
 }
 
 void DrawFooter(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, FOOTER, 1);
     g_cv.Rect(0, y, PANEL_W, 1, LINE_STRONG, 2);
-    g_cv.Text(FooterHint(), 18, y + h / 2, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 560));
+    bool closes;
+    const char* hint = FooterHint(&closes);
+    TextOpts hintOpts = T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 560);
+    if (closes) g_cv.Text(Named("{1} close", {KeyName(ToggleKey())}) + "   " + Translated(hint), 18, y + h / 2, Raw(hintOpts));
+    else g_cv.Text(hint, 18, y + h / 2, hintOpts);
     float bh = 34, by = y + (h - bh) / 2, bx = PANEL_W - 14;
     int pending = PendingCount();
     bool resettable = !SavedRows().empty() || pending > 0;

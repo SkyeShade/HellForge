@@ -76,6 +76,14 @@ inline TextOpts Raw(TextOpts o)
 
 /* the settings' language loaded (translate.h): "auto" follows Windows' display language */
 void ApplyLanguage();
+/* the settings' key that opens the window (app.h ToggleKey): whether a key may be it, and its name as the keyboard
+ * prints it */
+bool ToggleKeyAllowed(unsigned vk);
+std::string KeyName(unsigned vk);
+void SetToggleKey(unsigned vk);
+/* SETTINGS' wait for a key: started or stopped, and the key the window's thread caught (0: none yet) */
+void WaitForKey(bool on);
+unsigned TakeCaughtKey();
 
 /* ---- state (app.cpp) ---- */
 extern Host g_host;

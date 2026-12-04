@@ -856,8 +856,16 @@ static const SdkField kSdkFieldsSprayWeapon[] = {
     {"damage", 200, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_DAMAGE},
 };
 static const SdkField kSdkFieldsBoosterSettings[] = {
+    {"id", 0, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
     {"granted_stratagem", 4, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
     {"tuning", 8, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"enabled", 12, 1, HF_TYPE_U8, HF_APPLIES_NOW, REF_NONE},
+    {"title", 16, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"item_name", 20, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"description", 24, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"icon", 32, 8, HF_TYPE_U64, HF_APPLIES_NOW, REF_NONE},
+    {"number_format", 48, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"package", 52, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
 };
 static const SdkField kSdkFieldsPassiveModifier[] = {
     {"key", 0, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
@@ -1457,7 +1465,7 @@ static const SdkComponent kSdkComponents[] = {
     {"WeaponRounds", "WeaponRoundsComponentData", 25480438u, 136u, kSdkFieldsWeaponRounds, 8, 0, 117},
     {"ArcWeapon", "ArcWeaponComponentData", 25480438u, 80u, kSdkFieldsArcWeapon, 1, 0, 265},
     {"SprayWeapon", "SprayWeaponComponentData", 25480438u, 224u, kSdkFieldsSprayWeapon, 3, 0, 315},
-    {"BoosterSettings", "BoosterSettings", 25480438u, 56u, kSdkFieldsBoosterSettings, 2, 1, -1},
+    {"BoosterSettings", "BoosterSettings", 25480438u, 56u, kSdkFieldsBoosterSettings, 10, 1, -1},
     {"PassiveModifier", "PassiveModifier", 25480438u, 16u, kSdkFieldsPassiveModifier, 2, 1, -1},
     {"PassiveStat", "PassiveStat", 25480438u, 12u, kSdkFieldsPassiveStat, 3, 1, -1},
     {"HiveMind", "HiveMindComponentData", 25480438u, 1084u, kSdkFieldsHiveMind, 95, 0, 212},
