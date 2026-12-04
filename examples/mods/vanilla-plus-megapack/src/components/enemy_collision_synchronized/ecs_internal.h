@@ -246,6 +246,7 @@ int EcsScanPoll(int* ready);
 /* The physics world of an index (0 .. 3) for this poll: 1 with *world (0: none yet), 0 raised. */
 int EcsWorldFor(uint32_t index, uintptr_t* world);
 void EcsReaderBegin(void);
+int EcsReadStoppedUpdate(const EcsUnit* unit, uint8_t* out);
 
 /* A listed, eligible manager entry, with what the poll read before its inspection. */
 typedef struct EcsVisit

@@ -249,11 +249,12 @@ static int Gated(void)
     return s.gate_ready;
 }
 
-/* Whether a state byte of the six shortcuts' actions is set: one read. An unreadable stretch counts as set, so the
- * backend answers. */
+/* Whether a state byte of the six shortcuts' actions is set. A changed owner or unreadable stretch uses the backend. */
 static int GateOpen(void)
 {
-    if (!vpm_read(s.owner + ACTION_STATE_OFFSET + ACTION_STATE_STRIDE * GATE_FIRST, g_span, sizeof g_span)) return 1;
+    uintptr_t owner = InputOwner();
+    if (owner == 0 || owner != s.owner ||
+        !vpm_read(owner + ACTION_STATE_OFFSET + ACTION_STATE_STRIDE * GATE_FIRST, g_span, sizeof g_span)) return 1;
     for (int i = 0; i < SHORTCUTS; i++)
         if (g_span[s.gate_offsets[i]] != 0) return 1;
     return 0;

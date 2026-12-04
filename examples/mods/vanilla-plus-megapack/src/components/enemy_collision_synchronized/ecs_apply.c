@@ -66,8 +66,7 @@ static void NoteCorpse(const EcsUnit* u, uint32_t actions, int stopped)
     check->due = scan + check->wait;
 }
 
-/* A settled remote ragdoll still receiving network corrections nudges its skeleton a few centimetres every tenth of a
- * second, and each nudge requalified the same actor (389 realignments in 4.3 s on one recorded Acid Charger). */
+/* Small network corrections to a settled remote ragdoll can repeatedly qualify the same actor. */
 static uint32_t DeferRepeats(const EcsUnit* u, uint32_t n, double now)
 {
     uint32_t kept = 0;
@@ -173,11 +172,11 @@ static void Stop(const EcsUnit* u, const EcsStopCall* stop, double now)
     if (stop->cause == ECS_CAUSE_LANDED_DISABLED) Ecs.landed_disabled_stops++;
     if (stop->distance > Ecs.max_fling_distance) Ecs.max_fling_distance = stop->distance;
     uint8_t update = 1;
-    int read = vpm_read_u8(u->update_address, &update);
+    int read = EcsReadStoppedUpdate(u, &update);
     vpm_log_detail(Ecs.self, "%s unit %08X (entity %08X): renewed motion stopped (%s, %.3f m, %.1f degrees; limb %.3f m, "
         "%.1f degrees): %s", Ecs.last_fling_type, u->unit, u->id, Ecs.last_fling_reason, stop->distance, stop->degrees,
         Ecs.last_fling_limb_distance, Ecs.last_fling_limb_degrees,
-        !read ? "the update byte is unreadable, not verified" : update != 0 ? "the update byte still reads 1, not verified" : "verified");
+        !read ? "entity changed or update byte unreadable" : update != 0 ? "the update byte still reads 1" : "verified");
     if (!read || update != 0) return;
     Ecs.fling_stops_verified++;
     EcsTableRemove(&EcsHistories, u->unit);

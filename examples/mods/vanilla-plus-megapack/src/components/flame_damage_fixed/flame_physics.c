@@ -101,9 +101,9 @@ int fdf_check_filter(uintptr_t* filter, FdfReason* why)
 {
     uint8_t head[FILTER_MATRIX + 16u * (FDF_FLAME_LAYER + 1u)]; /* the vtable and the matrix up to layer 11's row */
     uintptr_t at = ExePtr(FDF_FILTER_PTR);
-    if (at == 0) { *why = FDF_FILTER_UNAVAILABLE; return 0; }
-    uint64_t vtable = 0;
-    if (vpm_read(at, head, sizeof head)) memcpy(&vtable, head, 8);
+    if (at == 0 || !vpm_read(at, head, sizeof head)) { *why = FDF_FILTER_UNAVAILABLE; return 0; }
+    uint64_t vtable;
+    memcpy(&vtable, head, sizeof vtable);
     if (vtable != vpm_exe() + FDF_FILTER_VTABLE) { *why = FDF_FILTER_TYPE; return 0; }
     for (uint32_t i = 0; i < 4; i++)
     {
@@ -152,6 +152,25 @@ int fdf_family(uint32_t handle, FdfFamily* family, FdfReason* why)
 
 /* ---- the body scan ---------------------------------------------------------------------------------------------- */
 
+static uintptr_t WorldBodies(uintptr_t world, uint32_t* limit)
+{
+    uint8_t head[WORLD_HEAD];
+    uint64_t vtable;
+    if (!world || !vpm_read(world, head, sizeof head)) return 0;
+    memcpy(&vtable, head, sizeof vtable);
+    uint32_t size = U32(head + 0x40);
+    *limit = U32(head + 0x50);
+    if (vtable != vpm_exe() + FDF_WORLD_VTABLE || *limit > size || size > 1048576u) return 0;
+    return Ptr(head + 0x38);
+}
+
+static int SameWorldBodies(const FdfJob* job, int world, uint32_t required)
+{
+    uintptr_t live = ExePtr(FDF_WORLDS + FDF_WORLD_STRIDE * job->slots[world]);
+    uint32_t limit = 0;
+    return live == job->owners[world] && WorldBodies(live, &limit) == job->bases[world] && required <= limit;
+}
+
 int fdf_scan_begin(FdfJob* job, FdfReason* why)
 {
     job->worlds = job->w = job->n = job->spans = 0;
@@ -159,14 +178,12 @@ int fdf_scan_begin(FdfJob* job, FdfReason* why)
     memset(job->foreign, 0, sizeof job->foreign);
     for (uint32_t w = 0; w < FDF_MAX_WORLDS; w++)
     {
-        uint8_t head[WORLD_HEAD];
-        uint64_t vtable;
         uintptr_t world = ExePtr(FDF_WORLDS + FDF_WORLD_STRIDE * w);
-        if (world == 0 || !vpm_read(world, head, sizeof head)) continue;
-        memcpy(&vtable, head, 8);
-        uintptr_t bodies = Ptr(head + 0x38);
-        uint32_t size = U32(head + 0x40), limit = U32(head + 0x50);
-        if (vtable != vpm_exe() + FDF_WORLD_VTABLE || bodies == 0 || limit > size || size > 1048576u) continue;
+        uint32_t limit;
+        uintptr_t bodies = WorldBodies(world, &limit);
+        if (!bodies) continue;
+        job->owners[job->worlds] = world;
+        job->slots[job->worlds] = w;
         job->bases[job->worlds] = bodies;
         job->limits[job->worlds] = limit;
         job->worlds++;
@@ -188,6 +205,7 @@ static FdfReason ScanBody(FdfJob* job, const FdfScanFor* scan, const uint32_t* b
         if (job->n >= FDF_MAX_BODIES) return FDF_TOO_MANY_BODIES;
         int n = job->n++;
         job->base[n] = base;
+        job->body_world[n] = (uint8_t)job->w;
         job->index[n] = index;
         job->layer[n] = low;
         job->actor[n] = body[W_ACTOR];
@@ -224,7 +242,7 @@ static void BuildSpans(FdfJob* job)
     int s = 0;
     for (int k = 0; k < job->n; k++)
     {
-        int split = s == 0 || job->span_base[s - 1] != job->base[k] ||
+        int split = s == 0 || job->body_world[k] != job->body_world[k - 1] || job->span_base[s - 1] != job->base[k] ||
             (int64_t)job->index[k] - (int64_t)job->index[k - 1] > (int64_t)SPAN_GAP ||
             (int64_t)job->index[k] - (int64_t)job->index[job->span_k[s - 1]] + 1 > (int64_t)BLOCK_BODIES;
         if (!split) continue;
@@ -250,7 +268,8 @@ int fdf_scan_step(FdfJob* job, const FdfScanFor* scan, int blocks, FdfReason* wh
             continue;
         }
         uint32_t count = limit - first < BLOCK_BODIES ? limit - first : BLOCK_BODIES;
-        if (!vpm_read(base + (uintptr_t)BODY * first, g_block, (size_t)BODY * count)) { *why = FDF_BODY_ARRAY; return -1; }
+        if (!SameWorldBodies(job, job->w, first + count) ||
+            !vpm_read(base + (uintptr_t)BODY * first, g_block, (size_t)BODY * count)) { *why = FDF_BODY_ARRAY; return -1; }
         blocks--;
         FdfReason reason = ScanBlock(job, scan, base, first, count);
         if (reason != FDF_OK) { *why = reason; return -1; }
@@ -316,7 +335,7 @@ static void UnmarkOne(Walk* walk, FdfJob* job, int k, const uint32_t* body)
 
 static void VisitBody(Walk* walk, FdfJob* job, int k, const uint32_t* body)
 {
-    if (walk->failed != FDF_OK) return;
+    if (walk->failed != FDF_OK && walk->mode != WALK_UNMARK) return;
     int cls = Classify(job, k, body, walk->g);
     if (walk->mode == WALK_MARK) MarkOne(walk, job, k, cls, body);
     else if (walk->mode == WALK_UNMARK) UnmarkOne(walk, job, k, body);
@@ -326,17 +345,24 @@ static void VisitBody(Walk* walk, FdfJob* job, int k, const uint32_t* body)
     else walk->counts.stale++;
 }
 
-/* Walks the kept bodies span by span (one read per span): 1, or 0 when a span could not be read. */
+/* Cleanup keeps checking later spans after an unavailable span, and still reports the incomplete walk. */
 static int EachBody(FdfJob* job, Walk* walk)
 {
+    int complete = 1;
     for (int s = 0; s < job->spans; s++)
     {
         int k0 = job->span_k[s], k1 = job->span_k[s + 1] - 1;
         uint32_t first = job->index[k0];
-        if (!vpm_read(job->span_base[s] + (uintptr_t)BODY * first, g_block, (size_t)BODY * (job->index[k1] - first + 1))) return 0;
+        if (!SameWorldBodies(job, job->body_world[k0], job->index[k1] + 1) ||
+            !vpm_read(job->span_base[s] + (uintptr_t)BODY * first, g_block, (size_t)BODY * (job->index[k1] - first + 1)))
+        {
+            if (walk->mode != WALK_UNMARK) return 0;
+            complete = 0;
+            continue;
+        }
         for (int k = k0; k <= k1; k++) VisitBody(walk, job, k, g_block + (job->index[k] - first) * BODY_WORDS);
     }
-    return 1;
+    return complete;
 }
 
 int fdf_verify(FdfJob* job, uint32_t g, FdfCounts* counts)

@@ -132,6 +132,7 @@ static void Ready(VpmComponent* self)
 {
     vpm_log(self, "Native options layout verified for current game build.");
     if (!vpm_tick_start(self, Step)) vpm_fail(self, "the game thread could not be reached");
+    else mom.external_ready = 1;
 }
 
 /* The menu data (the tab and category labels, the setting descriptor) is game.dll's read-write data, which the game can
@@ -179,6 +180,7 @@ static void Stop(VpmComponent* self)
     mom_drop_pending();
     uintptr_t screen = 0;
     if (had && mom_escape_menu(&screen) == MOM_MENU_OPEN && screen == mom.view.screen) mom_leave_view(&mom.view);
+    mom_external_stop();
 }
 
 static int Start(VpmComponent* self)
@@ -186,6 +188,7 @@ static int Start(VpmComponent* self)
     memset(&mom, 0, sizeof mom);
     memset(&mom_native, 0, sizeof mom_native);
     mom.self = self;
+    mom_external_start();
     vpm_text_table(self, &vpm_texts_mod_options_menu);
     mom_text_reset();
     mom_model_reset();
@@ -193,7 +196,10 @@ static int Start(VpmComponent* self)
     mom.modsTitle = mom_intern(vpm_text(self, "tab.mods", "MODS"));
     mom.emptyText = mom_intern(vpm_text(self, "category.none", "NO MOD OPTIONS INSTALLED"));
     if (!vpm_when_code_ready(self, mom_native_pins, MOM_NATIVE_COUNT, CodeReady))
+    {
+        mom_external_stop();
         return vpm_fail(self, "game.dll's code checks could not be registered");
+    }
     return 0;
 }
 

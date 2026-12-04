@@ -57,7 +57,8 @@ static KycAnchor g_anchor;     /* and its anchor */
 static struct
 {
     VpmComponent* self;
-    KycLuaDispatch dispatch;   /* the attached Lua part's, or NULL */
+    KycLuaDispatch dispatch;   /* the selected game GUI dispatcher, or NULL */
+    int native;
     uint32_t refused_version, refused_size;
     int refused, refusal_seen;
     /* the request */
@@ -250,6 +251,8 @@ static const KycGui kLuaRoute = {"lua", LuaUnavailable, LuaMainWorld, LuaWorlds,
 
 KycLuaBridge* vpm_kyc_lua_attach(uint32_t version, uint32_t call_size, KycLuaDispatch dispatch)
 {
+    if (l.native) return NULL; /* Native GUI handles belong to their dispatcher. */
+    if (l.dispatch && l.dispatch != dispatch) return NULL; /* Keep the owner of retained GUI handles. */
     if (version != KYC_LUA_VERSION || call_size != sizeof(KycLuaCall) || dispatch == NULL)
     {
         l.refused_version = version;
@@ -260,6 +263,27 @@ KycLuaBridge* vpm_kyc_lua_attach(uint32_t version, uint32_t call_size, KycLuaDis
     l.dispatch = dispatch;
     l.refused = 0;
     return &g_bridge;
+}
+
+int kyc_lua_has_dispatch(void) { return l.dispatch != NULL; }
+int kyc_lua_uses_native(void) { return l.native; }
+
+int kyc_lua_attach_native(KycLuaDispatch dispatch)
+{
+    if (!dispatch || l.dispatch || !kyc_gui_is_none()) return 0;
+    l.dispatch = dispatch;
+    l.native = 1;
+    l.refused = 0;
+    return 1;
+}
+
+void kyc_lua_detach_native(void)
+{
+    if (!l.native) return;
+    VpmComponent* self = l.self;
+    kyc_lua_reset();
+    kyc_lua_bind(self);
+    kyc_panel_reset();
 }
 
 /* Whether the Lua part has work: the bridge's `work`. lint: per-frame */
@@ -347,8 +371,7 @@ const char* kyc_lua_absent(void)
         snprintf(why, sizeof why, "the pack's Lua part is version %u with a %u-byte call, this DLL takes version %d with %u "
             "bytes (a mixed install)", l.refused_version, l.refused_size, KYC_LUA_VERSION, (unsigned)sizeof(KycLuaCall));
     else
-        snprintf(why, sizeof why, "the pack's Lua part has not started (Bingus Shared Loader starts it; HellForge does not "
-            "ship that loader)");
+        snprintf(why, sizeof why, "waiting for the built-in game GUI or the optional Lua renderer");
     return why;
 }
 
@@ -392,6 +415,7 @@ int kyc_surface_show(const KycModel* model, double dt, const KycAnchor* anchor)
     l.dt += dt > 0 ? dt : 0;
     l.since++;
     Want();
+    if (l.native) return l.result == 1 && !l.changed && kyc_panel_view()->gui != 0;
     return l.result == 0 && !l.changed ? 0 : 1;
 }
 

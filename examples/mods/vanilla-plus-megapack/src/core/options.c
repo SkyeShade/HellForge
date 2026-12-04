@@ -344,6 +344,12 @@ void vpm_settings_save_soon(void)
 
 void vpm_settings_save_now(void) { vpm_settings_flush(); }
 
+int vpm_settings_save_confirmed(void)
+{
+    vpm_settings_flush();
+    return !g_dirty;
+}
+
 void vpm_settings_flush(void)
 {
     if (!g_dirty) return;

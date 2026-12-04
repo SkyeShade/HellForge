@@ -67,8 +67,7 @@ void cv_pair(uint8_t* at, uint32_t unit, uint32_t actor);
 int cv_load(uintptr_t address, void* out, size_t size);
 /* api.read(address, size) == bytes (size at most 1024). */
 int cv_matches(uintptr_t address, const void* bytes, size_t size);
-/* The protection check of a store's target: one VirtualQuery the first time a span is seen, then remembered (the Lua
- * checked before every write). 1 writable. */
+/* Check current page protection before a store or a group of stores in the same operation. */
 int cv_writable(uintptr_t address, size_t size);
 /* A plain store into game data whose span cv_writable accepted. */
 void cv_store(uintptr_t address, const void* bytes, size_t size);

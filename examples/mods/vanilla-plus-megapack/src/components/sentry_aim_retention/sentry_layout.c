@@ -40,7 +40,7 @@ const SarProfile sar_profiles[] = {
 };
 const int sar_profile_count = (int)(sizeof sar_profiles / sizeof sar_profiles[0]);
 
-/* Ranges vpm_writable accepted since the targeting registry last changed. */
+/* Permission-query diagnostics; previous ranges are never reused to authorize stores. */
 static struct { uintptr_t at[WRITABLE_RANGES]; size_t size[WRITABLE_RANGES]; int count, next; uint32_t queries; } g_writable;
 
 /* ---- reads, guards and windows --------------------------------------------------------------------------------- */
@@ -133,15 +133,8 @@ static void AddWindow(uintptr_t at, const uint8_t* bytes, uint32_t size, int cop
 
 int sar_writable(uintptr_t at, size_t size)
 {
-    for (int i = 0; i < g_writable.count; i++)
-        if (at >= g_writable.at[i] && size <= g_writable.size[i] && at - g_writable.at[i] <= g_writable.size[i] - size) return 1;
     g_writable.queries++;
-    if (!vpm_writable(at, size)) return 0;
-    g_writable.at[g_writable.next] = at;
-    g_writable.size[g_writable.next] = size;
-    g_writable.next = (g_writable.next + 1) % WRITABLE_RANGES;
-    if (g_writable.count < WRITABLE_RANGES) g_writable.count++;
-    return 1;
+    return vpm_writable(at, size);
 }
 
 void sar_writable_forget(void) { g_writable.count = g_writable.next = 0; }

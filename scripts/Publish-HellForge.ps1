@@ -148,8 +148,8 @@ if(Test-Path -LiteralPath $editorTranslations){Copy-Item -LiteralPath $editorTra
 # Difficulty 11 (Hell Forge) and CowboyBingus's Vanilla Plus Megapack (0BSD, its LICENSE ships with it), bundled built so
 # players need no compiler: their tracked files but the sources, tests, build scripts and notes (src/, tests/, scripts/,
 # lint/, docs/, dot files: the source ships in app/sdk/examples/mods/<name>), and the DLL their manifest names. Hell
-# Forge's icon is made by its data spec from each player's game copy. The Megapack's Know Your Constellation panel (a Lua
-# part only Bingus Shared Loader starts) is not shipped: the bundled copy needs no loader.
+# Forge's icon is made by its data spec from each player's game copy. The Megapack needs no Lua loader.
+# The optional Lua menu clients ship separately from its auto-installed native mod.
 foreach($name in @('hell-forge','vanilla-plus-megapack')){
     $mod=Join-Path $project ('examples/mods/'+$name)
     & (Join-Path $PSScriptRoot 'Build-Mod.ps1') $mod|Out-Null
@@ -164,6 +164,17 @@ foreach($name in @('hell-forge','vanilla-plus-megapack')){
     if(-not(Test-Path -LiteralPath (Join-Path $mod $dll))){throw ('Building the bundled mod '+$name+' failed.')}
     Copy-Item -LiteralPath (Join-Path $mod $dll) -Destination $target
 }
+# Outside bundled-mods: players can install this through Mods > Add mods... if they use Bingus Shared Loader.
+$python=Get-Command py,python,python3 -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1
+if(-not $python){throw 'Python 3 is required to package the Megapack Lua clients.'}
+$pythonArgs=@('-B')
+if($python.Name -match '^py(\.exe)?$'){$pythonArgs=@('-3','-B')}
+$companion=Join-Path $project 'examples/mods/vanilla-plus-megapack/scripts/package_lua_companion.py'
+$optionalMods=Join-Path $staging 'optional-mods'
+& $python.Source @pythonArgs $companion $optionalMods
+if($LASTEXITCODE){throw 'Packaging the optional Megapack Lua clients failed.'}
+& $python.Source @pythonArgs $companion --check $optionalMods
+if($LASTEXITCODE){throw 'The Megapack Lua companion does not match its sources.'}
 Copy-Item -LiteralPath (Join-Path $project 'data/profile-templates.json') -Destination $staging
 # app/catalogue-pinned.json: the ids the supported build knows of the game's catalogues, which each player's Sync Inventory
 # provides (HellForge.Core GameCatalog); app/catalogue-default: 0.4's catalogues, which an installation without a sync

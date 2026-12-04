@@ -80,6 +80,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "mbm.h"
+#include "mbm_overflow.h"
 #include "locale_data.h"
 
 MbmState mbm;
@@ -263,6 +264,7 @@ static void MbmTick(VpmComponent* self, float dt)
 {
     mbm.frame++;
     if (!mbm.code_ready) return; /* the build check's code is not decoded yet (MbmCodeReady) */
+    mbm_overflow_flush_ui();
     if (MbmIdle(dt)) return;
     s_mbm.idle_armed = 0;
     if (!mbm.initialized && !MbmInitialize(self)) return;
@@ -306,6 +308,8 @@ static const VpmBindingBackend kMbmBackend = {mbm_attach, MbmDown};
  * binding page still shows them. */
 static void MbmStop(VpmComponent* self)
 {
+    mbm_overflow_flush_ui();
+    mbm_overflow_stop();
     if (!mbm.initialized) vpm_log(self, "%s", MBM_INACTIVE_NOTE); /* stopped before the build check passed */
     if (mbm.base == 0) return;
     mbm_panel_hide("stopped");
@@ -358,6 +362,7 @@ static int MbmStart(VpmComponent* self)
         return vpm_fail(self, "game.dll's code checks refused");
     vpm_log(self, "Mod Bindings Menu initialized; waiting for native input actions.");
     mbm_refresh_status();
+    mbm_overflow_start(self);
     vpm_bindings_set_backend(self, &kMbmBackend);
     return 0;
 }

@@ -40,15 +40,15 @@ On `dev`, since 0.5.0-beta.
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
   on or off on the MODS tab of the escape menu, and it comes on. Vanilla Plus's three fixes are three of them. An update
   moves the old Vanilla Plus, and any Megapack copy you added yourself, to `mods-retired`. Your Megapack settings stay.
-  Its mods:
+  The bundled 0.2.8 changes double-check game objects and menu pages before editing them. The keyboard-only overflow
+  opens with F4 by default. Lua menu support is a separate optional download included with the launcher. Its mods:
   - Fixes: Better Stratagem Bounce, Hellpod Steering Unlocked, Reinforcement Beacons Fixed, Consistent Vaulting,
     Shallow Water Diving, Flame Damage Fixed, Enemy Collision Synchronized.
   - Weapons and gear: Arc Thrower Revamped, Sentry Aim Retention, Laser Sentry Cooldown, Sticky Grenade Handles,
     Foliage Pass-Through, Controllable Hover Pack, Holster Your Shield, Hellpod Drop Hold.
   - The ship and menus: Ship Station Hotkeys, Mod Options Menu, Mod Bindings Menu, Clickable Scrollbars, Armory
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
-  - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
-    not in the bundled copy.
+  - Know Your Constellation can draw forecasts on the war table and briefing, without an additional loader (#595).
 - **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
   no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
