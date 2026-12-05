@@ -409,6 +409,7 @@ try
             // as the host has them, the player's own mods, and the problem is reported. --sandbox yes: the session's game is
             // sandboxed, which a mod trusted from a stranger needs.
             string? syncedWith = null;
+            var hostMods = new HashSet<string>(StringComparer.Ordinal);
             var stageSandboxed = options.GetValueOrDefault("--sandbox") is { } sandboxFlag
                 ? sandboxFlag == "yes" ? true : sandboxFlag == "no" ? false : throw new ArgumentException("--sandbox is yes or no.") : false;
             if (options.TryGetValue("--sync", out var syncFile))
@@ -417,7 +418,11 @@ try
                 {
                     var sync = ModSyncSession.Read(syncFile);
                     var (synced, syncProblem) = sync.Resolve(modInstall.Mods, mods, sandboxed: stageSandboxed);
-                    if (synced != null) (loadOrder, syncedWith) = (synced, sync.HostName.Length > 0 ? sync.HostName : sync.Host);
+                    if (synced != null)
+                    {
+                        (loadOrder, syncedWith) = (synced, sync.HostName.Length > 0 ? sync.HostName : sync.Host);
+                        hostMods.UnionWith(sync.Mods.Select(m => m.Id));
+                    }
                     else modProblems.Add("Mod sync: playing your own mods, because " + syncProblem);
                     foreach (var mod in loadOrder.Where(m => m.Folder.StartsWith(SyncedStore.Root(modInstall.Mods), StringComparison.OrdinalIgnoreCase)))
                         SyncedStore.Touch(mod.Folder);
@@ -454,6 +459,23 @@ try
                 progress: p => WriteProgress(progressFile, p));
             active = built;
             modProblems.AddRange(buildProblems);
+            // Use the staged inputs so neither an unchecked pack option nor a local runtime can change a host's mod set.
+            var stageBuild = SupportedBuild.Current.BuildId;
+            var luaPreflight = ModSettings.SkipIncompatibleLua(modInstall.Mods);
+            var compatibilitySkips = LuaRuntimes.IncompatibleForLaunch(active, stageBuild, luaPreflight, hostMods);
+            if (luaPreflight)
+                compatibilitySkips.AddRange(LuaBytecodePreflight.ForLaunch(modInstall, active, hostMods)
+                    .Where(skip => compatibilitySkips.All(previous => previous.Id != skip.Id)).ToList());
+            if (compatibilitySkips.Count > 0)
+            {
+                var skippedIds = compatibilitySkips.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+                active.RemoveAll(m => skippedIds.Contains(m.Id));
+                foreach (var problem in LuaRuntimes.Problems(mods.Where(m => m.Enabled))) modProblems.Remove(problem);
+                modProblems.AddRange(LuaRuntimes.Problems(active));
+            }
+            var luaOrder = LuaDependencyOrder.ForLaunch(active, hostMods);
+            active = luaOrder.Ordered;
+            modProblems.AddRange(luaOrder.Problems);
             // Warbonds the loaded mods add (ModWarbonds: hellforge-warbonds.json), checked and written for the backend
             // (--mod-warbonds, which the session passes on); one with a mistake is left out and the session says why.
             List<ModWarbonds.Warbond> modWarbonds = [];
@@ -520,7 +542,7 @@ try
                 loaderRequired = true, // read-only stats snapshots are also collected without mods
                 disabled = mods.Where(m => !m.Enabled).Select(m => m.Id),
                 problems = modProblems, staged, stagedCopied = ModStaging.LastCounts.Copied, stagedLinked = ModStaging.LastLinked, stagedKept = ModStaging.LastCounts.Kept,
-                native = active.Any(m => m.HasNative), digest, modlist = ModlistDiff.Encode(compared), syncedWith, premiumLocked = premium.Locked
+                native = active.Any(m => m.HasNative), digest, modlist = ModlistDiff.Encode(compared), syncedWith, premiumLocked = premium.Locked, compatibilitySkips
             };
             break;
         }

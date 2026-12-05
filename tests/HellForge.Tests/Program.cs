@@ -765,6 +765,8 @@ ModToolRepairTests.Register(Test, Check, Reject, root);
 BundledModsTests.Register(Test, Check, Reject, root);
 GameGuardFilesTests.Register(Test, Check, Reject, root);
 CosmeticPacksTests.Register(Test, Check, Reject, root);
+LuaDependencyOrderTests.Register(Test, Check, root);
+LuaBytecodeTests.Register(Test, Check, root);
 OtherArchivesTests.Register(Test, Check, Reject, root);
 ModSourcesTests.Register(Test, Check, Reject, root);
 EditorTests.Register(Test, Check, Reject, root);

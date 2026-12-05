@@ -303,6 +303,143 @@ static class CosmeticPacksTests
             Directory.Delete(editor, recursive: true);
         });
 
+        test("Lua launch compatibility stages only confirmed standalone runtime mismatches out", () =>
+        {
+            const string build = "12345";
+            const string patch = "9ba626afa44a3aa3.patch_0";
+            var install = new InstallLayout(Path.Combine(root, "lua-launch-check"));
+            install.Create(build);
+            Directory.CreateDirectory(Path.Combine(install.Game, "data"));
+            var folder = Directory.CreateDirectory(Path.Combine(install.Mods, "Runtime")).FullName;
+            var assets = Directory.CreateDirectory(Path.Combine(folder, "Assets")).FullName;
+            File.WriteAllText(Path.Combine(folder, CosmeticPacks.ManifestName),
+                """{"Version":1,"Name":"Runtime","Guid":"11111111-0000-0000-0000-000000000010","Options":[{"Name":"Assets","Include":["Assets"]}]}""");
+            var manifest = Path.Combine(folder, "hd2runtime.json");
+            var runtime = new ResourceKey(ResourceTypes.Lua, ResourceTypes.Hash(LuaRuntimes.HD2RuntimeResource));
+            var texture = new ResourceKey(ResourceTypes.Texture, 42);
+            var content = new ResourceParts([1, 2, 3, 4], [], []);
+            void Metadata(string bridge) => File.WriteAllText(manifest,
+                $$$"""{"format":1,"resource":"mods/skyeshade/hd2runtime","hellforge":{"bridge":{{{bridge}}}}}""");
+            void Patch(string at, params ResourceKey[] keys) =>
+                File.WriteAllBytes(Path.Combine(at, patch), ResourceArchive.Write(keys.ToDictionary(key => key, _ => content)).Archive);
+            Patch(folder, runtime);
+            Patch(assets, texture);
+            Metadata("1");
+            var mixed = CosmeticPacks.Parse(folder, CosmeticPacks.Choice.Default);
+            var standalone = CosmeticPacks.Parse(folder, new CosmeticPacks.Choice(new[] { "Assets" }, new Dictionary<string, string>()));
+            List<LuaRuntimes.LaunchSkip> Check(ModManifest mod, bool enabled = true, params string[] hostIds) =>
+                LuaRuntimes.IncompatibleForLaunch([mod], build, enabled, hostIds.ToHashSet(StringComparer.Ordinal));
+
+            check(Check(mixed).Count == 0, "Do not skip a pack whose selected options stage non-Lua assets.");
+            var mismatch = Check(standalone).Single();
+            check(mismatch.Id == standalone.Id && mismatch.Reason.Contains("bridge 1") && mismatch.Reason.Contains(build), "Report the exact mismatch.");
+            var stage = ModStaging.Stage(install, [.. new[] { standalone }.Where(m => m.Id != mismatch.Id)]);
+            check(stage.Count == 0, "The skipped patch is not staged.");
+            check(Check(standalone, false).Count == 0 && ModStaging.Stage(install, [standalone]).Count == 1, "Turning the setting off keeps the patch.");
+            check(Check(standalone, true, standalone.Id).Count == 0, "The host's agreed mod is not silently pruned.");
+            check(Check(standalone with { CodeDll = "mod.dll" }).Count == 0, "Keep an unrelated native DLL.");
+            var dependentFolder = Directory.CreateDirectory(Path.Combine(install.Mods, "Dependent")).FullName;
+            File.WriteAllText(Path.Combine(dependentFolder, "hd2runtime.json"), """{"requires":{"hd2runtime":{}}}""");
+            var dependent = standalone with { Id = "dependent", Name = "Dependent", Folder = dependentFolder };
+            var hosted = LuaRuntimes.IncompatibleForLaunch([dependent, standalone], build, true, new HashSet<string> { dependent.Id });
+            check(hosted.Count == 0, "An accepted host mod's explicit dependency keeps a local runtime staged.");
+            var own = LuaRuntimes.IncompatibleForLaunch([dependent, standalone], build, true, new HashSet<string>());
+            check(own.Single().Id == standalone.Id && LuaRuntimes.Problems([dependent]).Any(p => p == "Dependent needs HD2Runtime, a Lua mod you add yourself."),
+                "A local dependent stays enabled and gets the existing missing-runtime advice.");
+            check(Check(standalone with { PackFolders = [] }).Count == 0, "Do not count unselected runtime files.");
+
+            Patch(folder, runtime, texture);
+            check(Check(standalone).Count == 0, "Keep mixed archive resources even with an older bridge.");
+            Patch(folder, new ResourceKey(ResourceTypes.Lua, 42));
+            check(Check(standalone).Count == 0, "The manifest alone does not prove the runtime is staged.");
+            Patch(folder, runtime);
+            Metadata(LuaRuntimes.Bridge.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            check(Check(standalone).Count == 0, "A current bridge does not trigger a skip.");
+            Metadata("\"unknown\"");
+            check(Check(standalone).Count == 0, "An unknown bridge is not a confirmed mismatch.");
+            check(ModSettings.Read(install.Mods).Disabled.Count == 0, "Compatibility decisions do not change saved mod switches.");
+        });
+
+        test("Lua launch compatibility keeps a synced dependency and only skips a local runtime for the current staging", () =>
+        {
+            var build = SupportedBuild.Current.BuildId;
+            var install = new InstallLayout(Path.Combine(root, "lua-launch-mode"));
+            install.Create(build);
+            var data = Path.Combine(install.Game, "data");
+            const string runtimePatch = "9ba626afa44a3aa3.patch_0", hostPatch = "9ba626afa44a3aa4.patch_0";
+            const string runtimeId = "test.compat-runtime", hostId = "test.compat-host", disabledId = "test.compat-off";
+            string Mod(string id, string name, string native = "")
+            {
+                var dir = Path.Combine(install.Mods, id);
+                Directory.CreateDirectory(Path.Combine(dir, "data"));
+                File.WriteAllText(Path.Combine(dir, ModCatalog.ManifestName),
+                    $$"""{"format":1,"id":"{{id}}","name":"{{name}}","version":"1"{{native}}}""");
+                return dir;
+            }
+            byte[] Patch(string dir, string file, ResourceKey key, byte value)
+            {
+                var bytes = ResourceArchive.Write(new Dictionary<ResourceKey, ResourceParts> { [key] = new([value], [], []) }).Archive;
+                File.WriteAllBytes(Path.Combine(dir, "data", file), bytes);
+                return bytes;
+            }
+            var runtime = Mod(runtimeId, "Existing runtime");
+            var hostAddon = Mod(hostId, "Host add-on",
+                ""","native":{"networkFieldTypes":[{"name":"deposit_value","expect":{"kind":1,"bits":10,"min":0},"bits":14}]}""");
+            var disabled = Mod(disabledId, "Disabled mod");
+            File.WriteAllText(Path.Combine(runtime, "hd2runtime.json"),
+                """{"format":1,"resource":"mods/skyeshade/hd2runtime","hellforge":{"bridge":1}}""");
+            File.WriteAllText(Path.Combine(hostAddon, "hd2runtime.json"), """{"requires":{"hd2runtime":{}}}""");
+            var runtimeBytes = Patch(runtime, runtimePatch, new(ResourceTypes.Lua, ResourceTypes.Hash(LuaRuntimes.HD2RuntimeResource)), 1);
+            var hostBytes = Patch(hostAddon, hostPatch, new(ResourceTypes.Lua, 42), 2);
+            Patch(disabled, runtimePatch, new(ResourceTypes.Texture, 43), 3);
+            ModSettings.SetOrder(install.Mods, [hostId, disabledId, runtimeId]);
+            ModSettings.SetEnabled(install.Mods, disabledId, false);
+
+            var (catalog, _) = ModCatalog.Load(install.Mods);
+            var hostMod = catalog.Single(m => m.Id == hostId);
+            check(ModCatalog.Counted(hostMod) && !ModCatalog.Counted(catalog.Single(m => m.Id == runtimeId)),
+                "Only the host add-on is part of the agreed gameplay digest.");
+            var host = ModSet.Of([hostMod]);
+            var session = new ModSyncSession("1100001DEADBEEF", "Host", "hellforge1-lobby;x;1100001DEADBEEF", host.Digest,
+                [.. host.Mods.Select(m => new ModSyncSession.Mod(m.Id, m.Hash, m.Order))]);
+            var settingsPath = Path.Combine(install.Mods, ModSettings.FileName);
+
+            void Stage(List<ModManifest> active, IReadOnlySet<string> hostIds, bool expectSkip)
+            {
+                var settings = File.ReadAllBytes(settingsPath);
+                var skips = LuaRuntimes.IncompatibleForLaunch(active, build, ModSettings.SkipIncompatibleLua(install.Mods), hostIds);
+                check(skips.Select(m => m.Id).SequenceEqual(expectSkip ? [runtimeId] : Array.Empty<string>()),
+                    "Only a local standalone mismatch is skipped for this staging.");
+                var stagedMods = active.Where(m => !skips.Any(s => s.Id == m.Id)).ToList();
+                var staged = ModStaging.Stage(install, stagedMods);
+                check(staged.Count == (expectSkip ? 1 : 2) && File.Exists(Path.Combine(data, runtimePatch)) == !expectSkip,
+                    "A prior runtime patch is removed from staged game data when skipped and restored when allowed.");
+                check(File.ReadAllBytes(Path.Combine(data, hostPatch)).SequenceEqual(hostBytes) &&
+                    (expectSkip || File.ReadAllBytes(Path.Combine(data, runtimePatch)).SequenceEqual(runtimeBytes)),
+                    "The host add-on, and the allowed runtime, keep their original bytes.");
+                check(File.ReadAllBytes(settingsPath).SequenceEqual(settings) &&
+                    File.ReadAllBytes(Path.Combine(runtime, "data", runtimePatch)).SequenceEqual(runtimeBytes),
+                    "Staging leaves the saved switches, order and installed mod files untouched.");
+                if (hostIds.Count > 0) check(ModSet.Of(stagedMods).Digest == host.Digest,
+                    "Lua staging must not change the agreed host digest.");
+            }
+
+            var own = ModCatalog.LoadOrder(ModCatalog.Active(catalog));
+            Stage(own, new HashSet<string>(), expectSkip: true);
+            foreach (var sandboxed in new[] { false, true })
+            {
+                var (resolved, problem) = session.Resolve(install.Mods, catalog, sandboxed: sandboxed);
+                check(resolved != null && problem == null && resolved.Any(m => m.Id == runtimeId),
+                    $"The accepted host and local runtime must resolve with sandboxed={sandboxed}: {problem}");
+                Stage(resolved!, session.Mods.Select(m => m.Id).ToHashSet(StringComparer.Ordinal), expectSkip: false);
+            }
+            Stage(own, new HashSet<string>(), expectSkip: true);
+            ModSettings.SetSkipIncompatibleLua(install.Mods, false);
+            Stage(own, new HashSet<string>(), expectSkip: false);
+            ModSettings.SetSkipIncompatibleLua(install.Mods, true);
+            Stage(own, new HashSet<string>(), expectSkip: true);
+        });
+
         test("A cosmetic pack zipped loads like a folder, and Add mods takes it as a folder", () =>
         {
             var install = new InstallLayout(Path.Combine(root, "pack-zip-install"));

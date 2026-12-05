@@ -133,6 +133,7 @@ public partial class MainWindow : Window
         InitializeSandboxSettings();
         InitializeStrangers();
         InitializeLiveChanges();
+        InitializeLuaCompatibility();
         var war = ProfileStore.LoadWar(paths);
         WarHellForgeRadio.IsChecked = war == ProfileStore.WarHellForge;
         WarLiveRadio.IsChecked = war == ProfileStore.WarLive;
@@ -380,6 +381,7 @@ public partial class MainWindow : Window
             SetStatus("Could not start the session runner.", Phase.Failed, failure: error.Message);
             return;
         }
+        ResetLuaCompatibility();
         RenderSteps(BuildStep, false);
         SetStatus("Preparing the session...", Phase.Busy, "Building mods that ship their sources, then checking the copied game.");
         UpdateButton();
@@ -565,17 +567,6 @@ public partial class MainWindow : Window
         if (runPathText != null) runPathText.Text = run;
     }
 
-    // Mods the session left out (did not compile, data not built, the compiler not installed...): once, in the console,
-    // so a player sees why a mod is missing in game.
-    void ShowModProblems(JsonElement state)
-    {
-        if (modProblemsShown || !state.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Object ||
-            !mods.TryGetProperty("problems", out var problems) || problems.ValueKind != JsonValueKind.Array) return;
-        modProblemsShown = true;
-        foreach (var problem in problems.EnumerateArray())
-            if (problem.ValueKind == JsonValueKind.String) Append("Mod left out of this session: " + problem.GetString(), Orange);
-    }
-
     // A sandboxed game's controllers that Steam Input handles cannot reach it (SteamInputNote): in the console each time
     // the note changes, and under the status while the game runs (ShowObserving).
     void ShowSteamInput(JsonElement state)
@@ -591,6 +582,7 @@ public partial class MainWindow : Window
         SetLiveBackend(stopped ? null : SessionFiles.Text(state, "backendOrigin"));
         var status = SessionFiles.Text(state, "status");
         ShowModProblems(state);
+        ShowLuaCompatibility(state);
         ShowSteamInput(state);
         if (stopped && !state.TryGetProperty("completedUtc", out _))
         {
