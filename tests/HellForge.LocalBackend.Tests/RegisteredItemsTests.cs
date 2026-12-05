@@ -71,6 +71,19 @@ static class RegisteredItemsTests
             .AsArray().OfType<JsonObject>().First(l => (int)l["level"]! == 1);
         check(goldFirst["rewards"]!.AsArray().Count(r => (int)r!["type"]! == 1 && (uint)r["id32"]! == RegisteredItems.WeaponChild(Drum, Gold)) == 1,
             "The gold Liberator's mastery package does not reward the attachment's child at level 1, once.");
+        // A base no weapon offers in the catalogue (a fixed underbarrel) still gets its child, patterned on one of the
+        // weapon's base's own children, and its reward
+        const uint Fixed = 0x0D12A002, NoChildren = 0x0BAD0002;
+        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"attachments":[{"mixId":{{Fixed}},"copyOf":{{NoChildren}},"weapons":[{{Gold}}]}]}""");
+        catalogue = (JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!;
+        var fixedChild = catalogue.OfType<JsonObject>().SingleOrDefault(i => (uint)i["itemId"]! == Fixed);
+        check(fixedChild != null && (uint)fixedChild["mixId"]! == RegisteredItems.WeaponChild(Fixed, Gold) && (uint)fixedChild["parentId"]! == Gold,
+            "An attachment whose base has no catalogue child has no child of its weapon.");
+        packages = (JsonArray)JsonNode.Parse(items.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!;
+        goldFirst = packages.OfType<JsonObject>().First(p => (int)p["type"]! == 2 && ((JsonArray)p["requiredItems"]!).Any(r => (uint)r! == Gold))["levels"]!
+            .AsArray().OfType<JsonObject>().First(l => (int)l["level"]! == 1);
+        check(goldFirst["rewards"]!.AsArray().Any(r => (int)r!["type"]! == 1 && (uint)r["id32"]! == RegisteredItems.WeaponChild(Fixed, Gold)),
+            "An attachment whose base has no catalogue child is not a mastery reward.");
 
         // Mods may add 1,024 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
         // stay out whole and are logged once each, so the catalogue never passes what the game keeps (it would drop the

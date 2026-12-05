@@ -272,7 +272,7 @@ public sealed partial class RegisteredItems(string path)
         List<ModAttachment> kept = [];
         foreach (var a in attachments)
         {
-            var cost = game == null || !game.ItemChildren.ContainsKey(a.CopyOf) ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
+            var cost = game == null ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
             if (cost > room - used)
             {
                 ReportEntry(a.Mod, "attachment", a.MixId, $"the game keeps {keeps.Items} catalogue items, and it needs {cost} more where {room - used} are left");
@@ -571,13 +571,17 @@ public sealed partial class RegisteredItems(string path)
     }
 
     // After the weapon's own children (the client links a child to the run of its parent): a copy of a vanilla child of
-    // each attachment's base, as the attachment's child of this weapon.
+    // each attachment's base, as the attachment's child of this weapon. A base no weapon offers in the catalogue (a
+    // fixed underbarrel such as the Arbitrator's shotgun or the Stoker's flamethrower) takes one of the weapon's base's
+    // own children as its pattern, so its child is still there, as its mastery reward and its holding name it.
     static void AddAttachmentChildren(JsonArray catalogue, Item item, HashSet<uint?> known, CatalogueIndex index, IReadOnlyList<ModAttachment> attachments)
     {
         foreach (var a in attachments.Where(a => a.Weapons.Contains(item.MixId)))
         {
             var mixId = WeaponChild(a.MixId, item.MixId);
-            if (!index.ChildOfItem.TryGetValue(a.CopyOf, out var template) || !known.Add(mixId)) continue;
+            var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
+                index.ChildrenOf.GetValueOrDefault(item.CopyOf)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
+            if (template == null || !known.Add(mixId)) continue;
             var child = template.DeepClone().AsObject();
             child["itemId"] = a.MixId;
             child["mixId"] = mixId;
