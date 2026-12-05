@@ -577,6 +577,20 @@
 
             <Border Classes="card">
               <StackPanel Spacing="8">
+                <TextBlock Text="MISSION REWARDS" Classes="h2" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="What a won mission pays on each difficulty: medals, mission XP and requisition. A lost mission pays half of the XP, and each completed objective adds 50. The values start as Default Progression, HellForge's own; Accelerated Progression roughly doubles medals and XP. A changed value is saved in mission-rewards.json and applies to the next mission." />
+                <Grid x:Name="MissionRewardsGrid" ColumnDefinitions="Auto,*,*,*" RowSpacing="4" ColumnSpacing="8" />
+                <TextBlock x:Name="MissionRewardsLockedText" Classes="muted" IsVisible="False" Text="Locked while a session runs: stop the session to change these." />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="MissionRewardsResetButton" Classes="ghost" Content="Default Progression" />
+                  <Button x:Name="MissionRewardsAcceleratedButton" Classes="ghost" Content="Accelerated Progression" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="8">
                 <TextBlock Text="SANDBOX" Classes="h2" />
                 <CheckBox x:Name="SandboxBox" Content="Run the game sandboxed" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
