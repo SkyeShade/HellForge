@@ -70,6 +70,40 @@ public static class ResourceArchive
         return (bytes, gpu.ToArray(), stream.ToArray());
     }
 
+    // Prove a patch contains one specific resource without reading or running its payload.
+    internal static bool ContainsOnly(string path, ResourceKey key)
+    {
+        using var archive = File.OpenRead(path);
+        return TryGetSingleMain(archive, key, out _, out _);
+    }
+
+    internal static int ReadSingleMainPrefix(string path, ResourceKey key, Span<byte> prefix, out uint size)
+    {
+        using var archive = File.OpenRead(path);
+        if (!TryGetSingleMain(archive, key, out var offset, out size)) return 0;
+        archive.Position = (long)offset;
+        var count = (int)Math.Min((uint)prefix.Length, size);
+        return archive.ReadAtLeast(prefix[..count], count, throwOnEndOfStream: false) == count ? count : 0;
+    }
+
+    static bool TryGetSingleMain(FileStream archive, ResourceKey key, out ulong offset, out uint size)
+    {
+        offset = 0;
+        size = 0;
+        Span<byte> table = stackalloc byte[72 + 32 + 80];
+        if (archive.ReadAtLeast(table, table.Length, throwOnEndOfStream: false) != table.Length ||
+            BinaryPrimitives.ReadUInt32LittleEndian(table) != Magic ||
+            BinaryPrimitives.ReadUInt32LittleEndian(table[4..]) != 1 || BinaryPrimitives.ReadUInt32LittleEndian(table[8..]) != 1 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(table[80..]) != key.Type ||
+            BinaryPrimitives.ReadUInt32LittleEndian(table[88..]) != 1 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(table[104..]) != key.Name ||
+            BinaryPrimitives.ReadUInt64LittleEndian(table[112..]) != key.Type) return false;
+        offset = BinaryPrimitives.ReadUInt64LittleEndian(table[120..]);
+        size = BinaryPrimitives.ReadUInt32LittleEndian(table[160..]);
+        return size > 0 && offset >= (ulong)table.Length && offset <= (ulong)archive.Length &&
+            size <= (ulong)archive.Length - offset;
+    }
+
     // The resources of an archive written by Write (or the game), by key.
     public static Dictionary<ResourceKey, ResourceParts> Read(byte[] archive, byte[] gpu, byte[] stream)
     {

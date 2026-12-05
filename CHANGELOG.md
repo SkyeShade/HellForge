@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Skip incompatible Lua mods.** The default-on Experimental setting skips confirmed Lua runtime mismatches for the
+  current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped (#628).
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
@@ -152,6 +154,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For launcher developers
 
+- `mods-stage` reports launch-only Lua skips in `compatibilitySkips`. It stages declared Bingus and HD2Runtime
+  dependencies ahead of their add-ons without changing the player's saved order (#628).
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).

@@ -1049,6 +1049,7 @@ public static partial class ModSettings
         public bool HostStats { get; set; }
         // Experimental: a session's mods may change while the game runs (LiveMods). Off, every change waits for a restart.
         public bool LiveChanges { get; set; }
+        public bool SkipIncompatibleLua { get; set; } = true;
         // The choice lives under "strangers" ("on"/"off"); a legacy "playWithStrangers" keeps its value (ReadStrangers).
         // Null: never chosen.
         public bool? PlayWithStrangers { get; set; }
@@ -1080,6 +1081,7 @@ public static partial class ModSettings
             AddTexts(root, "blocked", state.Blocked);
             ReadTrusted(root, state);
             ReadSwitches(root, state);
+            state.SkipIncompatibleLua = !root.TryGetProperty("skipIncompatibleLua", out var skipLua) || skipLua.ValueKind != JsonValueKind.False;
             ReadOrder(root, state);
             ReadPacks(root, state);
             state.ImportDone = root.TryGetProperty("importDone", out var imported) && imported.ValueKind == JsonValueKind.True;
@@ -1232,6 +1234,9 @@ public static partial class ModSettings
     public static void SetLiveChanges(string modsFolder, bool live) => Change(modsFolder, state => state.LiveChanges = live);
     public static bool LiveChanges(string modsFolder) => Read(modsFolder).LiveChanges;
 
+    public static void SetSkipIncompatibleLua(string modsFolder, bool skip) => Change(modsFolder, state => state.SkipIncompatibleLua = skip);
+    public static bool SkipIncompatibleLua(string modsFolder) => Read(modsFolder).SkipIncompatibleLua;
+
     // Hosting: whether friends play with this player's editor changes instead of their own.
     public static void SetHostStats(string modsFolder, bool host) => Change(modsFolder, state => state.HostStats = host);
 
@@ -1267,6 +1272,7 @@ public static partial class ModSettings
         // old playWithStrangers key is not written; a legacy value is migrated to "on"/"off" by the next save.
         if (state.PlayWithStrangers is { } chosen) root["strangers"] = chosen ? "on" : "off";
         if (state.LiveChanges) root["liveChanges"] = true;
+        if (!state.SkipIncompatibleLua) root["skipIncompatibleLua"] = false;
         if (state.StrangersWarned) root["strangersWarned"] = true;
         if (state.ForgeCreditChance is { } forgeCredits) root["forgeCreditChance"] = forgeCredits;
         if (state.ImportDone) root["importDone"] = true;
