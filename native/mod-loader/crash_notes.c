@@ -336,6 +336,111 @@ static void CrashLocationRecords(const CONTEXT* c, uintptr_t game)
     CrashGenerationBlock(c, game);
 }
 
+/* LuaJIT raises a Lua error as an application exception, 0xE24C4A00 + the Lua status (LJ_EXCODE). Where no Lua call
+ * runs, nothing catches it: the engine logs "Unhandled exception: 3796650498 (0xe24c4a02)" with no callstack and the game
+ * ends (#568, #581, #605: at the first planet hover). The first LUA_ERROR_NOTES are noted with the message (the game's
+ * Lua state's top value, when a string), the game addresses on the stack and the modules outside the game; the
+ * fail-fast note repeats the last one. */
+#define LUA_ERROR_CODE 0xE24C4A00u
+#define LUA_ERROR_NOTES 8
+#define LUA_TSTRING 4
+/* game.dll's WwiseFlowCallbacks set-up (0xFC5550, called by InitLevel at 0xF71E1B for every level, the war table's
+ * previews too): `mov rax, [rip+LuaApi]; mov rbx, rcx; call [rax+0x430]` (getscriptenvironmentstate), then
+ * lua_getglobal(L, "WwiseFlowCallbacks") and three lua_settable on it. When the game's boot script did not run (a Lua
+ * mod replaced it and failed to start the original: #568's log), that global is nil and the first settable raises. */
+#define CRASH_LUA_STATE_SITE 0xFC555Au
+#define CRASH_FLOW_CALLBACKS_RETURN 0xF71E20u /* InitLevel's return address from the set-up */
+static const uint8_t kLuaStatePin[16] = {0x48, 0x8B, 0x05, 0x7F, 0x0E, 0x36, 0x02, 0x48, 0x8B, 0xD9, 0xFF, 0x90, 0x30, 0x04, 0x00, 0x00};
+static const uint8_t kLuaStateGetterPin[4] = {0x48, 0x8B, 0x00, 0xC3}; /* after its `mov rax, [rip+holder]`: mov rax, [rax]; ret */
+typedef int (*LuaTypeFn)(void* L, int index);
+typedef const char* (*LuaToLStringFn)(void* L, int index, size_t* length);
+static LuaTypeFn g_luaType;          /* lua51.dll's lua_type and lua_tolstring, found once (InstallLuaErrorNote) */
+static LuaToLStringFn g_luaToLString;
+static volatile LONG g_luaErrors;
+static char g_lastLuaError[600];
+
+/* The game's main lua_State, read the way getscriptenvironmentstate reads it (nothing called), or 0. */
+static uintptr_t GameLuaState(uintptr_t game)
+{
+    uint8_t pin[16], getter[11];
+    uintptr_t api = 0, code = 0, holder = 0, state = 0;
+    int32_t rel;
+    if (game == 0 || SafeRead(game + CRASH_LUA_STATE_SITE, pin, 16) || memcmp(pin, kLuaStatePin, 16) != 0) return 0;
+    memcpy(&rel, pin + 3, 4);
+    if (SafeRead(game + CRASH_LUA_STATE_SITE + 7 + (intptr_t)rel, &api, 8) || api == 0 || SafeRead(api + 0x430, &code, 8) || code == 0 ||
+        SafeRead(code, getter, 11) || getter[0] != 0x48 || getter[1] != 0x8B || getter[2] != 0x05 || memcmp(getter + 7, kLuaStateGetterPin, 4) != 0)
+        return 0;
+    memcpy(&rel, getter + 3, 4);
+    if (SafeRead(code + 7 + (intptr_t)rel, &holder, 8) || holder == 0 || SafeRead(holder, &state, 8)) return 0;
+    return state;
+}
+
+/* The Lua error's message, quoted, into text: the top of the game's Lua state when it is a string (it is when that state
+ * raised the error; a string is read in place, nothing is allocated), else "no message". */
+static void LuaErrorMessage(uintptr_t game, char* text, size_t size)
+{
+    snprintf(text, size, "no message");
+    void* state = (void*)GameLuaState(game);
+    if (state == NULL || g_luaType == NULL || g_luaToLString == NULL || g_luaType(state, -1) != LUA_TSTRING) return;
+    size_t length = 0;
+    const char* message = g_luaToLString(state, -1, &length);
+    if (message == NULL) return;
+    if (length > size - 3) length = size - 3;
+    text[0] = '"';
+    if (SafeRead((uintptr_t)message, text + 1, length)) { snprintf(text, size, "no message"); return; }
+    for (size_t i = 1; i <= length; i++) if ((unsigned char)text[i] < 0x20) text[i] = ' ';
+    text[length + 1] = '"';
+    text[length + 2] = 0;
+}
+
+/* The Lua status a LuaJIT exception carries, in words. */
+static const char* LuaStatusName(DWORD code)
+{
+    static const char* const names[] = {"status 0", "a yield", "a runtime error", "a syntax error", "out of memory", "an error in the error handler"};
+    DWORD status = code & 0xFFu;
+    return status < sizeof names / sizeof names[0] ? names[status] : "an unknown status";
+}
+
+/* Whether a stack (count values) holds InitLevel's return from the WwiseFlowCallbacks set-up: the error is that one. */
+static int LuaErrorAtFlowCallbacks(const uintptr_t* stack, int count, uintptr_t game)
+{
+    for (int k = 0; k < count && game != 0; k++)
+        if (stack[k] == game + CRASH_FLOW_CALLBACKS_RETURN) return 1;
+    return 0;
+}
+
+/* A LuaJIT exception as it is raised: kept as the last one (message and status, cheap), and the first LUA_ERROR_NOTES
+ * noted with the game addresses on the stack and the modules outside the game. */
+static void LuaErrorNote(EXCEPTION_POINTERS* info, DWORD code)
+{
+    GameModules g = CurrentModules();
+    char message[240];
+    LuaErrorMessage(g.game, message, sizeof message);
+    LONG n = InterlockedIncrement(&g_luaErrors);
+    snprintf(g_lastLuaError, sizeof g_lastLuaError, "%s (%s, thread %lu)", message, LuaStatusName(code), GetCurrentThreadId());
+    if (n > LUA_ERROR_NOTES) return;
+    static uintptr_t stack[256]; /* the first notes only; a race between two threads costs a note's trail, not the game */
+    char trail[512], where[160], outside[800] = "";
+    int read = !SafeRead(info->ContextRecord->Rsp, stack, sizeof stack);
+    if (read) GameTrail(stack, 256, 12, &g, trail, (int)sizeof trail);
+    else trail[0] = 0;
+    if (read) OutsideStack(stack, &g, where, sizeof where, outside, 0, (int)sizeof outside);
+    Note("crash: Lua error %08lx raised: %s; stack:%s; outside the game:%s (a running Lua call catches it; with none it ends the game)",
+        code, g_lastLuaError, trail, outside[0] ? outside : " none");
+    if (read && LuaErrorAtFlowCallbacks(stack, 256, g.game))
+        Note("crash: it is InitLevel's WwiseFlowCallbacks set-up (game.dll 0xFC5550): the game's boot script did not set that "
+            "global; a Lua mod that replaces the boot script (a patch in game/data) and fails is the known cause (#568)");
+}
+
+/* lua51.dll's two readers for the Lua error note, once: lua51.dll is loaded with the game (helldivers2.exe imports it). */
+static void InstallLuaErrorNote(void)
+{
+    HMODULE lua = GetModuleHandleW(L"lua51.dll");
+    if (lua == NULL) return;
+    g_luaType = (LuaTypeFn)(void*)GetProcAddress(lua, "lua_type");
+    g_luaToLString = (LuaToLStringFn)(void*)GetProcAddress(lua, "lua_tolstring");
+}
+
 /* B.4: the threads FieldWatch armed (crash_notes.c below), for this note and FieldWatchHit. */
 static int FieldWatchArmed(DWORD id);
 
@@ -480,6 +585,11 @@ static LONG CALLBACK CrashNote(EXCEPTION_POINTERS* info)
         NoteDebugException(info, code); /* B.2: the difficulty diagnostics' own traps, passed on */
         return EXCEPTION_CONTINUE_SEARCH;
     }
+    if ((code & 0xFFFFFF00u) == LUA_ERROR_CODE)
+    {
+        LuaErrorNote(info, code);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     int kind = CrashCodeIndex(code);
     if (kind < 0 || InterlockedIncrement(&g_crashNoted[kind]) > CRASH_NOTES_PER_CODE) return EXCEPTION_CONTINUE_SEARCH;
     int dump = !HoldsLoaderLock() && InterlockedExchange(&g_crashDumped, 1) == 0;
@@ -515,6 +625,7 @@ static void FailFastNote(uintptr_t frame, uintptr_t at)
     }
     const char* name = m != NULL ? m : (strrchr(owner, '\\') ? strrchr(owner, '\\') + 1 : owner);
     Note("crash: fail-fast about to end the game (thread %lu, asked from %s+0x%llx); stack:%s", GetCurrentThreadId(), name, (unsigned long long)o, trail);
+    if (g_luaErrors > 0) Note("crash: the last Lua error raised before it: %s", g_lastLuaError);
 }
 
 static BOOL WINAPI FeatureDetour(DWORD feature)

@@ -24,6 +24,15 @@ public sealed class ModWarbondService(IReadOnlyList<ModWarbonds.Warbond> warbond
     public const int ItemRoom = 5280 - 1000;
     // Every game warbond counts spent medals into the same total (2398121714, the medals' child).
     const uint MedalsTotal = 2398121714;
+    // The catalogue's packages of Super Credits (the game's page items, the Superstore's packs): sold by mixId, a
+    // consumable package would pay Forge Credits again and again (Purchases), so only a "forgeCredits" item gives them.
+    static readonly Lazy<HashSet<uint>> CreditPackages = new(() =>
+    {
+        using var data = LocalBackend.LoadResource("progression-data.json");
+        return [.. data.RootElement.GetProperty("itemPackages").EnumerateArray()
+            .Where(p => p.GetProperty("items").EnumerateArray().Any(i => PaidContentSet.IsSuperCredits(i.GetProperty("mixId").GetUInt32())))
+            .Select(p => p.GetProperty("itemMixId32").GetUInt32())];
+    });
     // Ids the game's own identity table (0x32E0C20) knows besides the served warbonds: a test entry and an unreleased one.
     static readonly HashSet<uint> TableIds = [0xA06FA15D, 0x82244C47];
 
@@ -212,9 +221,10 @@ public sealed class ModWarbondService(IReadOnlyList<ModWarbonds.Warbond> warbond
         }
         // An item held once (not a consumable) the player has already, from another warbond or bought on another mod's, is
         // shown claimed (its id in the served purchased list, Claim) and not sold: its price would buy nothing. It counts
-        // towards no page, as an item left out. One bought here is sold as any (bought, so claimed).
-        if (!UnlockAll && lookup.Consumables != null && !item.Repeatable && !lookup.Bought.Contains(item.Id) && lookup.Owned.Contains(mixId) &&
-            !lookup.Consumables.Contains(mixId))
+        // towards no page, as an item left out. One bought here is sold as any (bought, so claimed). Forge Credits add up,
+        // so no player has them already.
+        if (!UnlockAll && lookup.Consumables != null && !item.Repeatable && item.Sells.Kind != ModWarbonds.CreditsKind && !lookup.Bought.Contains(item.Id) &&
+            lookup.Owned.Contains(mixId) && !lookup.Consumables.Contains(mixId))
             claimed.Add(item.Id);
         else
             sells[item.Id] = mixId;
@@ -231,17 +241,27 @@ public sealed class ModWarbondService(IReadOnlyList<ModWarbonds.Warbond> warbond
     uint? ItemOf(ModWarbonds.Ref sells, HashSet<uint>? catalogue, List<RegisteredItems.Item> registered, out string why)
     {
         why = "";
-        if (sells.Kind == "item")
+        if (sells.Kind == ModWarbonds.CreditsKind)
         {
-            if (catalogue != null && !catalogue.Contains(sells.MixId)) why = "the game's catalogue has no such item";
-            else if (PaidContentSet.IsSuperCredits(sells.MixId)) why = "Super Credits are never sold";
-            else if (IsPaid?.Invoke(sells.MixId) == true || IsAllowed?.Invoke(sells.MixId) == false) why = "it is premium content, which only its own warbond sells";
-            return why.Length == 0 ? sells.MixId : null;
+            var shown = ModWarbonds.CreditItems[sells.Credits];
+            if (catalogue != null && !catalogue.Contains(shown)) why = "the game's catalogue has no Super Credits item to show it as";
+            return why.Length == 0 ? shown : null;
         }
+        if (sells.Kind == "item") return GameItem(sells.MixId, catalogue, out why);
         var match = registered.FirstOrDefault(i => (sells.Kind == "weapon" ? i.IsWeapon : i.IsStratagem) &&
             string.Equals(i.Name, sells.Name, StringComparison.Ordinal) && string.Equals(i.Mod, sells.Mod, StringComparison.Ordinal));
         if (match == null) why = $"no {sells.Kind} by that name is registered this session (its mod is not loaded, is locked, or ran out of room)";
         return match?.MixId;
+    }
+
+    // A catalogue item sold by its mixId, or null with the reason.
+    uint? GameItem(uint mixId, HashSet<uint>? catalogue, out string why)
+    {
+        why = "";
+        if (catalogue != null && !catalogue.Contains(mixId)) why = "the game's catalogue has no such item";
+        else if (PaidContentSet.IsSuperCredits(mixId) || CreditPackages.Value.Contains(mixId)) why = "Super Credits are never sold: a \"forgeCredits\" item gives Forge Credits";
+        else if (IsPaid?.Invoke(mixId) == true || IsAllowed?.Invoke(mixId) == false) why = "it is premium content, which only its own warbond sells";
+        return why.Length == 0 ? mixId : null;
     }
 
     void Report(ModWarbonds.Warbond warbond, string item, string why)
@@ -388,7 +408,7 @@ public sealed class ModWarbondService(IReadOnlyList<ModWarbonds.Warbond> warbond
         var offers = new Dictionary<uint, bool>();
         foreach (var warbond in Resolve())
             foreach (var page in warbond.Spec.Pages)
-                foreach (var item in page.Items.Where(i => i.Sells.Kind != "item" && warbond.Sells.ContainsKey(i.Id)))
+                foreach (var item in page.Items.Where(i => i.Sells.Kind is "weapon" or "stratagem" && warbond.Sells.ContainsKey(i.Id)))
                 {
                     var mixId = warbond.Sells[item.Id];
                     offers[mixId] = offers.GetValueOrDefault(mixId) || bought.Contains(item.Id);
@@ -397,6 +417,10 @@ public sealed class ModWarbondService(IReadOnlyList<ModWarbonds.Warbond> warbond
     }
 
     static uint CurrencyOf(ModWarbonds.Warbond warbond, ModWarbonds.Item item) => item.CurrencyMixId != 0 ? item.CurrencyMixId : warbond.CurrencyMixId;
+
+    // The Forge Credits a mod warbond's item gives; null for any other item.
+    public long? Credits(long itemId) =>
+        warbonds.SelectMany(w => w.Pages.SelectMany(p => p.Items)).FirstOrDefault(i => i.Id == itemId && i.Sells.Kind == ModWarbonds.CreditsKind)?.Sells.Credits;
 
     // A mod warbond item's currency (its own, else its warbond's); null for any other item.
     public uint? ItemCurrency(long itemId) =>

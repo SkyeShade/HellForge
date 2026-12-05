@@ -102,6 +102,19 @@ static class RegisteredItemsTests
         inventory = JsonNode.Parse(items.Apply("/Progression/inventory", held).GetRawText())!["items"]!.AsArray().Select(i => (uint)i!["mixId"]!).ToList();
         check(inventory.Contains(Item), "The inventory lacks the stratagem.");
 
+        // A booster a code mod adds (boosters.c): a copy of Vitality Enhancement's item (BoosterSettings row 1's id) under the
+        // new row's id, held; a base that is not a booster is refused.
+        const uint Vitality = 0x4233BB28, Booster = 0x0B005700;
+        File.WriteAllText(file, $$"""{"format":1,"items":[{"kind":"booster","mixId":{{Booster}},"copyOf":{{Vitality}},"mod":"test","name":"test/b"},{"kind":"booster","mixId":9,"copyOf":{{Strike}},"mod":"test","name":"test/not"}]}""");
+        catalogue = (JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!;
+        var baseBooster = catalogue.OfType<JsonObject>().First(i => (uint)i["mixId"]! == Vitality);
+        var newBooster = catalogue.OfType<JsonObject>().SingleOrDefault(i => (uint)i["mixId"]! == Booster);
+        check(newBooster != null && (int)newBooster["progressionCategory"]! == RegisteredItems.BoosterCategory && (uint)newBooster["itemId"]! == Booster &&
+            (bool)newBooster["isConsumable"]! == (bool)baseBooster["isConsumable"]!, "The booster's item is not its base's under the new id.");
+        check(!catalogue.OfType<JsonObject>().Any(i => (uint)i["mixId"]! == 9), "A booster copying something other than a booster was added.");
+        inventory = JsonNode.Parse(items.Apply("/Progression/inventory", held).GetRawText())!["items"]!.AsArray().Select(i => (uint)i!["mixId"]!).ToList();
+        check(inventory.Contains(Booster) && !inventory.Contains(9), "The inventory lacks the booster, or holds the refused one.");
+
         // Difficulty 11 (difficulty.c): its unlock item is a copy of Super Helldive's, held once Super Helldive is.
         const uint SuperHelldive = 2695783738;
         var Hell = HellForge.Core.EngineHash.Id32("test/hell#item");
