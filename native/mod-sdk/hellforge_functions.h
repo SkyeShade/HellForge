@@ -975,6 +975,51 @@ static inline HfFn_MarkElementTextChanged hf_fn_MarkElementTextChanged(HfMod* mo
 typedef void (*HfFn_LayoutElement)(void* element);
 static inline HfFn_LayoutElement hf_fn_LayoutElement(HfMod* mod) { return (HfFn_LayoutElement)hf_function_(mod, "LayoutElement"); }
 
+/* InitOutlineElement (game.dll+0x17909F0; call only). Sets up a rectangular outline: a box whose six images draw its
+ * sides. Give it a size with SetElementSize, then LayoutOutlineElement; SetElementColour on the outline colours it. A
+ * loadout slot's outline is one (InitLoadoutSlot).
+ *   outline  zeroed memory for the outline (2456 bytes), which the caller keeps. It becomes a box element
+ *            (InitElement's kind 1) with six images: two lines across at +0x110 and +0x268 and four half sides at
+ *            +0x3C0, +0x518, +0x670 and +0x7C8. Its line thickness at +0x980 (float, 3) and the gap in the middle of
+ *            its left and right sides at +0x984 (float, 16)
+ *   layer    the layer its images are drawn in (a loadout slot's outline is 15)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_InitOutlineElement)(void* outline, uint16_t layer);
+static inline HfFn_InitOutlineElement hf_fn_InitOutlineElement(HfMod* mod) { return (HfFn_InitOutlineElement)hf_function_(mod, "InitOutlineElement"); }
+
+/* LayoutOutlineElement (game.dll+0x1791380; call only). Sizes and places an outline's six images for its size, its line
+ * thickness (+0x980) and its side gap (+0x984). Call it after changing any of them.
+ *   outline  the outline (InitOutlineElement's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_LayoutOutlineElement)(void* outline);
+static inline HfFn_LayoutOutlineElement hf_fn_LayoutOutlineElement(HfMod* mod) { return (HfFn_LayoutOutlineElement)hf_function_(mod, "LayoutOutlineElement"); }
+
+/* InputActionIndex (game.dll+0x585B80; call only). An input action's index into the input state's actions (32 bytes
+ * each from +0x328, whose first byte the loadout card tests): the action's high 32 bits, or 0xFFFFFFFF when its class
+ * is above 12.
+ *   action  the input action: a class (0 to 12) in the low 32 bits and a number in the high 32. The loadout card's
+ *           select is 0xA00000000, its directions 0x100000000 to 0x800000000
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_InputActionIndex)(uint64_t action);
+static inline HfFn_InputActionIndex hf_fn_InputActionIndex(HfMod* mod) { return (HfFn_InputActionIndex)hf_function_(mod, "InputActionIndex"); }
+
+/* InputNavDirection (game.dll+0x178E020; call only). Which way the menu input goes now: 0 none, 3 left, 4 right, 1 and
+ * 2 the vertical ones (on the loadout card 1 goes from the stratagems to the equipment row and 2 back). From the input
+ * state's actions 1 to 4, or 5 to 8 through a second test.
+ *   input  the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_InputNavDirection)(uint8_t* input);
+static inline HfFn_InputNavDirection hf_fn_InputNavDirection(HfMod* mod) { return (HfFn_InputNavDirection)hf_function_(mod, "InputNavDirection"); }
+
+/* CursorOverElement (game.dll+0x178F970; call only). Whether the menu cursor is over a UI element's rect: 1 if so, 0 if
+ * not.
+ *   cursor   the cursor element: hf_global_MenuStack + 0x5F0, as the game passes it
+ *   element  the UI element to test
+ *   where    NULL, or two floats that receive where in the element the cursor is, x then y, each 0 to 1
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_CursorOverElement)(void* cursor, void* element, float* where);
+static inline HfFn_CursorOverElement hf_fn_CursorOverElement(HfMod* mod) { return (HfFn_CursorOverElement)hf_function_(mod, "CursorOverElement"); }
+
 /* SetPickerHeading (game.dll+0x18CEC00; call only). Fills a stratagem picker section heading (its title and its
  * available and total counts). HellForge redirects its call in the list's realize pass (0x18D2E85) to title mods'
  * selection categories (hf->add_stratagem_category).
@@ -2084,6 +2129,203 @@ static inline HfFn_CloseStratagemSelector hf_fn_CloseStratagemSelector(HfMod* mo
 static inline int hf_hook_CloseStratagemSelector(HfMod* mod, HfFn_CloseStratagemSelector detour, HfFn_CloseStratagemSelector* original, int32_t priority)
 {
     return hf_hook_function_(mod, "CloseStratagemSelector", (void*)detour, (void**)original, priority);
+}
+
+/* BuildLoadoutPanel (game.dll+0x1893F30; hook or call). Builds a lobby card's loadout panel once: the stratagem slots
+ * 85 px apart from (30, 30), the booster box at (-35, 30) and the equipment row of the expanded part. It shows nothing
+ * until RefreshLoadoutPanel.
+ *   panel  the panel's memory (lobby card + 0x5B78), which it sets up. Its box at +0, the expanded part at +0x110 with
+ *          the 7 equipment slot widgets from +0x858, the booster box at +0x8AF8 and the 4 stratagem slot widgets from
+ *          +0x8EC0 (0x12A8 bytes each, InitLoadoutSlot's). Then the record shown at +0xD960 (u64), the hovered slot at
+ *          +0xD968 and the focused one at +0xD96C (u32: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none), the
+ *          focus before at +0xD970 (u32) and whether it is expanded at +0xD978 (u8)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_BuildLoadoutPanel)(uint8_t* panel);
+static inline HfFn_BuildLoadoutPanel hf_fn_BuildLoadoutPanel(HfMod* mod) { return (HfFn_BuildLoadoutPanel)hf_function_(mod, "BuildLoadoutPanel"); }
+static inline int hf_hook_BuildLoadoutPanel(HfMod* mod, HfFn_BuildLoadoutPanel detour, HfFn_BuildLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "BuildLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* RefreshLoadoutPanel (game.dll+0x1895A20; hook or call). Shows a loadout record on a lobby card's loadout panel: its
+ * stratagems in the four slot widgets in order (a type without flag 2 at its info row's +0x80 is skipped, and the
+ * Health Pack Racks while a galactic war effect of type 52 is on, which 0x11DF110 checks), its booster and, expanded,
+ * the equipment row. The panel remembers the record at +0xD960.
+ *   panel     the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   record    the loadout record to show, or NULL to empty the four stratagem slots. Its stratagem entries from +0x188,
+ *             0x30 bytes each with the StratagemType at +0 (32 at most), their count at +0x788 (u32), the booster at
+ *             +0x130 (u32) and the player's peer id at +0x9E8 (u64)
+ *   expanded  nonzero: the expanded panel, 113 px taller, which also shows the equipment row
+ *   force     nonzero: refresh even when the panel already shows this record this way
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_RefreshLoadoutPanel)(uint8_t* panel, uint8_t* record, uint8_t expanded, uint8_t force);
+static inline HfFn_RefreshLoadoutPanel hf_fn_RefreshLoadoutPanel(HfMod* mod) { return (HfFn_RefreshLoadoutPanel)hf_function_(mod, "RefreshLoadoutPanel"); }
+static inline int hf_hook_RefreshLoadoutPanel(HfMod* mod, HfFn_RefreshLoadoutPanel detour, HfFn_RefreshLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "RefreshLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* CommitLoadoutPanel (game.dll+0x18966A0; hook or call). Writes a lobby card's four stratagem slots into a loadout
+ * record, empty slots left out. CommitLobbyCard calls it for the card's record and for the copy it sends. Its return
+ * value is incidental (what its last call left): a detour passes it on.
+ *   panel   the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   record  the loadout record to write: its stratagem entries (+0x188, 0x30 bytes each) are cleared, then each slot
+ *           holding a stratagem gives one in order, its StratagemType at +0 and at +4 a count worked out from its info
+ *           row's +0x50; their count at +0x788 (u32). It reads the player's peer id at +0x9E8 (u64)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_CommitLoadoutPanel)(uint8_t* panel, uint8_t* record);
+static inline HfFn_CommitLoadoutPanel hf_fn_CommitLoadoutPanel(HfMod* mod) { return (HfFn_CommitLoadoutPanel)hf_function_(mod, "CommitLoadoutPanel"); }
+static inline int hf_hook_CommitLoadoutPanel(HfMod* mod, HfFn_CommitLoadoutPanel detour, HfFn_CommitLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CommitLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* InitLoadoutSlot (game.dll+0x1892DB0; call only). Sets up a loadout card's slot widget: the box that shows a stratagem
+ * or an item with its background, icon and outline. Add it to a parent with AddChildElement; SetLoadoutSlotType gives
+ * it a stratagem.
+ *   widget  zeroed memory for the widget (0x12A8 bytes), which it sets up. Its box at +0, a filled rectangle at +0x110
+ *           (10 px smaller, at (5, 5), layer 12), images at +0x228 (layer 13) and +0x380 (the stratagem's icon, layer
+ *           14), an element at +0x4D8 (layer 15), its outline at +0x798 (InitOutlineElement's, layer 15, the widget's
+ *           size), an image at +0x1130 (layer 16), its state bits at +0x1288 (u16: 1 hovered, 2 focused, 4 unavailable,
+ *           which the navigation skips, 8 while the stratagem selection is open) and its StratagemType at +0x128C (u32)
+ *   unused  not read
+ *   small   nonzero: 55 x 55 px (the equipment row's), 0: 80 x 80 (the stratagems')
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_InitLoadoutSlot)(uint8_t* widget, uint64_t unused, uint8_t small);
+static inline HfFn_InitLoadoutSlot hf_fn_InitLoadoutSlot(HfMod* mod) { return (HfFn_InitLoadoutSlot)hf_function_(mod, "InitLoadoutSlot"); }
+
+/* SetLoadoutSlotType (game.dll+0x1893600; call only). Sets the stratagem a slot widget shows: the type at +0x128C and
+ * the icon (+0x380) from the type's info row. It does not change the loadout.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ *   type    the StratagemType to show, or 0 for none
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_SetLoadoutSlotType)(uint8_t* widget, uint32_t type);
+static inline HfFn_SetLoadoutSlotType hf_fn_SetLoadoutSlotType(HfMod* mod) { return (HfFn_SetLoadoutSlotType)hf_function_(mod, "SetLoadoutSlotType"); }
+
+/* ApplyLoadoutSlotState (game.dll+0x18932F0; call only). Redraws a slot widget from its state bits (+0x1288). Its
+ * outline is 3 px and white when hovered, 3 px and yellow when focused and not hovered, else 2 px and 0.4 grey, and it
+ * lays the outline out again (LayoutOutlineElement). Call it after changing the bits.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_ApplyLoadoutSlotState)(uint8_t* widget);
+static inline HfFn_ApplyLoadoutSlotState hf_fn_ApplyLoadoutSlotState(HfMod* mod) { return (HfFn_ApplyLoadoutSlotState)hf_function_(mod, "ApplyLoadoutSlotState"); }
+
+/* UpdateLoadoutSlotHover (game.dll+0x1893550; call only). Tests whether the menu cursor is over a slot widget
+ * (CursorOverElement) and sets its hover bit to match, redrawing it on a change. An unavailable widget (state bit 4)
+ * loses its hover, and one waiting for its layout is skipped. Returns the hover bit.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_UpdateLoadoutSlotHover)(uint8_t* widget);
+static inline HfFn_UpdateLoadoutSlotHover hf_fn_UpdateLoadoutSlotHover(HfMod* mod) { return (HfFn_UpdateLoadoutSlotHover)hf_function_(mod, "UpdateLoadoutSlotHover"); }
+
+/* UpdateLoadoutPanelHover (game.dll+0x1894BC0; hook or call). As a lobby card updates: works out which of its loadout
+ * panel's slots the menu cursor is over (+0xD968: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none) and sets the
+ * slots' hover bits. Its return value is incidental (what its last call left): a detour passes it on.
+ *   panel      the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   unused     not read: the game's caller leaves whatever the register holds
+ *   no_cursor  nonzero: clear every slot's hover instead of testing the cursor
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_UpdateLoadoutPanelHover)(uint8_t* panel, uint64_t unused, uint8_t no_cursor);
+static inline HfFn_UpdateLoadoutPanelHover hf_fn_UpdateLoadoutPanelHover(HfMod* mod) { return (HfFn_UpdateLoadoutPanelHover)hf_function_(mod, "UpdateLoadoutPanelHover"); }
+static inline int hf_hook_UpdateLoadoutPanelHover(HfMod* mod, HfFn_UpdateLoadoutPanelHover detour, HfFn_UpdateLoadoutPanelHover* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UpdateLoadoutPanelHover", (void*)detour, (void**)original, priority);
+}
+
+/* HandleLoadoutPanelNav (game.dll+0x18950B0; hook or call). A loadout panel's input: moves its focus with the
+ * directions (InputNavDirection) and takes select on a stratagem slot or the booster. Returns 0 nothing, 1 select on
+ * the focused slot, 2 a click on the hovered slot (the focus moves to it), 3 the focus moved, 4 the focus left past the
+ * first slot, 5 past the booster. A 1 or 2 opens the selection (OpenStratagemSelector).
+ *   panel   the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   input   the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ *   unused  not read
+ *   nav     nonzero: take the directions; 0: only select
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_HandleLoadoutPanelNav)(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav);
+static inline HfFn_HandleLoadoutPanelNav hf_fn_HandleLoadoutPanelNav(HfMod* mod) { return (HfFn_HandleLoadoutPanelNav)hf_function_(mod, "HandleLoadoutPanelNav"); }
+static inline int hf_hook_HandleLoadoutPanelNav(HfMod* mod, HfFn_HandleLoadoutPanelNav detour, HfFn_HandleLoadoutPanelNav* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "HandleLoadoutPanelNav", (void*)detour, (void**)original, priority);
+}
+
+/* SetLoadoutPanelFocus (game.dll+0x1895770; hook or call). Moves a loadout panel's focus (+0xD96C), keeping the one
+ * before at +0xD970, and sets the focus bit of both slots. Its return value is incidental (what its last call left): a
+ * detour passes it on.
+ *   panel  the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   index  the slot to focus: 0-3 stratagems, 4 the booster, 5-11 the equipment row, -1 none
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_SetLoadoutPanelFocus)(uint8_t* panel, uint32_t index);
+static inline HfFn_SetLoadoutPanelFocus hf_fn_SetLoadoutPanelFocus(HfMod* mod) { return (HfFn_SetLoadoutPanelFocus)hf_function_(mod, "SetLoadoutPanelFocus"); }
+static inline int hf_hook_SetLoadoutPanelFocus(HfMod* mod, HfFn_SetLoadoutPanelFocus detour, HfFn_SetLoadoutPanelFocus* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetLoadoutPanelFocus", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemTypeFromStableId (game.dll+0x11F2490; call only). The StratagemType whose info row has this stable id, from
+ * type 1 up, or else through the player's catalogue, an item of that id that stands for another stratagem; 0 when there
+ * is none.
+ *   stable  the stratagem's stable id (its info row's +4)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_StratagemTypeFromStableId)(uint32_t stable);
+static inline HfFn_StratagemTypeFromStableId hf_fn_StratagemTypeFromStableId(HfMod* mod) { return (HfFn_StratagemTypeFromStableId)hf_function_(mod, "StratagemTypeFromStableId"); }
+
+/* SetLobbyCardStratagem (game.dll+0x189D050; hook or call). Puts a stratagem in one of a lobby card's four slot widgets
+ * by its stable id; on an expanded card it also sends rpc_loadout_set_stratagem_in_slot (to targets -2 and -4). The
+ * loadout record changes with CommitLobbyCard, which the stratagem selection calls next. Its return value is incidental
+ * (what its last call left): a detour passes it on.
+ *   card    the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout
+ *           panel at +0x5B78, its loadout record at +0x1EDF0 (u64)
+ *   slot    the stratagem slot, 0-3; 4 or more does nothing
+ *   stable  the stratagem's stable id (StratagemTypeFromStableId gives its type)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_SetLobbyCardStratagem)(uint8_t* card, uint32_t slot, uint32_t stable);
+static inline HfFn_SetLobbyCardStratagem hf_fn_SetLobbyCardStratagem(HfMod* mod) { return (HfFn_SetLobbyCardStratagem)hf_function_(mod, "SetLobbyCardStratagem"); }
+static inline int hf_hook_SetLobbyCardStratagem(HfMod* mod, HfFn_SetLobbyCardStratagem detour, HfFn_SetLobbyCardStratagem* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetLobbyCardStratagem", (void*)detour, (void**)original, priority);
+}
+
+/* CommitLobbyCard (game.dll+0x189D120; hook or call). Commits a lobby card's stratagem slots (CommitLoadoutPanel) into
+ * its loadout record (+0x1EDF0) and into a copy it sends as rpc_sync_stratagem_changes, with each stratagem's uses and
+ * cooldown. Its return value is incidental (what its last call left): a detour passes it on.
+ *   card    the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout
+ *           panel at +0x5B78, its loadout record at +0x1EDF0 (u64)
+ *   target  -1, as the stratagem selection passes: the loadout is applied on this machine first and sent to targets -2
+ *           and -4. Any other value is the one target it is sent to
+ * From a mod's hooks and calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_CommitLobbyCard)(uint8_t* card, int64_t target);
+static inline HfFn_CommitLobbyCard hf_fn_CommitLobbyCard(HfMod* mod) { return (HfFn_CommitLobbyCard)hf_function_(mod, "CommitLobbyCard"); }
+static inline int hf_hook_CommitLobbyCard(HfMod* mod, HfFn_CommitLobbyCard detour, HfFn_CommitLobbyCard* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CommitLobbyCard", (void*)detour, (void**)original, priority);
+}
+
+/* OpenStratagemSelector (game.dll+0x146E9D0; hook or call). Opens the selection for the focused slot of this machine's
+ * lobby card on the loadout screen: a stratagem slot (focus 0-3) the stratagem selection for that slot, the booster (4)
+ * the boosters'. Other modes serve the card's other view (its +0x1B818 = 1). CloseStratagemSelector closes it.
+ *   ui  the loadout UI (CloseStratagemSelector's): its selection's mode at +0x2818 (u32: 10 stratagems, 5 boosters, 0
+ *       none) and slot at +0x281C (u32), its lobby cards from +0x53A78 (0x1EE18 bytes each, this machine's first)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_OpenStratagemSelector)(uint8_t* ui);
+static inline HfFn_OpenStratagemSelector hf_fn_OpenStratagemSelector(HfMod* mod) { return (HfFn_OpenStratagemSelector)hf_function_(mod, "OpenStratagemSelector"); }
+static inline int hf_hook_OpenStratagemSelector(HfMod* mod, HfFn_OpenStratagemSelector detour, HfFn_OpenStratagemSelector* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "OpenStratagemSelector", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemSelectorInput (game.dll+0x146E0A0; hook or call). The loadout screen's input while a selection is open. A
+ * pick in the stratagem selection (mode 10) goes in its slot, or in the slot of a stratagem sharing one of the info
+ * row's +0x104 flags 0x100000, 0x200000 and 0x400000 with it (SetLobbyCardStratagem), is committed (CommitLobbyCard,
+ * -1), saves the loadout and moves the focus to the first empty slot, or closes the selection when the four are full.
+ * Back (action 0x900000000) closes it. Returns 1 when it took the input.
+ *   ui     the loadout UI (CloseStratagemSelector's)
+ *   input  the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_StratagemSelectorInput)(uint8_t* ui, uint8_t* input);
+static inline HfFn_StratagemSelectorInput hf_fn_StratagemSelectorInput(HfMod* mod) { return (HfFn_StratagemSelectorInput)hf_function_(mod, "StratagemSelectorInput"); }
+static inline int hf_hook_StratagemSelectorInput(HfMod* mod, HfFn_StratagemSelectorInput detour, HfFn_StratagemSelectorInput* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StratagemSelectorInput", (void*)detour, (void**)original, priority);
 }
 
 /* SetStratagemCardEnabled (game.dll+0x18D1440; hook or call). Greys or un-greys one stratagem card: finds the card with

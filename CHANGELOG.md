@@ -149,6 +149,11 @@ On `dev`, since 0.5.0-beta.
 - **First-person animations.** First person is a unit of its own with its own state machine, and
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **The loadout screen's stratagem slots by name.** `hf_fn_` now reaches 20 more of the game's functions. They build a
+  lobby card's loadout panel, show a loadout on it and write it back, and move its focus and hover. Others put a
+  stratagem in a card's slot and send the card's loadout to the lobby, or open the stratagem selection and take its
+  input. The rest set up the slot widgets and their outlines, and read menu input and the cursor. Ten can be hooked
+  ([SDK reference](docs/sdk-reference.md#functions)).
 
 ### For launcher developers
 
