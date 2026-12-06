@@ -19,7 +19,7 @@ public partial class MainWindow
 
     async Task PickMods()
     {
-        if (paths.InstallRoot == null || modsLocked) return;
+        if (paths.InstallRoot == null || modsLocked || modsBusy != null) return;
         var install = new InstallLayout(paths.InstallRoot);
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -32,7 +32,16 @@ public partial class MainWindow
         if (chosen.Count == 0) return;
         modsRefused = [];
         SetModsBusy(chosen.Count == 1 ? $"Reading {Path.GetFileName(chosen[0])}..." : $"Reading {chosen.Count} files...");
-        var (mods, problems) = await Task.Run(() => ModInstaller.Inspect(install, chosen));
+        List<ModInstaller.Candidate> mods;
+        List<string> problems;
+        // an exception left in a click handler closes the launcher without a log line: it is a line in the log instead
+        try { (mods, problems) = await Task.Run(() => ModInstaller.Inspect(install, chosen)); }
+        catch (Exception error)
+        {
+            Append("No mods were added: " + Privacy.Scrub(error.Message), Red);
+            SetModsBusy(null);
+            return;
+        }
         if (mods.Any(m => m.Replaces != null))
         {
             pendingAdd = mods;
@@ -58,18 +67,19 @@ public partial class MainWindow
                 await Task.Run(() => ModInstaller.Add(install, mod));
                 Append($"Added {mod.Name} {mod.Version} ({mod.Id}){(mod.Replaces != null ? ", replacing the one installed" : "")}.", Green);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-            { Append($"{mod.Name} was not added: {error.Message}", Red); }
+            catch (Exception error) { Append($"{mod.Name} was not added: {Privacy.Scrub(error.Message)}", Red); }
         }
         SetModsBusy(null);
     }
 
-    // What Add mods is doing, shown above the list; the page refreshes when it is done.
+    // What Add mods is doing, shown above the list; the page refreshes when it is done. While it works the page is drawn
+    // from the last load: a load now would read the mods folder alongside Add mods' own reading of it.
     void SetModsBusy(string? status)
     {
         modsBusy = status;
         AddModsButton.IsEnabled = status == null && paths.InstallRoot != null;
-        RefreshMods();
+        if (status != null) DrawMods();
+        else RefreshMods();
     }
 
     // Above the list while adding waits: the mods that replace installed ones, and the files that were not mods.
@@ -97,7 +107,8 @@ public partial class MainWindow
             panel.Children.Add(new TextBlock { Text = "Not a mod: " + problem, TextWrapping = TextWrapping.Wrap, Foreground = Red });
         var add = new Button { Content = "Add", Classes = { "primary" }, IsEnabled = !modsLocked };
         var cancel = new Button { Content = "Cancel", Classes = { "ghost" } };
-        add.Click += async (_, _) => await AddMods(install, pendingAdd!, pendingAddProblems);
+        // a second click before the page is drawn again finds the list taken
+        add.Click += async (_, _) => { if (pendingAdd is { } chosen && modsBusy == null) await AddMods(install, chosen, pendingAddProblems); };
         cancel.Click += (_, _) => { pendingAdd = null; pendingAddProblems = []; DrawMods(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         buttons.Children.Add(add);
