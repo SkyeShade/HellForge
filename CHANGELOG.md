@@ -32,7 +32,8 @@ On `dev`, since 0.5.0-beta.
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
 - **More fields players asked for in the in-game editor.** Every round and projectile page has its Caliber, which with
   the drag sets how fast the air slows it. Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar
-  is its Small fire, and None puts it out.
+  is its Small fire, and None puts it out. The impact grenades, the G/40-K Melta Mine, the TM-1 Lure Mine, the TED-63
+  Dynamite and the MS-11 Solo Silo's missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
 
 ### Changed
 

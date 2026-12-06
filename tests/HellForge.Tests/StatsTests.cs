@@ -434,6 +434,12 @@ static class StatsTests
             check(silo["remote.sway"] is { Component: "WeaponDataComponentData", Record: 349 } && silo["fired.detonation_payload"] is { Component: "ExplosiveComponentData", Offset: 36 } &&
                 silo["fired.impact_payload"].Offset == 40 && weapons["FAF-14 Spear"].Fields["terminal.primary.impact.explosion"] is { Kind: "ProjectileSettings", Record: 225, Offset: 144 },
                 "The Solo Silo's remote handling and missile payloads; the Spear's impact payload");
+            var throwables = targets["throwables"];
+            foreach (var name in new[] { "G/40-K Melta Mine", "G-16 Impact", "TED-63 Dynamite", "TM-1 Lure Mine" })
+                check(throwables[name].Fields["throwable.explosion_delay"] is { Component: "ExplosiveComponentData", Offset: 12, Storage: "f32", Note: not null } &&
+                    !throwables[name].Blocked.ContainsKey("throwable.explosion_delay"), name + ": its explosion delay (ExplosiveComponent +0xC)");
+            check(throwables["G/SH-39 Shield"].Fields["throwable.explosion_delay"].Name == "Device duration" && silo["fired.explosion_delay"] is { Offset: 12, Record: 24 },
+                "The shield's delay is how long it lasts; the silo missile has its delay");
             check(targets["stratagems"]["Eagle 110mm Rocket Pods"].Fields["eagle.fire_duration"].Max >= 2, "The rocket pods' attack duration reaches its own 2 s");
             var enemies = targets["enemies"];
             var charger = enemies["Charger"].Fields;
