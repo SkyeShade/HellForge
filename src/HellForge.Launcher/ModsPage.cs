@@ -53,6 +53,8 @@ public partial class MainWindow
         AddModsButton.Click += async (_, _) => await PickMods();
         OpenModsButton.IsEnabled = RefreshModsButton.IsEnabled = paths.ModsFolder != null;
         AddModsButton.IsEnabled = paths.InstallRoot != null;
+        InitializeModSelection();
+        InitializeModPresets();
         WatchMods();
     }
 
@@ -144,6 +146,7 @@ public partial class MainWindow
         ModsList.Children.Clear();
         modSwitches.Clear();
         modNumbers.Clear();
+        ShowModTools();
         if (paths.ModsFolder == null)
         {
             ModsSummary.Text = "Mods load in installations made with HellForge-Setup, from the installation's mods folder.";
@@ -428,8 +431,9 @@ public partial class MainWindow
             Background = Brushes.Transparent
         };
         ToolTip.SetTip(handle, "Drag the mod to change the load order: higher wins.");
+        Selectable(row, mod);
         Draggable(row, mod, panel, rows, all);
-        grid.Children.Add(handle);
+        grid.Children.Add(WithTick(mod, row, handle));
 
         var place = new TextBlock { Text = number.ToString(), Width = 26, FontSize = 12, Foreground = Grey, TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
@@ -793,7 +797,7 @@ public partial class MainWindow
         {
             modDragged = false;
             pressed = null;
-            if (modsLocked || paths.ModsFolder == null || rows.Count < 2 || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            if (modsLocked || ModsFiltered || paths.ModsFolder == null || rows.Count < 2 || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
             pressed = e.GetPosition(panel);
         };
         row.PointerMoved += (_, e) =>

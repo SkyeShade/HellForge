@@ -336,11 +336,12 @@
             <TextBlock Text="Mods" Classes="h1" />
             <TextBlock x:Name="ModsSummary" Classes="muted" TextWrapping="Wrap" Margin="0,8,0,0" />
           </StackPanel>
-          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,Auto,Auto,*" Margin="0,16,0,0">
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,Auto,Auto,Auto,*" Margin="0,16,0,0">
             <Button x:Name="OpenModsButton" Classes="ghost" Content="Open mods folder" />
             <Button x:Name="RefreshModsButton" Grid.Column="1" Classes="ghost" Content="Refresh" Margin="10,0,0,0" />
             <Button x:Name="AddModsButton" Grid.Column="2" Classes="ghost" Content="Add mods..." Margin="10,0,0,0" />
-            <SelectableTextBlock x:Name="ModsDigestText" Grid.Column="3" Classes="muted" FontSize="12" TextWrapping="Wrap"
+            <Button x:Name="ModPresetsButton" Grid.Column="3" Classes="ghost" Content="Presets" Margin="10,0,0,0" />
+            <SelectableTextBlock x:Name="ModsDigestText" Grid.Column="4" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                  VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,0,0" />
           </Grid>
           <!-- A kept version's mod list to bring over (ModImportFlow.cs): shown while this version has no mod on -->
@@ -353,6 +354,35 @@
                 <Button x:Name="ModImportDismissButton" Classes="ghost" Content="Not now" />
               </StackPanel>
             </StackPanel>
+          </Border>
+          <!-- Search, filters and the selected mods' actions (ModsPage.Select.cs): they hide rows, never reorder them -->
+          <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,18,12">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+              <TextBox x:Name="ModsSearchBox" Watermark="Search by name or id" VerticalContentAlignment="Center" />
+              <ComboBox x:Name="ModsStateFilter" Grid.Column="1" MinWidth="110" Margin="10,0,0,0" VerticalAlignment="Stretch" />
+              <ComboBox x:Name="ModsKindFilter" Grid.Column="2" MinWidth="160" Margin="10,0,0,0" VerticalAlignment="Stretch" />
+              <Button x:Name="ModsSelectAllButton" Grid.Column="3" Classes="ghost" Content="Select all" Margin="10,0,0,0" />
+            </Grid>
+            <Border x:Name="ModsSelectionBar" Classes="card" IsVisible="False">
+              <StackPanel Spacing="10">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="ModsEnableSelectedButton" Classes="ghost" Content="Enable" />
+                    <Button x:Name="ModsDisableSelectedButton" Classes="ghost" Content="Disable" />
+                    <Button x:Name="ModsRemoveSelectedButton" Classes="ghost" Content="Remove..." />
+                    <Button x:Name="ModsClearSelectionButton" Classes="flat" Content="Clear" />
+                  </StackPanel>
+                  <TextBlock x:Name="ModsSelectionText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                </DockPanel>
+                <StackPanel x:Name="ModsRemovePanel" Spacing="8" IsVisible="False" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <!-- PRESETS (ModsPage.Presets.cs), above the list so it stays in view -->
+          <Border x:Name="ModPresetsCard" Classes="card" DockPanel.Dock="Top" IsVisible="False" Margin="0,0,18,12">
+            <ScrollViewer MaxHeight="380">
+              <StackPanel x:Name="ModPresetsPanel" Spacing="8" Margin="0,0,12,0" />
+            </ScrollViewer>
           </Border>
           <ScrollViewer x:Name="ModsScroll">
             <StackPanel x:Name="ModsList" Spacing="12" Margin="0,0,18,0" />
