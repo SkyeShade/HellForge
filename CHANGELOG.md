@@ -34,7 +34,7 @@ On `dev`, since 0.5.0-beta.
   off or of one kind. Tick several mods, or Ctrl- and Shift-click rows, to enable, disable or remove them at once.
   Presets save which mods are on and their order under a name. Switching to one shows what changes first, and never
   installs or deletes a mod. Export list... writes your mods to a file a friend imports as a preset
-  ([presets](docs/mods.md#presets-and-mod-lists)).
+  ([presets](docs/mods.md#presets-and-mod-lists)) (#633).
 
 ### Changed
 
@@ -162,7 +162,7 @@ On `dev`, since 0.5.0-beta.
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
 - **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
   `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
-  a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)).
+  a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
 
 ## 0.5.0-beta (2026-11-18)
 
