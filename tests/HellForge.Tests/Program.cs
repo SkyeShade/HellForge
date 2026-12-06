@@ -822,6 +822,7 @@ GameCatalogTests.Register(Test, Check, Reject, root);
 EarlySessionFailureTests.Register(Test, Check, root);
 CaptureGameEndTests.Register(Test, Check, Reject, root);
 PremiumModsTests.Register(Test, Check, Reject, root);
+ModNeedsTests.Register(Test, Check, Reject, root);
 OwnershipRecordTests.Register(Test, Check, Reject, root);
 OwnershipLogTests.Register(Test, Check, root);
 LauncherPollTests.Register(Test, Check, root);
