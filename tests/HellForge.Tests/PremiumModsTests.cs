@@ -25,6 +25,34 @@ static class PremiumModsTests
             check(ModCatalog.Parse(ModFolder(root, "premium-none", null), EntityProfile.Current).Premium.Count == 0, "A mod without a premium list declares some.");
         });
 
+        test("An any: entry lists two or more entries, owned when one is; nesting and malformed parts are refused, and each part counts", () =>
+        {
+            check(PremiumContent.Normalize("any:item:01, item:2,item:1") == "any:item:1,item:2" &&
+                PremiumContent.Normalize("any:warbond:610512218,dlc:super-citizen-edition") == "any:warbond:610512218,dlc:super-citizen-edition",
+                "Valid any: entries were not taken in one spelling.");
+            foreach (var bad in new[] { "any:", "any:item:1", "any:item:1,item:01", "any:item:1,,item:2", "any:item:1,", "any:item:1,any:item:2,item:3",
+                "any:any:item:1,item:2", "any:item:1,dlc:nope", "any:item:x,item:2", "any:token:5,item:2" })
+                reject(() => PremiumContent.Normalize(bad));
+
+            var data = ProgressionData(root);
+            var either = $"any:item:42,item:{Knight}";
+            var owner = PremiumContent.Load(data, [Knight]);
+            check(owner.Owns(either) && !PremiumContent.Load(data, []).Owns(either) && !PremiumContent.Nothing.Owns(either), "any: is not owned with one of its entries only.");
+            check(PremiumContent.Load(data, [PremiumToken]).Owns($"any:item:42,warbond:{PremiumWarbond}") && !owner.Owns("any:item:42,dlc:tr-40-gold-eagle"),
+                "any: does not follow its warbond and DLC entries.");
+            // newer content than the game data: an item it doesn't name is owned once the synced inventory holds it
+            check(PremiumContent.Load(data, [77777]).Owns("item:77777") && PremiumContent.Load(data, [77777]).Owns("any:item:77777,item:77778"),
+                "An item the game data doesn't name is not owned when held.");
+            check(owner.Missing([either, "any:item:42,item:43"]).SequenceEqual(["any:item:42,item:43"]), "Missing does not list the any: entry whole.");
+            check(PremiumContent.Describe($"any:item:42,dlc:super-citizen-edition") == "item 42 or the Super Citizen Edition", "any: is not described as its entries.");
+
+            // the cap counts each entry an any: lists: 30 + 2 fit in 32, 31 + 2 do not
+            string List(int plain) => "[" + string.Join(",", Enumerable.Range(1, plain).Select(n => $"\"item:{n}\"")) + ",\"any:item:900,item:901\"]";
+            check(ModCatalog.Parse(ModFolder(root, "premium-any-cap", List(30)), EntityProfile.Current).Premium.Count == 31, "32 entries with an any: were refused.");
+            reject(() => ModCatalog.Parse(ModFolder(root, "premium-any-over", List(31)), EntityProfile.Current));
+            reject(() => ModCatalog.Parse(ModFolder(root, "premium-any-nested", "[\"any:item:1,any:item:2\"]"), EntityProfile.Current));
+        });
+
         test("A synced account owns a warbond by its token, the free warbond always, a DLC by any of its gear, an item by holding it", () =>
         {
             var data = ProgressionData(root);

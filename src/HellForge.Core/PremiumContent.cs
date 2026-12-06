@@ -8,6 +8,7 @@ namespace HellForge.Core;
 //   warbond:<id32>   a warbond (progression-data seasonPassDetails): owned with any of its tokens, or when it is free
 //   dlc:<name>       a Steam DLC's gear (SteamDlc): owned when the player holds any item its packages grant
 //   item:<mixId>     one item: owned when the player holds it
+//   any:<a>,<b>,...  owned when any of those entries is (a warbond's tokens as items, say); never another any:
 // Ownership comes only from the profile's account snapshot, sealed on this PC for the Steam account signed in now
 // (SnapshotSeal), never from Steam's DLC list: a player who has not synced owns nothing premium.
 public sealed class PremiumContent
@@ -43,15 +44,31 @@ public sealed class PremiumContent
     {
         var colon = entry.IndexOf(':');
         var (kind, value) = colon > 0 ? (entry[..colon], entry[(colon + 1)..]) : ("", entry);
+        if (kind == "any") return NormalizeAny(entry, value);
         return kind switch
         {
             "warbond" or "item" when uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id != 0 =>
                 kind + ":" + id.ToString(CultureInfo.InvariantCulture),
             "dlc" when SteamDlc.ContainsKey(value) => "dlc:" + value,
             "dlc" => throw new InvalidDataException($"premium: unknown DLC \"{value}\"; HellForge knows {string.Join(", ", SteamDlc.Keys)}."),
-            _ => throw new InvalidDataException($"premium: \"{entry}\" is not warbond:<id>, dlc:<name> or item:<mixId>.")
+            _ => throw new InvalidDataException($"premium: \"{entry}\" is not warbond:<id>, dlc:<name>, item:<mixId> or any:<entry>,<entry>.")
         };
     }
+
+    // Two or more different entries, each one as Normalize spells it.
+    static string NormalizeAny(string entry, string list)
+    {
+        var parts = list.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Any(part => part.StartsWith("any:", StringComparison.Ordinal)))
+            throw new InvalidDataException($"premium: \"{entry}\" puts an any: inside an any:; list its entries in one.");
+        if (parts.Any(part => part.Length == 0)) throw new InvalidDataException($"premium: \"{entry}\" has an empty entry.");
+        var entries = parts.Select(Normalize).Distinct(StringComparer.Ordinal).ToList();
+        return entries.Count >= 2 ? "any:" + string.Join(",", entries)
+            : throw new InvalidDataException($"premium: \"{entry}\" names fewer than two different entries; write a single one on its own.");
+    }
+
+    // What an entry counts toward MaxEntries: each entry of an any: list.
+    public static int Weight(string entry) => entry.StartsWith("any:", StringComparison.Ordinal) ? entry.Count(c => c == ',') + 1 : 1;
 
     // Owns nothing at all, not even the free warbond: for when the game's progression data cannot be read.
     public static PremiumContent Nothing { get; } = new([], [], []);
@@ -91,18 +108,20 @@ public sealed class PremiumContent
             "warbond" => uint.Parse(value, CultureInfo.InvariantCulture) is var warbond && warbondTokens.TryGetValue(warbond, out var tokens) &&
                 (warbond == FreeWarbond || tokens.Any(held.Contains)),
             "dlc" => dlcItems.TryGetValue(value, out var items) && items.Any(held.Contains),
+            "any" => value.Split(',').Any(Owns),
             _ => held.Contains(uint.Parse(value, CultureInfo.InvariantCulture))
         };
     }
 
     public IReadOnlyList<string> Missing(IEnumerable<string> requirements) => [.. requirements.Where(r => !Owns(r))];
 
-    // For players: "the Super Citizen Edition", "warbond 610512218", "item 2161995568".
+    // For players: "the Super Citizen Edition", "warbond 610512218", "item 2161995568", "item 1 or item 2".
     public static string Describe(string requirement) => requirement switch
     {
         "dlc:super-citizen-edition" => "the Super Citizen Edition",
         "dlc:tr-117-alpha-commander" => "the TR-117 Alpha Commander DLC",
         "dlc:tr-40-gold-eagle" => "the TR-40 Gold Eagle DLC",
+        _ when requirement.StartsWith("any:", StringComparison.Ordinal) => string.Join(" or ", requirement[4..].Split(',').Select(Describe)),
         _ => requirement.Replace(':', ' ')
     };
 
