@@ -16,6 +16,8 @@ scripts/migration/build_view (which component records an entity owns, an explosi
   payloads     the FAF-14 Spear's impact payload (its ProjectileWeapon +0 round, the missile's hit row) and the Solo
                Silo missile's detonation and impact payloads (its ExplosiveComponent +0x24 / +0x28)
   shrapnel     each explosion's shrapnel projectile (ExplosionSettings +0x54), for the bomblet fields of its page
+  delay        the explosion delay (ExplosiveComponent +0xC) HD2Runtime leaves out where it is not the wiki's fuse (the
+               impact grenades, the mines, the TED-63 Dynamite, the G/SH-39 Shield), and the Solo Silo missile's
 """
 import json
 import struct
@@ -31,6 +33,12 @@ BATTLEMENT_KEYS = ['weapon.sway', 'weapon.horizontal_spread', 'weapon.vertical_s
                    'weapon.capacity', 'magazine.starting_magazines', 'magazine.magazines_from_supply', 'magazine.spare_magazines',
                    'reload.duration']
 EXTRA = ('AbilityWeaponComponentData', 'LaserDesignatorComponentData')
+# ExplosiveMode (+0): 0 timed, 2 set off from outside (a hit), 3 a device that ends, 4 a mine's trigger
+DELAY_NOTES = {0: ('Explosion delay', 'Seconds from the throw to the blast.'),
+               2: ('Explosion delay', 'Seconds from the hit to the blast. 0 goes off at once.'),
+               3: ('Device duration', 'Seconds the deployed device lasts before it ends.'),
+               4: ('Explosion delay', 'Seconds from an enemy setting it off to the blast.')}
+DELAY_EXTRA = {'TED-63 Dynamite': ' Its first fuse setting only: the other settings keep theirs.'}
 
 
 def view_of(runtime):
@@ -143,6 +151,18 @@ def main(runtime, out):
                                             note='The explosion the missile sets off at its target.'))
     add('weapons', 'MS-11 Solo Silo', field('fired.impact_payload', 'Impact payload', 'ExplosiveComponentData', missile, ex, 40, 'u32',
                                             note='The explosion where the missile hits something on its way.'))
+
+    # delay: the game hands ExplosiveComponent +0xC to its explode-after-delay RPC when the explosive goes off (game.dll
+    # 0x8CE4B0, 0x11CBD80). What starts it is the record's ExplosiveMode (+0).
+    for name, t in targets['throwables'].items():
+        if 'throwable.explosion_delay' in t['blocked'] and 'throwable.arming_delay' in t['fields']:
+            arm = t['fields']['throwable.arming_delay']
+            resource = int(arm['resource'], 16)
+            label, note = DELAY_NOTES[u32(view.record('ExplosiveComponentData', resource)['bytes'], 0)]
+            add('throwables', name, field('throwable.explosion_delay', label, 'ExplosiveComponentData', resource, arm['record'], 12, 'f32', 'seconds',
+                                          0, 600, note + DELAY_EXTRA.get(name, '')))
+    label, note = DELAY_NOTES[u32(view.record('ExplosiveComponentData', missile)['bytes'], 0)]
+    add('weapons', 'MS-11 Solo Silo', field('fired.explosion_delay', label, 'ExplosiveComponentData', missile, ex, 12, 'f32', 'seconds', 0, 600, note))
 
     # shrapnel: each explosion's shrapnel projectile
     shrapnel = {}

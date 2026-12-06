@@ -190,6 +190,57 @@
    ]
   },
   "throwables": {
+   "G-13 Incendiary Impact": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xEB725C39FC38B87C",
+     "record": 21,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-16 Impact": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x7686544F539BB9B7",
+     "record": 19,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-48 Giga Grenade": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x46333FC9E3D4BD34",
+     "record": 13,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
    "G-50 Seeker": [
     {
      "kind": "component",
@@ -205,6 +256,21 @@
      "key": "targeting.range",
      "label": "Seeker range",
      "note": "How far it finds a target to lock on to."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x2D398D1EC35E0838",
+     "record": 62,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
     }
    ],
    "G-60 Anti-Tank Seeker": [
@@ -222,6 +288,123 @@
      "key": "targeting.range",
      "label": "Seeker range",
      "note": "How far it finds a target to lock on to."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x8E325C933E55BF62",
+     "record": 49,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-8 Immolation": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x5C14F27759DD3BE0",
+     "record": 23,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-89 Smokescreen": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xDAB81B0D80B511C7",
+     "record": 20,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G/40-K Melta Mine": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xEE4C107B941AB7F4",
+     "record": 61,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from an enemy setting it off to the blast."
+    }
+   ],
+   "G/SH-39 Shield": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x1B9AC59697006337",
+     "record": 53,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Device duration",
+     "note": "Seconds the deployed device lasts before it ends."
+    }
+   ],
+   "TED-63 Dynamite": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x14368DC8784220B0",
+     "record": 52,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the throw to the blast. Its first fuse setting only: the other settings keep theirs."
+    }
+   ],
+   "TM-1 Lure Mine": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xA20683199DFC19E8",
+     "record": 60,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from an enemy setting it off to the blast."
     }
    ]
   },
@@ -424,6 +607,21 @@
      "key": "fired.impact_payload",
      "label": "Impact payload",
      "note": "The explosion where the missile hits something on its way."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xDDDB2910FF2B24E9",
+     "record": 24,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "fired.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
     }
    ],
    "P-33 Missile Pistol": [

@@ -146,7 +146,7 @@ static void AddDonorViews(std::vector<Item>& items, const Row* r, int depth, dou
 {
     AddNote(items, "Fires " + RefLabel(r, value) + " now: its own round's rows are hidden until \"" + r->label + "\" is reset", depth);
     std::string donor = "Donor " + RefLabel(r, value);
-    int shown = AddViews(items, depth, donor, "ProjectileSettings", (uint64_t)value, {32, 36, 40, 44, 28, 52, 56, 64, 160, 176, 180, 184, 144, 156});
+    int shown = AddViews(items, depth, donor, "ProjectileSettings", (uint64_t)value, {24, 32, 36, 40, 44, 28, 52, 56, 64, 160, 176, 180, 184, 144, 156});
     double hurt;
     if (ReadSetting("ProjectileSettings", (uint64_t)value, 60, HF_TYPE_U32, &hurt) && hurt != 0)
         shown += AddViews(items, depth, donor, "DamageInfo", (uint64_t)hurt, {4, 8, 12, 16, 20, 24, 28, 32, 36, 44, 52, 60, 68});
@@ -157,7 +157,7 @@ static void AddDonorViews(std::vector<Item>& items, const Row* r, int depth, dou
 static void AddExplosionViews(std::vector<Item>& items, const Row* r, int depth, double value)
 {
     std::string name = RefLabel(r, value);
-    int shown = AddViews(items, depth, name, "ExplosionSettings", (uint64_t)value, {16, 20, 24});
+    int shown = AddViews(items, depth, name, "ExplosionSettings", (uint64_t)value, {16, 20, 24, 96});
     if (uint32_t damage = ExplosionDamage((uint32_t)value)) shown += AddViews(items, depth, name, "DamageInfo", damage, {4, 8, 12, 16, 20, 24, 28, 32, 36});
     if (shown == 0) AddNote(items, name + ": no item of the editor shows its fields", depth);
 }
