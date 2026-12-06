@@ -15,6 +15,8 @@ On `dev`, since 0.5.0-beta.
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
+- **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
+  other items' settings.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -30,8 +32,6 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
-- **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
-  other items' settings.
 
 ### Changed
 
