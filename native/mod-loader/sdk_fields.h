@@ -215,6 +215,7 @@ static const SdkField kSdkFieldsExplosionSettings[] = {
     {"inner_radius", 16, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"outer_radius", 20, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"shockwave_radius", 24, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"cone_angle", 28, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"shrapnel_count", 80, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
     {"fire_template", 96, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
 };
@@ -913,6 +914,7 @@ static const SdkField kSdkFieldsArcWeapon[] = {
     {"fire_rate", 4, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsSprayWeapon[] = {
+    {"spool_up_time", 0, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
     {"link_radius", 16, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
     {"projectile", 196, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_PROJECTILE},
     {"damage", 200, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_DAMAGE},
@@ -1128,7 +1130,9 @@ static const SdkField kSdkFieldsAvatar[] = {
     {"cost_slide", 92, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsInventory[] = {
+    {"start_amount_stims", 48, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
     {"stims_from_supply", 52, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"max_amount_stims", 56, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsMeleeHitVolume[] = {
     {"volume_x", 40, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
@@ -1502,7 +1506,7 @@ static const SdkComponent kSdkComponents[] = {
     {"StratagemCode", "StratagemCode", 25480438u, 4u, kSdkFieldsStratagemCode, 1, 1, -1},
     {"StratagemRearm", "StratagemRearm", 25480438u, 4u, kSdkFieldsStratagemRearm, 1, 1, -1},
     {"StratagemSettings", "StratagemDefinition", 25480438u, 400u, kSdkFieldsStratagemSettings, 28, 1, -1},
-    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 6, 1, -1},
+    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 7, 1, -1},
     {"ArcSettings", "ArcSettings", 25480438u, 104u, kSdkFieldsArcSettings, 9, 1, -1},
     {"BeamSettings", "BeamSettings", 25480438u, 112u, kSdkFieldsBeamSettings, 3, 1, -1},
     {"StatusEffectSettings", "StatusEffectSettings", 25480438u, 152u, kSdkFieldsStatusEffectSettings, 2, 1, -1},
@@ -1526,7 +1530,7 @@ static const SdkComponent kSdkComponents[] = {
     {"WeaponReload", "WeaponReloadComponentData", 25480438u, 80u, kSdkFieldsWeaponReload, 21, 0, 113},
     {"WeaponRounds", "WeaponRoundsComponentData", 25480438u, 136u, kSdkFieldsWeaponRounds, 8, 0, 117},
     {"ArcWeapon", "ArcWeaponComponentData", 25480438u, 80u, kSdkFieldsArcWeapon, 1, 0, 265},
-    {"SprayWeapon", "SprayWeaponComponentData", 25480438u, 224u, kSdkFieldsSprayWeapon, 3, 0, 315},
+    {"SprayWeapon", "SprayWeaponComponentData", 25480438u, 224u, kSdkFieldsSprayWeapon, 4, 0, 315},
     {"BoosterSettings", "BoosterSettings", 25480438u, 56u, kSdkFieldsBoosterSettings, 10, 1, -1},
     {"PassiveModifier", "PassiveModifier", 25480438u, 16u, kSdkFieldsPassiveModifier, 2, 1, -1},
     {"PassiveStat", "PassiveStat", 25480438u, 12u, kSdkFieldsPassiveStat, 3, 1, -1},
@@ -1538,7 +1542,7 @@ static const SdkComponent kSdkComponents[] = {
     {"LoadoutEntry", "LoadoutEntryComponentData", 25480438u, 32u, kSdkFieldsLoadoutEntry, 5, 0, 29},
     {"HellpodRack", "HellpodRackComponentData", 25480438u, 568u, kSdkFieldsHellpodRack, 9, 0, 155},
     {"Avatar", "AvatarComponentData", 25480438u, 852u, kSdkFieldsAvatar, 21, 0, 232},
-    {"Inventory", "InventoryComponentData", 25480438u, 144u, kSdkFieldsInventory, 1, 0, 241},
+    {"Inventory", "InventoryComponentData", 25480438u, 144u, kSdkFieldsInventory, 3, 0, 241},
     {"MeleeHitVolume", "MeleeHitVolume", 25480438u, 248u, kSdkFieldsMeleeHitVolume, 7, 1, -1},
     {"MeleeWeapon", "MeleeWeaponComponentData", 25480438u, 192u, kSdkFieldsMeleeWeapon, 1, 0, 268},
     {"AbilityWeapon", "AbilityWeaponComponentData", 25480438u, 88u, kSdkFieldsAbilityWeapon, 6, 0, 267},

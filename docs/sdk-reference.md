@@ -10066,6 +10066,7 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `spool_up_time` | +0x00 | f32 | respawn? | seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing (unverified) |
 | `link_radius` | +0x10 | f32 | respawn? | Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified) |
 | `projectile` | +0xC4 | u32 | respawn? | the projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect) (a projectile reference) |
 | `damage` | +0xC8 | u32 | respawn? | the damage id its spray deals (DamageInfo; 0 on enemy sprays, whose projectile deals it) (a damage reference) |
@@ -10307,7 +10308,9 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `start_amount_stims` | +0x30 | u32 | respawn? | the stims a Helldiver drops in with, capped at max_amount_stims (Hellpod Space Optimization gives the max) (unverified) |
 | `stims_from_supply` | +0x34 | u32 | respawn? | Stims from supply (unverified) |
+| `max_amount_stims` | +0x38 | u32 | respawn? | the most stims a Helldiver carries: caps the starting stims and every refill (unverified) |
 
 ### HfMeleeWeapon
 
@@ -10825,6 +10828,7 @@ and statuses without code.
 | `inner_radius` | +0x10 | f32 | now? | Explosion inner radius (meters) (unverified) |
 | `outer_radius` | +0x14 | f32 | now? | Explosion outer radius (meters) (unverified) |
 | `shockwave_radius` | +0x18 | f32 | now? | Explosion shockwave radius (meters) (unverified) |
+| `cone_angle` | +0x1C | f32 | now? | degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified) |
 | `shrapnel_count` | +0x50 | u32 | now? | Shrapnel / bomblet count (projectiles) (unverified) |
 | `fire_template` | +0x60 | u32 | now? | the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) |
 

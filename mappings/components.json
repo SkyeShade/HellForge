@@ -1606,6 +1606,13 @@
           "verified": false,
           "source": "stats-schema explosion.shockwave_radius"
         },
+        "cone_angle": {
+          "offset": 28,
+          "type": "f32",
+          "meaning": "degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35)",
+          "verified": false,
+          "source": "game.dll 0x13B06C0 (a round's explosion) passes the round's direction and this x pi/180 to RequestExplosion when above 0; ProcessExplosion 0x13C0D10 throws shrapnel at z in [cos(cone), 1] around it; filediver ConeAngle (10 chars)"
+        },
         "shrapnel_count": {
           "offset": 80,
           "type": "u32",
@@ -6495,6 +6502,13 @@
       "layout": "25480438",
       "meaning": "a spray weapon (flamethrowers, the Sterilizer, enemy sprays): the damage its spray deals and the projectiles an enemy spray throws, all in the weapon's own record (no shared settings row)",
       "fields": {
+        "spool_up_time": {
+          "offset": 0,
+          "type": "f32",
+          "meaning": "seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing",
+          "verified": false,
+          "source": "game.dll 0x67EED0 copies +0 into the spray instance's timer (+4) on entering the start state; 0x67F3D0 counts it down and enters the firing state (2) at 0 while the trigger is held, else the stop state"
+        },
         "link_radius": {
           "offset": 16,
           "type": "f32",
@@ -8041,12 +8055,26 @@
       "appliesVerified": false,
       "appliesSource": "a component record: read when the entity is made",
       "fields": {
+        "start_amount_stims": {
+          "offset": 48,
+          "type": "u32",
+          "meaning": "the stims a Helldiver drops in with, capped at max_amount_stims (Hellpod Space Optimization gives the max)",
+          "verified": false,
+          "source": "game.dll 0x9B0570 (inventory spawn set-up) reads the definition's +0x30, adds attribute 0x2875F44A and perk bonuses and caps it at 0x9ADF00's max; datalibrary type member start_amount_stims (18 chars)"
+        },
         "stims_from_supply": {
           "offset": 52,
           "type": "u32",
           "meaning": "Stims from supply",
           "verified": false,
           "source": "stats-schema helldiver.supply.stims_from_supply"
+        },
+        "max_amount_stims": {
+          "offset": 56,
+          "type": "u32",
+          "meaning": "the most stims a Helldiver carries: caps the starting stims and every refill",
+          "verified": false,
+          "source": "game.dll 0x9ADF00 reads the definition's +0x38 (plus attribute 0x2875F44A); 0x9B0570 and the refill 0x9B1140 cap at it; datalibrary type member max_amount_stims (16 chars)"
         }
       }
     },
