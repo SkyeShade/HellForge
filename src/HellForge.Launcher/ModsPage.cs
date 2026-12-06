@@ -165,6 +165,7 @@ public partial class MainWindow
         (modStatuses, modStatusesWritten) = (data.Statuses, data.StatusesWritten);
         (premiumOwnership, premiumAccountRead, premiumChecksAtSession) = (data.Premium, true, data.PremiumAtSession);
         var mods = data.Mods;
+        FindModNeeds(mods);
         var active = ModCatalog.Active(mods);
         ModsSummary.Text = ModsSummaryText(mods.Count, active.Count, data.Problems.Count);
         ModsDigestText.Text = data.Compared;
@@ -413,7 +414,7 @@ public partial class MainWindow
 
     Border ModRow(ModManifest mod, int number, StackPanel panel, List<(ModManifest Mod, Border Row)> rows, List<ModManifest> all)
     {
-        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto,Auto") };
         var row = new Border
         {
             Background = RowFill, BorderBrush = RowEdge, BorderThickness = new(1), CornerRadius = new(4),
@@ -492,6 +493,13 @@ public partial class MainWindow
             Grid.SetColumnSpan(details, 3);
             grid.Children.Add(details);
         }
+        if (NeedLines(mod) is { } needs)
+        {
+            Grid.SetRow(needs, 2);
+            Grid.SetColumn(needs, 4);
+            Grid.SetColumnSpan(needs, 3);
+            grid.Children.Add(needs);
+        }
         return row;
     }
 
@@ -510,6 +518,7 @@ public partial class MainWindow
         if (mod.HasDataSpec || mod.DataFiles.Count > 0) tags.Add(("DATA", "#5FD08A"));
         if (mod.Archive != null) tags.Add(("ZIP", "#9AA0A8"));
         if (mod.Premium.Count > 0) tags.Add(PremiumTag(mod));
+        tags.AddRange(NeedTags(mod));
         return tags;
     }
 
