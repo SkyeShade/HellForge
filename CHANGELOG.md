@@ -37,6 +37,8 @@ On `dev`, since 0.5.0-beta.
     missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
   - Every vehicle, the TD-220 Bastion and TD-110 Maelstrom too, has a Damage multiplier and a Damage over time
     multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
+  - The R-2 Amendment, R-2124 Constitution and SG-97 Sweeper have a Bayonet (when fitted) melee section: its hit
+    volume, which sets its reach, and its damage.
 
 ### Changed
 

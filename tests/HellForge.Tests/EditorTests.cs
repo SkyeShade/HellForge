@@ -204,6 +204,10 @@ static class EditorTests
             check(liberatorMelee["zone_1:melee.volume_x"] is { Kind: "MeleeHitVolume", Offset: 40, Shared: true } volume && volume.Record > 0x3000000 &&
                 LiveApplies.Of(volume)?.When == "now" && targets["weapons"]["CQC-30 Stun Baton"].Fields["tuning:melee.stamina_cost"].Component == "MeleeWeaponComponentData",
                 "Melee: a weapon's hit volumes (static in game.dll, by RVA; live) and a melee weapon's stamina cost.");
+            foreach (var name in new[] { "R-2 Amendment", "R-2124 Constitution", "SG-97 Sweeper" })
+                check(targets["weapons"][name].Fields["bayonet:melee.volume_z"] is { Kind: "MeleeHitVolume", Record: 0x348B690 } &&
+                    targets["weapons"][name].Fields["bayonet:damage.standard_damage"] is { Kind: "DamageInfo", Record: 556 }, name + ": its bayonet's hit volume and damage");
+            check(!liberatorMelee.ContainsKey("bayonet:melee.volume_z"), "A weapon that cannot fit a bayonet has no bayonet rows.");
         });
 
         test("The HD2R Editor's Enemies pages: every entity with the fields the engine writes, by HD2R row id; deployed entities on their stratagem's page", () =>
