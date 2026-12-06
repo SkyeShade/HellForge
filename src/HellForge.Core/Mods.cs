@@ -404,7 +404,8 @@ public static partial class ModCatalog
         var entries = list.EnumerateArray()
             .Select(entry => entry.ValueKind == JsonValueKind.String ? PremiumContent.Normalize(entry.GetString()!) : throw new InvalidDataException("premium entries are text."))
             .Distinct(StringComparer.Ordinal).ToList();
-        return entries.Count <= PremiumContent.MaxEntries ? entries : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries.");
+        return entries.Sum(PremiumContent.Weight) <= PremiumContent.MaxEntries ? entries
+            : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries, each entry of an any: counted.");
     }
 
     // The manifest's format, id, name and version.

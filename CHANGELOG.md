@@ -154,12 +154,20 @@ On `dev`, since 0.5.0-beta.
 - **First-person animations.** First person is a unit of its own with its own state machine, and
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **A premium entry can name alternatives.** `any:<entry>,<entry>` in a manifest's `premium` list is owned when any
+  listed entry is, such as `any:item:<token>,item:<token>` for a warbond's two tokens. Each listed entry counts toward
+  the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
+  doesn't name is never owned: it is owned once the synced inventory holds it
+  ([premium content](docs/modding/concepts.md#premium-content)).
 
 ### For launcher developers
 
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
+- **A mod's `premium` requirement in `mods` can be an `any:` list.** `requirement` may read
+  `any:item:<mixId>,item:<mixId>`, owned when one of them is; its `name` reads like "item 1 or item 2"
+  ([external launchers](docs/external-launchers.md)).
 
 ## 0.5.0-beta (2026-11-18)
 
