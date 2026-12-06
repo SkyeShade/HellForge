@@ -150,7 +150,7 @@ On `dev`, since 0.5.0-beta.
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
 - **Attachments on weapons with weapon levels.** An attachment a mod adds to a primary was held but missing from its
-  Customize screen. It now shows there from weapon level 1.
+  Customize screen. It now shows there from weapon level 1 (#636).
 
 ### For launcher developers
 
