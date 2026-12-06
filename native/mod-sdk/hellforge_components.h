@@ -745,7 +745,8 @@ typedef struct HfExplosionSettings
     float inner_radius;                          /* +0x10 Explosion inner radius (meters) (unverified) [now?] */
     float outer_radius;                          /* +0x14 Explosion outer radius (meters) (unverified) [now?] */
     float shockwave_radius;                      /* +0x18 Explosion shockwave radius (meters) (unverified) [now?] */
-    uint8_t _unknown_1C[52];
+    float cone_angle;                            /* +0x1C degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified) [now?] */
+    uint8_t _unknown_20[48];
     uint32_t shrapnel_count;                     /* +0x50 Shrapnel / bomblet count (projectiles) (unverified) [now?] */
     uint8_t _unknown_54[12];
     uint32_t fire_template;                      /* +0x60 the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) [now?] */
@@ -760,6 +761,8 @@ HF_ASSERT_OFFSET(HfExplosionSettings, outer_radius, 20);
 #define HF_TYPE_ExplosionSettings_outer_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfExplosionSettings, shockwave_radius, 24);
 #define HF_TYPE_ExplosionSettings_shockwave_radius HF_TYPE_F32
+HF_ASSERT_OFFSET(HfExplosionSettings, cone_angle, 28);
+#define HF_TYPE_ExplosionSettings_cone_angle HF_TYPE_F32
 HF_ASSERT_OFFSET(HfExplosionSettings, shrapnel_count, 80);
 #define HF_TYPE_ExplosionSettings_shrapnel_count HF_TYPE_U32
 HF_ASSERT_OFFSET(HfExplosionSettings, fire_template, 96);
@@ -3215,7 +3218,8 @@ HF_ASSERT_OFFSET(HfArcWeapon, fire_rate, 4);
 #define HfSprayWeapon_INFO "SprayWeaponComponentData", 25480438u
 typedef struct HfSprayWeapon
 {
-    uint8_t _unknown_00[16];
+    float spool_up_time;                         /* +0x00 seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing (unverified) [respawn?] */
+    uint8_t _unknown_04[12];
     float link_radius;                           /* +0x10 Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified) [respawn?] */
     uint8_t _unknown_14[176];
     uint32_t projectile;                         /* +0xC4 the projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect) [respawn?] */
@@ -3223,6 +3227,8 @@ typedef struct HfSprayWeapon
     uint8_t _unknown_CC[20];
 } HfSprayWeapon;
 HF_ASSERT_SIZE(HfSprayWeapon, 224);
+HF_ASSERT_OFFSET(HfSprayWeapon, spool_up_time, 0);
+#define HF_TYPE_SprayWeapon_spool_up_time HF_TYPE_F32
 HF_ASSERT_OFFSET(HfSprayWeapon, link_radius, 16);
 #define HF_TYPE_SprayWeapon_link_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfSprayWeapon, projectile, 196);
@@ -3922,13 +3928,19 @@ HF_ASSERT_OFFSET(HfAvatar, cost_slide, 92);
 #define HfInventory_INFO "InventoryComponentData", 25480438u
 typedef struct HfInventory
 {
-    uint8_t _unknown_00[52];
+    uint8_t _unknown_00[48];
+    uint32_t start_amount_stims;                 /* +0x30 the stims a Helldiver drops in with, capped at max_amount_stims (Hellpod Space Optimization gives the max) (unverified) [respawn?] */
     uint32_t stims_from_supply;                  /* +0x34 Stims from supply (unverified) [respawn?] */
-    uint8_t _unknown_38[88];
+    uint32_t max_amount_stims;                   /* +0x38 the most stims a Helldiver carries: caps the starting stims and every refill (unverified) [respawn?] */
+    uint8_t _unknown_3C[84];
 } HfInventory;
 HF_ASSERT_SIZE(HfInventory, 144);
+HF_ASSERT_OFFSET(HfInventory, start_amount_stims, 48);
+#define HF_TYPE_Inventory_start_amount_stims HF_TYPE_U32
 HF_ASSERT_OFFSET(HfInventory, stims_from_supply, 52);
 #define HF_TYPE_Inventory_stims_from_supply HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInventory, max_amount_stims, 56);
+#define HF_TYPE_Inventory_max_amount_stims HF_TYPE_U32
 
 /* MeleeHitVolume (248-byte table rows, found by id): a melee hit volume (static in game.dll, a record by its RVA; HD2Runtime melee_authoring) */
 #define HfMeleeHitVolume_INFO "MeleeHitVolume", 25480438u

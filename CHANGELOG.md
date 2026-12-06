@@ -39,6 +39,13 @@ On `dev`, since 0.5.0-beta.
     multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
   - The R-2 Amendment, R-2124 Constitution and SG-97 Sweeper have a Bayonet (when fitted) melee section: its hit
     volume, which sets its reach, and its damage.
+- **Three more editor fields from the feature requests (#640).**
+  - The Helldiver page has Starting stims and Maximum stims, beside Stims from supply.
+  - Every flamethrower has a Spool-up time, how long the trigger is held before the flames come out. That includes
+    the TX-41 Sterilizer, the Flame Sentry, the Stoker's underbarrel, the guard dogs, the Lumberer, the FRV and the
+    G-142 Pyrotech.
+  - The Orbital Airburst Strike and Eagle Cluster Bomb have their Shrapnel count and Shrapnel cone. Every explosion
+    that shows a shrapnel count has its Shrapnel cone too.
 
 ### Changed
 

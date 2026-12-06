@@ -32,6 +32,8 @@ a mission and back. Then compare the probe's log (`mod-hellforge.sdk-probe.log` 
 | `editor-spawning-probe/` | the stats mod `editor-spawning.json` runs (`hellforge.editor-spawning-probe`), never shipped |
 | `editor-fields.json` | the editor's fields from the Discord missing-fields list: the Liberator round's caliber, the Melta Mine's explosion delay and fire, the Bastion's damage multiplier, the Constitution's bayonet hit volume and damage; the logs prove the edits land, the mission shows what they do |
 | `editor-fields-probe/` | the stats mod `editor-fields.json` runs (`hellforge.editor-fields-probe`), never shipped |
+| `editor-fields-2.json` | the editor's fields from the feature requests: the Helldiver's starting and maximum stims, the FLAM-40's spool-up, the Orbital Airburst shell's shrapnel cone; the logs prove the edits land, the mission shows what they do |
+| `editor-fields-2-probe/` | the stats mod `editor-fields-2.json` runs (`hellforge.editor-fields-2-probe`), never shipped |
 | `enemy-limits.json` | the difficulty's Enemy limits: difficulty 10's patrol gate at 200, the despawn pass off, the spawn gate at 300 and patrols every 0.5 s; the living enemies climb past the game's 165 and stay under 350 (an immortal Helldiver from research's `local.perf-seedpin`, about 7 minutes at difficulty 10) |
 | `enemy-limits-probe/` | the stats mod `enemy-limits.json` runs (`hellforge.enemy-limits-probe`), never shipped |
 | `enemy-combat.json` | the editor's enemy combat rows: the Charger's charge speed, sight and armour 50, the Hunter's melee damage, turn speed and acceleration, a stun added to the Bile Titan and its fire damage multiplier; the logs prove the edits land, the mission shows what they do |

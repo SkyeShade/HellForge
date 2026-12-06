@@ -447,6 +447,19 @@ static class StatsTests
                     !throwables[name].Blocked.ContainsKey("throwable.explosion_delay"), name + ": its explosion delay (ExplosiveComponent +0xC)");
             check(throwables["G/SH-39 Shield"].Fields["throwable.explosion_delay"].Name == "Device duration" && silo["fired.explosion_delay"] is { Offset: 12, Record: 24 },
                 "The shield's delay is how long it lasts; the silo missile has its delay");
+            var helldiver = targets["helldiver"]["Helldiver"].Fields;
+            check(helldiver["helldiver.supply.starting_stims"] is { Component: "InventoryComponentData", Record: 10, Offset: 48, Storage: "u32" } &&
+                helldiver["helldiver.supply.max_stims"] is { Component: "InventoryComponentData", Record: 10, Offset: 56 }, "The Helldiver's starting and maximum stims (InventoryComponent +0x30, +0x38)");
+            foreach (var name in new[] { "FLAM-40 Flamethrower", "FLAM-66 Torcher", "TX-41 Sterilizer", "SMG/FLAM-34 Stoker / underbarrel" })
+                check(weapons[name].Fields["windup.spool_up_time"] is { Component: "SprayWeaponComponentData", Offset: 0, Storage: "f32", Shared: false }, name + ": its spool-up (SprayWeapon +0)");
+            check(targets["stratagems"]["A/FLAM-40 Flame Sentry"].Fields.ContainsKey("windup.spool_up_time") && targets["throwables"]["G-142 Pyrotech"].Fields.ContainsKey("windup.spool_up_time"),
+                "The Flame Sentry and the Pyrotech have their spool-up too");
+            var airburst = targets["stratagems"]["Orbital Airburst Strike"].Fields;
+            check(airburst["explosion.shell_expiry.cone_angle"] is { Kind: "ExplosionSettings", Record: 379, Offset: 28, Storage: "f32" } &&
+                airburst["explosion.shell_expiry.shrapnel_count"] is { Record: 379, Offset: 80 } && targets["stratagems"]["Eagle Cluster Bomb"].Fields["explosion.payload_expiry.cone_angle"].Record == 417,
+                "The Orbital Airburst shell's and the Cluster Bomb's shrapnel cone (ExplosionSettings +0x1C)");
+            check(targets.Values.SelectMany(t => t.Values).All(t => t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 80 }).Select(f => f.Record).ToHashSet()
+                .SetEquals(t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 28 }).Select(f => f.Record))), "A shrapnel cone beside every shrapnel count a page shows");
             check(targets["stratagems"]["Eagle 110mm Rocket Pods"].Fields["eagle.fire_duration"].Max >= 2, "The rocket pods' attack duration reaches its own 2 s");
             var enemies = targets["enemies"];
             var charger = enemies["Charger"].Fields;

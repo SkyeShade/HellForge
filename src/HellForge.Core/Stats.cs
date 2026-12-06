@@ -102,7 +102,7 @@ public sealed partial record StatsSchema(int Format, string Build, string GameDl
         Entities(schema);
         EnemyCombat(schema);
         Director(schema); DeathExplosions(schema); // both join the enemies' pages, after Entities
-        FireTemplates(schema);
+        FireTemplates(schema); ShrapnelCones(schema);
         return schema;
     });
 
@@ -467,7 +467,8 @@ public sealed partial record StatsSchema(int Format, string Build, string GameDl
     // Fields players asked for (the Discord list "Missing stuff from the HellForge's editor"; mappings/editor-requests.json,
     // scripts/ExportEditorRequests.py): records the catalogues never reach, added as the parity fields are (lock-on
     // ranges, the C4 pack's charges, the Grenadier Battlement's gun, the Solo Silo's remote, the Spear's and the silo
-    // missile's payloads, the explosion delay HD2Runtime leaves out); each explosion page's bomblet fuse (its shrapnel projectile's lifetime and arming); a status
+    // missile's payloads, the explosion delay HD2Runtime leaves out, the Helldiver's starting and maximum stims, the
+    // flamethrowers' spool-up, the stratagems' shrapnel cones); each explosion page's bomblet fuse (its shrapnel projectile's lifetime and arming); a status
     // pick beside every status strength that has none; shrapnel counts past HD2R Editor's 64.
     static void EditorRequests(StatsSchema schema)
     {
