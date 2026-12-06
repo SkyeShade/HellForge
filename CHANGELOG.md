@@ -30,6 +30,15 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **More fields players asked for in the in-game editor (#638).**
+  - Every round and projectile page has its Caliber, which with the drag sets how fast the air slows it.
+  - Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar is its Small fire, and None puts it out.
+  - The impact grenades, the G/40-K Melta Mine, the TM-1 Lure Mine, the TED-63 Dynamite and the MS-11 Solo Silo's
+    missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
+  - Every vehicle, the TD-220 Bastion and TD-110 Maelstrom too, has a Damage multiplier and a Damage over time
+    multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
+  - The R-2 Amendment, R-2124 Constitution and SG-97 Sweeper have a Bayonet (when fitted) melee section: its hit
+    volume, which sets its reach, and its damage.
 
 ### Changed
 

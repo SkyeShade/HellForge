@@ -542,7 +542,8 @@ HF_ASSERT_OFFSET(HfDamageInfo, status_4_strength, 72);
 typedef struct HfProjectileSettings
 {
     uint32_t type;                               /* +0x00 its projectile type (must stay) [now?] */
-    uint8_t _unknown_04[24];
+    uint8_t _unknown_04[20];
+    float caliber;                               /* +0x18 its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified) [now?] */
     uint32_t pellet_count;                       /* +0x1C projectiles per shot (unverified) [now?] */
     float velocity;                              /* +0x20 speed (m/s) (unverified) [now?] */
     float mass;                                  /* +0x24 mass (g) (unverified) [now?] */
@@ -571,6 +572,8 @@ typedef struct HfProjectileSettings
 HF_ASSERT_SIZE(HfProjectileSettings, 272);
 HF_ASSERT_OFFSET(HfProjectileSettings, type, 0);
 #define HF_TYPE_ProjectileSettings_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfProjectileSettings, caliber, 24);
+#define HF_TYPE_ProjectileSettings_caliber HF_TYPE_F32
 HF_ASSERT_OFFSET(HfProjectileSettings, pellet_count, 28);
 #define HF_TYPE_ProjectileSettings_pellet_count HF_TYPE_U32
 HF_ASSERT_OFFSET(HfProjectileSettings, velocity, 32);
@@ -744,7 +747,9 @@ typedef struct HfExplosionSettings
     float shockwave_radius;                      /* +0x18 Explosion shockwave radius (meters) (unverified) [now?] */
     uint8_t _unknown_1C[52];
     uint32_t shrapnel_count;                     /* +0x50 Shrapnel / bomblet count (projectiles) (unverified) [now?] */
-    uint8_t _unknown_54[68];
+    uint8_t _unknown_54[12];
+    uint32_t fire_template;                      /* +0x60 the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) [now?] */
+    uint8_t _unknown_64[52];
 } HfExplosionSettings;
 HF_ASSERT_SIZE(HfExplosionSettings, 152);
 HF_ASSERT_OFFSET(HfExplosionSettings, damage, 4);
@@ -757,6 +762,8 @@ HF_ASSERT_OFFSET(HfExplosionSettings, shockwave_radius, 24);
 #define HF_TYPE_ExplosionSettings_shockwave_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfExplosionSettings, shrapnel_count, 80);
 #define HF_TYPE_ExplosionSettings_shrapnel_count HF_TYPE_U32
+HF_ASSERT_OFFSET(HfExplosionSettings, fire_template, 96);
+#define HF_TYPE_ExplosionSettings_fire_template HF_TYPE_U32
 
 /* ArcSettings (104-byte table rows, found by id): an arc type */
 #define HfArcSettings_INFO "ArcSettings", 25480438u
@@ -842,7 +849,9 @@ typedef struct HfHealth
     float constitution_rate;                     /* +0x1C Constitution rate (unverified) [respawn?] */
     uint8_t _unknown_20[4];
     float zone_bleedout_change_rate;             /* +0x24 Zone bleedout change rate (unverified) [respawn?] */
-    uint8_t _unknown_28[228];
+    uint8_t _unknown_28[220];
+    uint32_t damage_multiplier_7;                /* +0x104 Damage multiplier (unverified) [respawn?] */
+    uint32_t damage_multiplier_dps_7;            /* +0x108 Damage over time multiplier (unverified) [respawn?] */
     float durable_resistance_7;                  /* +0x10C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_110[8];
     uint32_t armor_118;                          /* +0x118 Main armor (armor_class) (unverified) [respawn?] */
@@ -962,7 +971,9 @@ typedef struct HfHealth
     float zone_5_explosive_damage_percentage;    /* +0xE14 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_E18[12];
     uint8_t zone_5_main_health_capped;           /* +0xE24 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_E25[415];
+    uint8_t _unknown_E25[407];
+    uint32_t zone_6_damage_multiplier;           /* +0xFBC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_6_damage_multiplier_dps;       /* +0xFC0 Damage over time multiplier (unverified) [respawn?] */
     float zone_6_durable_resistance;             /* +0xFC4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_FC8[8];
     uint32_t zone_6_armor;                       /* +0xFD0 Armor (unverified) [respawn?] */
@@ -979,7 +990,9 @@ typedef struct HfHealth
     float zone_6_explosive_damage_percentage;    /* +0x103C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1040[12];
     uint8_t zone_6_main_health_capped;           /* +0x104C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_104D[415];
+    uint8_t _unknown_104D[407];
+    uint32_t zone_7_damage_multiplier;           /* +0x11E4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_7_damage_multiplier_dps;       /* +0x11E8 Damage over time multiplier (unverified) [respawn?] */
     float zone_7_durable_resistance;             /* +0x11EC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_11F0[8];
     uint32_t zone_7_armor;                       /* +0x11F8 Armor (unverified) [respawn?] */
@@ -996,7 +1009,9 @@ typedef struct HfHealth
     float zone_7_explosive_damage_percentage;    /* +0x1264 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1268[12];
     uint8_t zone_7_main_health_capped;           /* +0x1274 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_1275[415];
+    uint8_t _unknown_1275[407];
+    uint32_t zone_8_damage_multiplier;           /* +0x140C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_8_damage_multiplier_dps;       /* +0x1410 Damage over time multiplier (unverified) [respawn?] */
     float zone_8_durable_resistance;             /* +0x1414 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1418[8];
     uint32_t zone_8_armor;                       /* +0x1420 Armor (unverified) [respawn?] */
@@ -1013,7 +1028,9 @@ typedef struct HfHealth
     float zone_8_explosive_damage_percentage;    /* +0x148C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1490[12];
     uint8_t zone_8_main_health_capped;           /* +0x149C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_149D[415];
+    uint8_t _unknown_149D[407];
+    uint32_t zone_9_damage_multiplier;           /* +0x1634 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_9_damage_multiplier_dps;       /* +0x1638 Damage over time multiplier (unverified) [respawn?] */
     float zone_9_durable_resistance;             /* +0x163C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1640[8];
     uint32_t zone_9_armor;                       /* +0x1648 Armor (unverified) [respawn?] */
@@ -1030,7 +1047,9 @@ typedef struct HfHealth
     float zone_9_explosive_damage_percentage;    /* +0x16B4 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_16B8[12];
     uint8_t zone_9_main_health_capped;           /* +0x16C4 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_16C5[415];
+    uint8_t _unknown_16C5[407];
+    uint32_t zone_10_damage_multiplier;          /* +0x185C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_10_damage_multiplier_dps;      /* +0x1860 Damage over time multiplier (unverified) [respawn?] */
     float zone_10_durable_resistance;            /* +0x1864 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1868[8];
     uint32_t zone_10_armor;                      /* +0x1870 Armor (unverified) [respawn?] */
@@ -1047,7 +1066,9 @@ typedef struct HfHealth
     float zone_10_explosive_damage_percentage;   /* +0x18DC Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_18E0[12];
     uint8_t zone_10_main_health_capped;          /* +0x18EC Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_18ED[415];
+    uint8_t _unknown_18ED[407];
+    uint32_t zone_11_damage_multiplier;          /* +0x1A84 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_11_damage_multiplier_dps;      /* +0x1A88 Damage over time multiplier (unverified) [respawn?] */
     float zone_11_durable_resistance;            /* +0x1A8C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1A90[8];
     uint32_t zone_11_armor;                      /* +0x1A98 Armor (unverified) [respawn?] */
@@ -1064,7 +1085,9 @@ typedef struct HfHealth
     float zone_11_explosive_damage_percentage;   /* +0x1B04 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1B08[12];
     uint8_t zone_11_main_health_capped;          /* +0x1B14 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_1B15[415];
+    uint8_t _unknown_1B15[407];
+    uint32_t zone_12_damage_multiplier;          /* +0x1CAC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_12_damage_multiplier_dps;      /* +0x1CB0 Damage over time multiplier (unverified) [respawn?] */
     float zone_12_durable_resistance;            /* +0x1CB4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1CB8[8];
     uint32_t zone_12_armor;                      /* +0x1CC0 Armor (unverified) [respawn?] */
@@ -1081,7 +1104,9 @@ typedef struct HfHealth
     float zone_12_explosive_damage_percentage;   /* +0x1D2C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1D30[12];
     uint8_t zone_12_main_health_capped;          /* +0x1D3C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_1D3D[415];
+    uint8_t _unknown_1D3D[407];
+    uint32_t zone_13_damage_multiplier;          /* +0x1ED4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_13_damage_multiplier_dps;      /* +0x1ED8 Damage over time multiplier (unverified) [respawn?] */
     float zone_13_durable_resistance;            /* +0x1EDC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_1EE0[8];
     uint32_t zone_13_armor;                      /* +0x1EE8 Armor (unverified) [respawn?] */
@@ -1098,7 +1123,9 @@ typedef struct HfHealth
     float zone_13_explosive_damage_percentage;   /* +0x1F54 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_1F58[12];
     uint8_t zone_13_main_health_capped;          /* +0x1F64 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_1F65[415];
+    uint8_t _unknown_1F65[407];
+    uint32_t zone_14_damage_multiplier;          /* +0x20FC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_14_damage_multiplier_dps;      /* +0x2100 Damage over time multiplier (unverified) [respawn?] */
     float zone_14_durable_resistance;            /* +0x2104 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2108[8];
     uint32_t zone_14_armor;                      /* +0x2110 Armor (unverified) [respawn?] */
@@ -1115,7 +1142,9 @@ typedef struct HfHealth
     float zone_14_explosive_damage_percentage;   /* +0x217C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_2180[12];
     uint8_t zone_14_main_health_capped;          /* +0x218C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_218D[415];
+    uint8_t _unknown_218D[407];
+    uint32_t zone_15_damage_multiplier;          /* +0x2324 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_15_damage_multiplier_dps;      /* +0x2328 Damage over time multiplier (unverified) [respawn?] */
     float zone_15_durable_resistance;            /* +0x232C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2330[8];
     uint32_t zone_15_armor;                      /* +0x2338 Armor (unverified) [respawn?] */
@@ -1132,7 +1161,9 @@ typedef struct HfHealth
     float zone_15_explosive_damage_percentage;   /* +0x23A4 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_23A8[12];
     uint8_t zone_15_main_health_capped;          /* +0x23B4 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_23B5[415];
+    uint8_t _unknown_23B5[407];
+    uint32_t zone_16_damage_multiplier;          /* +0x254C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_16_damage_multiplier_dps;      /* +0x2550 Damage over time multiplier (unverified) [respawn?] */
     float zone_16_durable_resistance;            /* +0x2554 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2558[8];
     uint32_t zone_16_armor;                      /* +0x2560 Armor (unverified) [respawn?] */
@@ -1149,7 +1180,9 @@ typedef struct HfHealth
     float zone_16_explosive_damage_percentage;   /* +0x25CC Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_25D0[12];
     uint8_t zone_16_main_health_capped;          /* +0x25DC Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_25DD[415];
+    uint8_t _unknown_25DD[407];
+    uint32_t zone_17_damage_multiplier;          /* +0x2774 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_17_damage_multiplier_dps;      /* +0x2778 Damage over time multiplier (unverified) [respawn?] */
     float zone_17_durable_resistance;            /* +0x277C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2780[8];
     uint32_t zone_17_armor;                      /* +0x2788 Armor (unverified) [respawn?] */
@@ -1166,7 +1199,9 @@ typedef struct HfHealth
     float zone_17_explosive_damage_percentage;   /* +0x27F4 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_27F8[12];
     uint8_t zone_17_main_health_capped;          /* +0x2804 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_2805[415];
+    uint8_t _unknown_2805[407];
+    uint32_t zone_18_damage_multiplier;          /* +0x299C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_18_damage_multiplier_dps;      /* +0x29A0 Damage over time multiplier (unverified) [respawn?] */
     float zone_18_durable_resistance;            /* +0x29A4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_29A8[8];
     uint32_t zone_18_armor;                      /* +0x29B0 Armor (unverified) [respawn?] */
@@ -1183,7 +1218,9 @@ typedef struct HfHealth
     float zone_18_explosive_damage_percentage;   /* +0x2A1C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_2A20[12];
     uint8_t zone_18_main_health_capped;          /* +0x2A2C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_2A2D[415];
+    uint8_t _unknown_2A2D[407];
+    uint32_t zone_19_damage_multiplier;          /* +0x2BC4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_19_damage_multiplier_dps;      /* +0x2BC8 Damage over time multiplier (unverified) [respawn?] */
     float zone_19_durable_resistance;            /* +0x2BCC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2BD0[8];
     uint32_t zone_19_armor;                      /* +0x2BD8 Armor (unverified) [respawn?] */
@@ -1200,7 +1237,9 @@ typedef struct HfHealth
     float zone_19_explosive_damage_percentage;   /* +0x2C44 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_2C48[12];
     uint8_t zone_19_main_health_capped;          /* +0x2C54 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_2C55[415];
+    uint8_t _unknown_2C55[407];
+    uint32_t zone_20_damage_multiplier;          /* +0x2DEC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_20_damage_multiplier_dps;      /* +0x2DF0 Damage over time multiplier (unverified) [respawn?] */
     float zone_20_durable_resistance;            /* +0x2DF4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_2DF8[8];
     uint32_t zone_20_armor;                      /* +0x2E00 Armor (unverified) [respawn?] */
@@ -1217,7 +1256,9 @@ typedef struct HfHealth
     float zone_20_explosive_damage_percentage;   /* +0x2E6C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_2E70[12];
     uint8_t zone_20_main_health_capped;          /* +0x2E7C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_2E7D[415];
+    uint8_t _unknown_2E7D[407];
+    uint32_t zone_21_damage_multiplier;          /* +0x3014 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_21_damage_multiplier_dps;      /* +0x3018 Damage over time multiplier (unverified) [respawn?] */
     float zone_21_durable_resistance;            /* +0x301C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3020[8];
     uint32_t zone_21_armor;                      /* +0x3028 Armor (unverified) [respawn?] */
@@ -1234,7 +1275,9 @@ typedef struct HfHealth
     float zone_21_explosive_damage_percentage;   /* +0x3094 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3098[12];
     uint8_t zone_21_main_health_capped;          /* +0x30A4 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_30A5[415];
+    uint8_t _unknown_30A5[407];
+    uint32_t zone_22_damage_multiplier;          /* +0x323C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_22_damage_multiplier_dps;      /* +0x3240 Damage over time multiplier (unverified) [respawn?] */
     float zone_22_durable_resistance;            /* +0x3244 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3248[8];
     uint32_t zone_22_armor;                      /* +0x3250 Armor (unverified) [respawn?] */
@@ -1251,7 +1294,9 @@ typedef struct HfHealth
     float zone_22_explosive_damage_percentage;   /* +0x32BC Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_32C0[12];
     uint8_t zone_22_main_health_capped;          /* +0x32CC Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_32CD[415];
+    uint8_t _unknown_32CD[407];
+    uint32_t zone_23_damage_multiplier;          /* +0x3464 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_23_damage_multiplier_dps;      /* +0x3468 Damage over time multiplier (unverified) [respawn?] */
     float zone_23_durable_resistance;            /* +0x346C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3470[8];
     uint32_t zone_23_armor;                      /* +0x3478 Armor (unverified) [respawn?] */
@@ -1268,7 +1313,9 @@ typedef struct HfHealth
     float zone_23_explosive_damage_percentage;   /* +0x34E4 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_34E8[12];
     uint8_t zone_23_main_health_capped;          /* +0x34F4 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_34F5[415];
+    uint8_t _unknown_34F5[407];
+    uint32_t zone_24_damage_multiplier;          /* +0x368C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_24_damage_multiplier_dps;      /* +0x3690 Damage over time multiplier (unverified) [respawn?] */
     float zone_24_durable_resistance;            /* +0x3694 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3698[8];
     uint32_t zone_24_armor;                      /* +0x36A0 Armor (unverified) [respawn?] */
@@ -1285,7 +1332,9 @@ typedef struct HfHealth
     float zone_24_explosive_damage_percentage;   /* +0x370C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3710[12];
     uint8_t zone_24_main_health_capped;          /* +0x371C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_371D[415];
+    uint8_t _unknown_371D[407];
+    uint32_t zone_25_damage_multiplier;          /* +0x38B4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_25_damage_multiplier_dps;      /* +0x38B8 Damage over time multiplier (unverified) [respawn?] */
     float zone_25_durable_resistance;            /* +0x38BC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_38C0[8];
     uint32_t zone_25_armor;                      /* +0x38C8 Armor (unverified) [respawn?] */
@@ -1302,7 +1351,9 @@ typedef struct HfHealth
     float zone_25_explosive_damage_percentage;   /* +0x3934 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3938[12];
     uint8_t zone_25_main_health_capped;          /* +0x3944 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_3945[415];
+    uint8_t _unknown_3945[407];
+    uint32_t zone_26_damage_multiplier;          /* +0x3ADC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_26_damage_multiplier_dps;      /* +0x3AE0 Damage over time multiplier (unverified) [respawn?] */
     float zone_26_durable_resistance;            /* +0x3AE4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3AE8[8];
     uint32_t zone_26_armor;                      /* +0x3AF0 Armor (unverified) [respawn?] */
@@ -1319,7 +1370,9 @@ typedef struct HfHealth
     float zone_26_explosive_damage_percentage;   /* +0x3B5C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3B60[12];
     uint8_t zone_26_main_health_capped;          /* +0x3B6C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_3B6D[415];
+    uint8_t _unknown_3B6D[407];
+    uint32_t zone_27_damage_multiplier;          /* +0x3D04 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_27_damage_multiplier_dps;      /* +0x3D08 Damage over time multiplier (unverified) [respawn?] */
     float zone_27_durable_resistance;            /* +0x3D0C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3D10[8];
     uint32_t zone_27_armor;                      /* +0x3D18 Armor (unverified) [respawn?] */
@@ -1336,7 +1389,9 @@ typedef struct HfHealth
     float zone_27_explosive_damage_percentage;   /* +0x3D84 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3D88[12];
     uint8_t zone_27_main_health_capped;          /* +0x3D94 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_3D95[415];
+    uint8_t _unknown_3D95[407];
+    uint32_t zone_28_damage_multiplier;          /* +0x3F2C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_28_damage_multiplier_dps;      /* +0x3F30 Damage over time multiplier (unverified) [respawn?] */
     float zone_28_durable_resistance;            /* +0x3F34 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_3F38[8];
     uint32_t zone_28_armor;                      /* +0x3F40 Armor (unverified) [respawn?] */
@@ -1353,7 +1408,9 @@ typedef struct HfHealth
     float zone_28_explosive_damage_percentage;   /* +0x3FAC Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_3FB0[12];
     uint8_t zone_28_main_health_capped;          /* +0x3FBC Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_3FBD[415];
+    uint8_t _unknown_3FBD[407];
+    uint32_t zone_29_damage_multiplier;          /* +0x4154 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_29_damage_multiplier_dps;      /* +0x4158 Damage over time multiplier (unverified) [respawn?] */
     float zone_29_durable_resistance;            /* +0x415C Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_4160[8];
     uint32_t zone_29_armor;                      /* +0x4168 Armor (unverified) [respawn?] */
@@ -1370,7 +1427,9 @@ typedef struct HfHealth
     float zone_29_explosive_damage_percentage;   /* +0x41D4 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_41D8[12];
     uint8_t zone_29_main_health_capped;          /* +0x41E4 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_41E5[415];
+    uint8_t _unknown_41E5[407];
+    uint32_t zone_30_damage_multiplier;          /* +0x437C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_30_damage_multiplier_dps;      /* +0x4380 Damage over time multiplier (unverified) [respawn?] */
     float zone_30_durable_resistance;            /* +0x4384 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_4388[8];
     uint32_t zone_30_armor;                      /* +0x4390 Armor (unverified) [respawn?] */
@@ -1387,7 +1446,9 @@ typedef struct HfHealth
     float zone_30_explosive_damage_percentage;   /* +0x43FC Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_4400[12];
     uint8_t zone_30_main_health_capped;          /* +0x440C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_440D[415];
+    uint8_t _unknown_440D[407];
+    uint32_t zone_31_damage_multiplier;          /* +0x45A4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_31_damage_multiplier_dps;      /* +0x45A8 Damage over time multiplier (unverified) [respawn?] */
     float zone_31_durable_resistance;            /* +0x45AC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_45B0[8];
     uint32_t zone_31_armor;                      /* +0x45B8 Armor (unverified) [respawn?] */
@@ -1404,7 +1465,9 @@ typedef struct HfHealth
     float zone_31_explosive_damage_percentage;   /* +0x4624 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_4628[12];
     uint8_t zone_31_main_health_capped;          /* +0x4634 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_4635[415];
+    uint8_t _unknown_4635[407];
+    uint32_t zone_32_damage_multiplier;          /* +0x47CC Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_32_damage_multiplier_dps;      /* +0x47D0 Damage over time multiplier (unverified) [respawn?] */
     float zone_32_durable_resistance;            /* +0x47D4 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_47D8[8];
     uint32_t zone_32_armor;                      /* +0x47E0 Armor (unverified) [respawn?] */
@@ -1421,7 +1484,9 @@ typedef struct HfHealth
     float zone_32_explosive_damage_percentage;   /* +0x484C Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_4850[12];
     uint8_t zone_32_main_health_capped;          /* +0x485C Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_485D[415];
+    uint8_t _unknown_485D[407];
+    uint32_t zone_33_damage_multiplier;          /* +0x49F4 Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_33_damage_multiplier_dps;      /* +0x49F8 Damage over time multiplier (unverified) [respawn?] */
     float zone_33_durable_resistance;            /* +0x49FC Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_4A00[8];
     uint32_t zone_33_armor;                      /* +0x4A08 Armor (unverified) [respawn?] */
@@ -1438,7 +1503,9 @@ typedef struct HfHealth
     float zone_33_explosive_damage_percentage;   /* +0x4A74 Explosion damage taken (unverified) [respawn?] */
     uint8_t _unknown_4A78[12];
     uint8_t zone_33_main_health_capped;          /* +0x4A84 Main health capped (unverified) [respawn?] */
-    uint8_t _unknown_4A85[415];
+    uint8_t _unknown_4A85[407];
+    uint32_t zone_34_damage_multiplier;          /* +0x4C1C Damage multiplier (unverified) [respawn?] */
+    uint32_t zone_34_damage_multiplier_dps;      /* +0x4C20 Damage over time multiplier (unverified) [respawn?] */
     float zone_34_durable_resistance;            /* +0x4C24 Durable resistance (unverified) [respawn?] */
     uint8_t _unknown_4C28[8];
     uint32_t zone_34_armor;                      /* +0x4C30 Armor (unverified) [respawn?] */
@@ -1533,6 +1600,10 @@ HF_ASSERT_OFFSET(HfHealth, constitution_rate, 28);
 #define HF_TYPE_Health_constitution_rate HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_bleedout_change_rate, 36);
 #define HF_TYPE_Health_zone_bleedout_change_rate HF_TYPE_F32
+HF_ASSERT_OFFSET(HfHealth, damage_multiplier_7, 260);
+#define HF_TYPE_Health_damage_multiplier_7 HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, damage_multiplier_dps_7, 264);
+#define HF_TYPE_Health_damage_multiplier_dps_7 HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, durable_resistance_7, 268);
 #define HF_TYPE_Health_durable_resistance_7 HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, armor_118, 280);
@@ -1683,6 +1754,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_5_explosive_damage_percentage, 3604);
 #define HF_TYPE_Health_zone_5_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_5_main_health_capped, 3620);
 #define HF_TYPE_Health_zone_5_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_6_damage_multiplier, 4028);
+#define HF_TYPE_Health_zone_6_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_6_damage_multiplier_dps, 4032);
+#define HF_TYPE_Health_zone_6_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_6_durable_resistance, 4036);
 #define HF_TYPE_Health_zone_6_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_6_armor, 4048);
@@ -1703,6 +1778,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_6_explosive_damage_percentage, 4156);
 #define HF_TYPE_Health_zone_6_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_6_main_health_capped, 4172);
 #define HF_TYPE_Health_zone_6_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_7_damage_multiplier, 4580);
+#define HF_TYPE_Health_zone_7_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_7_damage_multiplier_dps, 4584);
+#define HF_TYPE_Health_zone_7_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_7_durable_resistance, 4588);
 #define HF_TYPE_Health_zone_7_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_7_armor, 4600);
@@ -1723,6 +1802,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_7_explosive_damage_percentage, 4708);
 #define HF_TYPE_Health_zone_7_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_7_main_health_capped, 4724);
 #define HF_TYPE_Health_zone_7_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_8_damage_multiplier, 5132);
+#define HF_TYPE_Health_zone_8_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_8_damage_multiplier_dps, 5136);
+#define HF_TYPE_Health_zone_8_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_8_durable_resistance, 5140);
 #define HF_TYPE_Health_zone_8_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_8_armor, 5152);
@@ -1743,6 +1826,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_8_explosive_damage_percentage, 5260);
 #define HF_TYPE_Health_zone_8_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_8_main_health_capped, 5276);
 #define HF_TYPE_Health_zone_8_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_9_damage_multiplier, 5684);
+#define HF_TYPE_Health_zone_9_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_9_damage_multiplier_dps, 5688);
+#define HF_TYPE_Health_zone_9_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_9_durable_resistance, 5692);
 #define HF_TYPE_Health_zone_9_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_9_armor, 5704);
@@ -1763,6 +1850,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_9_explosive_damage_percentage, 5812);
 #define HF_TYPE_Health_zone_9_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_9_main_health_capped, 5828);
 #define HF_TYPE_Health_zone_9_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_10_damage_multiplier, 6236);
+#define HF_TYPE_Health_zone_10_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_10_damage_multiplier_dps, 6240);
+#define HF_TYPE_Health_zone_10_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_10_durable_resistance, 6244);
 #define HF_TYPE_Health_zone_10_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_10_armor, 6256);
@@ -1783,6 +1874,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_10_explosive_damage_percentage, 6364);
 #define HF_TYPE_Health_zone_10_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_10_main_health_capped, 6380);
 #define HF_TYPE_Health_zone_10_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_11_damage_multiplier, 6788);
+#define HF_TYPE_Health_zone_11_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_11_damage_multiplier_dps, 6792);
+#define HF_TYPE_Health_zone_11_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_11_durable_resistance, 6796);
 #define HF_TYPE_Health_zone_11_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_11_armor, 6808);
@@ -1803,6 +1898,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_11_explosive_damage_percentage, 6916);
 #define HF_TYPE_Health_zone_11_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_11_main_health_capped, 6932);
 #define HF_TYPE_Health_zone_11_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_12_damage_multiplier, 7340);
+#define HF_TYPE_Health_zone_12_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_12_damage_multiplier_dps, 7344);
+#define HF_TYPE_Health_zone_12_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_12_durable_resistance, 7348);
 #define HF_TYPE_Health_zone_12_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_12_armor, 7360);
@@ -1823,6 +1922,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_12_explosive_damage_percentage, 7468);
 #define HF_TYPE_Health_zone_12_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_12_main_health_capped, 7484);
 #define HF_TYPE_Health_zone_12_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_13_damage_multiplier, 7892);
+#define HF_TYPE_Health_zone_13_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_13_damage_multiplier_dps, 7896);
+#define HF_TYPE_Health_zone_13_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_13_durable_resistance, 7900);
 #define HF_TYPE_Health_zone_13_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_13_armor, 7912);
@@ -1843,6 +1946,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_13_explosive_damage_percentage, 8020);
 #define HF_TYPE_Health_zone_13_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_13_main_health_capped, 8036);
 #define HF_TYPE_Health_zone_13_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_14_damage_multiplier, 8444);
+#define HF_TYPE_Health_zone_14_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_14_damage_multiplier_dps, 8448);
+#define HF_TYPE_Health_zone_14_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_14_durable_resistance, 8452);
 #define HF_TYPE_Health_zone_14_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_14_armor, 8464);
@@ -1863,6 +1970,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_14_explosive_damage_percentage, 8572);
 #define HF_TYPE_Health_zone_14_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_14_main_health_capped, 8588);
 #define HF_TYPE_Health_zone_14_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_15_damage_multiplier, 8996);
+#define HF_TYPE_Health_zone_15_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_15_damage_multiplier_dps, 9000);
+#define HF_TYPE_Health_zone_15_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_15_durable_resistance, 9004);
 #define HF_TYPE_Health_zone_15_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_15_armor, 9016);
@@ -1883,6 +1994,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_15_explosive_damage_percentage, 9124);
 #define HF_TYPE_Health_zone_15_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_15_main_health_capped, 9140);
 #define HF_TYPE_Health_zone_15_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_16_damage_multiplier, 9548);
+#define HF_TYPE_Health_zone_16_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_16_damage_multiplier_dps, 9552);
+#define HF_TYPE_Health_zone_16_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_16_durable_resistance, 9556);
 #define HF_TYPE_Health_zone_16_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_16_armor, 9568);
@@ -1903,6 +2018,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_16_explosive_damage_percentage, 9676);
 #define HF_TYPE_Health_zone_16_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_16_main_health_capped, 9692);
 #define HF_TYPE_Health_zone_16_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_17_damage_multiplier, 10100);
+#define HF_TYPE_Health_zone_17_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_17_damage_multiplier_dps, 10104);
+#define HF_TYPE_Health_zone_17_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_17_durable_resistance, 10108);
 #define HF_TYPE_Health_zone_17_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_17_armor, 10120);
@@ -1923,6 +2042,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_17_explosive_damage_percentage, 10228);
 #define HF_TYPE_Health_zone_17_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_17_main_health_capped, 10244);
 #define HF_TYPE_Health_zone_17_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_18_damage_multiplier, 10652);
+#define HF_TYPE_Health_zone_18_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_18_damage_multiplier_dps, 10656);
+#define HF_TYPE_Health_zone_18_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_18_durable_resistance, 10660);
 #define HF_TYPE_Health_zone_18_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_18_armor, 10672);
@@ -1943,6 +2066,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_18_explosive_damage_percentage, 10780);
 #define HF_TYPE_Health_zone_18_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_18_main_health_capped, 10796);
 #define HF_TYPE_Health_zone_18_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_19_damage_multiplier, 11204);
+#define HF_TYPE_Health_zone_19_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_19_damage_multiplier_dps, 11208);
+#define HF_TYPE_Health_zone_19_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_19_durable_resistance, 11212);
 #define HF_TYPE_Health_zone_19_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_19_armor, 11224);
@@ -1963,6 +2090,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_19_explosive_damage_percentage, 11332);
 #define HF_TYPE_Health_zone_19_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_19_main_health_capped, 11348);
 #define HF_TYPE_Health_zone_19_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_20_damage_multiplier, 11756);
+#define HF_TYPE_Health_zone_20_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_20_damage_multiplier_dps, 11760);
+#define HF_TYPE_Health_zone_20_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_20_durable_resistance, 11764);
 #define HF_TYPE_Health_zone_20_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_20_armor, 11776);
@@ -1983,6 +2114,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_20_explosive_damage_percentage, 11884);
 #define HF_TYPE_Health_zone_20_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_20_main_health_capped, 11900);
 #define HF_TYPE_Health_zone_20_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_21_damage_multiplier, 12308);
+#define HF_TYPE_Health_zone_21_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_21_damage_multiplier_dps, 12312);
+#define HF_TYPE_Health_zone_21_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_21_durable_resistance, 12316);
 #define HF_TYPE_Health_zone_21_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_21_armor, 12328);
@@ -2003,6 +2138,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_21_explosive_damage_percentage, 12436);
 #define HF_TYPE_Health_zone_21_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_21_main_health_capped, 12452);
 #define HF_TYPE_Health_zone_21_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_22_damage_multiplier, 12860);
+#define HF_TYPE_Health_zone_22_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_22_damage_multiplier_dps, 12864);
+#define HF_TYPE_Health_zone_22_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_22_durable_resistance, 12868);
 #define HF_TYPE_Health_zone_22_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_22_armor, 12880);
@@ -2023,6 +2162,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_22_explosive_damage_percentage, 12988);
 #define HF_TYPE_Health_zone_22_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_22_main_health_capped, 13004);
 #define HF_TYPE_Health_zone_22_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_23_damage_multiplier, 13412);
+#define HF_TYPE_Health_zone_23_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_23_damage_multiplier_dps, 13416);
+#define HF_TYPE_Health_zone_23_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_23_durable_resistance, 13420);
 #define HF_TYPE_Health_zone_23_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_23_armor, 13432);
@@ -2043,6 +2186,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_23_explosive_damage_percentage, 13540);
 #define HF_TYPE_Health_zone_23_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_23_main_health_capped, 13556);
 #define HF_TYPE_Health_zone_23_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_24_damage_multiplier, 13964);
+#define HF_TYPE_Health_zone_24_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_24_damage_multiplier_dps, 13968);
+#define HF_TYPE_Health_zone_24_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_24_durable_resistance, 13972);
 #define HF_TYPE_Health_zone_24_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_24_armor, 13984);
@@ -2063,6 +2210,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_24_explosive_damage_percentage, 14092);
 #define HF_TYPE_Health_zone_24_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_24_main_health_capped, 14108);
 #define HF_TYPE_Health_zone_24_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_25_damage_multiplier, 14516);
+#define HF_TYPE_Health_zone_25_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_25_damage_multiplier_dps, 14520);
+#define HF_TYPE_Health_zone_25_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_25_durable_resistance, 14524);
 #define HF_TYPE_Health_zone_25_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_25_armor, 14536);
@@ -2083,6 +2234,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_25_explosive_damage_percentage, 14644);
 #define HF_TYPE_Health_zone_25_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_25_main_health_capped, 14660);
 #define HF_TYPE_Health_zone_25_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_26_damage_multiplier, 15068);
+#define HF_TYPE_Health_zone_26_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_26_damage_multiplier_dps, 15072);
+#define HF_TYPE_Health_zone_26_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_26_durable_resistance, 15076);
 #define HF_TYPE_Health_zone_26_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_26_armor, 15088);
@@ -2103,6 +2258,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_26_explosive_damage_percentage, 15196);
 #define HF_TYPE_Health_zone_26_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_26_main_health_capped, 15212);
 #define HF_TYPE_Health_zone_26_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_27_damage_multiplier, 15620);
+#define HF_TYPE_Health_zone_27_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_27_damage_multiplier_dps, 15624);
+#define HF_TYPE_Health_zone_27_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_27_durable_resistance, 15628);
 #define HF_TYPE_Health_zone_27_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_27_armor, 15640);
@@ -2123,6 +2282,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_27_explosive_damage_percentage, 15748);
 #define HF_TYPE_Health_zone_27_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_27_main_health_capped, 15764);
 #define HF_TYPE_Health_zone_27_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_28_damage_multiplier, 16172);
+#define HF_TYPE_Health_zone_28_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_28_damage_multiplier_dps, 16176);
+#define HF_TYPE_Health_zone_28_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_28_durable_resistance, 16180);
 #define HF_TYPE_Health_zone_28_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_28_armor, 16192);
@@ -2143,6 +2306,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_28_explosive_damage_percentage, 16300);
 #define HF_TYPE_Health_zone_28_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_28_main_health_capped, 16316);
 #define HF_TYPE_Health_zone_28_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_29_damage_multiplier, 16724);
+#define HF_TYPE_Health_zone_29_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_29_damage_multiplier_dps, 16728);
+#define HF_TYPE_Health_zone_29_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_29_durable_resistance, 16732);
 #define HF_TYPE_Health_zone_29_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_29_armor, 16744);
@@ -2163,6 +2330,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_29_explosive_damage_percentage, 16852);
 #define HF_TYPE_Health_zone_29_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_29_main_health_capped, 16868);
 #define HF_TYPE_Health_zone_29_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_30_damage_multiplier, 17276);
+#define HF_TYPE_Health_zone_30_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_30_damage_multiplier_dps, 17280);
+#define HF_TYPE_Health_zone_30_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_30_durable_resistance, 17284);
 #define HF_TYPE_Health_zone_30_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_30_armor, 17296);
@@ -2183,6 +2354,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_30_explosive_damage_percentage, 17404);
 #define HF_TYPE_Health_zone_30_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_30_main_health_capped, 17420);
 #define HF_TYPE_Health_zone_30_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_31_damage_multiplier, 17828);
+#define HF_TYPE_Health_zone_31_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_31_damage_multiplier_dps, 17832);
+#define HF_TYPE_Health_zone_31_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_31_durable_resistance, 17836);
 #define HF_TYPE_Health_zone_31_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_31_armor, 17848);
@@ -2203,6 +2378,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_31_explosive_damage_percentage, 17956);
 #define HF_TYPE_Health_zone_31_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_31_main_health_capped, 17972);
 #define HF_TYPE_Health_zone_31_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_32_damage_multiplier, 18380);
+#define HF_TYPE_Health_zone_32_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_32_damage_multiplier_dps, 18384);
+#define HF_TYPE_Health_zone_32_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_32_durable_resistance, 18388);
 #define HF_TYPE_Health_zone_32_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_32_armor, 18400);
@@ -2223,6 +2402,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_32_explosive_damage_percentage, 18508);
 #define HF_TYPE_Health_zone_32_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_32_main_health_capped, 18524);
 #define HF_TYPE_Health_zone_32_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_33_damage_multiplier, 18932);
+#define HF_TYPE_Health_zone_33_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_33_damage_multiplier_dps, 18936);
+#define HF_TYPE_Health_zone_33_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_33_durable_resistance, 18940);
 #define HF_TYPE_Health_zone_33_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_33_armor, 18952);
@@ -2243,6 +2426,10 @@ HF_ASSERT_OFFSET(HfHealth, zone_33_explosive_damage_percentage, 19060);
 #define HF_TYPE_Health_zone_33_explosive_damage_percentage HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_33_main_health_capped, 19076);
 #define HF_TYPE_Health_zone_33_main_health_capped HF_TYPE_U8
+HF_ASSERT_OFFSET(HfHealth, zone_34_damage_multiplier, 19484);
+#define HF_TYPE_Health_zone_34_damage_multiplier HF_TYPE_U32
+HF_ASSERT_OFFSET(HfHealth, zone_34_damage_multiplier_dps, 19488);
+#define HF_TYPE_Health_zone_34_damage_multiplier_dps HF_TYPE_U32
 HF_ASSERT_OFFSET(HfHealth, zone_34_durable_resistance, 19492);
 #define HF_TYPE_Health_zone_34_durable_resistance HF_TYPE_F32
 HF_ASSERT_OFFSET(HfHealth, zone_34_armor, 19504);
