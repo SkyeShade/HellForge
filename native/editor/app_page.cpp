@@ -157,7 +157,7 @@ static void AddDonorViews(std::vector<Item>& items, const Row* r, int depth, dou
 static void AddExplosionViews(std::vector<Item>& items, const Row* r, int depth, double value)
 {
     std::string name = RefLabel(r, value);
-    int shown = AddViews(items, depth, name, "ExplosionSettings", (uint64_t)value, {16, 20, 24, 96});
+    int shown = AddViews(items, depth, name, "ExplosionSettings", (uint64_t)value, {16, 20, 24, 28, 96});
     if (uint32_t damage = ExplosionDamage((uint32_t)value)) shown += AddViews(items, depth, name, "DamageInfo", damage, {4, 8, 12, 16, 20, 24, 28, 32, 36});
     if (shown == 0) AddNote(items, name + ": no item of the editor shows its fields", depth);
 }

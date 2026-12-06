@@ -82,4 +82,23 @@ public sealed partial record StatsSchema
                 };
             }
     }
+
+    // The cone a round's explosion throws its shrapnel in (ExplosionSettings +0x1C, degrees): a round's explosion goes off
+    // along its flight when it is above 0 (game.dll 0x13B06C0), and ProcessExplosion (0x13C0D10) throws each shrapnel
+    // within it. After each explosion row's shrapnel count, wherever a page shows one; the Orbital Airburst shell has 35.
+    static void ShrapnelCones(StatsSchema schema)
+    {
+        foreach (var target in schema.Targets.Values.SelectMany(t => t.Values))
+            foreach (var count in target.Fields.Where(f => f.Value is { Kind: "ExplosionSettings", Offset: 80 }).ToList())
+            {
+                if (target.Fields.Values.Any(f => f is { Kind: "ExplosionSettings", Offset: 28 } && f.Record == count.Value.Record)) continue;
+                target.Fields[count.Key[..(count.Key.LastIndexOf('.') + 1)] + "cone_angle"] = count.Value with
+                {
+                    Name = "Shrapnel cone", Offset = 28, Storage = "f32", Min = 0, Max = 180, Unit = "degrees", Options = default,
+                    Note = "Degrees off the round's flight its shrapnel flies within when a round sets it off: small is a narrow spray along the path, " +
+                        "180 all around. 0 has no direction (all around too).",
+                    LiveId = null, Hd2rKey = null,
+                };
+            }
+    }
 }
