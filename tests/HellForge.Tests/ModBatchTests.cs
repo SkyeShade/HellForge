@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using HellForge.Core;
 using HellForge.Core.GameData;
 
@@ -18,6 +19,16 @@ static class ModBatchTests
             [new(ResourceTypes.Unit, 0x5678)] = new([5, 6, 7, 8], [], [])
         });
         File.WriteAllBytes(Path.Combine(folder, "data", "9ba626afa44a3aa3.patch_0"), archive);
+    }
+
+    // The mod zipped as players share it: its folder at the zip's root.
+    static string Zipped(string folder, string id, string zip, string version = "1.0.0")
+    {
+        WriteMod(folder, id);
+        File.WriteAllText(Path.Combine(folder, ModCatalog.ManifestName), Manifest(id).Replace("1.0.0", version));
+        if (File.Exists(zip)) File.Delete(zip);
+        ZipFile.CreateFromDirectory(folder, zip, CompressionLevel.Fastest, includeBaseDirectory: true);
+        return zip;
     }
 
     static InstallLayout Install(string root, string name, params string[] ids)
@@ -113,6 +124,50 @@ static class ModBatchTests
             check(added.Count == 2 && added.All(a => a.Error == null && a.Installed != null), "Not every mod went in.");
             check(Ids(install).Order(StringComparer.Ordinal).SequenceEqual(["test.alpha", "test.beta", ModCatalog.LocalStatsId]),
                 "Installed: " + string.Join(", ", Ids(install)));
+        });
+
+        // Add mods... shows its progress while the page reads the mods folder (ModsPage.Load.cs): both read and unpack the
+        // same zips at once, and a zip replaced by its update vanishes under the page's reading.
+        test("Several zips added at once while the mods folder is read: updates replace, one id twice and a broken zip are refused", () =>
+        {
+            var install = Install(root, "batch-zips");
+            var source = Path.Combine(root, "batch-zips-source");
+            var ids = Enumerable.Range(1, 4).Select(n => $"test.zip{n}").ToList();
+            foreach (var id in ids) Zipped(Path.Combine(source, "old", id), id, Path.Combine(install.Mods, id + ".zip"));
+            var errors = new List<string>();
+            var done = false;
+            var reader = Task.Run(() =>
+            {
+                while (!Volatile.Read(ref done))
+                    try { ModInstaller.TakeDropped(install); ModCatalog.Load(install.Mods); }
+                    catch (Exception error) { lock (errors) errors.Add(error.GetType().Name + ": " + error.Message); }
+            });
+            try
+            {
+                for (var round = 2; round <= 4; round++)
+                {
+                    var files = ids.Select(id => Zipped(Path.Combine(source, "new", id), id, Path.Combine(source, $"{id}-{round}.zip"), $"{round}.0.0")).ToList();
+                    files.Add(Zipped(Path.Combine(source, "twice"), ids[0], Path.Combine(source, "twice.zip")));
+                    var broken = Path.Combine(source, "broken.zip");
+                    File.WriteAllText(broken, "not a zip");
+                    files.Add(broken);
+                    var (mods, problems) = ModInstaller.Inspect(install, files);
+                    check(mods.Select(m => m.Id).SequenceEqual(ids) && mods.All(m => m.Replaces != null), $"Round {round}: not every update replaces its mod: " +
+                        string.Join(", ", mods.Select(m => $"{m.Id}->{m.Replaces}")));
+                    check(problems.Count == 2 && problems.Any(p => p.StartsWith("twice.zip: ") && p.Contains("chosen twice")) && problems.Any(p => p.StartsWith("broken.zip: ")),
+                        $"Round {round}: refused: " + string.Join(" | ", problems));
+                    foreach (var mod in mods) ModInstaller.Add(install, mod);
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref done, true);
+                reader.Wait();
+            }
+            check(errors.Count == 0, "Reading the mods folder meanwhile threw: " + string.Join(" | ", errors.Distinct()));
+            var (loaded, loadProblems) = ModCatalog.Load(install.Mods);
+            check(loadProblems.Count == 0 && ids.All(id => loaded.Single(m => m.Id == id).Version == "4.0.0"),
+                "Each mod is in once, at its last version: " + string.Join(" | ", loadProblems));
         });
     }
 }

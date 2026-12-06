@@ -673,11 +673,25 @@ public static class ModArchives
             }
         }
         if (archives.Count > 0) SaveHashes(cache, archives);
-        if (Directory.Exists(cache))
-            foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d))))
-                try { Directory.Delete(stale, recursive: true); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        RemoveStale(cache, keep);
         return results;
+    }
+
+    // The unpacked copies of zips no longer in the mods folder.
+    static void RemoveStale(string cache, HashSet<string> keep)
+    {
+        if (!Directory.Exists(cache)) return;
+        foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d)) && !Unpacking(d)))
+            try { Directory.Delete(stale, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Another load's unpack in progress (Unpack's staging folder): the launcher's page and Add mods read the mods folder at
+    // the same time, and one deleting the other's staging left an installed mod unloaded, so an update went in beside it.
+    static bool Unpacking(string folder)
+    {
+        try { return Path.GetFileName(folder).Contains(".partial-", StringComparison.Ordinal) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) < TimeSpan.FromHours(1); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
     // Where a zip of the mods folder is unpacked: <cache>/<zip name>-<content hash> (cache: the mods folder's .unpacked).

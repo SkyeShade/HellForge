@@ -115,6 +115,9 @@ On `dev`, since 0.5.0-beta.
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
+- **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
+  at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
+  zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log.
 
 ### For mod makers
 
