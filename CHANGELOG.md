@@ -118,6 +118,8 @@ On `dev`, since 0.5.0-beta.
 - **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
   at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
   zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log.
+- **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
+  again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it.
 
 ### For mod makers
 
