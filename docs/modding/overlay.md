@@ -86,6 +86,12 @@ display's SDR white.
 Text uses the game's fonts: `HF_FACE_BODY` is its regular face and `HF_FACE_TITLE` its medium one. They are baked at
 sizes from 10 to 48 units; other sizes scale the nearest. Without the font files, text uses ImGui's own font.
 
+Chinese, Japanese and Korean text comes from a Windows font, because the game's faces lack those characters:
+
+- Microsoft JhengHei on Traditional Chinese Windows, else Microsoft YaHei, then SimSun or Malgun Gothic.
+- A character is baked the first time a screen draws it, at that face and size. It shows as `?` for that one frame.
+- Up to 6000 such characters are kept. Without any of these fonts, they show as `?`.
+
 ## The backdrop
 
 `backdrop(dim, desaturate, blur)` copies the game's frame once when the screen opens. The copy stays while the screen is
