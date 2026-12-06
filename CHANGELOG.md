@@ -153,7 +153,7 @@ On `dev`, since 0.5.0-beta.
   lobby card's loadout panel, show a loadout on it and write it back, and move its focus and hover. Others put a
   stratagem in a card's slot and send the card's loadout to the lobby, or open the stratagem selection and take its
   input. The rest set up the slot widgets and their outlines, and read menu input and the cursor. Ten can be hooked
-  ([SDK reference](docs/sdk-reference.md#functions)).
+  ([SDK reference](docs/sdk-reference.md#functions)) (#630).
 
 ### For launcher developers
 
