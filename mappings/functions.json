@@ -4394,6 +4394,179 @@
       "meaning": "A per-update pass of the players' loadouts: releases each shared stratagem (PlayerHistory + 0x45410, 64 entries of 0x6C) no world object uses",
       "source": "HellForge's loadout scrub (loadout_scrub.c)"
     },
+    "AppendGameStratagems": {
+      "rva": "0xB4EEC0",
+      "code": "48 89 5C 24 18 55 56 41 56 48 81 EC 60 06 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 50 06 00 00 48 8B",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "record", "type": "uint8_t*", "meaning": "a loadout record (0x9F0 bytes): its stratagem entries from +0x188, 0x30 bytes each, their count at +0x788 (u32). The record holds 32, and the appends don't check it"}
+      ],
+      "hook": true,
+      "meaning": "Appends the game's own stratagems to a loadout record after the player's picks: each of the game's systems of kinds 15, 94, 143, 246 and 260 (the system list at [game.dll+0x3326E68] + 0x8C8) adds its entries and raises the count. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "ResetPlayerStratagems": {
+      "rva": "0x66EFD0",
+      "code": "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 48 83 EC 20 3B 15 ?? ?? ?? ?? 41 0F B6 F0 4C 8B 2D ?? ??",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8). It must be a player of the session: an unknown one is read out of range"},
+        {"name": "preset", "type": "uint8_t", "meaning": "nonzero: fill the list from the preset group afterwards"},
+        {"name": "group", "type": "uint32_t", "meaning": "the preset group: 6 StratagemTypes (u32) at game.dll+0x213F550 + 24 group, 0 for none. Each one goes in with its full uses"}
+      ],
+      "hook": true,
+      "meaning": "Empties a player's in-mission stratagem list in hf_global_PlayerHistory (its count to 0) and, with preset, fills it from a preset group. Then it syncs the list (game.dll 0x66FBF0)",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "LoadPlayerLoadout": {
+      "rva": "0x1364C00",
+      "code": "40 55 56 41 57 48 83 EC 30 48 8B F1 4C 89 4C 24 28 45 84 C0 4C 89 74 24 60 48 8D 0D ?? ?? ?? ?? 49 8B E9 45",
+      "returns": "void",
+      "params": [
+        {"name": "record", "type": "uint8_t*", "meaning": "a player's record in hf_global_PlayerHistory (0x1690 bytes): the peer id at +0, the loadout at +0x38 and its loaded copy at +0xA28, the type it is loaded at +0xA1C (u32)"},
+        {"name": "type", "type": "uint32_t", "meaning": "the load type, as the game logs it. 2 in a mission: each list entry's packages are requested (StratagemPackages, hf_global_PackageSystem)"},
+        {"name": "ack", "type": "uint8_t", "meaning": "nonzero: the loading is to be acknowledged (kept at +0x1688)"},
+        {"name": "ack_peer", "type": "uint64_t", "meaning": "the peer id that asked for the acknowledgement (kept at +0x1680), or 0"},
+        {"name": "request", "type": "uint32_t", "meaning": "kept at +0x168C with the acknowledgement (0xFFFFFFFF from a caller that asks none); not reviewed further: pass it on"}
+      ],
+      "hook": true,
+      "meaning": "Loads a player's loadout for a load type. Unless the loadout is already loaded at that type, it releases the loaded copy (+0xA28), loads the loadout (+0x38) for the type and copies it to +0xA28, which the release walks later",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "UseListStratagem": {
+      "rva": "0x66E6D0",
+      "code": "40 55 53 41 54 41 55 41 56 48 8D 6C 24 D1 48 81 EC D0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 FF 4C",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory). Nothing happens without a record"},
+        {"name": "use", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, the row (the entry in the player's list that is used) and the player's entity"},
+        {"name": "where", "type": "const float*", "meaning": "where it is used (3 floats), which the use and its message carry"},
+        {"name": "flag", "type": "uint8_t", "meaning": "the game's callers pass 1, one a variable. For type 124 it counts a second stat when nonzero"}
+      ],
+      "hook": true,
+      "meaning": "Uses an entry of a player's in-mission stratagem list as its beacon activates: the entry's uses go down and its cooldown starts on every PlayerHistory (game.dll 0xB9AAB0, through StartStratagemCooldown), and the use goes to the other machines. After a type whose info row's +0x3C is 0, when the player can use Eagle Rearm (49) and AllEagleUsesSpent gives 1, it uses the list's Eagle Rearm entries too",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "SetHudStratagemListOpen": {
+      "rva": "0x1835630",
+      "code": "48 8B C4 56 57 48 83 EC 68 0F B6 F2 48 8B F9 38 91 10 77 03 00 0F 84 5F 02 00 00 48 89 58 08 48 89 68 10 4C",
+      "returns": "void",
+      "params": [
+        {"name": "list", "type": "uint8_t*", "meaning": "the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8)"},
+        {"name": "open", "type": "uint8_t", "meaning": "nonzero to open it, 0 to close it"}
+      ],
+      "hook": true,
+      "meaning": "Opens or closes the HUD's in-mission stratagem list. Nothing changes when it already is so. Closing resets the colour and alpha of each row's elements",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "UpdateHudStratagemList": {
+      "rva": "0x1834A10",
+      "code": "40 53 55 56 57 41 56 48 81 EC C0 00 00 00 44 3B 05 ?? ?? ?? ?? 41 8B D8 0F 29 BC 24 A0 00 00 00 48 8B F1 44",
+      "returns": "void",
+      "params": [
+        {"name": "list", "type": "uint8_t*", "meaning": "the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8)"},
+        {"name": "step", "type": "float", "meaning": "the frame's time step in seconds, which the HUD's update passes on"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): whose list it shows"},
+        {"name": "fade", "type": "float", "meaning": "how far the list has faded in, 0 to 1 (list + 0x3772C, which the HUD moves by ten times the time step each frame)"}
+      ],
+      "hook": true,
+      "meaning": "Updates the HUD's in-mission stratagem list each frame for a player: it finds their record in hf_global_PlayerHistory and updates the 16 rows from their list, or hides the list (SetWidgetVisible) when there is no record",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "CopyPlayerLoadout": {
+      "rva": "0x1361F40",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 66 0F 6F 05 ?? ?? ?? ?? 48 8D",
+      "returns": "uint8_t*",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "out", "type": "uint8_t*", "meaning": "receives the copy (0x9F8 bytes): +0 whether the player was found (u8), +8 their loadout record (0x9F0 bytes: stratagem entries from +0x188, 0x30 each, their count at +0x788), cleared when not found"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory)"}
+      ],
+      "hook": true,
+      "meaning": "Copies a player's loadout (their record's +0x38) out of hf_global_PlayerHistory by peer id. Returns out",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "StartStratagemCooldown": {
+      "rva": "0x135C2C0",
+      "code": "40 53 41 54 41 57 48 83 EC 40 48 8B D9 45 8B E0 33 C9 4C 8B FA 44 8B 93 00 D2 02 00 45 85 D2 0F 84 D4 02 00",
+      "returns": "void",
+      "params": [
+        {"name": "history", "type": "void*", "meaning": "a PlayerHistory (hf_global_PlayerHistory's, or another the game runs): records of 0x1690 bytes from +0, their count at +0x2D200 (u32)"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0)"},
+        {"name": "slot", "type": "uint32_t", "meaning": "the entry in the player's list (record + 0x1C0 + 0x30 slot): when its cooldown started at +0x10, when it ends at +0x18 and the time the end counts from at +0x20 (u64 each, microseconds on hf_global_Clock)"},
+        {"name": "stamp", "type": "uint8_t", "meaning": "nonzero: the start (+0x10) becomes now"},
+        {"name": "cooldown", "type": "float", "meaning": "seconds; 0 or less for the game's own for the player and type"}
+      ],
+      "hook": true,
+      "meaning": "Starts a list entry's cooldown: its end becomes +0x20 plus the cooldown. An Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) gives the list's other Eagles the same end, and Eagle Rearm also refills their uses. A type whose info row's +0x94 is set gets the same cooldown in every player's list. HellForge's rearms after uses hooks it",
+      "source": "HellForge's rearms after uses (stratagem_rearm.c) and a mod's hook by address (build 25480438); its arguments read from its code"
+    },
+    "StartStratagemCooldownAll": {
+      "rva": "0xB9A6D0",
+      "code": "48 8B C4 44 88 40 18 89 50 10 56 41 54 41 55 48 81 EC C0 00 00 00 48 8B 35 ?? ?? ?? ?? 45 33 ED 0F 29 70 B8",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory)"},
+        {"name": "slot", "type": "uint32_t", "meaning": "the entry in the player's list, as StartStratagemCooldown's"},
+        {"name": "stamp", "type": "uint8_t", "meaning": "nonzero: the start (+0x10) becomes now"},
+        {"name": "cooldown", "type": "float", "meaning": "seconds; 0 or less for the game's own for the player and type"}
+      ],
+      "hook": true,
+      "meaning": "StartStratagemCooldown's work for one player on every PlayerHistory the game runs (the systems of kind 277 in its system list at [game.dll+0x3326E68] + 0x6F68). Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "AllEagleUsesSpent": {
+      "rva": "0x66E580",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 3B 15 ?? ?? ?? ?? 4C 8B D1 74",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "stratagems", "type": "const void*", "meaning": "the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8)"}
+      ],
+      "hook": true,
+      "meaning": "1 when no Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the player's in-mission list has uses left, and when the player or their list isn't found; 0 when one has. UseListStratagem then uses Eagle Rearm itself",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "AnyEagleUseSpent": {
+      "rva": "0x66D650",
+      "code": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 33 DB 48 8B F2 39 9A 88 07 00 00 76 60 4C 8D",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "list", "type": "const uint8_t*", "meaning": "a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)"}
+      ],
+      "hook": true,
+      "meaning": "1 when an Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the list has fewer uses left than its full count for the player, 0 when none has. ListStratagemUsable lets Eagle Rearm be used only then",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "StratagemBeaconEnded": {
+      "rva": "0x66EE10",
+      "code": "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B F0 4C 8B 15 ?? ?? ?? ?? 0F 84 8C 01 00 00 45 8B 4A 60 45 8B 5A 68",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): the thrower"},
+        {"name": "beacon", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, the row (the entry in the player's list) and the player's entity. Only the row is read"}
+      ],
+      "hook": true,
+      "meaning": "A thrown stratagem's beacon goes without activating (the beacon's other end, beside UseListStratagem): it plays a sound, stamps now on the entry's +0x28 on every PlayerHistory and sends the row to the other machines",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "ListStratagemUsable": {
+      "rva": "0x66C920",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "stratagems", "type": "const void*", "meaning": "the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity. While its +0x14 is set, the types at +0x90 (u32 each, their count at +0xB8) can't be used"},
+        {"name": "list", "type": "const uint8_t*", "meaning": "a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)"},
+        {"name": "row", "type": "uint32_t", "meaning": "the entry, below the list's count"}
+      ],
+      "hook": false,
+      "meaning": "Whether an entry of a player's in-mission stratagem list can be used now: 1 if so. The HUD's rows and the stratagem input ask it. Among its tests: Eagle Rearm (49) only while AnyEagleUseSpent gives 1, and no type the first argument blocks. A different question from StratagemAvailable",
+      "source": "a mod's calls by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
     "LoadStratagemSettings": {
       "rva": "0x11F2080",
       "code": "40 53 55 57 41 54 41 55 48 83 EC 30 E8 0F 5A DE FF 48 8B 0D 70 42 13 02 48 8B E8 C7 44 24 60 00 00 00 00",

@@ -149,6 +149,10 @@ On `dev`, since 0.5.0-beta.
 - **First-person animations.** First person is a unit of its own with its own state machine, and
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **The in-mission stratagem list by name.** `hf_fn_` now reaches 13 more of the game's functions. They load, copy and
+  empty a player's stratagem list, use one of its entries as its beacon activates or ends, and start its cooldown.
+  Others tell whether an entry can be used now and whether the Eagles have uses left, and open and update the HUD's
+  list. Twelve can be hooked ([SDK reference](docs/sdk-reference.md#functions)).
 
 ### For launcher developers
 
