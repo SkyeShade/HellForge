@@ -149,6 +149,12 @@ On `dev`, since 0.5.0-beta.
 - **First-person animations.** First person is a unit of its own with its own state machine, and
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **Stratagem balls, the ship inventory and the input by name.** `hf_global_` now reaches three more of the game's
+  objects. `StratagemBallManager` keeps each stratagem ball's stratagem with its row in the player's stratagem list,
+  and `ShipInventoryManager` holds lists of stratagem types that the in-mission list checks before it lets one be
+  used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
+  tell whether a ball holds a row of a player's list. They are for calling, not hooking
+  ([SDK reference](docs/sdk-reference.md#globals)).
 
 ### For launcher developers
 

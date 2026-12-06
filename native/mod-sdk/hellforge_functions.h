@@ -88,6 +88,27 @@ static inline int hf_hook_ActivateStratagemBeacon(HfMod* mod, HfFn_ActivateStrat
     return hf_hook_function_(mod, "ActivateStratagemBeacon", (void*)detour, (void**)original, priority);
 }
 
+/* SetStratagemBallStratagem (game.dll+0x6A3560; call only). Sets the stratagem a stratagem ball holds. The ball's
+ * stratagems record (76 bytes) gets the three values as given, and its records entry (40 bytes) the type at +8, the row
+ * at +0x18 and at +0x10 the peer id the engine gives for the player entity's network id (0 when it has none).
+ *   unused     not read (its caller leaves whatever the register holds)
+ *   ball       the ball's entity, one hf_global_StratagemBallManager holds (not checked: another entity writes outside
+ *              its arrays)
+ *   stratagem  three u32: the StratagemType, its row in the player's in-mission stratagem list, and the player's entity
+ * From game.dll: its code and its one caller (0xA8F372), read in IDA (build 25480438). */
+typedef void (*HfFn_SetStratagemBallStratagem)(uint64_t unused, uint32_t ball, const uint32_t* stratagem);
+static inline HfFn_SetStratagemBallStratagem hf_fn_SetStratagemBallStratagem(HfMod* mod) { return (HfFn_SetStratagemBallStratagem)hf_function_(mod, "SetStratagemBallStratagem"); }
+
+/* ListRowHasStratagemBall (game.dll+0x69FC60; call only). Whether a stratagem ball holds that row of that player's
+ * list: 1 if one of hf_global_StratagemBallManager's records below its +0x1C has that peer id at +0x10 and that row at
+ * +0x18, with its +1 clear. The HUD's stratagem row update (0x1836510) asks it about its row.
+ *   unused  not read (its caller passes the player's in-mission stratagem list)
+ *   peer    the player's peer id (the list's +0x9E8)
+ *   row     the row in the player's in-mission stratagem list
+ * From game.dll: its code and its one caller, the HUD's stratagem row (0x1836C15), read in IDA (build 25480438). */
+typedef uint8_t (*HfFn_ListRowHasStratagemBall)(uint64_t unused, uint64_t peer, uint32_t row);
+static inline HfFn_ListRowHasStratagemBall hf_fn_ListRowHasStratagemBall(HfMod* mod) { return (HfFn_ListRowHasStratagemBall)hf_function_(mod, "ListRowHasStratagemBall"); }
+
 /* SpawnEntity (game.dll+0xFDC140; hook or call). Spawns an entity into this machine's world, remote spawns included.
  * HF_ON_SPAWN comes from it, after the original returns.
  *   manager   the entity manager
