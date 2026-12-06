@@ -34,6 +34,8 @@ On `dev`, since 0.5.0-beta.
   the drag sets how fast the air slows it. Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar
   is its Small fire, and None puts it out. The impact grenades, the G/40-K Melta Mine, the TM-1 Lure Mine, the TED-63
   Dynamite and the MS-11 Solo Silo's missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
+  Every vehicle, the TD-220 Bastion and TD-110 Maelstrom too, has a Damage multiplier and a Damage over time
+  multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
 
 ### Changed
 

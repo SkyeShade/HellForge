@@ -1831,6 +1831,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue entity.zone_bleedout_change_rate"
         },
+        "damage_multiplier_7": {
+          "offset": 260,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema entity.damage_multiplier"
+        },
+        "damage_multiplier_dps_7": {
+          "offset": 264,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema entity.damage_multiplier_dps"
+        },
         "durable_resistance_7": {
           "offset": 268,
           "type": "f32",
@@ -2356,6 +2370,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_6_damage_multiplier": {
+          "offset": 4028,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_6.damage_multiplier"
+        },
+        "zone_6_damage_multiplier_dps": {
+          "offset": 4032,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_6.damage_multiplier_dps"
+        },
         "zone_6_durable_resistance": {
           "offset": 4036,
           "type": "f32",
@@ -2425,6 +2453,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_7_damage_multiplier": {
+          "offset": 4580,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_7.damage_multiplier"
+        },
+        "zone_7_damage_multiplier_dps": {
+          "offset": 4584,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_7.damage_multiplier_dps"
         },
         "zone_7_durable_resistance": {
           "offset": 4588,
@@ -2496,6 +2538,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_8_damage_multiplier": {
+          "offset": 5132,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_8.damage_multiplier"
+        },
+        "zone_8_damage_multiplier_dps": {
+          "offset": 5136,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_8.damage_multiplier_dps"
+        },
         "zone_8_durable_resistance": {
           "offset": 5140,
           "type": "f32",
@@ -2565,6 +2621,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_9_damage_multiplier": {
+          "offset": 5684,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_9.damage_multiplier"
+        },
+        "zone_9_damage_multiplier_dps": {
+          "offset": 5688,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_9.damage_multiplier_dps"
         },
         "zone_9_durable_resistance": {
           "offset": 5692,
@@ -2636,6 +2706,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_10_damage_multiplier": {
+          "offset": 6236,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_10.damage_multiplier"
+        },
+        "zone_10_damage_multiplier_dps": {
+          "offset": 6240,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_10.damage_multiplier_dps"
+        },
         "zone_10_durable_resistance": {
           "offset": 6244,
           "type": "f32",
@@ -2705,6 +2789,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_11_damage_multiplier": {
+          "offset": 6788,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_11.damage_multiplier"
+        },
+        "zone_11_damage_multiplier_dps": {
+          "offset": 6792,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_11.damage_multiplier_dps"
         },
         "zone_11_durable_resistance": {
           "offset": 6796,
@@ -2776,6 +2874,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_12_damage_multiplier": {
+          "offset": 7340,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_12.damage_multiplier"
+        },
+        "zone_12_damage_multiplier_dps": {
+          "offset": 7344,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_12.damage_multiplier_dps"
+        },
         "zone_12_durable_resistance": {
           "offset": 7348,
           "type": "f32",
@@ -2845,6 +2957,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_13_damage_multiplier": {
+          "offset": 7892,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_13.damage_multiplier"
+        },
+        "zone_13_damage_multiplier_dps": {
+          "offset": 7896,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_13.damage_multiplier_dps"
         },
         "zone_13_durable_resistance": {
           "offset": 7900,
@@ -2916,6 +3042,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_14_damage_multiplier": {
+          "offset": 8444,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_14.damage_multiplier"
+        },
+        "zone_14_damage_multiplier_dps": {
+          "offset": 8448,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_14.damage_multiplier_dps"
+        },
         "zone_14_durable_resistance": {
           "offset": 8452,
           "type": "f32",
@@ -2985,6 +3125,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_15_damage_multiplier": {
+          "offset": 8996,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_15.damage_multiplier"
+        },
+        "zone_15_damage_multiplier_dps": {
+          "offset": 9000,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_15.damage_multiplier_dps"
         },
         "zone_15_durable_resistance": {
           "offset": 9004,
@@ -3056,6 +3210,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_16_damage_multiplier": {
+          "offset": 9548,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_16.damage_multiplier"
+        },
+        "zone_16_damage_multiplier_dps": {
+          "offset": 9552,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_16.damage_multiplier_dps"
+        },
         "zone_16_durable_resistance": {
           "offset": 9556,
           "type": "f32",
@@ -3125,6 +3293,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_17_damage_multiplier": {
+          "offset": 10100,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_17.damage_multiplier"
+        },
+        "zone_17_damage_multiplier_dps": {
+          "offset": 10104,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_17.damage_multiplier_dps"
         },
         "zone_17_durable_resistance": {
           "offset": 10108,
@@ -3196,6 +3378,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_18_damage_multiplier": {
+          "offset": 10652,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_18.damage_multiplier"
+        },
+        "zone_18_damage_multiplier_dps": {
+          "offset": 10656,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_18.damage_multiplier_dps"
+        },
         "zone_18_durable_resistance": {
           "offset": 10660,
           "type": "f32",
@@ -3265,6 +3461,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_19_damage_multiplier": {
+          "offset": 11204,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_19.damage_multiplier"
+        },
+        "zone_19_damage_multiplier_dps": {
+          "offset": 11208,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_19.damage_multiplier_dps"
         },
         "zone_19_durable_resistance": {
           "offset": 11212,
@@ -3336,6 +3546,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_20_damage_multiplier": {
+          "offset": 11756,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_20.damage_multiplier"
+        },
+        "zone_20_damage_multiplier_dps": {
+          "offset": 11760,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_20.damage_multiplier_dps"
+        },
         "zone_20_durable_resistance": {
           "offset": 11764,
           "type": "f32",
@@ -3405,6 +3629,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_21_damage_multiplier": {
+          "offset": 12308,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_21.damage_multiplier"
+        },
+        "zone_21_damage_multiplier_dps": {
+          "offset": 12312,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_21.damage_multiplier_dps"
         },
         "zone_21_durable_resistance": {
           "offset": 12316,
@@ -3476,6 +3714,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_22_damage_multiplier": {
+          "offset": 12860,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_22.damage_multiplier"
+        },
+        "zone_22_damage_multiplier_dps": {
+          "offset": 12864,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_22.damage_multiplier_dps"
+        },
         "zone_22_durable_resistance": {
           "offset": 12868,
           "type": "f32",
@@ -3545,6 +3797,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_23_damage_multiplier": {
+          "offset": 13412,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_23.damage_multiplier"
+        },
+        "zone_23_damage_multiplier_dps": {
+          "offset": 13416,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_23.damage_multiplier_dps"
         },
         "zone_23_durable_resistance": {
           "offset": 13420,
@@ -3616,6 +3882,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_24_damage_multiplier": {
+          "offset": 13964,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_24.damage_multiplier"
+        },
+        "zone_24_damage_multiplier_dps": {
+          "offset": 13968,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_24.damage_multiplier_dps"
+        },
         "zone_24_durable_resistance": {
           "offset": 13972,
           "type": "f32",
@@ -3685,6 +3965,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_25_damage_multiplier": {
+          "offset": 14516,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_25.damage_multiplier"
+        },
+        "zone_25_damage_multiplier_dps": {
+          "offset": 14520,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_25.damage_multiplier_dps"
         },
         "zone_25_durable_resistance": {
           "offset": 14524,
@@ -3756,6 +4050,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_26_damage_multiplier": {
+          "offset": 15068,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_26.damage_multiplier"
+        },
+        "zone_26_damage_multiplier_dps": {
+          "offset": 15072,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_26.damage_multiplier_dps"
+        },
         "zone_26_durable_resistance": {
           "offset": 15076,
           "type": "f32",
@@ -3825,6 +4133,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_27_damage_multiplier": {
+          "offset": 15620,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_27.damage_multiplier"
+        },
+        "zone_27_damage_multiplier_dps": {
+          "offset": 15624,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_27.damage_multiplier_dps"
         },
         "zone_27_durable_resistance": {
           "offset": 15628,
@@ -3896,6 +4218,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_28_damage_multiplier": {
+          "offset": 16172,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_28.damage_multiplier"
+        },
+        "zone_28_damage_multiplier_dps": {
+          "offset": 16176,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_28.damage_multiplier_dps"
+        },
         "zone_28_durable_resistance": {
           "offset": 16180,
           "type": "f32",
@@ -3965,6 +4301,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_29_damage_multiplier": {
+          "offset": 16724,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_29.damage_multiplier"
+        },
+        "zone_29_damage_multiplier_dps": {
+          "offset": 16728,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_29.damage_multiplier_dps"
         },
         "zone_29_durable_resistance": {
           "offset": 16732,
@@ -4036,6 +4386,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_30_damage_multiplier": {
+          "offset": 17276,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_30.damage_multiplier"
+        },
+        "zone_30_damage_multiplier_dps": {
+          "offset": 17280,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_30.damage_multiplier_dps"
+        },
         "zone_30_durable_resistance": {
           "offset": 17284,
           "type": "f32",
@@ -4105,6 +4469,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_31_damage_multiplier": {
+          "offset": 17828,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_31.damage_multiplier"
+        },
+        "zone_31_damage_multiplier_dps": {
+          "offset": 17832,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_31.damage_multiplier_dps"
         },
         "zone_31_durable_resistance": {
           "offset": 17836,
@@ -4176,6 +4554,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_32_damage_multiplier": {
+          "offset": 18380,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_32.damage_multiplier"
+        },
+        "zone_32_damage_multiplier_dps": {
+          "offset": 18384,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_32.damage_multiplier_dps"
+        },
         "zone_32_durable_resistance": {
           "offset": 18388,
           "type": "f32",
@@ -4246,6 +4638,20 @@
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
         },
+        "zone_33_damage_multiplier": {
+          "offset": 18932,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_33.damage_multiplier"
+        },
+        "zone_33_damage_multiplier_dps": {
+          "offset": 18936,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_33.damage_multiplier_dps"
+        },
         "zone_33_durable_resistance": {
           "offset": 18940,
           "type": "f32",
@@ -4315,6 +4721,20 @@
           "meaning": "Main health capped",
           "verified": false,
           "source": "HD2Runtime enemy catalogue zone.main_health_capped"
+        },
+        "zone_34_damage_multiplier": {
+          "offset": 19484,
+          "type": "u32",
+          "meaning": "Damage multiplier",
+          "verified": false,
+          "source": "stats-schema zone_34.damage_multiplier"
+        },
+        "zone_34_damage_multiplier_dps": {
+          "offset": 19488,
+          "type": "u32",
+          "meaning": "Damage over time multiplier",
+          "verified": false,
+          "source": "stats-schema zone_34.damage_multiplier_dps"
         },
         "zone_34_durable_resistance": {
           "offset": 19492,

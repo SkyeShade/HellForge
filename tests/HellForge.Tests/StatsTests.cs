@@ -268,7 +268,7 @@ static class StatsTests
             check(patriot.Select(s => s.Title).SequenceEqual(["Hellpod / Call-in", "Weapon · Left gun", "Weapon · Right gun", "Health & Armor", "Damage Zones"]),
                 "Patriot page: " + string.Join(", ", patriot.Select(s => s.Title)));
             check(patriot[4].Groups.Select(g => g.Title).Take(4).SequenceEqual(["Cockpit front left", "Cockpit front right", "Cockpit rear", "Hips"]) &&
-                patriot[4].Groups.All(g => g.Rows.Count == 6), "Zones by their native names, armor, health and share each, their explosion share and durable damage share.");
+                patriot[4].Groups.All(g => g.Rows.Count == 8), "Zones by their native names, armor, health and share each, their explosion share, durable damage share and damage multipliers.");
             var fields = StatsSchema.Current.Targets["vehicles"]["EXO-45 Patriot Exosuit"].Fields;
             check(fields["zone_2.armor"] is { Component: "HealthComponentData", Offset: 1840 } && fields["rotation.turn_speed"].Component == "RotationComponentData",
                 "Zone fields at +736 + 552 per zone; the exosuit's rotation.");
@@ -401,6 +401,13 @@ static class StatsTests
                 "The Sai's Improved Cooldown carries heatsink counts HellForge adds; the default heatsink and one with its own counts do not");
             var patriot = StatsSchema.Current.Targets["vehicles"]["EXO-45 Patriot Exosuit"].Fields;
             check(patriot["entity.durable_resistance"].Offset == 268 && patriot["zone_0.durable_resistance"] is { Offset: 724, Section: not null }, "A vehicle's durable damage share, default and per zone");
+            foreach (var name in new[] { "TD-220 Bastion MK XVI", "TD-110 Maelstrom" })
+            {
+                var tank = StatsSchema.Current.Targets["vehicles"][name].Fields;
+                check(tank["entity.damage_multiplier"] is { Offset: 260, Storage: "u32", Section: "Health & Armor" } && tank["entity.damage_multiplier"].Choices.Count() == 5 &&
+                    tank["zone_0.damage_multiplier"] is { Offset: 716, Section: not null } && tank["zone_0.damage_multiplier_dps"].Offset == 720,
+                    name + ": its damage multipliers, default zone and per zone (HealthComponent zone +0xC4, +0xC8)");
+            }
             var targets = StatsSchema.Current.Targets;
             foreach (var name in new[] { "GL-21 Grenade Launcher", "GP-31 Grenade Pistol", "GL-52 De-Escalator" })
                 check(weapons[name].Fields.Values.Count(f => f is { Kind: "ProjectileSettings", Offset: 160, Storage: "f32" }) == 1 &&
