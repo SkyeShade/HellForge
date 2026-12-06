@@ -154,7 +154,7 @@ On `dev`, since 0.5.0-beta.
   and `ShipInventoryManager` holds lists of stratagem types that the in-mission list checks before it lets one be
   used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
   tell whether a ball holds a row of a player's list. They are for calling, not hooking
-  ([SDK reference](docs/sdk-reference.md#globals)).
+  ([SDK reference](docs/sdk-reference.md#globals)) (#637).
 
 ### For launcher developers
 
