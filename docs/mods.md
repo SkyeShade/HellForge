@@ -111,7 +111,42 @@ next time. HellForge's own files stay writable:
 When the session ends, anything else that appeared in `mods/` is listed in the Console. A new mod, or a mod whose
 folder gained files, is switched off until you switch it on here. Only switch it on again if you put those files there.
 
-The page saves its switches, order and pack options in `mods/hellforge-mods.json`.
+The page saves its switches, order and pack options in `mods/hellforge-mods.json`, and its presets in
+`mods/hellforge-presets.json`.
+
+## Finding and changing several mods
+
+- **Search:** the box above the list shows the mods whose name or id holds every word you type, in any case. An id
+  starts with its owner, so an author's name finds their mods.
+- **Filters:** the two lists beside it show only the mods that are on or off, and one kind: Gameplay, Per player,
+  Client only, Code (a DLL, sources or Lua), Stats or data, or Cosmetic packs.
+- The search and filters only hide rows: the order and the switches stay. Dragging waits until you clear them.
+- **Select:** tick a row's box, Ctrl-click a row, or Shift-click to select every row from the last one you ticked.
+  Select all ticks every mod shown.
+- **Enable, Disable and Remove...** then act on the ticked mods that are shown. Remove... lists the mods and asks once
+  before it deletes them. Mods HellForge ships stay: switch them off instead.
+
+While a session runs, Enable and Disable work as the switches do, and Remove... waits for the session to end.
+
+## Presets and mod lists
+
+A preset is a named mod set: which mods are on, and their order. Presets on the bottom bar opens the PRESETS card.
+
+1. Set up your mods, type a name and click Save. A preset of the same name is replaced.
+2. To use a preset, click its Switch to.... The card lists what changes: the mods switched on and off, a new order,
+   and the mods the preset has on that you lack.
+3. Click Switch. The mods the preset has on are switched on and every other mod off, in the preset's order.
+
+A preset never installs or deletes a mod. A mod it has on that is not installed is listed as missing, with GET IT when
+its manifest gives a link. Add it with Add mods..., then switch again. Rename and Delete change only the preset.
+
+To share your mods with a friend:
+
+1. On the PRESETS card, click Export list... and save the file. It lists the mods that are on, with their links.
+2. Your friend clicks Import list... and picks the file. It becomes a preset, and its Switch to... opens with what
+   would change and which mods they lack.
+
+Presets wait until a session ends: the game keeps the mods it started with. Export works any time.
 
 ## Changing mods while you play
 

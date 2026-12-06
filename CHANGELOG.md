@@ -30,6 +30,11 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **Search, filters, bulk actions and presets on the Mods page.** Search by name or id, and show only mods that are on,
+  off or of one kind. Tick several mods, or Ctrl- and Shift-click rows, to enable, disable or remove them at once.
+  Presets save which mods are on and their order under a name. Switching to one shows what changes first, and never
+  installs or deletes a mod. Export list... writes your mods to a file a friend imports as a preset
+  ([presets](docs/mods.md#presets-and-mod-lists)).
 
 ### Changed
 
@@ -155,6 +160,9 @@ On `dev`, since 0.5.0-beta.
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
+- **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
+  `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
+  a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)).
 
 ## 0.5.0-beta (2026-11-18)
 

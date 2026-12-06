@@ -27,8 +27,9 @@ The interface is the commands and the JSON they print. Other files in an install
    warbond catalogues, which HellForge does not ship (since 0.5.0-beta). An installation that was never synced still
    plays, with the catalogue built into HellForge (0.4's, `app\catalogue-default`). Premium content also
    comes only from a sync. Everything else works with HellForge.exe closed.
-4. Manage mods with `mods`, `mod-add`, `mod-remove`, `mod-switch`, `mod-order` and `mod-pack`. They all work on the
-   installation's `mods\` folder, which HellForge.exe's Mods page shows too, so both see the same list. Lua mods go in
+4. Manage mods with `mods`, `mod-add`, `mod-remove`, `mod-switch`, `mod-order` and `mod-pack`, and presets with
+   `mod-presets`, `mod-preset` and `mod-list`. They all work on the installation's `mods\` folder, which HellForge.exe's
+   Mods page shows too, so both see the same list. Lua mods go in
    the same way (see [Mods](#mods)).
 5. Manage profiles and settings with `profiles` and `settings`.
 6. Start a session with `play --wait yes`, show its status lines, and stop it with `stop`.
@@ -77,6 +78,9 @@ standard error and exits with 1.
 | `mod-switch --id <id> --on yes\|no` | Switches a mod on or off. Local Stats (tag `local-stats`) is always on and refuses `--on no`. `--ids <id,id,...>` switches several. |
 | `mod-order --ids <id,id,...>` | Puts the listed mods first, top first, in that order. The others keep their order after them. Gameplay mods stay above cosmetic ones, so the order changes within each group. |
 | `mod-pack --id <pack id> --option <name> [--on yes\|no] [--variant <name>]` | Switches one of a cosmetic pack's options, or picks one of its variants, as the pack's picker on the Mods page does. `--all yes\|no` switches every option at once. Prints the pack's options. |
+| `mod-presets` | Lists the presets, each with its mods and what switching to it would change now (see [Presets and mod lists](#presets-and-mod-lists)). |
+| `mod-preset --name <name> --save yes\|--apply yes\|--rename <new name>\|--delete yes` | Saves the mods as they are under a name, switches to a preset, renames it or deletes it, as the Mods page's PRESETS card does. |
+| `mod-list --export <file> [--name <name>]` | Writes the enabled mods to a mod list a friend can read. `--import <file> [--name <name>]` saves a mod list as a preset instead. |
 | `settings [options]` | Prints the choices `play` and HellForge.exe start from, after saving any option given (see [Profiles and settings](#profiles-and-settings)). |
 | `mod-sync [--untrust <id> --hash <hash>] [--block <id>] [--unblock <id>] [--delete-downloaded yes]` | Prints what mod sync keeps for the player: the mods trusted on the MOD SYNC prompt (`trusted`), the blocked mods (`blocked`) and the mods downloaded from hosts (`downloaded`). Its options change them as the Mods page's Sharing card does (see [Mod sync lists](#mod-sync-lists)). |
 | `planets [--planet <index or name> [--faction <key> \| war] [--subfactions <key,...> \| war \| none] [--enemies <group>=surge\|none\|normal,...] [--reset yes]] [--reset-all yes] [--catalogue yes]` | Prints the planet modifiers, as the Planets page shows them, and changes one planet's first (see [Planet modifiers](#planet-modifiers)). |
@@ -229,6 +233,65 @@ is that mod's `error`, and the others still go. The answer counts them:
 ```
 
 `--id` and one `--file` still print the single-mod answer they always did.
+
+### Presets and mod lists
+
+A preset is a named mod set: which mods are on, and their order. Switching to one switches the installed mods and
+orders them with one write of `hellforge-mods.json`. It never installs or deletes a mod.
+
+```text
+HellForge.Cli.exe mod-preset --name "Co-op night" --save yes
+HellForge.Cli.exe mod-presets
+HellForge.Cli.exe mod-preset --name "Co-op night" --apply yes
+HellForge.Cli.exe mod-list --export C:\Users\me\Desktop\my-mods.hellforge-mods.json
+HellForge.Cli.exe mod-list --import C:\Downloads\friends.hellforge-mods.json --name "Friday"
+```
+
+- Names are 1 to 64 characters, one line, and compared without case. `--save` replaces a preset of the same name.
+- An imported list whose name is taken gets `(2)`, `(3)` and so on.
+- `--apply yes` reads the mods folder again and prints `applied` (whether anything changed) and `changes`.
+- Every command but `mod-list --export` is refused while a session runs, as other mod changes are. A session holds
+  `hellforge-presets.json` read-only.
+- An unreadable presets file is an error, never read as empty, so no command writes over it.
+
+Each preset in `mod-presets`, and the answer to `--save` and `--import`, has these fields:
+
+| Field | Meaning |
+|---|---|
+| `name`, `on` | The preset's name, and how many of its mods it has on. |
+| `mods` | Top first: each mod's `id`, `name`, `version`, `on`, `url` (or null) and `installed`. |
+| `changes` | What switching would change now: `turnOn` and `turnOff` (ids), `reorders`, and `missing`. |
+| `missing` | The mods it has on that are not installed, each with `id`, `name`, `version` and `url`. They stay missing until the player installs them. |
+
+Switching to a preset switches on the mods it has on and switches off every other mod, Local Stats and unsupported
+mods aside. The order becomes the preset's, with mods it never knew below its own.
+
+The presets are kept in `mods\hellforge-presets.json`. Every kept version shares this file, unlike
+`hellforge-mods.json`:
+
+```json
+{
+  "format": 1,
+  "presets": [
+    { "name": "Co-op night", "mods": [ { "id": "owner.mod-id", "name": "Mod", "version": "1.0.0", "on": true, "url": "https://example.com" } ] }
+  ]
+}
+```
+
+A mod list, from `mod-list --export` or the Mods page's Export list..., lists the enabled mods, top first:
+
+```json
+{
+  "format": 1,
+  "kind": "hellforge-mod-list",
+  "about": "A HellForge mod list, top first. ...",
+  "name": "my-mods",
+  "mods": [ { "id": "owner.mod-id", "name": "Mod", "version": "1.0.0", "url": "https://example.com", "bundled": true } ]
+}
+```
+
+`url` is the manifest's link, and `bundled` marks a mod HellForge ships. Both are left out when they do not apply.
+Imported, a list comes from someone else, so HellForge keeps only valid mod ids, one-line names and `https://` links.
 
 ## Profiles and settings
 
