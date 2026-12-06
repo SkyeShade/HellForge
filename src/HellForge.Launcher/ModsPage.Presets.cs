@@ -15,6 +15,7 @@ public partial class MainWindow
     bool presetsOpen;
     string? presetShown, presetRenaming, presetDeleting; // the preset whose plan, rename box or delete question is open
     string presetsNote = "";
+    string presetName = "", presetRename = ""; // typed into the boxes, kept when the page draws again (a status line, the folder changing)
     IBrush presetsNoteColour = Light;
 
     void InitializeModPresets()
@@ -71,13 +72,16 @@ public partial class MainWindow
         var save = new Button { Content = "Save", Classes = { "ghost" }, IsEnabled = false, Margin = new(10, 0, 0, 0) };
         name.TextChanged += (_, _) =>
         {
-            var typed = (name.Text ?? "").Trim();
+            presetName = name.Text ?? "";
+            var typed = presetName.Trim();
             save.IsEnabled = !locked && typed.Length > 0;
             save.Content = ModPresets.Find(presets, typed) != null ? "Replace" : "Save";
         };
+        name.Text = presetName;
         save.Click += (_, _) => Act(() =>
         {
             var preset = ModPresets.Save(paths.ModsFolder!, name.Text ?? "", data!.Mods);
+            presetName = "";
             PresetsSay($"Saved preset {preset.Name}: {preset.On} of {preset.Mods.Count} mods on.", Green);
         });
         var saveRow = new DockPanel();
@@ -101,7 +105,7 @@ public partial class MainWindow
         var show = new Button { Content = "Switch to...", Classes = { "ghost" }, IsEnabled = !locked };
         show.Click += (_, _) => { presetShown = presetShown == preset.Name ? null : preset.Name; presetRenaming = presetDeleting = null; DrawModPresets(); };
         var rename = new Button { Content = "Rename", Classes = { "flat" }, IsEnabled = !locked };
-        rename.Click += (_, _) => { presetRenaming = preset.Name; presetShown = presetDeleting = null; DrawModPresets(); };
+        rename.Click += (_, _) => { presetRenaming = presetRename = preset.Name; presetShown = presetDeleting = null; DrawModPresets(); };
         var delete = new Button { Content = "Delete", Classes = { "flat" }, IsEnabled = !locked };
         delete.Click += (_, _) => { presetDeleting = preset.Name; presetShown = presetRenaming = null; DrawModPresets(); };
         buttons.Children.Add(show);
@@ -160,7 +164,8 @@ public partial class MainWindow
     Control PresetRename(ModPresets.Preset preset, bool locked)
     {
         var box = new StackPanel { Spacing = 6 };
-        var name = new TextBox { Text = preset.Name, MaxLength = ModPresets.MaxName, IsEnabled = !locked };
+        var name = new TextBox { Text = presetRename, MaxLength = ModPresets.MaxName, IsEnabled = !locked };
+        name.TextChanged += (_, _) => presetRename = name.Text ?? "";
         var save = new Button { Content = "Rename", Classes = { "primary" }, IsEnabled = !locked };
         var cancel = new Button { Content = "Cancel", Classes = { "ghost" } };
         save.Click += (_, _) => Act(() =>
