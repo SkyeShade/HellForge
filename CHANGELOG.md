@@ -30,6 +30,9 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **More fields players asked for in the in-game editor.** Every round and projectile page has its Caliber, which with
+  the drag sets how fast the air slows it. Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar
+  is its Small fire, and None puts it out.
 
 ### Changed
 

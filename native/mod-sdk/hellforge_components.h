@@ -542,7 +542,8 @@ HF_ASSERT_OFFSET(HfDamageInfo, status_4_strength, 72);
 typedef struct HfProjectileSettings
 {
     uint32_t type;                               /* +0x00 its projectile type (must stay) [now?] */
-    uint8_t _unknown_04[24];
+    uint8_t _unknown_04[20];
+    float caliber;                               /* +0x18 its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified) [now?] */
     uint32_t pellet_count;                       /* +0x1C projectiles per shot (unverified) [now?] */
     float velocity;                              /* +0x20 speed (m/s) (unverified) [now?] */
     float mass;                                  /* +0x24 mass (g) (unverified) [now?] */
@@ -571,6 +572,8 @@ typedef struct HfProjectileSettings
 HF_ASSERT_SIZE(HfProjectileSettings, 272);
 HF_ASSERT_OFFSET(HfProjectileSettings, type, 0);
 #define HF_TYPE_ProjectileSettings_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfProjectileSettings, caliber, 24);
+#define HF_TYPE_ProjectileSettings_caliber HF_TYPE_F32
 HF_ASSERT_OFFSET(HfProjectileSettings, pellet_count, 28);
 #define HF_TYPE_ProjectileSettings_pellet_count HF_TYPE_U32
 HF_ASSERT_OFFSET(HfProjectileSettings, velocity, 32);
@@ -744,7 +747,9 @@ typedef struct HfExplosionSettings
     float shockwave_radius;                      /* +0x18 Explosion shockwave radius (meters) (unverified) [now?] */
     uint8_t _unknown_1C[52];
     uint32_t shrapnel_count;                     /* +0x50 Shrapnel / bomblet count (projectiles) (unverified) [now?] */
-    uint8_t _unknown_54[68];
+    uint8_t _unknown_54[12];
+    uint32_t fire_template;                      /* +0x60 the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) [now?] */
+    uint8_t _unknown_64[52];
 } HfExplosionSettings;
 HF_ASSERT_SIZE(HfExplosionSettings, 152);
 HF_ASSERT_OFFSET(HfExplosionSettings, damage, 4);
@@ -757,6 +762,8 @@ HF_ASSERT_OFFSET(HfExplosionSettings, shockwave_radius, 24);
 #define HF_TYPE_ExplosionSettings_shockwave_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfExplosionSettings, shrapnel_count, 80);
 #define HF_TYPE_ExplosionSettings_shrapnel_count HF_TYPE_U32
+HF_ASSERT_OFFSET(HfExplosionSettings, fire_template, 96);
+#define HF_TYPE_ExplosionSettings_fire_template HF_TYPE_U32
 
 /* ArcSettings (104-byte table rows, found by id): an arc type */
 #define HfArcSettings_INFO "ArcSettings", 25480438u

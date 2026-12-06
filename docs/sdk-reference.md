@@ -10685,6 +10685,7 @@ and statuses without code.
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
 | `type` | +0x00 | u32 | now? | its projectile type (must stay) |
+| `caliber` | +0x18 | f32 | now? | its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified) |
 | `pellet_count` | +0x1C | u32 | now? | projectiles per shot (unverified) |
 | `velocity` | +0x20 | f32 | now? | speed (m/s) (unverified) |
 | `mass` | +0x24 | f32 | now? | mass (g) (unverified) |
@@ -10765,6 +10766,7 @@ and statuses without code.
 | `outer_radius` | +0x14 | f32 | now? | Explosion outer radius (meters) (unverified) |
 | `shockwave_radius` | +0x18 | f32 | now? | Explosion shockwave radius (meters) (unverified) |
 | `shrapnel_count` | +0x50 | u32 | now? | Shrapnel / bomblet count (projectiles) (unverified) |
+| `fire_template` | +0x60 | u32 | now? | the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) |
 
 ### HfArcSettings
 

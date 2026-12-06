@@ -369,6 +369,14 @@ static class StatsTests
                     weapons[name].Fields.Values.Any(f => f is { Kind: "ProjectileSettings", Offset: 180, Storage: "f32" }), name + ": its round's ricochets and ricochet angle (ProjectileSettings +0xB0, +0xB4)");
             check(StatsSchema.Current.Targets["projectiles"]["280"].Fields["ricochets"] is { Offset: 176, Record: 280 } &&
                 StatsSchema.Current.Targets["projectiles"]["280"].Fields["ricochet_min_speed"].Offset == 184, "A projectile's own page has its ricochets");
+            check(weapons["AR-23 Liberator"].Fields["projectile.caliber"] is { Kind: "ProjectileSettings", Record: 276, Offset: 24, Storage: "f32", Unit: "millimeters" } &&
+                StatsSchema.Current.Targets["projectiles"]["226"].Fields["caliber"] is { Offset: 24, Record: 226 }, "Every round has its caliber (ProjectileSettings +0x18)");
+            var melta = StatsSchema.Current.Targets["throwables"]["G/40-K Melta Mine"].Fields["explosion.fire_template"];
+            check(melta is { Kind: "ExplosionSettings", Record: 368, Offset: 96, Storage: "u32" } && melta.Choices.Any(c => c.Value == 1 && c.Label.StartsWith("Small", StringComparison.Ordinal)),
+                "The Melta Mine's flame pillar is its explosion's fire template (ExplosionSettings +0x60)");
+            check(StatsSchema.Current.Targets.Values.SelectMany(t => t.Values).All(t => t.Fields.Values.Count(f => f is { Kind: "ExplosionSettings", Offset: 96 }) ==
+                t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 16 or 20 or 24 or 80 }).Select(f => f.Record).Distinct().Count()),
+                "One fire template per explosion row a page shows");
             foreach (var name in new[] { "M-105 Stalwart", "FLAM-40 Flamethrower", "TX-41 Sterilizer", "PLAS-45 Epoch", "StA-X3 W.A.S.P. Launcher", "40-K Meltagun" })
                 check(weapons[name].Fields["reload.duration"] is { Component: "WeaponReloadComponentData", Offset: 56, Storage: "f32", Note: not null }, name + ": its reload duration override");
             check(!weapons["AR-23 Liberator"].Fields.ContainsKey("reload.duration"), "A weapon whose magazines set the reload duration keeps it on the magazines");

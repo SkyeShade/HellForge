@@ -1178,6 +1178,13 @@
           "verified": true,
           "source": "native/mod-sdk/hellforge_mod.h projectile_row"
         },
+        "caliber": {
+          "offset": 24,
+          "type": "f32",
+          "meaning": "its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag",
+          "verified": false,
+          "source": "game.dll 0x13A9830 SpawnProjectile copies +0x18 into the slot record +0x3060 and multiplies its square into the drag term +0x3068; datalibrary type member caliber (7 chars)"
+        },
         "pellet_count": {
           "offset": 28,
           "type": "u32",
@@ -1605,6 +1612,13 @@
           "meaning": "Shrapnel / bomblet count (projectiles)",
           "verified": false,
           "source": "stats-schema explosion.shrapnel_count"
+        },
+        "fire_template": {
+          "offset": 96,
+          "type": "u32",
+          "meaning": "the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms)",
+          "verified": false,
+          "source": "game.dll 0x13C0D10 ProcessExplosion reads +0x60 and, when not 0, calls the fire system 0x12B06C0 at the blast; FireTemplate enum (filediver datalibrary)"
         }
       },
       "applies": "now",

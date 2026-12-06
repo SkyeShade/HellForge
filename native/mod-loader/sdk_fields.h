@@ -155,6 +155,7 @@ static const SdkField kSdkFieldsDamageInfo[] = {
 };
 static const SdkField kSdkFieldsProjectileSettings[] = {
     {"type", 0, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"caliber", 24, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"pellet_count", 28, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
     {"velocity", 32, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"mass", 36, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
@@ -215,6 +216,7 @@ static const SdkField kSdkFieldsExplosionSettings[] = {
     {"outer_radius", 20, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"shockwave_radius", 24, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"shrapnel_count", 80, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"fire_template", 96, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
 };
 static const SdkField kSdkFieldsArcSettings[] = {
     {"velocity", 4, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
@@ -1436,11 +1438,11 @@ static const SdkComponent kSdkComponents[] = {
     {"Deposit", "DepositComponentData", 25480438u, 152u, kSdkFieldsDeposit, 4, 0, 177},
     {"DifficultySettings", "DifficultySettings", 25480438u, 816u, kSdkFieldsDifficultySettings, 20, 1, -1},
     {"DamageInfo", "DamageInfo", 25480438u, 76u, kSdkFieldsDamageInfo, 15, 1, -1},
-    {"ProjectileSettings", "ProjectileSettings", 25480438u, 272u, kSdkFieldsProjectileSettings, 18, 1, -1},
+    {"ProjectileSettings", "ProjectileSettings", 25480438u, 272u, kSdkFieldsProjectileSettings, 19, 1, -1},
     {"StratagemCode", "StratagemCode", 25480438u, 4u, kSdkFieldsStratagemCode, 1, 1, -1},
     {"StratagemRearm", "StratagemRearm", 25480438u, 4u, kSdkFieldsStratagemRearm, 1, 1, -1},
     {"StratagemSettings", "StratagemDefinition", 25480438u, 400u, kSdkFieldsStratagemSettings, 28, 1, -1},
-    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 5, 1, -1},
+    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 6, 1, -1},
     {"ArcSettings", "ArcSettings", 25480438u, 104u, kSdkFieldsArcSettings, 9, 1, -1},
     {"BeamSettings", "BeamSettings", 25480438u, 112u, kSdkFieldsBeamSettings, 3, 1, -1},
     {"StatusEffectSettings", "StatusEffectSettings", 25480438u, 152u, kSdkFieldsStatusEffectSettings, 2, 1, -1},
