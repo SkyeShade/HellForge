@@ -14,7 +14,7 @@ static const struct { uint32_t rva, hash; } kMeleeVolumes[] = {
     {0x348A690u, 0xEDC7AFB8u},
     {0x348A790u, 0xCDD5DC3Eu},
     {0x348B590u, 0x9125224Au},
-    {0x348B690u, 0x982D9524u},
+    {0x348B690u, 0x24952D98u},
     {0x348C390u, 0xFC2D53D9u},
     {0x348C790u, 0xEDC7AFB8u},
     {0x348D0A0u, 0x5C1E52CAu},

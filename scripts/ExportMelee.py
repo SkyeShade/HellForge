@@ -20,7 +20,7 @@ NAMES = {'melee.volume_x': 'Hit volume X', 'melee.volume_y': 'Hit volume Y', 'me
 # A bayonet attachment's delta sets the weapon's MeleeAttack +0 (OverrideMeleeAbility) to ability 86 (Bayonet) or 87
 # (Trenchgun Bayonet). The ability dispatch (game.dll 0x115C784) sends both to handlers (0x10A1940, 0x10A1AC0) that start
 # this hit volume, which deals damage row 556. HD2Runtime's melee research stops at ability 84.
-BAYONET = {'rva': 0x348B690, 'hash': 0x982D9524, 'damage': 556, 'template': 'AR-23 Liberator'}
+BAYONET = {'rva': 0x348B690, 'hash': 0x24952D98, 'damage': 556, 'template': 'AR-23 Liberator'}
 
 
 def main(runtime, out, header):
