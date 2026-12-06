@@ -41,6 +41,8 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     // The planet modifiers (backend --planet-modifiers; docs/planet-modifiers.md), served with whichever war; multiplayer
     // puts a host's in while this machine is joined to it.
     public PlanetOverrides? Planets { get; init; }
+    // The player's mission rewards (backend --mission-rewards).
+    public MissionRewardSource? MissionRewards { get; init; }
     // Pickups paid here go to the other players' backends, and theirs come in, through multiplayer (PickupShare).
     public PickupRelay? Pickups { get; init; }
     // The lobby browser's API (null: the routes answer that there is none); its multiplayer services are attached later.
@@ -158,7 +160,7 @@ public static partial class LocalBackend
         if (settings.StartupFixtures) profile ??= ProfileStore.Open(null);
         var missions = profile != null ? new MissionService(profile, settings.Pickups)
         {
-            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar
+            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar, RewardSettings = settings.MissionRewards
         } : null;
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();

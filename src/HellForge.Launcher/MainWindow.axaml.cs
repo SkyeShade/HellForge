@@ -46,7 +46,7 @@ public partial class MainWindow : Window
     readonly List<ProgressBar> connectors = []; /* each step's track, to the next step: its progress */
     readonly List<ProfileTemplate> templates;
     List<LocalProfile> profiles = [];
-    bool loadingProfiles, updatingStrangersUi;
+    bool loadingProfiles, updatingStrangersUi, updatingRewardsUi;
     SelectableTextBlock? runPathText, profilePathText;
     TaskCompletionSource<bool>? confirm;
     string? runDirectory;
@@ -132,6 +132,7 @@ public partial class MainWindow : Window
         // follows it.
         InitializeSandboxSettings();
         InitializeStrangers();
+        InitializeMissionRewards();
         InitializeLiveChanges();
         var war = ProfileStore.LoadWar(paths);
         WarHellForgeRadio.IsChecked = war == ProfileStore.WarHellForge;
@@ -914,7 +915,7 @@ public partial class MainWindow : Window
         if (running && NewProfileForm.IsVisible) ShowNewProfileForm(false);
         if (!running) SetLiveBackend(null);
         SetModsLocked(running);
-        SetWeaponLevelsLocked(running);
+        SetWeaponLevelsLocked(running); SetMissionRewardsLocked(running);
         UpdateSettingsImport();
         UpdateLanguages();
     }

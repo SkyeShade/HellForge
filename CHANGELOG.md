@@ -12,6 +12,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mission rewards you can set. (#596)** Settings has a new Mission Rewards section, under Multiplayer, with the medals, mission
+  XP and requisition a won mission pays on each difficulty, D1 to D11. The boxes start at HellForge's own values, so
+  nothing changes until you edit one. A change applies to your next mission, and the section is locked while a session
+  runs. Two buttons set every value at once: Default Progression, and Accelerated Progression, which roughly doubles
+  medals and XP. Each completed objective still adds 50 XP. (#596)
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
