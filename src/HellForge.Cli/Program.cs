@@ -66,6 +66,9 @@ try
             mod-switch [--install <folder>] (--id <mod id> | --ids <id,id,...>) --on yes | no
             mod-order [--install <folder>] --ids <id,id,... top first>
             mod-pack [--install <folder>] --id <pack id> (--option <name> [--on yes | no] [--variant <name>] | --all yes | no)
+            mod-presets [--install <folder>]
+            mod-preset [--install <folder>] --name <preset> (--save yes | --apply yes | --rename <new name> | --delete yes)
+            mod-list [--install <folder>] (--export <file> [--name <list name>] | --import <file> [--name <preset>])
             settings [--install <folder>] [--profile <name>] [--war hellforge | live | frozen | open | custom] [--war-server <url> | default] [--local-playfab yes | no]
                      [--multiplayer yes | no] [--engine-log yes | no] [--crash-dump yes | no] [--sandbox yes | no]
                      [--steam-udp yes | no] [--strangers yes | no | default] [--live-changes yes | no] [--forge-credits <0-100> | default] [--game-options <options>]
@@ -205,6 +208,9 @@ try
         "mod-switch" => ["--install", "--id", "--ids", "--on"],
         "mod-order" => ["--install", "--ids"],
         "mod-pack" => ["--install", "--id", "--option", "--on", "--variant", "--all"],
+        "mod-presets" => ["--install"],
+        "mod-preset" => ["--install", "--name", "--save", "--apply", "--rename", "--delete"],
+        "mod-list" => ["--install", "--export", "--import", "--name"],
         "settings" => ["--install", "--profile", "--war", "--war-server", "--local-playfab", "--multiplayer", "--engine-log", "--crash-dump", "--sandbox", "--steam-udp", "--strangers", "--live-changes", "--forge-credits", "--game-options", "--deal-subfactions", "--deal-seaf", "--war-seed", "--share-mods", "--list-public", "--show-edited-stats", "--host-stats"],
         "mod-sync" => ["--install", "--untrust", "--hash", "--block", "--unblock", "--delete-downloaded"],
         "mod-sync-offer" => ["--install", "--run", "--answer", "--version", "--mod"],
@@ -314,6 +320,15 @@ try
             break;
         case "mod-pack":
             result = Launch.ModPack(options, Required("--id"));
+            break;
+        case "mod-presets":
+            result = Launch.ModPresetsList(options);
+            break;
+        case "mod-preset":
+            result = Launch.ModPreset(options, Required("--name"));
+            break;
+        case "mod-list":
+            result = Launch.ModListCommand(options);
             break;
         case "mod-sync":
             result = Launch.ModSync(options);

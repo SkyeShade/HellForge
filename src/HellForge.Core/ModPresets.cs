@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -197,7 +198,9 @@ public static class ModPresets
     internal static void WriteAtomically(string path, JsonObject root)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(path + ".tmp", root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        // a friend reads a mod list: apostrophes and accented names as they are, not as \u escapes
+        var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        File.WriteAllText(path + ".tmp", text + "\n");
         File.Move(path + ".tmp", path, overwrite: true);
     }
 }
