@@ -15,9 +15,9 @@ there) and `mappings/` (functions, globals, fields and content); do not edit it 
 
 ## Contents
 
-- [API](#api): [SDK 1](#sdk-1), [SDK 2](#sdk-2), [SDK 3](#sdk-3), [SDK 4](#sdk-4), [SDK 5](#sdk-5), [SDK 6](#sdk-6), [SDK 7](#sdk-7), [SDK 9](#sdk-9), [SDK 10](#sdk-10), [SDK 11](#sdk-11-actions-hf_act_-check-hf-size-before-calling), [SDK 12](#sdk-12), [SDK 13](#sdk-13), [SDK 14](#sdk-14-mod-sync-hfsyncstate-check-hf-size-before-calling), [SDK 15](#sdk-15), [SDK 16](#sdk-16-the-lobby-browser-hfbrowsestate-check-hf-size-before-calling), [SDK 16](#sdk-16-game-functions-and-globals-by-name-hellforge_functionsh-hellforge_globalsh-check-hf-size), [SDK 16](#sdk-16-the-mods-status-check-hf-size-before-calling), [SDK 16](#sdk-16-the-mod-channel-co-op-docsmoddingconceptsmd-co-op), [SDK 16](#sdk-16-live-mods-see-the-top-of-this-file-check-hf-size-before-calling), [SDK 17](#sdk-17-explosions-check-hf-size-before-calling), [SDK 17](#sdk-17-beams-and-arcs-check-hf-size-before-calling), [SDK 17](#sdk-17-enemies-check-hf-size-before-calling), [SDK 17](#sdk-17-the-games-rpcs-hellforge_rpcsh-docsmoddingnetworkingmd-check-hf-size-before-calling), [SDK 18](#sdk-18-patterns-check-hf-size-before-calling), [SDK 19](#sdk-19-screens-in-the-games-own-ui-hellforge_uih-docsmoddinguimd-check-hf-size)
-- [Functions](#functions): [ConsumeDamageEvent](#consumedamageevent), [KillDispatch](#killdispatch), [ActivateStratagemBeacon](#activatestratagembeacon), [SpawnEntity](#spawnentity), [RequestExplosion](#requestexplosion), [AddHealthFraction](#addhealthfraction), [RestoreZone](#restorezone), [QueueStatusRequest](#queuestatusrequest), [SetVelocity](#setvelocity), [FireProjectile](#fireprojectile), [QueueDamage](#queuedamage), [NeedsAmmo](#needsammo), [TryStartAction](#trystartaction), [RequestEntitySpawn](#requestentityspawn), [AbilityTick](#abilitytick), [SiloMissileArmedAbility](#silomissilearmedability), [LinkedMissile](#linkedmissile), [LinkerRecord](#linkerrecord), [LinkedRack](#linkedrack), [SetMissileEngine](#setmissileengine), [LaunchMissile](#launchmissile), [SetExplosiveOwner](#setexplosiveowner), [SetGuidanceTarget](#setguidancetarget), [RackReleaseItem](#rackreleaseitem), [StartAbility](#startability), [BehaviourUpdate](#behaviourupdate), [BehaviourStage](#behaviourstage), [BehaviourEvent](#behaviourevent), [BehaviourResume](#behaviourresume), [PelicanTransportUpdate](#pelicantransportupdate), [PelicanTransportStage](#pelicantransportstage), [PelicanTransportEvent](#pelicantransportevent), [BehaviourOwnPosition](#behaviourownposition), [BehaviourOrbitStep](#behaviourorbitstep), [BehaviourMoveTo](#behaviourmoveto), [BehaviourFace](#behaviourface), [BehaviourTargetPosition](#behaviourtargetposition), [PelicanTurretIdle](#pelicanturretidle), [TurretActive](#turretactive), [TurretHasAmmo](#turrethasammo), [PelicanTurretStage](#pelicanturretstage), [BehaviourSetTarget](#behavioursettarget), [WeaponDegreesTo](#weapondegreesto), [IsValidTarget](#isvalidtarget), [FindPerceptionEntry](#findperceptionentry), [MagazineRounds](#magazinerounds), [AddMagazineRounds](#addmagazinerounds), [MagazineCapacity](#magazinecapacity), [WeaponWithinDegrees](#weaponwithindegrees), [EntityDescriptor](#entitydescriptor), [MarkReplicated](#markreplicated), [ShieldRecord](#shieldrecord), [MoveObject](#moveobject), [SpawnProjectile](#spawnprojectile), [CatalogueAddItem](#catalogueadditem), [CatalogueSort](#cataloguesort), [AddItemAmount](#additemamount), [RemoveItemAmount](#removeitemamount), [LoadEntities](#loadentities), [BuildArmoryList](#buildarmorylist), [ArmoryEntryOf](#armoryentryof), [EngineText](#enginetext), [OpenMenuPresenter](#openmenupresenter), [MenuSoundUpdate](#menusoundupdate), [RequestPackages](#requestpackages), [EntityOfNetwork](#entityofnetwork), [QueryLoadoutPreview](#queryloadoutpreview), [PushArmoryLoadout](#pusharmoryloadout), [RollCacheLoot](#rollcacheloot), [RequestWarbondPurchase](#requestwarbondpurchase), [FinishWarbondPurchase](#finishwarbondpurchase), [SpawnWarbondShowcase](#spawnwarbondshowcase), [UpdateWarbondSpent](#updatewarbondspent), [UpdateWarbondPager](#updatewarbondpager), [WarbondPagerInput](#warbondpagerinput), [SetElementText](#setelementtext), [SetElementTextAlt](#setelementtextalt), [SetElementNumber](#setelementnumber), [SetWidgetVisible](#setwidgetvisible), [SetElementColour](#setelementcolour), [SetPickerHeading](#setpickerheading), [StratagemAvailable](#stratagemavailable), [SortArray](#sortarray), [HighestDifficulty](#highestdifficulty), [FindConfigSetting](#findconfigsetting), [ShowDifficultyWidget](#showdifficultywidget), [ComputeMissionRating](#computemissionrating), [EnemyDirectorTick](#enemydirectortick), [ArenaAllocate](#arenaallocate), [GameMemset](#gamememset), [CreateGenerationBlock](#creategenerationblock), [InitLevel](#initlevel), [GenerateRouteCells](#generateroutecells), [GenerateRouteCellVoronoi](#generateroutecellvoronoi), [GenerateSubregionHeights](#generatesubregionheights), [GenerateVoronoi](#generatevoronoi), [FinalizeVoronoi](#finalizevoronoi), [ForceFlattenZones](#forceflattenzones), [SelectSubRegionCellsFromHeightGroup](#selectsubregioncellsfromheightgroup), [SampleSubregionNoise](#samplesubregionnoise), [GenerateLocationClusters](#generatelocationclusters), [SpreadLocations](#spreadlocations), [SpreadLocationsCities](#spreadlocationscities), [GenerateOutpostLocations](#generateoutpostlocations), [GenerateObjectiveLocations](#generateobjectivelocations), [AddImportantLocations](#addimportantlocations), [GenerateMissionStampList](#generatemissionstamplist), [FixUnreachableAreas](#fixunreachableareas), [CullUnitsOutsidePlayableArea](#cullunitsoutsideplayablearea), [GenerateCityRoads](#generatecityroads), [CreateCityFootprintList](#createcityfootprintlist), [FlattenCityRoads](#flattencityroads), [StampIndexSize](#stampindexsize), [StampIndexCheckLayout](#stampindexchecklayout), [HashMapInsert](#hashmapinsert), [SetupDestructionRecordMap](#setupdestructionrecordmap), [RegisterStaticDestructionRecords](#registerstaticdestructionrecords), [SelectObjectives](#selectobjectives), [LaunchMission](#launchmission), [MissionTimerWidget](#missiontimerwidget), [UpdateHudObjectives](#updatehudobjectives), [UpdateMapScreen](#updatemapscreen), [BuildMapMarkerSlots](#buildmapmarkerslots), [HudMandatoryObjectives](#hudmandatoryobjectives), [MissionHudTopBar](#missionhudtopbar), [BuildMissionResult](#buildmissionresult), [TelemetrySelectedMission](#telemetryselectedmission), [TelemetryMissionEnd](#telemetrymissionend), [RollArtilleryShell](#rollartilleryshell), [ArtilleryAim](#artilleryaim), [SolveBallisticAim](#solveballisticaim), [PredictProjectileLanding](#predictprojectilelanding), [GenerateRegionMissions](#generateregionmissions), [GenerateCampaignPlanetMissions](#generatecampaignplanetmissions), [GenerateDefencePlanetMissions](#generatedefenceplanetmissions), [DifficultyBarBuild](#difficultybarbuild), [DifficultyBarDestroy](#difficultybardestroy), [DifficultyBarChoose](#difficultybarchoose), [SetImageSprite](#setimagesprite), [SetImageSpriteOrTexture](#setimagespriteortexture), [SetElementResourceSlot](#setelementresourceslot), [SetImageWithBase](#setimagewithbase), [UiElementRect](#uielementrect), [MissionCardMinimap](#missioncardminimap), [WarTableHologramUpdate](#wartablehologramupdate), [WarTableHologramZoom](#wartablehologramzoom), [WarTableHologramHeightAt](#wartablehologramheightat), [WarTableHologramTerrainHeight](#wartablehologramterrainheight), [EngineRenderStep](#enginerenderstep), [UnitSetLocalPose](#unitsetlocalpose), [UpdateUnit](#updateunit), [UnitFromHandle](#unitfromhandle), [MainWorld](#mainworld), [UnitNodeWorldPosition](#unitnodeworldposition), [UnitActorByName](#unitactorbyname), [SetResourceOverride](#setresourceoverride), [ClearResourceOverride](#clearresourceoverride), [CanGetResource](#cangetresource), [TransportCleanup](#transportcleanup), [DestroyConnection](#destroyconnection), [SessionPeersRemoved](#sessionpeersremoved), [NetworkManagerUpdate](#networkmanagerupdate), [CollisionFilterPairs](#collisionfilterpairs), [PhysicsHandleBody](#physicshandlebody), [CreateNavmeshCut](#createnavmeshcut), [RemoveNavmeshCuts](#removenavmeshcuts), [EnableNavmeshCuts](#enablenavmeshcuts), [NavWorldSetup](#navworldsetup), [BuildNavTile](#buildnavtile), [BuildPhysicsPools](#buildphysicspools), [EngineAllocatorAllocate](#engineallocatorallocate), [DestroyNetworkTypeEntry](#destroynetworktypeentry), [FindPackage](#findpackage), [PackageHasLoaded](#packagehasloaded), [LobbyMemberData](#lobbymemberdata), [LobbySetMemberData](#lobbysetmemberdata), [RegistryAllocate](#registryallocate), [ProjectileWeaponCopy](#projectileweaponcopy), [MagazineCopy](#magazinecopy), [AttachToUnit](#attachtounit), [SetBehaviour](#setbehaviour), [UnlinkRelation](#unlinkrelation), [RemoveEntity](#removeentity), [DestroyEntity](#destroyentity), [CloseStratagemSelector](#closestratagemselector), [SetStratagemCardEnabled](#setstratagemcardenabled), [SetLobbySetting](#setlobbysetting), [SetQuickplay](#setquickplay), [ReleasePackages](#releasepackages), [BeamInfoOf](#beaminfoof), [DamageInfoOf](#damageinfoof), [ProjectileInfoOf](#projectileinfoof), [PluginUpdate](#pluginupdate), [GameUpdate](#gameupdate), [PlayLoadoutSound](#playloadoutsound), [CreditorOf](#creditorof), [PickEnemy](#pickenemy), [EntityAttribute](#entityattribute), [ApplyDamage](#applydamage), [IsDead](#isdead), [HealthRecord](#healthrecord), [RestoreHealth](#restorehealth), [HealthSettings](#healthsettings), [SetLifeState](#setlifestate), [HealthManagerUpdate](#healthmanagerupdate), [DrainCombatQueues](#draincombatqueues), [EnqueueDamageEvent](#enqueuedamageevent), [ProduceDamage](#producedamage), [InitHitInfo](#inithitinfo), [EntityToNetwork](#entitytonetwork), [HealthZoneOfNode](#healthzoneofnode), [BuildDamageValues](#builddamagevalues), [IsBoosterActive](#isboosteractive), [ApplyStatus](#applystatus), [HasStatus](#hasstatus), [RemoveStatus](#removestatus), [AddStat](#addstat), [StatsPlayerIndex](#statsplayerindex), [StatMapLookup](#statmaplookup), [BuildScore](#buildscore), [KillCreditListener](#killcreditlistener), [PassiveValue](#passivevalue), [ChangeState](#changestate), [SetPlayerAvatar](#setplayeravatar), [SetPlayerState](#setplayerstate), [TurretSettings](#turretsettings), [SensorEyeSettings](#sensoreyesettings), [ProjectileWeaponRecord](#projectileweaponrecord), [WeaponDataRecord](#weapondatarecord), [BeamWeaponRecord](#beamweaponrecord), [WeaponProjectileType](#weaponprojectiletype), [ProjectileFire](#projectilefire), [GenericFire](#genericfire), [WeaponHeatStep](#weaponheatstep), [SpendRound](#spendround), [ProjectileWeaponUpdate](#projectileweaponupdate), [BeamWeaponUpdate](#beamweaponupdate), [BeamShot](#beamshot), [ReloadMagazine](#reloadmagazine), [TurretUpdate](#turretupdate), [TurretSpeedFactor](#turretspeedfactor), [SensorEyeRanges](#sensoreyeranges), [PerceptionUpdate](#perceptionupdate), [WindUpUpdate](#windupupdate), [ApplyAttribute](#applyattribute), [UpdateCustomization](#updatecustomization), [UpdateCustomizations](#updatecustomizations), [SetArmorKit](#setarmorkit), [SetHelmetKit](#sethelmetkit), [SetCapeKit](#setcapekit), [PlayerSlot](#playerslot), [BehaviourExplosion](#behaviourexplosion), [RequestExplosionAt](#requestexplosionat), [ExplosionKick](#explosionkick), [ExplosionGather](#explosiongather), [ProcessExplosion](#processexplosion), [ProjectileKick](#projectilekick), [BehaviourStartAbility](#behaviourstartability), [CorpseSource](#corpsesource), [StatusReceivable](#statusreceivable), [FlushNetworkFields](#flushnetworkfields), [Wield](#wield), [SwitchWeapon](#switchweapon), [QueueFieldWrite](#queuefieldwrite), [BeamTypeOf](#beamtypeof), [OutOfAmmo](#outofammo), [ChargeFire](#chargefire), [EncyclopediaRecord](#encyclopediarecord), [PickerCatalogueItem](#pickercatalogueitem), [NavigationRecord](#navigationrecord), [BehaviourStageCount](#behaviourstagecount), [BehaviourEventSlot](#behavioureventslot), [BehaviourSlotEvent](#behaviourslotevent), [FillDistancesTo](#filldistancesto), [UpdateImageUv](#updateimageuv), [HiveMindDefinition](#hiveminddefinition), [UnloadDamageList](#unloaddamagelist), [CollectOperationsForDifficulty](#collectoperationsfordifficulty), [FinalizeVoronoiStructured](#finalizevoronoistructured), [ReVoronoi](#revoronoi), [PlaceRoadProps](#placeroadprops), [StampIndexInit](#stampindexinit), [StampIndexInsert](#stampindexinsert), [CreateMinimapTexture](#createminimaptexture), [UpdateMissionCardDuration](#updatemissioncardduration), [SetupPhysicsConfig](#setupphysicsconfig), [SiloRemoteLink](#siloremotelink), [LaserDesignatorUpdate](#laserdesignatorupdate), [LinkRemoteOnPickup](#linkremoteonpickup), [MissilePreDestroy](#missilepredestroy), [CompactLinkerCopies](#compactlinkercopies), [SiloRemoteCleanup](#siloremotecleanup), [PelicanTurretAim](#pelicanturretaim), [RealizePellet](#realizepellet), [NetworkApplyState](#networkapplystate), [BehaviourSpawnSetup](#behaviourspawnsetup), [BehaviourNetworkFill](#behaviournetworkfill), [LoadProjectileList](#loadprojectilelist), [UnloadProjectileList](#unloadprojectilelist), [ProjectileLookupA](#projectilelookupa), [ProjectileLookupB](#projectilelookupb), [AttachmentItemById](#attachmentitembyid), [EntityDelta](#entitydelta), [RemoveSessionPeer](#removesessionpeer), [IsSteamFriend](#issteamfriend), [ApplySpawnDeltas](#applyspawndeltas), [HiveMindOf](#hivemindof), [RegisterDestructible](#registerdestructible), [LoadDestructibleIndex](#loaddestructibleindex), [DestructibleIndexEntry](#destructibleindexentry), [PlayerNearness](#playernearness), [BuildWarbondPager](#buildwarbondpager), [RefreshWarbondBuyButton](#refreshwarbondbuybutton), [UpdateWarbondBuyButton](#updatewarbondbuybutton), [WarbondScreenData](#warbondscreendata), [BuildWarbondList](#buildwarbondlist), [UpdateWarbondPanel](#updatewarbondpanel), [DrawWarbondClaimButton](#drawwarbondclaimbutton), [UpdateWarbondPage](#updatewarbondpage), [ItemPresetKit](#itempresetkit), [ValidateBootLoadout](#validatebootloadout), [StratagemPackages](#stratagempackages), [ReleaseUnusedSharedStratagems](#releaseunusedsharedstratagems), [LoadStratagemSettings](#loadstratagemsettings), [BuildStratagemPicker](#buildstratagempicker), [MasteryPackageOf](#masterypackageof), [BuildCustomizationList](#buildcustomizationlist), [CreateWorld](#createworld), [StretchCityTemplate](#stretchcitytemplate), [LaySites](#laysites), [KeepTownEdges](#keeptownedges), [BuildingPlaced](#buildingplaced), [AreaRimHeight](#arearimheight), [FindPocketNeighbour](#findpocketneighbour), [SendMissionEndTelemetry](#sendmissionendtelemetry), [MissionResultReport](#missionresultreport), [ObjectiveSpawnSetup](#objectivespawnsetup), [RateOfFireCycle](#rateoffirecycle), [WeaponFunctionPress](#weaponfunctionpress), [ProjectileWeaponRateSeed](#projectileweaponrateseed), [ProjectileWeaponNetApply](#projectileweaponnetapply), [ProjectileWeaponSystemPass](#projectileweaponsystempass), [SetCurrentFireMode](#setcurrentfiremode), [WeaponFunctionValue](#weaponfunctionvalue), [WeaponApplyReplicatedTrigger](#weaponapplyreplicatedtrigger), [RpcFireSingleRound](#rpcfiresingleround), [RpcFireSingleRoundAdvanced](#rpcfiresingleroundadvanced), [SendFireSingleRoundAdvanced](#sendfiresingleroundadvanced), [RpcAddProjectileToManager](#rpcaddprojectiletomanager), [SetWielder](#setwielder), [ProjectileWeaponNetInit](#projectileweaponnetinit), [WeaponBuild](#weaponbuild), [ProjectileWeaponEnterOwned](#projectileweaponenterowned), [OwnsWarbond](#ownswarbond), [WarbondCurrencyToken](#warbondcurrencytoken), [HasCatalogueItem](#hascatalogueitem), [WeaponMagazineRecord](#weaponmagazinerecord), [WeaponWindUpRecord](#weaponwinduprecord), [RechargeRecord](#rechargerecord), [WeaponReloadRecord](#weaponreloadrecord), [WeaponRoundsRecord](#weaponroundsrecord), [WeaponChargeRecord](#weaponchargerecord), [EquipmentRecord](#equipmentrecord), [ThrowerRecord](#throwerrecord), [ArcWeaponRecord](#arcweaponrecord), [WeaponHeatRecord](#weaponheatrecord), [WeaponCustomizationRecord](#weaponcustomizationrecord), [WeaponMagazineTypeRecord](#weaponmagazinetyperecord), [RechargeTypeRecord](#rechargetyperecord), [WeaponReloadTypeRecord](#weaponreloadtyperecord), [WeaponRoundsTypeRecord](#weaponroundstyperecord), [EquipmentTypeRecord](#equipmenttyperecord), [ThrowerTypeRecord](#throwertyperecord), [ThrowableTypeRecord](#throwabletyperecord), [ArcWeaponTypeRecord](#arcweapontyperecord), [WeaponHeatTypeRecord](#weaponheattyperecord), [AbilityWeaponTypeRecord](#abilityweapontyperecord), [WeaponCustomizationTypeRecord](#weaponcustomizationtyperecord), [WeaponUpdate](#weaponupdate), [WeaponDataUpdate](#weapondataupdate), [WeaponHeatUpdate](#weaponheatupdate), [WeaponHeatInstanceStep](#weaponheatinstancestep), [WeaponChargeUpdate](#weaponchargeupdate), [ChargeRelease](#chargerelease), [ChargeOvercharge](#chargeovercharge), [ChargeMultiplier](#chargemultiplier), [EquipmentUpdate](#equipmentupdate), [ThrowerUpdate](#throwerupdate), [ThrowableUpdate](#throwableupdate), [ArcWeaponUpdate](#arcweaponupdate), [AbilityWeaponUpdate](#abilityweaponupdate), [WeaponCustomizationUpdate](#weaponcustomizationupdate), [StartReload](#startreload), [CanReload](#canreload), [ReloadStateHas](#reloadstatehas), [WeaponReloadBusy](#weaponreloadbusy), [OwnSpareAmmo](#ownspareammo), [WeaponRefill](#weaponrefill), [MagazineRefill](#magazinerefill), [RoundsRefill](#roundsrefill), [HeatsinkRefill](#heatsinkrefill), [AbilityWeaponModeSettings](#abilityweaponmodesettings), [AbilityWeaponFire](#abilityweaponfire), [MeleeHitVolumeStart](#meleehitvolumestart), [UnitSettings](#unitsettings), [VehicleSettings](#vehiclesettings), [HellpodPayloadSettings](#hellpodpayloadsettings), [AvatarSettings](#avatarsettings), [JumppackSettings](#jumppacksettings), [DisplacementSettings](#displacementsettings), [OrbitalAbilitySettings](#orbitalabilitysettings), [RotationSettings](#rotationsettings), [EagleSettings](#eaglesettings), [VehicleUpdate](#vehicleupdate), [SquadTransportUpdate](#squadtransportupdate), [HellpodPayloadUpdate](#hellpodpayloadupdate), [AiSpawnerUpdate](#aispawnerupdate), [BugholeUpdate](#bugholeupdate), [VehicleMotionUpdate](#vehiclemotionupdate), [AvatarUpdate](#avatarupdate), [DisplacementUpdate](#displacementupdate), [OrbitalAbilityUpdate](#orbitalabilityupdate), [EagleUpdate](#eagleupdate), [EncounterUpdate](#encounterupdate), [GuardForceUpdate](#guardforceupdate), [EagleStage](#eaglestage), [EagleTrackAim](#eagletrackaim), [EagleStrike](#eaglestrike), [EagleFlight](#eagleflight), [JumppackTimers](#jumppacktimers), [JumppackFlight](#jumppackflight), [SetJumppackActive](#setjumppackactive), [JumppackTakeOff](#jumppacktakeoff), [PickPatrolComposition](#pickpatrolcomposition), [SpawnSquad](#spawnsquad), [DirectorSpawnAllowed](#directorspawnallowed), [AiEnemyBudgetDespawnPass](#aienemybudgetdespawnpass), [AiEnemyBudgetDespawn](#aienemybudgetdespawn), [PatrolClock](#patrolclock), [PickReinforcementComposition](#pickreinforcementcomposition), [DispatchReinforcement](#dispatchreinforcement), [FillOutpost](#filloutpost), [UnitSetLocalPosition](#unitsetlocalposition), [UnitSetLocalRotation](#unitsetlocalrotation), [UnitSetLocalScale](#unitsetlocalscale), [UnitTeleportLocalPosition](#unitteleportlocalposition), [UnitTeleportLocalPose](#unitteleportlocalpose), [WorldSetUnitMoving](#worldsetunitmoving), [UnitDeltaPosition](#unitdeltaposition), [UnitDeltaRotation](#unitdeltarotation), [UnitDeltaPose](#unitdeltapose), [UnitTeleportLocalRotation](#unitteleportlocalrotation), [UnitTeleportLocalScale](#unitteleportlocalscale), [WorldSpawnUnit](#worldspawnunit), [WorldDestroyUnit](#worlddestroyunit), [WorldQueueUnitsDestroy](#worldqueueunitsdestroy), [WorldLinkUnitHandles](#worldlinkunithandles), [WorldLinkUnit](#worldlinkunit), [WorldUnlinkUnit](#worldunlinkunit), [WorldMendUnit](#worldmendunit), [WorldUpdate](#worldupdate), [WorldUpdateScene](#worldupdatescene), [WorldCreateLineObject](#worldcreatelineobject), [LineObjectAddLine](#lineobjectaddline), [LineObjectAddCone](#lineobjectaddcone), [LineObjectAddCircle](#lineobjectaddcircle), [LineObjectAddSphere](#lineobjectaddsphere), [LineObjectAddHalfSphere](#lineobjectaddhalfsphere), [LineObjectAddBox](#lineobjectaddbox), [LineObjectAddCapsule](#lineobjectaddcapsule), [LineObjectDispatch](#lineobjectdispatch), [MurmurHash64A](#murmurhash64a), [MaterialSetScalar](#materialsetscalar), [MaterialSetVector2](#materialsetvector2), [MaterialSetVector3](#materialsetvector3), [MaterialSetVector4](#materialsetvector4), [MaterialSetMatrix4x4](#materialsetmatrix4x4), [MaterialSetTexture](#materialsettexture), [MaterialSetResource](#materialsetresource), [MaterialSetShaderPassFlag](#materialsetshaderpassflag), [MaterialReinitializeShader](#materialreinitializeshader), [CameraWorldToScreen](#cameraworldtoscreen), [CameraScreenToWorld](#camerascreentoworld), [CameraSyncRange](#camerasyncrange), [CameraSyncFrustum](#camerasyncfrustum), [CameraSetLocal](#camerasetlocal), [CameraInsideFrustum](#camerainsidefrustum), [GuiAddPrimitive](#guiaddprimitive), [GuiRect](#guirect), [ResourceManagerGet](#resourcemanagerget), [ResourceManagerCanGet](#resourcemanagercanget), [ResourceManagerSetOverride](#resourcemanagersetoverride), [ResourceManagerClearOverride](#resourcemanagerclearoverride), [MurmurHash64ALower](#murmurhash64alower), [RendererWindowSize](#rendererwindowsize), [ReleaseWorld](#releaseworld), [CreateViewport](#createviewport), [WorldDestroyViewport](#worlddestroyviewport), [NetworkCreateGameSession](#networkcreategamesession), [NetworkShutdownGameSession](#networkshutdowngamesession), [LevelIsPointInsideVolume](#levelispointinsidevolume), [LevelRandomPointInsideVolume](#levelrandompointinsidevolume), [LevelHasVolume](#levelhasvolume), [LevelUnitIndex](#levelunitindex), [LevelSpawnAllLayers](#levelspawnalllayers), [UnitAnimationFindVariable](#unitanimationfindvariable), [UnitAnimationHasVariable](#unitanimationhasvariable), [UnitAnimationGetVariable](#unitanimationgetvariable), [UnitAnimationSetVariable](#unitanimationsetvariable), [UnitSetUnitVisibility](#unitsetunitvisibility), [UnitSetVisibilityGroup](#unitsetvisibilitygroup), [UnitCrossfadeAnimation](#unitcrossfadeanimation), [UnitCrossfadeAnimationSetTime](#unitcrossfadeanimationsettime), [UnitCopySceneGraphLocalFrom](#unitcopyscenegraphlocalfrom), [UnitSetBonesLod](#unitsetboneslod), [UnitAnimationFindConstraintTarget](#unitanimationfindconstrainttarget), [UnitAnimationSetConstraintTargetPosition](#unitanimationsetconstrainttargetposition), [LightSync](#lightsync), [LightSetEnabled](#lightsetenabled), [WorldDestroyLevel](#worlddestroylevel), [WorldDestroyPrefab](#worlddestroyprefab), [WorldPlayCameraShake](#worldplaycamerashake), [WorldStopCameraShake](#worldstopcamerashake), [WorldUpdateAnimations](#worldupdateanimations), [GuiManagerDestroyGui](#guimanagerdestroygui), [SpawnEntityAddComponents](#spawnentityaddcomponents), [SpawnEntityFinishComponents](#spawnentityfinishcomponents), [ActivateEntity](#activateentity), [DeactivateEntity](#deactivateentity), [UnitLocalPosition](#unitlocalposition), [UnitLocalRotation](#unitlocalrotation), [UnitLocalScale](#unitlocalscale), [UnitLocalPose](#unitlocalpose), [UnitWorldPose](#unitworldpose), [UnitWorldRotation](#unitworldrotation), [UnitNumMeshes](#unitnummeshes), [UnitMesh](#unitmesh), [UnitAlive](#unitalive), [UnitHasAnimationBlender](#unithasanimationblender), [UnitHasAnimationStateMachine](#unithasanimationstatemachine), [UnitAnimationRootMode](#unitanimationrootmode), [UnitAnimationBoneMode](#unitanimationbonemode), [UnitNumSceneGraphItems](#unitnumscenegraphitems), [UnitSceneGraphParent](#unitscenegraphparent), [UnitNumTerrains](#unitnumterrains), [UnitNumLodObjects](#unitnumlodobjects), [UnitNumLights](#unitnumlights), [UnitNumCameras](#unitnumcameras), [UnitHasNode](#unithasnode), [UnitNode](#unitnode), [UnitLevel](#unitlevel), [UnitId](#unitid), [UnitResourceName](#unitresourcename), [UnitDebugName](#unitdebugname)
-- [Globals](#globals): [Game](#game), [PlayerManager](#playermanager), [LocalUser](#localuser), [GameMode](#gamemode), [EntityManager](#entitymanager), [HealthManager](#healthmanager), [MotionManager](#motionmanager), [ExplosionQueue](#explosionqueue), [ProjectileSystem](#projectilesystem), [CombatQueues](#combatqueues), [ScoreManager](#scoremanager), [WielderManager](#wieldermanager), [InventoryManager](#inventorymanager), [Destructibles](#destructibles), [DestructionRecords](#destructionrecords), [DepositManager](#depositmanager), [AvatarManager](#avatarmanager), [WieldableManager](#wieldablemanager), [FactionManager](#factionmanager), [BehaviourManager](#behaviourmanager), [TagManager](#tagmanager), [Clock](#clock), [EngineApi](#engineapi), [EngineUnitApi](#engineunitapi), [WwiseApi](#wwiseapi), [AbilityManager](#abilitymanager), [WeaponLinkerManager](#weaponlinkermanager), [SeekingMissileManager](#seekingmissilemanager), [LaserDesignatorManager](#laserdesignatormanager), [GuidanceTargets](#guidancetargets), [ExplosiveManager](#explosivemanager), [EquipmentManager](#equipmentmanager), [HellpodRackManager](#hellpodrackmanager), [AttachableManager](#attachablemanager), [MountManager](#mountmanager), [DropAnchors](#dropanchors), [PerceptionManager](#perceptionmanager), [WeaponManager](#weaponmanager), [WeaponMagazines](#weaponmagazines), [WeaponTargeting](#weapontargeting), [ShieldManager](#shieldmanager), [CustomizationManager](#customizationmanager), [BombardmentManager](#bombardmentmanager), [Progression](#progression), [PlayerHistory](#playerhistory), [Profile](#profile), [MenuStates](#menustates), [MenuStack](#menustack), [Armory](#armory), [ThumbnailManager](#thumbnailmanager), [PackageSystem](#packagesystem), [GameConfig](#gameconfig), [NavigationSystem](#navigationsystem), [PhysicsPlugin](#physicsplugin), [ObjectiveManager](#objectivemanager), [HiveMindManager](#hivemindmanager), [Telemetry](#telemetry), [GuardForces](#guardforces), [UnitRegistry](#unitregistry), [EngineCore](#enginecore), [NetworkManager](#networkmanager), [NetworkConfigOwner](#networkconfigowner), [EngineEntityIndex](#engineentityindex), [NavWorlds](#navworlds), [PhysicsProperties](#physicsproperties), [CollisionFilterA](#collisionfiltera), [CollisionFilterB](#collisionfilterb), [StatusReceivers](#statusreceivers), [ComponentWorld](#componentworld), [GameModeMission](#gamemodemission), [CareerStats](#careerstats), [ProjectileWeapons](#projectileweapons), [WeaponDatas](#weapondatas), [BeamWeapons](#beamweapons), [LinkedAmmo](#linkedammo), [Corpses](#corpses), [WeaponWindUps](#weaponwindups), [Recharges](#recharges), [WeaponReloads](#weaponreloads), [WeaponRoundsManager](#weaponroundsmanager), [WeaponCharges](#weaponcharges), [Throwers](#throwers), [Throwables](#throwables), [ArcWeapons](#arcweapons), [WeaponHeats](#weaponheats), [AbilityWeapons](#abilityweapons), [MeleeWeapons](#meleeweapons), [WeaponCustomizations](#weaponcustomizations), [AiSpawnerManager](#aispawnermanager), [BugholeManager](#bugholemanager), [VehicleMotionManager](#vehiclemotionmanager), [VehicleManager](#vehiclemanager), [SquadTransportManager](#squadtransportmanager), [SquadFormationManager](#squadformationmanager), [GoreManager](#goremanager), [StratagemBlockerManager](#stratagemblockermanager), [OrbitalAbilityManager](#orbitalabilitymanager), [HellpodPayloadManager](#hellpodpayloadmanager), [UnitManager](#unitmanager), [RotationManager](#rotationmanager), [DisplacementManager](#displacementmanager), [JumppackManager](#jumppackmanager), [EagleManager](#eaglemanager), [EncounterManager](#encountermanager), [AiSquadManager](#aisquadmanager), [SensorEyeManager](#sensoreyemanager), [TurretManager](#turretmanager), [LocomotionManager](#locomotionmanager)
+- [API](#api): [SDK 1](#sdk-1), [SDK 2](#sdk-2), [SDK 3](#sdk-3), [SDK 4](#sdk-4), [SDK 5](#sdk-5), [SDK 6](#sdk-6), [SDK 7](#sdk-7), [SDK 9](#sdk-9), [SDK 10](#sdk-10), [SDK 11](#sdk-11-actions-hf_act_-check-hf-size-before-calling), [SDK 12](#sdk-12), [SDK 13](#sdk-13), [SDK 14](#sdk-14-mod-sync-hfsyncstate-check-hf-size-before-calling), [SDK 15](#sdk-15), [SDK 16](#sdk-16-the-lobby-browser-hfbrowsestate-check-hf-size-before-calling), [SDK 16](#sdk-16-game-functions-and-globals-by-name-hellforge_functionsh-hellforge_globalsh-check-hf-size), [SDK 16](#sdk-16-the-mods-status-check-hf-size-before-calling), [SDK 16](#sdk-16-the-mod-channel-co-op-docsmoddingconceptsmd-co-op), [SDK 16](#sdk-16-live-mods-see-the-top-of-this-file-check-hf-size-before-calling), [SDK 17](#sdk-17-explosions-check-hf-size-before-calling), [SDK 17](#sdk-17-beams-and-arcs-check-hf-size-before-calling), [SDK 17](#sdk-17-enemies-check-hf-size-before-calling), [SDK 17](#sdk-17-the-games-rpcs-hellforge_rpcsh-docsmoddingnetworkingmd-check-hf-size-before-calling), [SDK 18](#sdk-18-patterns-check-hf-size-before-calling), [SDK 19](#sdk-19-screens-in-the-games-own-ui-hellforge_uih-docsmoddinguimd-check-hf-size), [SDK 21](#sdk-21-boosters-check-hf-size-before-calling)
+- [Functions](#functions): [ConsumeDamageEvent](#consumedamageevent), [KillDispatch](#killdispatch), [ActivateStratagemBeacon](#activatestratagembeacon), [SpawnEntity](#spawnentity), [RequestExplosion](#requestexplosion), [AddHealthFraction](#addhealthfraction), [RestoreZone](#restorezone), [QueueStatusRequest](#queuestatusrequest), [SetVelocity](#setvelocity), [FireProjectile](#fireprojectile), [QueueDamage](#queuedamage), [NeedsAmmo](#needsammo), [TryStartAction](#trystartaction), [RequestEntitySpawn](#requestentityspawn), [AbilityTick](#abilitytick), [SiloMissileArmedAbility](#silomissilearmedability), [LinkedMissile](#linkedmissile), [LinkerRecord](#linkerrecord), [LinkedRack](#linkedrack), [SetMissileEngine](#setmissileengine), [LaunchMissile](#launchmissile), [SetExplosiveOwner](#setexplosiveowner), [SetGuidanceTarget](#setguidancetarget), [RackReleaseItem](#rackreleaseitem), [StartAbility](#startability), [BehaviourUpdate](#behaviourupdate), [BehaviourStage](#behaviourstage), [BehaviourEvent](#behaviourevent), [BehaviourResume](#behaviourresume), [PelicanTransportUpdate](#pelicantransportupdate), [PelicanTransportStage](#pelicantransportstage), [PelicanTransportEvent](#pelicantransportevent), [BehaviourOwnPosition](#behaviourownposition), [BehaviourOrbitStep](#behaviourorbitstep), [BehaviourMoveTo](#behaviourmoveto), [BehaviourFace](#behaviourface), [BehaviourTargetPosition](#behaviourtargetposition), [PelicanTurretIdle](#pelicanturretidle), [TurretActive](#turretactive), [TurretHasAmmo](#turrethasammo), [PelicanTurretStage](#pelicanturretstage), [BehaviourSetTarget](#behavioursettarget), [WeaponDegreesTo](#weapondegreesto), [IsValidTarget](#isvalidtarget), [FindPerceptionEntry](#findperceptionentry), [MagazineRounds](#magazinerounds), [AddMagazineRounds](#addmagazinerounds), [MagazineCapacity](#magazinecapacity), [WeaponWithinDegrees](#weaponwithindegrees), [EntityDescriptor](#entitydescriptor), [MarkReplicated](#markreplicated), [ShieldRecord](#shieldrecord), [MoveObject](#moveobject), [SpawnProjectile](#spawnprojectile), [CatalogueAddItem](#catalogueadditem), [CatalogueSort](#cataloguesort), [AddItemAmount](#additemamount), [RemoveItemAmount](#removeitemamount), [LoadEntities](#loadentities), [BuildArmoryList](#buildarmorylist), [ArmoryEntryOf](#armoryentryof), [EngineText](#enginetext), [OpenMenuPresenter](#openmenupresenter), [MenuSoundUpdate](#menusoundupdate), [RequestPackages](#requestpackages), [EntityOfNetwork](#entityofnetwork), [QueryLoadoutPreview](#queryloadoutpreview), [PushArmoryLoadout](#pusharmoryloadout), [RollCacheLoot](#rollcacheloot), [RequestWarbondPurchase](#requestwarbondpurchase), [FinishWarbondPurchase](#finishwarbondpurchase), [SpawnWarbondShowcase](#spawnwarbondshowcase), [UpdateWarbondSpent](#updatewarbondspent), [UpdateWarbondPager](#updatewarbondpager), [WarbondPagerInput](#warbondpagerinput), [SetElementText](#setelementtext), [SetElementTextAlt](#setelementtextalt), [SetElementNumber](#setelementnumber), [SetWidgetVisible](#setwidgetvisible), [SetElementColour](#setelementcolour), [InitElement](#initelement), [InitTextElement](#inittextelement), [AddChildElement](#addchildelement), [SetElementPosition](#setelementposition), [SetElementSize](#setelementsize), [SetElementPivot](#setelementpivot), [SetElementAnchor](#setelementanchor), [SetElementAlpha](#setelementalpha), [SetElementLayer](#setelementlayer), [MarkElementTextChanged](#markelementtextchanged), [LayoutElement](#layoutelement), [SetPickerHeading](#setpickerheading), [StratagemAvailable](#stratagemavailable), [SortArray](#sortarray), [HighestDifficulty](#highestdifficulty), [FindConfigSetting](#findconfigsetting), [ShowDifficultyWidget](#showdifficultywidget), [ComputeMissionRating](#computemissionrating), [EnemyDirectorTick](#enemydirectortick), [ArenaAllocate](#arenaallocate), [GameMemset](#gamememset), [CreateGenerationBlock](#creategenerationblock), [InitLevel](#initlevel), [GenerateRouteCells](#generateroutecells), [GenerateRouteCellVoronoi](#generateroutecellvoronoi), [GenerateSubregionHeights](#generatesubregionheights), [GenerateVoronoi](#generatevoronoi), [FinalizeVoronoi](#finalizevoronoi), [ForceFlattenZones](#forceflattenzones), [SelectSubRegionCellsFromHeightGroup](#selectsubregioncellsfromheightgroup), [SampleSubregionNoise](#samplesubregionnoise), [GenerateLocationClusters](#generatelocationclusters), [SpreadLocations](#spreadlocations), [SpreadLocationsCities](#spreadlocationscities), [GenerateOutpostLocations](#generateoutpostlocations), [GenerateObjectiveLocations](#generateobjectivelocations), [AddImportantLocations](#addimportantlocations), [GenerateMissionStampList](#generatemissionstamplist), [FixUnreachableAreas](#fixunreachableareas), [CullUnitsOutsidePlayableArea](#cullunitsoutsideplayablearea), [GenerateCityRoads](#generatecityroads), [CreateCityFootprintList](#createcityfootprintlist), [FlattenCityRoads](#flattencityroads), [StampIndexSize](#stampindexsize), [StampIndexCheckLayout](#stampindexchecklayout), [HashMapInsert](#hashmapinsert), [SetupDestructionRecordMap](#setupdestructionrecordmap), [RegisterStaticDestructionRecords](#registerstaticdestructionrecords), [SelectObjectives](#selectobjectives), [LaunchMission](#launchmission), [MissionTimerWidget](#missiontimerwidget), [UpdateHudObjectives](#updatehudobjectives), [UpdateMapScreen](#updatemapscreen), [BuildMapMarkerSlots](#buildmapmarkerslots), [HudMandatoryObjectives](#hudmandatoryobjectives), [MissionHudTopBar](#missionhudtopbar), [BuildMissionResult](#buildmissionresult), [TelemetrySelectedMission](#telemetryselectedmission), [TelemetryMissionEnd](#telemetrymissionend), [RollArtilleryShell](#rollartilleryshell), [ArtilleryAim](#artilleryaim), [SolveBallisticAim](#solveballisticaim), [PredictProjectileLanding](#predictprojectilelanding), [GenerateRegionMissions](#generateregionmissions), [GenerateCampaignPlanetMissions](#generatecampaignplanetmissions), [GenerateDefencePlanetMissions](#generatedefenceplanetmissions), [DifficultyBarBuild](#difficultybarbuild), [DifficultyBarDestroy](#difficultybardestroy), [DifficultyBarChoose](#difficultybarchoose), [SetImageSprite](#setimagesprite), [SetImageSpriteOrTexture](#setimagespriteortexture), [SetElementResourceSlot](#setelementresourceslot), [SetImageWithBase](#setimagewithbase), [UiElementRect](#uielementrect), [MissionCardMinimap](#missioncardminimap), [WarTableHologramUpdate](#wartablehologramupdate), [WarTableHologramZoom](#wartablehologramzoom), [WarTableHologramHeightAt](#wartablehologramheightat), [WarTableHologramTerrainHeight](#wartablehologramterrainheight), [EngineRenderStep](#enginerenderstep), [UnitSetLocalPose](#unitsetlocalpose), [UpdateUnit](#updateunit), [UnitFromHandle](#unitfromhandle), [MainWorld](#mainworld), [UnitNodeWorldPosition](#unitnodeworldposition), [UnitActorByName](#unitactorbyname), [SetResourceOverride](#setresourceoverride), [ClearResourceOverride](#clearresourceoverride), [CanGetResource](#cangetresource), [TransportCleanup](#transportcleanup), [DestroyConnection](#destroyconnection), [SessionPeersRemoved](#sessionpeersremoved), [NetworkManagerUpdate](#networkmanagerupdate), [CollisionFilterPairs](#collisionfilterpairs), [PhysicsHandleBody](#physicshandlebody), [CreateNavmeshCut](#createnavmeshcut), [RemoveNavmeshCuts](#removenavmeshcuts), [EnableNavmeshCuts](#enablenavmeshcuts), [NavWorldSetup](#navworldsetup), [BuildNavTile](#buildnavtile), [BuildPhysicsPools](#buildphysicspools), [EngineAllocatorAllocate](#engineallocatorallocate), [DestroyNetworkTypeEntry](#destroynetworktypeentry), [FindPackage](#findpackage), [PackageHasLoaded](#packagehasloaded), [LobbyMemberData](#lobbymemberdata), [LobbySetMemberData](#lobbysetmemberdata), [RegistryAllocate](#registryallocate), [ProjectileWeaponCopy](#projectileweaponcopy), [MagazineCopy](#magazinecopy), [AttachToUnit](#attachtounit), [SetBehaviour](#setbehaviour), [UnlinkRelation](#unlinkrelation), [RemoveEntity](#removeentity), [DestroyEntity](#destroyentity), [CloseStratagemSelector](#closestratagemselector), [SetStratagemCardEnabled](#setstratagemcardenabled), [SetLobbySetting](#setlobbysetting), [SetQuickplay](#setquickplay), [ReleasePackages](#releasepackages), [BeamInfoOf](#beaminfoof), [DamageInfoOf](#damageinfoof), [ProjectileInfoOf](#projectileinfoof), [PluginUpdate](#pluginupdate), [GameUpdate](#gameupdate), [PlayLoadoutSound](#playloadoutsound), [CreditorOf](#creditorof), [PickEnemy](#pickenemy), [EntityAttribute](#entityattribute), [ApplyDamage](#applydamage), [IsDead](#isdead), [HealthRecord](#healthrecord), [RestoreHealth](#restorehealth), [HealthSettings](#healthsettings), [SetLifeState](#setlifestate), [HealthManagerUpdate](#healthmanagerupdate), [DrainCombatQueues](#draincombatqueues), [EnqueueDamageEvent](#enqueuedamageevent), [ProduceDamage](#producedamage), [InitHitInfo](#inithitinfo), [EntityToNetwork](#entitytonetwork), [HealthZoneOfNode](#healthzoneofnode), [BuildDamageValues](#builddamagevalues), [IsBoosterActive](#isboosteractive), [ApplyStatus](#applystatus), [HasStatus](#hasstatus), [RemoveStatus](#removestatus), [AddStat](#addstat), [StatsPlayerIndex](#statsplayerindex), [StatMapLookup](#statmaplookup), [BuildScore](#buildscore), [KillCreditListener](#killcreditlistener), [PassiveValue](#passivevalue), [ChangeState](#changestate), [SetPlayerAvatar](#setplayeravatar), [SetPlayerState](#setplayerstate), [TurretSettings](#turretsettings), [SensorEyeSettings](#sensoreyesettings), [ProjectileWeaponRecord](#projectileweaponrecord), [WeaponDataRecord](#weapondatarecord), [BeamWeaponRecord](#beamweaponrecord), [WeaponProjectileType](#weaponprojectiletype), [ProjectileFire](#projectilefire), [GenericFire](#genericfire), [WeaponHeatStep](#weaponheatstep), [SpendRound](#spendround), [ProjectileWeaponUpdate](#projectileweaponupdate), [BeamWeaponUpdate](#beamweaponupdate), [BeamShot](#beamshot), [ReloadMagazine](#reloadmagazine), [TurretUpdate](#turretupdate), [TurretSpeedFactor](#turretspeedfactor), [SensorEyeRanges](#sensoreyeranges), [PerceptionUpdate](#perceptionupdate), [WindUpUpdate](#windupupdate), [ApplyAttribute](#applyattribute), [UpdateCustomization](#updatecustomization), [UpdateCustomizations](#updatecustomizations), [SetArmorKit](#setarmorkit), [SetHelmetKit](#sethelmetkit), [SetCapeKit](#setcapekit), [PlayerSlot](#playerslot), [BehaviourExplosion](#behaviourexplosion), [RequestExplosionAt](#requestexplosionat), [ExplosionKick](#explosionkick), [ExplosionGather](#explosiongather), [ProcessExplosion](#processexplosion), [ProjectileKick](#projectilekick), [BehaviourStartAbility](#behaviourstartability), [CorpseSource](#corpsesource), [StatusReceivable](#statusreceivable), [FlushNetworkFields](#flushnetworkfields), [Wield](#wield), [SwitchWeapon](#switchweapon), [QueueFieldWrite](#queuefieldwrite), [BeamTypeOf](#beamtypeof), [OutOfAmmo](#outofammo), [ChargeFire](#chargefire), [EncyclopediaRecord](#encyclopediarecord), [PickerCatalogueItem](#pickercatalogueitem), [NavigationRecord](#navigationrecord), [BehaviourStageCount](#behaviourstagecount), [BehaviourEventSlot](#behavioureventslot), [BehaviourSlotEvent](#behaviourslotevent), [FillDistancesTo](#filldistancesto), [UpdateImageUv](#updateimageuv), [HiveMindDefinition](#hiveminddefinition), [UnloadDamageList](#unloaddamagelist), [CollectOperationsForDifficulty](#collectoperationsfordifficulty), [FinalizeVoronoiStructured](#finalizevoronoistructured), [ReVoronoi](#revoronoi), [PlaceRoadProps](#placeroadprops), [StampIndexInit](#stampindexinit), [StampIndexInsert](#stampindexinsert), [CreateMinimapTexture](#createminimaptexture), [UpdateMissionCardDuration](#updatemissioncardduration), [SetupPhysicsConfig](#setupphysicsconfig), [SiloRemoteLink](#siloremotelink), [LaserDesignatorUpdate](#laserdesignatorupdate), [LinkRemoteOnPickup](#linkremoteonpickup), [MissilePreDestroy](#missilepredestroy), [CompactLinkerCopies](#compactlinkercopies), [SiloRemoteCleanup](#siloremotecleanup), [PelicanTurretAim](#pelicanturretaim), [RealizePellet](#realizepellet), [NetworkApplyState](#networkapplystate), [BehaviourSpawnSetup](#behaviourspawnsetup), [BehaviourNetworkFill](#behaviournetworkfill), [LoadProjectileList](#loadprojectilelist), [UnloadProjectileList](#unloadprojectilelist), [ProjectileLookupA](#projectilelookupa), [ProjectileLookupB](#projectilelookupb), [AttachmentItemById](#attachmentitembyid), [EntityDelta](#entitydelta), [RemoveSessionPeer](#removesessionpeer), [IsSteamFriend](#issteamfriend), [ApplySpawnDeltas](#applyspawndeltas), [HiveMindOf](#hivemindof), [RegisterDestructible](#registerdestructible), [LoadDestructibleIndex](#loaddestructibleindex), [DestructibleIndexEntry](#destructibleindexentry), [PlayerNearness](#playernearness), [BuildWarbondPager](#buildwarbondpager), [RefreshWarbondBuyButton](#refreshwarbondbuybutton), [UpdateWarbondBuyButton](#updatewarbondbuybutton), [WarbondScreenData](#warbondscreendata), [BuildWarbondList](#buildwarbondlist), [UpdateWarbondPanel](#updatewarbondpanel), [DrawWarbondClaimButton](#drawwarbondclaimbutton), [UpdateWarbondPage](#updatewarbondpage), [ItemPresetKit](#itempresetkit), [ValidateBootLoadout](#validatebootloadout), [StratagemPackages](#stratagempackages), [ReleaseUnusedSharedStratagems](#releaseunusedsharedstratagems), [LoadStratagemSettings](#loadstratagemsettings), [BuildStratagemPicker](#buildstratagempicker), [MasteryPackageOf](#masterypackageof), [BuildCustomizationList](#buildcustomizationlist), [CreateWorld](#createworld), [StretchCityTemplate](#stretchcitytemplate), [LaySites](#laysites), [KeepTownEdges](#keeptownedges), [BuildingPlaced](#buildingplaced), [AreaRimHeight](#arearimheight), [FindPocketNeighbour](#findpocketneighbour), [SendMissionEndTelemetry](#sendmissionendtelemetry), [MissionResultReport](#missionresultreport), [ObjectiveSpawnSetup](#objectivespawnsetup), [RateOfFireCycle](#rateoffirecycle), [WeaponFunctionPress](#weaponfunctionpress), [ProjectileWeaponRateSeed](#projectileweaponrateseed), [ProjectileWeaponNetApply](#projectileweaponnetapply), [ProjectileWeaponSystemPass](#projectileweaponsystempass), [SetCurrentFireMode](#setcurrentfiremode), [WeaponFunctionValue](#weaponfunctionvalue), [WeaponApplyReplicatedTrigger](#weaponapplyreplicatedtrigger), [RpcFireSingleRound](#rpcfiresingleround), [RpcFireSingleRoundAdvanced](#rpcfiresingleroundadvanced), [SendFireSingleRoundAdvanced](#sendfiresingleroundadvanced), [RpcAddProjectileToManager](#rpcaddprojectiletomanager), [SetWielder](#setwielder), [ProjectileWeaponNetInit](#projectileweaponnetinit), [WeaponBuild](#weaponbuild), [ProjectileWeaponEnterOwned](#projectileweaponenterowned), [OwnsWarbond](#ownswarbond), [WarbondCurrencyToken](#warbondcurrencytoken), [HasCatalogueItem](#hascatalogueitem), [WeaponMagazineRecord](#weaponmagazinerecord), [WeaponWindUpRecord](#weaponwinduprecord), [RechargeRecord](#rechargerecord), [WeaponReloadRecord](#weaponreloadrecord), [WeaponRoundsRecord](#weaponroundsrecord), [WeaponChargeRecord](#weaponchargerecord), [EquipmentRecord](#equipmentrecord), [ThrowerRecord](#throwerrecord), [ArcWeaponRecord](#arcweaponrecord), [WeaponHeatRecord](#weaponheatrecord), [WeaponCustomizationRecord](#weaponcustomizationrecord), [WeaponMagazineTypeRecord](#weaponmagazinetyperecord), [RechargeTypeRecord](#rechargetyperecord), [WeaponReloadTypeRecord](#weaponreloadtyperecord), [WeaponRoundsTypeRecord](#weaponroundstyperecord), [EquipmentTypeRecord](#equipmenttyperecord), [ThrowerTypeRecord](#throwertyperecord), [ThrowableTypeRecord](#throwabletyperecord), [ArcWeaponTypeRecord](#arcweapontyperecord), [WeaponHeatTypeRecord](#weaponheattyperecord), [AbilityWeaponTypeRecord](#abilityweapontyperecord), [WeaponCustomizationTypeRecord](#weaponcustomizationtyperecord), [WeaponUpdate](#weaponupdate), [WeaponDataUpdate](#weapondataupdate), [WeaponHeatUpdate](#weaponheatupdate), [WeaponHeatInstanceStep](#weaponheatinstancestep), [WeaponChargeUpdate](#weaponchargeupdate), [ChargeRelease](#chargerelease), [ChargeOvercharge](#chargeovercharge), [ChargeMultiplier](#chargemultiplier), [EquipmentUpdate](#equipmentupdate), [ThrowerUpdate](#throwerupdate), [ThrowableUpdate](#throwableupdate), [ArcWeaponUpdate](#arcweaponupdate), [AbilityWeaponUpdate](#abilityweaponupdate), [WeaponCustomizationUpdate](#weaponcustomizationupdate), [StartReload](#startreload), [CanReload](#canreload), [ReloadStateHas](#reloadstatehas), [WeaponReloadBusy](#weaponreloadbusy), [OwnSpareAmmo](#ownspareammo), [WeaponRefill](#weaponrefill), [MagazineRefill](#magazinerefill), [RoundsRefill](#roundsrefill), [HeatsinkRefill](#heatsinkrefill), [AbilityWeaponModeSettings](#abilityweaponmodesettings), [AbilityWeaponFire](#abilityweaponfire), [MeleeHitVolumeStart](#meleehitvolumestart), [UnitSettings](#unitsettings), [VehicleSettings](#vehiclesettings), [HellpodPayloadSettings](#hellpodpayloadsettings), [AvatarSettings](#avatarsettings), [JumppackSettings](#jumppacksettings), [DisplacementSettings](#displacementsettings), [OrbitalAbilitySettings](#orbitalabilitysettings), [RotationSettings](#rotationsettings), [EagleSettings](#eaglesettings), [VehicleUpdate](#vehicleupdate), [SquadTransportUpdate](#squadtransportupdate), [HellpodPayloadUpdate](#hellpodpayloadupdate), [AiSpawnerUpdate](#aispawnerupdate), [BugholeUpdate](#bugholeupdate), [VehicleMotionUpdate](#vehiclemotionupdate), [AvatarUpdate](#avatarupdate), [DisplacementUpdate](#displacementupdate), [OrbitalAbilityUpdate](#orbitalabilityupdate), [EagleUpdate](#eagleupdate), [EncounterUpdate](#encounterupdate), [GuardForceUpdate](#guardforceupdate), [EagleStage](#eaglestage), [EagleTrackAim](#eagletrackaim), [EagleStrike](#eaglestrike), [EagleFlight](#eagleflight), [JumppackTimers](#jumppacktimers), [JumppackFlight](#jumppackflight), [SetJumppackActive](#setjumppackactive), [JumppackTakeOff](#jumppacktakeoff), [PickPatrolComposition](#pickpatrolcomposition), [SpawnSquad](#spawnsquad), [DirectorSpawnAllowed](#directorspawnallowed), [AiEnemyBudgetDespawnPass](#aienemybudgetdespawnpass), [AiEnemyBudgetDespawn](#aienemybudgetdespawn), [PatrolClock](#patrolclock), [PickReinforcementComposition](#pickreinforcementcomposition), [DispatchReinforcement](#dispatchreinforcement), [FillOutpost](#filloutpost), [UnitSetLocalPosition](#unitsetlocalposition), [UnitSetLocalRotation](#unitsetlocalrotation), [UnitSetLocalScale](#unitsetlocalscale), [UnitTeleportLocalPosition](#unitteleportlocalposition), [UnitTeleportLocalPose](#unitteleportlocalpose), [WorldSetUnitMoving](#worldsetunitmoving), [UnitDeltaPosition](#unitdeltaposition), [UnitDeltaRotation](#unitdeltarotation), [UnitDeltaPose](#unitdeltapose), [UnitTeleportLocalRotation](#unitteleportlocalrotation), [UnitTeleportLocalScale](#unitteleportlocalscale), [WorldSpawnUnit](#worldspawnunit), [WorldDestroyUnit](#worlddestroyunit), [WorldQueueUnitsDestroy](#worldqueueunitsdestroy), [WorldLinkUnitHandles](#worldlinkunithandles), [WorldLinkUnit](#worldlinkunit), [WorldUnlinkUnit](#worldunlinkunit), [WorldMendUnit](#worldmendunit), [WorldUpdate](#worldupdate), [WorldUpdateScene](#worldupdatescene), [WorldCreateLineObject](#worldcreatelineobject), [LineObjectAddLine](#lineobjectaddline), [LineObjectAddCone](#lineobjectaddcone), [LineObjectAddCircle](#lineobjectaddcircle), [LineObjectAddSphere](#lineobjectaddsphere), [LineObjectAddHalfSphere](#lineobjectaddhalfsphere), [LineObjectAddBox](#lineobjectaddbox), [LineObjectAddCapsule](#lineobjectaddcapsule), [LineObjectDispatch](#lineobjectdispatch), [MurmurHash64A](#murmurhash64a), [MaterialSetScalar](#materialsetscalar), [MaterialSetVector2](#materialsetvector2), [MaterialSetVector3](#materialsetvector3), [MaterialSetVector4](#materialsetvector4), [MaterialSetMatrix4x4](#materialsetmatrix4x4), [MaterialSetTexture](#materialsettexture), [MaterialSetResource](#materialsetresource), [MaterialSetShaderPassFlag](#materialsetshaderpassflag), [MaterialReinitializeShader](#materialreinitializeshader), [CameraWorldToScreen](#cameraworldtoscreen), [CameraScreenToWorld](#camerascreentoworld), [CameraSyncRange](#camerasyncrange), [CameraSyncFrustum](#camerasyncfrustum), [CameraSetLocal](#camerasetlocal), [CameraInsideFrustum](#camerainsidefrustum), [GuiAddPrimitive](#guiaddprimitive), [GuiRect](#guirect), [ResourceManagerGet](#resourcemanagerget), [ResourceManagerCanGet](#resourcemanagercanget), [ResourceManagerSetOverride](#resourcemanagersetoverride), [ResourceManagerClearOverride](#resourcemanagerclearoverride), [MurmurHash64ALower](#murmurhash64alower), [RendererWindowSize](#rendererwindowsize), [ReleaseWorld](#releaseworld), [CreateViewport](#createviewport), [WorldDestroyViewport](#worlddestroyviewport), [NetworkCreateGameSession](#networkcreategamesession), [NetworkShutdownGameSession](#networkshutdowngamesession), [LevelIsPointInsideVolume](#levelispointinsidevolume), [LevelRandomPointInsideVolume](#levelrandompointinsidevolume), [LevelHasVolume](#levelhasvolume), [LevelUnitIndex](#levelunitindex), [LevelSpawnAllLayers](#levelspawnalllayers), [UnitAnimationFindVariable](#unitanimationfindvariable), [UnitAnimationHasVariable](#unitanimationhasvariable), [UnitAnimationGetVariable](#unitanimationgetvariable), [UnitAnimationSetVariable](#unitanimationsetvariable), [UnitSetUnitVisibility](#unitsetunitvisibility), [UnitSetVisibilityGroup](#unitsetvisibilitygroup), [UnitCrossfadeAnimation](#unitcrossfadeanimation), [UnitCrossfadeAnimationSetTime](#unitcrossfadeanimationsettime), [UnitCopySceneGraphLocalFrom](#unitcopyscenegraphlocalfrom), [UnitSetBonesLod](#unitsetboneslod), [UnitAnimationFindConstraintTarget](#unitanimationfindconstrainttarget), [UnitAnimationSetConstraintTargetPosition](#unitanimationsetconstrainttargetposition), [LightSync](#lightsync), [LightSetEnabled](#lightsetenabled), [WorldDestroyLevel](#worlddestroylevel), [WorldDestroyPrefab](#worlddestroyprefab), [WorldPlayCameraShake](#worldplaycamerashake), [WorldStopCameraShake](#worldstopcamerashake), [WorldUpdateAnimations](#worldupdateanimations), [GuiManagerDestroyGui](#guimanagerdestroygui), [SpawnEntityAddComponents](#spawnentityaddcomponents), [SpawnEntityFinishComponents](#spawnentityfinishcomponents), [ActivateEntity](#activateentity), [DeactivateEntity](#deactivateentity), [UnitLocalPosition](#unitlocalposition), [UnitLocalRotation](#unitlocalrotation), [UnitLocalScale](#unitlocalscale), [UnitLocalPose](#unitlocalpose), [UnitWorldPose](#unitworldpose), [UnitWorldRotation](#unitworldrotation), [UnitNumMeshes](#unitnummeshes), [UnitMesh](#unitmesh), [UnitAlive](#unitalive), [UnitHasAnimationBlender](#unithasanimationblender), [UnitHasAnimationStateMachine](#unithasanimationstatemachine), [UnitAnimationRootMode](#unitanimationrootmode), [UnitAnimationBoneMode](#unitanimationbonemode), [TriggerAnimationEvent](#triggeranimationevent), [SetAnimationVariable](#setanimationvariable), [UnitAnimationHasEvent](#unitanimationhasevent), [UnitAnimationEvent](#unitanimationevent), [UnitAnimationEventQueued](#unitanimationeventqueued), [UnitAnimationSetStates](#unitanimationsetstates), [UnitAnimationSetVariableQueued](#unitanimationsetvariablequeued), [UnitAnimationGetStates](#unitanimationgetstates), [UnitAnimationEventArgs](#unitanimationeventargs), [TriggerUnitAnimationEventArgs](#triggerunitanimationeventargs), [TriggerAnimationEventSpeed](#triggeranimationeventspeed), [TriggerAnimationEventPercent](#triggeranimationeventpercent), [AbilityAnimationEvent](#abilityanimationevent), [UnitNumSceneGraphItems](#unitnumscenegraphitems), [UnitSceneGraphParent](#unitscenegraphparent), [UnitNumTerrains](#unitnumterrains), [UnitNumLodObjects](#unitnumlodobjects), [UnitNumLights](#unitnumlights), [UnitNumCameras](#unitnumcameras), [UnitHasNode](#unithasnode), [UnitNode](#unitnode), [UnitLevel](#unitlevel), [UnitId](#unitid), [UnitResourceName](#unitresourcename), [UnitDebugName](#unitdebugname)
+- [Globals](#globals): [Game](#game), [PlayerManager](#playermanager), [LocalUser](#localuser), [GameMode](#gamemode), [EntityManager](#entitymanager), [HealthManager](#healthmanager), [MotionManager](#motionmanager), [ExplosionQueue](#explosionqueue), [ProjectileSystem](#projectilesystem), [CombatQueues](#combatqueues), [ScoreManager](#scoremanager), [WielderManager](#wieldermanager), [InventoryManager](#inventorymanager), [Destructibles](#destructibles), [DestructionRecords](#destructionrecords), [DepositManager](#depositmanager), [AvatarManager](#avatarmanager), [WieldableManager](#wieldablemanager), [FactionManager](#factionmanager), [BehaviourManager](#behaviourmanager), [AnimationManager](#animationmanager), [TagManager](#tagmanager), [Clock](#clock), [EngineApi](#engineapi), [EngineUnitApi](#engineunitapi), [WwiseApi](#wwiseapi), [AbilityManager](#abilitymanager), [WeaponLinkerManager](#weaponlinkermanager), [SeekingMissileManager](#seekingmissilemanager), [LaserDesignatorManager](#laserdesignatormanager), [GuidanceTargets](#guidancetargets), [ExplosiveManager](#explosivemanager), [EquipmentManager](#equipmentmanager), [HellpodRackManager](#hellpodrackmanager), [AttachableManager](#attachablemanager), [MountManager](#mountmanager), [DropAnchors](#dropanchors), [PerceptionManager](#perceptionmanager), [WeaponManager](#weaponmanager), [WeaponMagazines](#weaponmagazines), [WeaponTargeting](#weapontargeting), [ShieldManager](#shieldmanager), [CustomizationManager](#customizationmanager), [BombardmentManager](#bombardmentmanager), [Progression](#progression), [PlayerHistory](#playerhistory), [Profile](#profile), [MenuStates](#menustates), [MenuStack](#menustack), [Armory](#armory), [ThumbnailManager](#thumbnailmanager), [PackageSystem](#packagesystem), [GameConfig](#gameconfig), [NavigationSystem](#navigationsystem), [PhysicsPlugin](#physicsplugin), [ObjectiveManager](#objectivemanager), [HiveMindManager](#hivemindmanager), [Telemetry](#telemetry), [GuardForces](#guardforces), [UnitRegistry](#unitregistry), [EngineCore](#enginecore), [NetworkManager](#networkmanager), [NetworkConfigOwner](#networkconfigowner), [EngineEntityIndex](#engineentityindex), [NavWorlds](#navworlds), [PhysicsProperties](#physicsproperties), [CollisionFilterA](#collisionfiltera), [CollisionFilterB](#collisionfilterb), [StatusReceivers](#statusreceivers), [ComponentWorld](#componentworld), [GameModeMission](#gamemodemission), [CareerStats](#careerstats), [ProjectileWeapons](#projectileweapons), [WeaponDatas](#weapondatas), [BeamWeapons](#beamweapons), [LinkedAmmo](#linkedammo), [Corpses](#corpses), [WeaponWindUps](#weaponwindups), [Recharges](#recharges), [WeaponReloads](#weaponreloads), [WeaponRoundsManager](#weaponroundsmanager), [WeaponCharges](#weaponcharges), [Throwers](#throwers), [Throwables](#throwables), [ArcWeapons](#arcweapons), [WeaponHeats](#weaponheats), [AbilityWeapons](#abilityweapons), [MeleeWeapons](#meleeweapons), [WeaponCustomizations](#weaponcustomizations), [AiSpawnerManager](#aispawnermanager), [BugholeManager](#bugholemanager), [VehicleMotionManager](#vehiclemotionmanager), [VehicleManager](#vehiclemanager), [SquadTransportManager](#squadtransportmanager), [SquadFormationManager](#squadformationmanager), [GoreManager](#goremanager), [StratagemBlockerManager](#stratagemblockermanager), [OrbitalAbilityManager](#orbitalabilitymanager), [HellpodPayloadManager](#hellpodpayloadmanager), [UnitManager](#unitmanager), [RotationManager](#rotationmanager), [DisplacementManager](#displacementmanager), [JumppackManager](#jumppackmanager), [EagleManager](#eaglemanager), [EncounterManager](#encountermanager), [AiSquadManager](#aisquadmanager), [SensorEyeManager](#sensoreyemanager), [TurretManager](#turretmanager), [LocomotionManager](#locomotionmanager)
 - [Components](#components): [HfProjectileWeapon](#hfprojectileweapon), [HfWeaponData](#hfweapondata), [HfWeaponMagazine](#hfweaponmagazine), [HfTag](#hftag), [HfMount](#hfmount), [HfBehavior](#hfbehavior), [HfLoadoutPackage](#hfloadoutpackage), [HfDeposit](#hfdeposit), [HfHealth](#hfhealth), [HfJumppack](#hfjumppack), [HfRecharge](#hfrecharge), [HfShield](#hfshield), [HfHellpodPayload](#hfhellpodpayload), [HfSensorEye](#hfsensoreye), [HfTurret](#hfturret), [HfWeaponWindUp](#hfweaponwindup), [HfBeamWeapon](#hfbeamweapon), [HfWeaponHeat](#hfweaponheat), [HfEagle](#hfeagle), [HfThrower](#hfthrower), [HfBombardment](#hfbombardment), [HfExplosive](#hfexplosive), [HfThrowable](#hfthrowable), [HfVehicleMotion](#hfvehiclemotion), [HfWeaponCharge](#hfweaponcharge), [HfWeaponReload](#hfweaponreload), [HfWeaponRounds](#hfweaponrounds), [HfArcWeapon](#hfarcweapon), [HfSprayWeapon](#hfsprayweapon), [HfHiveMind](#hfhivemind), [HfOrbitalAbility](#hforbitalability), [HfRotation](#hfrotation), [HfDisplacement](#hfdisplacement), [HfSeekingMissile](#hfseekingmissile), [HfLoadoutEntry](#hfloadoutentry), [HfHellpodRack](#hfhellpodrack), [HfAvatar](#hfavatar), [HfInventory](#hfinventory), [HfMeleeWeapon](#hfmeleeweapon), [HfAbilityWeapon](#hfabilityweapon), [HfUnit](#hfunit), [HfSquadTransportFormation](#hfsquadtransportformation), [HfSquadTransport](#hfsquadtransport), [HfGore](#hfgore), [HfAiSpawner](#hfaispawner), [HfStratagemBlocker](#hfstratagemblocker), [HfBughole](#hfbughole), [HfEquipment](#hfequipment), [HfWieldable](#hfwieldable), [HfAttachable](#hfattachable), [HfWeaponCustomization](#hfweaponcustomization), [HfAiEnemy](#hfaienemy), [HfLocomotion](#hflocomotion), [HfStatusEffectReceiver](#hfstatuseffectreceiver)
 - [Settings tables](#settings-tables): [HfDifficultySettings](#hfdifficultysettings), [HfDamageInfo](#hfdamageinfo), [HfProjectileSettings](#hfprojectilesettings), [HfStratagemCode](#hfstratagemcode), [HfStratagemRearm](#hfstratagemrearm), [HfStratagemSettings](#hfstratagemsettings), [HfExplosionSettings](#hfexplosionsettings), [HfArcSettings](#hfarcsettings), [HfBeamSettings](#hfbeamsettings), [HfStatusEffectSettings](#hfstatuseffectsettings), [HfBoosterSettings](#hfboostersettings), [HfPassiveModifier](#hfpassivemodifier), [HfPassiveStat](#hfpassivestat), [HfMeleeHitVolume](#hfmeleehitvolume), [HfEnemyRoster](#hfenemyroster), [HfEnemyRosterLevel11](#hfenemyrosterlevel11), [HfEnemyComposition](#hfenemycomposition), [HfDemolitionTemplate](#hfdemolitiontemplate), [HfEnemySummon](#hfenemysummon), [HfEnemyDeathExplosion](#hfenemydeathexplosion), [HfEnemyLimits](#hfenemylimits)
 - [Content](#content): [HF_ITEM_...](#hf_item_-168-hf_kind_item), [HF_PROJECTILE_...](#hf_projectile_-61-hf_kind_projectile), [HF_STRATAGEM_...](#hf_stratagem_-149-hf_kind_stratagem), [HF_BEHAVIOUR_...](#hf_behaviour_-2-hf_kind_behaviour), [HF_ENTITY_...](#hf_entity_-369-hf_kind_entity), [HF_DAMAGE_...](#hf_damage_-348-hf_kind_damage), [HF_PACKAGE_...](#hf_package_-1-hf_kind_package), [HF_TAG_...](#hf_tag_-1-hf_kind_tag), [HF_TRAIT_...](#hf_trait_-29-hf_kind_trait), [HF_CATEGORY_...](#hf_category_-5-hf_kind_category), [HF_BEAM_...](#hf_beam_-3-hf_kind_beam), [HF_BOOSTER_...](#hf_booster_-20-hf_kind_booster), [HF_EXPLOSION_...](#hf_explosion_-310-hf_kind_explosion), [HF_WEAPON_BEAM_...](#hf_weapon_beam_-1-hf_kind_weapon_beam), [HF_ARC_...](#hf_arc_-1-hf_kind_arc)
@@ -221,6 +221,11 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `ui_set`: `int (HfMod* mod, int screen, const char* element, const char* property, const char* value)`. Sets a property of a named element ("" or NULL: the screen's root) from text, as XAML would ("Text", "SUPPLY"; "Visibility", "Collapsed"; "Foreground", "#FFE900"). 0 queued, 1 refused (logged).
 - `ui_on`: `int (HfMod* mod, int screen, const char* element, HfUiCallback callback, void* user)`. Calls back when a named Button (or anything with a Command) is clicked; with element NULL, when the screen closes (ui_close, or the player's Back on a menu). 0 queued, 1 refused (logged).
 - `ui_close`: `int (HfMod* mod, int screen)`. Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged).
+
+### SDK 21: boosters (check hf->size before calling)
+
+- `add_booster`: `uint32_t (HfMod* mod, const HfBooster* booster)`. Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits.
+- `booster_active`: `int (HfMod* mod, uint32_t booster)`. 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread.
 
 ## Functions
 
@@ -1376,6 +1381,146 @@ typedef void (*HfFn_SetElementColour)(void* element, const float* rgb);
 |---|---|---|
 | `element` | `void*` | the UI element |
 | `rgb` | `const float*` | its colour (3 floats: red, green, blue) |
+
+### InitElement
+
+`game.dll+0x1446840`, call only. Sets up a new UI element of a kind with its defaults. Add it to a parent with AddChildElement. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_InitElement)(void* element, uint32_t kind);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | zeroed memory for the element, which the caller allocates and keeps (272 bytes for kind 1, 280 for kind 5) |
+| `kind` | `uint32_t` | its kind: 1 a box that holds other elements, 5 a filled rectangle, 9 text (InitTextElement passes it) |
+
+### InitTextElement
+
+`game.dll+0x143D390`, call only. Sets up a new UI text element that draws its own string (InitElement's kind 9; +0 & 0x3C0000 is 0x240000), empty. The string is UTF-8 at +0x11C, at most 804 bytes; after writing it, call MarkElementTextChanged. It is not the text-id element SetElementText takes. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_InitTextElement)(void* element);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | zeroed memory for the element, which the caller allocates and keeps (1152 bytes) |
+
+### AddChildElement
+
+`game.dll+0x144C5C0`, call only. Adds a UI element to a parent element's children, so it is drawn with the parent and placed relative to it. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_AddChildElement)(void* parent, void* child);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `parent` | `void*` | the element to add it to |
+| `child` | `void*` | the element to add: it is drawn and placed in the parent from then on |
+
+### SetElementPosition
+
+`game.dll+0x14476A0`, call only. Moves a UI element in its parent. The point its pivot names is put at this distance from the point its anchor names. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetElementPosition)(void* element, uint64_t xy);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `xy` | `uint64_t` | its position in its parent, from the anchor, in pixels: two floats packed: x in the low 32 bits, y in the high 32 |
+
+### SetElementSize
+
+`game.dll+0x1447160`, call only. Sets a UI element's size. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetElementSize)(void* element, uint64_t xy);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `xy` | `uint64_t` | its width and height in pixels: two floats packed: x in the low 32 bits, y in the high 32 |
+
+### SetElementPivot
+
+`game.dll+0x144F160`, call only. Sets which point of a UI element its position places. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetElementPivot)(void* element, uint64_t xy);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `xy` | `uint64_t` | the point of the element its position places, as a fraction of its size (0, 0 its top left; 0.5, 0.5 its centre): two floats packed: x in the low 32 bits, y in the high 32 |
+
+### SetElementAnchor
+
+`game.dll+0x144F0D0`, call only. Sets which point of its parent a UI element's position is measured from. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetElementAnchor)(void* element, uint64_t xy);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `xy` | `uint64_t` | the point of the parent its position is measured from, as a fraction of the parent's size (0, 0 its top left; 1, 1 its bottom right): two floats packed: x in the low 32 bits, y in the high 32 |
+
+### SetElementAlpha
+
+`game.dll+0x1448AD0`, call only. Sets a UI element's opacity. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetElementAlpha)(void* element, float alpha);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `alpha` | `float` | its opacity, 0 to 1 |
+
+### SetElementLayer
+
+`game.dll+0x14491F0`, call only. Sets the layer a UI element is drawn in. Returns 1 if the layer changed, 0 if it already had it. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_SetElementLayer)(void* element, uint16_t layer);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
+| `layer` | `uint16_t` | its draw layer: a higher layer is drawn over a lower one |
+
+### MarkElementTextChanged
+
+`game.dll+0x143DE70`, call only. Marks a UI text element's string as changed (InitTextElement's kind), so the game lays it out and draws it again. It does not free the element's cached layout (+0x110, u64): the game frees that first on a change of string. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_MarkElementTextChanged)(void* element);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI text element |
+
+### LayoutElement
+
+`game.dll+0x144E1A0`, call only. Lays out a UI element for its kind now. A text element measures its text and takes that as its size, which its pivot then uses. From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_LayoutElement)(void* element);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `element` | `void*` | the UI element |
 
 ### SetPickerHeading
 
@@ -7767,6 +7912,199 @@ typedef uint32_t (*HfFn_UnitAnimationBoneMode)(uint32_t unit);
 |---|---|---|
 | `unit` | `uint32_t` | the unit's handle |
 
+### TriggerAnimationEvent
+
+`game.dll+0x808810`, hook or call. Sends an event to an entity's animation state machine. The entity's unit gets it only while the unit is alive and its state machine has the event (UnitAnimationHasEvent), queued with the world's animation commands (UnitAnimationEventQueued). Most of the game's gameplay code fires its animation events through it (289 calls). Events with a start or a speed go through TriggerUnitAnimationEventArgs, TriggerAnimationEventSpeed, TriggerAnimationEventPercent or UnitAnimationEventArgs instead: the Helldiver's ability animations (reloads, draws) through AbilityAnimationEvent, and a few go to the unit directly. From its code (build 25480438): every argument and the lack of a return read there, the callers load the manager from the AnimationManager's cell; a HellForge mod hooking it saw the local Helldiver's events in 76 recordings.
+
+```c
+typedef void (*HfFn_TriggerAnimationEvent)(void* manager, uint32_t entity, uint32_t event, uint8_t behaviour, int32_t mode);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `manager` | `void*` | the AnimationManager (hf_global_AnimationManager) |
+| `entity` | `uint32_t` | the entity; one without an animation record is ignored |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it (the top 32 bits of MurmurHash64A of the name) |
+| `behaviour` | `uint8_t` | 1 also hands the event to the entity's behaviour, when it has one: BehaviourEvent (0x4966D0), through 0xFDD750 and the BehaviourManager's 0x843930. It is also the bool rpc_animation_event carries |
+| `mode` | `int32_t` | 0 this machine only; 1 or 2 also send it to the other machines (rpc_animation_event, through 0xBEDB90) |
+
+### SetAnimationVariable
+
+`game.dll+0x808AD0`, hook or call. Sets a variable of an entity's animation state machine by its name hash, when the state machine has it. The value is queued with the world's animation commands (the Unit table's +0x3D0), so UnitAnimationGetVariable reads the old value until the world's next animation update; UnitAnimationSetVariable (+0x3C8) sets it at once. From its code (build 25480438): every argument and the lack of a return read there, and a caller's.
+
+```c
+typedef void (*HfFn_SetAnimationVariable)(void* manager, uint32_t entity, uint32_t variable, float value, int32_t mode, uint8_t only_if_changed);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `manager` | `void*` | not read: the function loads the AnimationManager itself (its callers pass it) |
+| `entity` | `uint32_t` | the entity, which must have an animation record: for one without, it reads far past the records (the game's callers only pass entities that have one) |
+| `variable` | `uint32_t` | the variable's name hash, as the state machine stores it |
+| `value` | `float` | the value |
+| `mode` | `int32_t` | 1 also sends it to the other machines (rpc_animation_variable, through 0xBE6A80); any other value, this machine only |
+| `only_if_changed` | `uint8_t` | 1 leaves the variable alone when it already holds the value |
+
+### UnitAnimationHasEvent
+
+`helldivers2.exe+0x201710`, hook or call. 1 when the unit's animation state machine has an event of that name, else 0 (also 0 for a unit without a state machine). The answer fills eax, whose callers test all of it: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x350. From the Unit table's slot 106 (+0x350); the arguments and the return from its code, and TriggerAnimationEvent's call (build 25480438).
+
+```c
+typedef uint32_t (*HfFn_UnitAnimationHasEvent)(uint32_t unit, uint32_t event);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+
+### UnitAnimationEvent
+
+`helldivers2.exe+0x201860`, call only. Plays an event in a unit's animation state machine at once. For a unit without a state machine it logs the game's "UnitApi animation_trigger_event failed" error. Unit.animation_event calls it: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x368. From the Unit table's slot 109 (+0x368) and its Lua twin Unit.animation_event; the arguments from the code (build 25480438). Call only: its result comes from 0x552470, which is not reviewed.
+
+```c
+typedef void (*HfFn_UnitAnimationEvent)(uint32_t unit, uint32_t event);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+
+### UnitAnimationEventQueued
+
+`helldivers2.exe+0x201900`, call only. Queues an event for a unit's animation state machine with its world's animation commands (0x12FD00), which the world runs before its next animation update. TriggerAnimationEvent sends entities' events this way: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x370. From the Unit table's slot 110 (+0x370); the arguments from the code, and TriggerAnimationEvent's call (build 25480438). Call only: it ends in the world's queue (0x12FD00), whose result is not reviewed.
+
+```c
+typedef void (*HfFn_UnitAnimationEventQueued)(uint32_t unit, uint32_t event);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+
+### UnitAnimationSetStates
+
+`helldivers2.exe+0x201EE0`, call only. Switches layers of a unit's animation state machine straight to a state, without an event or a transition. For a unit without a state machine it logs the game's "UnitApi animation_set_states failed" error. Unit.animation_set_state calls the same code (0x554440): the Unit table's (EngineApi +0x18, 0x27C8F10) +0x3D8. From the Unit table's slot 123 (+0x3D8) and Unit.animation_set_state's binding; the arguments from the code, the blend time from 0x54B490, which hands it to 0x55B5C0 (0: the playing clips stop at once, else their fade-out is cut to it) and keeps it in the layer's record (build 25480438). Call only: its result comes from 0x554440, which is not reviewed.
+
+```c
+typedef void (*HfFn_UnitAnimationSetStates)(uint32_t unit, const uint32_t* states, uint64_t unused, float blend);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle |
+| `states` | `const uint32_t*` | 0x84 bytes, as UnitAnimationGetStates fills them: per layer, the index of the state to switch it to among the layer's states (0xFFFFFFFF leaves the layer as it is); at +0x80 how many layers to go through. Neither is checked: a state past its layer's count (the state machine resource's layer +8) or a count past the layers reads past the resource and crashes the game |
+| `unused` | `uint64_t` | not read: the count comes from states +0x80 |
+| `blend` | `float` | the blend time in seconds: the clips playing fade out over it; 0 cuts them at once |
+
+### UnitAnimationSetVariableQueued
+
+`helldivers2.exe+0x201EA0`, call only. Sets an animation state machine variable through the world's animation commands (0x1301D0), so it applies in the world's next animation update; UnitAnimationSetVariable (+0x3C8) sets it at once. SetAnimationVariable sets entities' variables this way: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x3D0. From the Unit table's slot 122 (+0x3D0); the arguments from the code, and SetAnimationVariable's call (build 25480438). Call only: it ends in the world's queue, whose result is not reviewed.
+
+```c
+typedef void (*HfFn_UnitAnimationSetVariableQueued)(uint32_t unit, int32_t index, float value);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle |
+| `index` | `int32_t` | the variable's index (UnitAnimationFindVariable) |
+| `value` | `float` | the value |
+
+### UnitAnimationGetStates
+
+`helldivers2.exe+0x201F70`, hook or call. Reads the current state of each layer of a unit's animation state machine into out, and returns out. Call it only on a unit whose UnitHasAnimationStateMachine is 1: it reads the state machine without checking for one: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x3E0. From the Unit table's slot 124 (+0x3E0); the arguments and the return from its code and 0x5542D0's, which fills out (build 25480438).
+
+```c
+typedef uint32_t* (*HfFn_UnitAnimationGetStates)(uint32_t* out, uint32_t unit);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `out` | `uint32_t*` | 0x84 bytes: per layer, the index of its current state among the layer's states (0xFFFFFFFF for none), for up to 32 layers; then at +0x80 the state machine's layer count |
+| `unit` | `uint32_t` | the unit's handle |
+
+### UnitAnimationEventArgs
+
+`helldivers2.exe+0x201930`, hook or call. Queues an event for a unit's animation state machine with a start and a speed, with the world's animation commands (0x12FDC0, command 4). In the world's next animation update the event plays (0x552AE0), and each layer it switched to a state with a length gets its time set to start times that length (0x551F80) and its speed set. For a unit without a state machine it logs the game's "UnitApi animation_trigger_event_args failed" error. TriggerUnitAnimationEventArgs, TriggerAnimationEventSpeed and TriggerAnimationEventPercent send their events this way, and AbilityAnimationEvent the first-person unit's: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x378. From the Unit table's slot 111 (+0x378); the arguments from its code, from 0x12FDC0's, which stores them in the command, and from the world's command loop (0x12EA20), which reads them back. No return: eax only holds the flag 0x12FDC0 stores, and the callers looked at don't read it (build 25480438).
+
+```c
+typedef void (*HfFn_UnitAnimationEventArgs)(uint32_t unit, uint32_t event, float start, float rate, uint8_t is_duration);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unit` | `uint32_t` | the unit's handle, of a unit that exists (UnitAlive): for a stale handle it reads through a null unit and crashes the game |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+| `start` | `float` | where the states the event switches to start, as a share of their length (0.5 halfway); 0 leaves them where the switch puts them |
+| `rate` | `float` | with is_duration 0, the speed those states play at (1 as made; 1 and anything below 0 leave the speed alone); with is_duration 1, how many seconds they should take: the speed is then the longest one's length over it, and 0 is not checked (an infinite speed) |
+| `is_duration` | `uint8_t` | 1: rate is a duration in seconds; 0: a speed |
+
+### TriggerUnitAnimationEventArgs
+
+`game.dll+0x8084D0`, hook or call. Sends an event to a unit's animation state machine with a start and a speed, when the unit has a state machine (UnitHasAnimationStateMachine) and the state machine has the event (UnitAnimationHasEvent): UnitAnimationEventArgs with is_duration 0, queued. This machine only. AbilityAnimationEvent sends the Helldiver's third-person unit its ability animations this way, and a weapon's reload code (0x11C2980) sends the weapon two: 0xC05E089F (reload_done) from the start at speed 1, then the weapon's reload event at the ability's speed (15 calls in the game's code). From its code (build 25480438): every argument read there, the first never read; no return, as UnitAnimationEventArgs, and its callers looked at don't read one; the reload code's two calls. In the game (a hook by name): a rifle's reload sent reload_fast at speed 1.11 to the held weapon's unit and reload_rifle_fast at 1.11 to the Helldiver's.
+
+```c
+typedef void (*HfFn_TriggerUnitAnimationEventArgs)(void* unused, uint32_t unit, uint32_t event, float start, float speed);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `void*` | not read: the game's callers leave whatever the register holds |
+| `unit` | `uint32_t` | the unit's handle, of a unit that exists (UnitAlive) |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+| `start` | `float` | where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start) |
+| `speed` | `float` | the speed they play at (1 as made) |
+
+### TriggerAnimationEventSpeed
+
+`game.dll+0x809120`, hook or call. Sends an event to an entity's animation state machine at a speed, when the state machine has the event (UnitAnimationHasEvent): UnitAnimationEventArgs with start 0 and is_duration 0, queued. Unlike TriggerAnimationEvent it checks neither the record nor that the unit is alive (5 calls in the game's code). From its code (build 25480438): every argument read there, the RPC's hash (0x10722849) and its arguments; no return, as UnitAnimationEventArgs, and its callers looked at don't read one.
+
+```c
+typedef void (*HfFn_TriggerAnimationEventSpeed)(void* manager, uint32_t entity, uint32_t event, float speed, uint8_t behaviour, int32_t mode);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `manager` | `void*` | the AnimationManager (hf_global_AnimationManager), whose records it reads |
+| `entity` | `uint32_t` | the entity, which must have an animation record and a unit that exists: neither is checked (for an entity without a record it reads far past the records) |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+| `speed` | `float` | the speed the states the event switches to play at (1 as made) |
+| `behaviour` | `uint8_t` | 1 also hands the event to the entity's behaviour (0xFDD750), as TriggerAnimationEvent does |
+| `mode` | `int32_t` | 1 also sends it to the other machines (rpc_animation_event_speed); any other value, this machine only |
+
+### TriggerAnimationEventPercent
+
+`game.dll+0x808F70`, hook or call. Sends an event to an entity's animation state machine starting part of the way into the states it switches to, when the state machine has the event (UnitAnimationHasEvent): UnitAnimationEventArgs with that start, speed 1 and is_duration 0, queued. It checks neither the record nor that the unit is alive (4 calls in the game's code). From its code (build 25480438): every argument read there, the RPC's hash (0x6AFC3074) and its arguments; no return, as UnitAnimationEventArgs, and its callers looked at don't read one.
+
+```c
+typedef void (*HfFn_TriggerAnimationEventPercent)(void* manager, uint32_t entity, uint32_t event, float start, int32_t mode);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `manager` | `void*` | the AnimationManager (hf_global_AnimationManager), whose records it reads |
+| `entity` | `uint32_t` | the entity, which must have an animation record and a unit that exists: neither is checked (for an entity without a record it reads far past the records) |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+| `start` | `float` | where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start). 0 or less: the event is not played on this machine at all, only sent |
+| `mode` | `int32_t` | 1 also sends it to the other machines (rpc_animation_event_percent); any other value, this machine only |
+
+### AbilityAnimationEvent
+
+`game.dll+0x11C2E10`, hook or call. Sends one event to a Helldiver's two animation state machines, at the speed of the ability running on it (its AbilityManager record's +0x0C): to the third-person unit (ctx +0xC, while it is alive and has the event) through TriggerUnitAnimationEventArgs, and to the first-person unit (AvatarManager's first_person_unit, when it has a state machine and the event) through UnitAnimationEventArgs. This machine only. The Helldiver's ability animations, reloads and draws among them, go this way (45 calls in the game's code). Call it only with an ability's context while that ability runs: for an entity with no running ability it reads far past the AbilityManager's records. From its code (build 25480438): every argument read there, 0x1168EB0 for the speed, the first-person unit as 0x81BE70 spawns it (fp_cha_avatar) and stores it; no return, as UnitAnimationEventArgs, and its callers looked at don't read one. In the game (hooks by name on TriggerUnitAnimationEventArgs and UnitAnimationEventArgs): a rifle's reload sent reload_rifle_fast at speed 1.11 to the Helldiver's third-person unit and, straight through UnitAnimationEventArgs, to a second unit.
+
+```c
+typedef void (*HfFn_AbilityAnimationEvent)(void* ctx, uint32_t event, float start);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `ctx` | `void*` | the ability's context, as AbilityTick has it: +8 the entity it runs on, +0xC that entity's unit |
+| `event` | `uint32_t` | the event's name hash, as the state machine stores it |
+| `start` | `float` | where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start) |
+
 ### UnitNumSceneGraphItems
 
 `helldivers2.exe+0x2047B0`, hook or call. How many scene graph nodes a unit has: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x4f8. From the Unit table's slot 159 (+0x4f8) and its Lua twin Unit.num_scene_graph_items; the arguments from the code, the return from the game's callers or the twin, and both checked in the game on a mission (build 25480438).
@@ -8067,11 +8405,12 @@ See also: [Hooks and game memory](modding/hooks.md#game-globals).
 
 ### AvatarManager
 
-`game.dll+0x3326D20` (a pointer to it), `HfAvatarManager`. The Helldivers' avatars (the AvatarComponent manager, component world +0x956128): their movement, stamina and actions. At +0xF8 a map of entities to indexes; descriptor pointers at +0x110 + 8 index (+8 the entity); the avatars simulated here take the first indexes (their count at +0x70); each index's simulation block at +0x53E170 + 0x1238 index begins with its action context (+0 the entity, +8 the running action, TryStartAction's first argument), its state flags at +0x53E880 and +0x53E888 (u64 each) of the same stride; AvatarSettings' private copies inline from +0x547D24 (0x354 bytes each). From HD2Runtime 0.40.1 research player-equipment; HellForge's resupply_from_pack (actions.c). Former names: `ActionManager`.
+`game.dll+0x3326D20` (a pointer to it), `HfAvatarManager`. The Helldivers' avatars (the AvatarComponent manager, component world +0x956128): their movement, stamina and actions. At +0xF8 a map of entities to indexes; descriptor pointers at +0x110 + 8 index (+8 the entity); the avatars simulated here take the first indexes (their count at +0x70); each index's simulation block at +0x53E170 + 0x1238 index begins with its action context (+0 the entity, +8 the running action, TryStartAction's first argument), its state flags at +0x53E880 and +0x53E888 (u64 each) of the same stride, and at +0x53E9B8 (the first_person_unit field) the handle of the Helldiver's first-person unit; AvatarSettings' private copies inline from +0x547D24 (0x354 bytes each). From HD2Runtime 0.40.1 research player-equipment; HellForge's resupply_from_pack (actions.c); the first-person unit from 0x81BE70, which spawns and stores it, and AbilityAnimationEvent (0x11C2E10), which reads it (build 25480438), and in the game: a reload reached a second unit straight through UnitAnimationEventArgs, as AbilityAnimationEvent sends the first-person one. Former names: `ActionManager`.
 
 | Field | Offset | Type | Meaning |
 |---|---|---|---|
 | `simulated` | +0x70 | u32 | avatars simulated on this machine: they take the first indexes, and AvatarUpdate runs only those |
+| `first_person_unit` | +0x53E9B8 | u32 | index 0's first-person unit; avatar n's at this + 0x1238 n. A bare unit (fp_cha_avatar) with its own animation state machine and no entity or animation record, so only the unit calls (UnitAnimationEvent, UnitAnimationEventArgs, UnitAnimationGetStates, UnitAnimationSetStates and the rest) reach it; 0 while the avatar has none. 0x81BE70 spawns it for the local Helldiver, and 0x81C9B0 and 0x53F5C0 spawn it again under a new handle, so read it each time |
 
 ### WieldableManager
 
@@ -8097,6 +8436,14 @@ See also: [Hooks and game memory](modding/hooks.md#game-globals).
 |---|---|---|---|
 | `handles` | +0x58 | ptr | a pointer per index: +8 the entity (u32), +0x10 its network handle (0x7FFF: none) |
 | `records` | +0x60 | ptr | the behaviour records, 0x1F8 bytes each; P (record + 8) is a behaviour's state, P+0 its stage |
+
+### AnimationManager
+
+`game.dll+0x3326DE8` (a pointer to it), `HfAnimationManager`. The entities' animation records, which TriggerAnimationEvent and SetAnimationVariable look up. At +0x48 a map of entities to indexes. From TriggerAnimationEvent (0x808810) and SetAnimationVariable (0x808AD0), which load it and read the map and the records (build 25480438).
+
+| Field | Offset | Type | Meaning |
+|---|---|---|---|
+| `records` | +0x60 | ptr | a pointer per index to the entity's animation record: +8 the entity (u32), +0xC its unit's handle (u32) |
 
 ### TagManager
 
@@ -8954,6 +9301,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `constitution` | +0x18 | i32 | respawn? | Constitution (unverified) |
 | `constitution_rate` | +0x1C | f32 | respawn? | Constitution rate (unverified) |
 | `zone_bleedout_change_rate` | +0x24 | f32 | respawn? | Zone bleedout change rate (unverified) |
+| `damage_multiplier_7` | +0x104 | u32 | respawn? | Damage multiplier (unverified) |
+| `damage_multiplier_dps_7` | +0x108 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `durable_resistance_7` | +0x10C | f32 | respawn? | Durable resistance (unverified) |
 | `armor_118` | +0x118 | u32 | respawn? | Main armor (armor_class) (unverified) |
 | `explosive_damage_percentage` | +0x184 | f32 | respawn? | Explosion damage share (unverified) |
@@ -9029,6 +9378,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_5_affected_by_explosions` | +0xE13 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_5_explosive_damage_percentage` | +0xE14 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_5_main_health_capped` | +0xE24 | u8 | respawn? | Main health capped (unverified) |
+| `zone_6_damage_multiplier` | +0xFBC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_6_damage_multiplier_dps` | +0xFC0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_6_durable_resistance` | +0xFC4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_6_armor` | +0xFD0 | u32 | respawn? | Armor (unverified) |
 | `zone_6_health` | +0xFE0 | i32 | respawn? | Health (unverified) |
@@ -9039,6 +9390,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_6_affected_by_explosions` | +0x103B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_6_explosive_damage_percentage` | +0x103C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_6_main_health_capped` | +0x104C | u8 | respawn? | Main health capped (unverified) |
+| `zone_7_damage_multiplier` | +0x11E4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_7_damage_multiplier_dps` | +0x11E8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_7_durable_resistance` | +0x11EC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_7_armor` | +0x11F8 | u32 | respawn? | Armor (unverified) |
 | `zone_7_health` | +0x1208 | i32 | respawn? | Health (unverified) |
@@ -9049,6 +9402,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_7_affected_by_explosions` | +0x1263 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_7_explosive_damage_percentage` | +0x1264 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_7_main_health_capped` | +0x1274 | u8 | respawn? | Main health capped (unverified) |
+| `zone_8_damage_multiplier` | +0x140C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_8_damage_multiplier_dps` | +0x1410 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_8_durable_resistance` | +0x1414 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_8_armor` | +0x1420 | u32 | respawn? | Armor (unverified) |
 | `zone_8_health` | +0x1430 | i32 | respawn? | Health (unverified) |
@@ -9059,6 +9414,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_8_affected_by_explosions` | +0x148B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_8_explosive_damage_percentage` | +0x148C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_8_main_health_capped` | +0x149C | u8 | respawn? | Main health capped (unverified) |
+| `zone_9_damage_multiplier` | +0x1634 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_9_damage_multiplier_dps` | +0x1638 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_9_durable_resistance` | +0x163C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_9_armor` | +0x1648 | u32 | respawn? | Armor (unverified) |
 | `zone_9_health` | +0x1658 | i32 | respawn? | Health (unverified) |
@@ -9069,6 +9426,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_9_affected_by_explosions` | +0x16B3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_9_explosive_damage_percentage` | +0x16B4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_9_main_health_capped` | +0x16C4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_10_damage_multiplier` | +0x185C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_10_damage_multiplier_dps` | +0x1860 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_10_durable_resistance` | +0x1864 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_10_armor` | +0x1870 | u32 | respawn? | Armor (unverified) |
 | `zone_10_health` | +0x1880 | i32 | respawn? | Health (unverified) |
@@ -9079,6 +9438,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_10_affected_by_explosions` | +0x18DB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_10_explosive_damage_percentage` | +0x18DC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_10_main_health_capped` | +0x18EC | u8 | respawn? | Main health capped (unverified) |
+| `zone_11_damage_multiplier` | +0x1A84 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_11_damage_multiplier_dps` | +0x1A88 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_11_durable_resistance` | +0x1A8C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_11_armor` | +0x1A98 | u32 | respawn? | Armor (unverified) |
 | `zone_11_health` | +0x1AA8 | i32 | respawn? | Health (unverified) |
@@ -9089,6 +9450,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_11_affected_by_explosions` | +0x1B03 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_11_explosive_damage_percentage` | +0x1B04 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_11_main_health_capped` | +0x1B14 | u8 | respawn? | Main health capped (unverified) |
+| `zone_12_damage_multiplier` | +0x1CAC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_12_damage_multiplier_dps` | +0x1CB0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_12_durable_resistance` | +0x1CB4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_12_armor` | +0x1CC0 | u32 | respawn? | Armor (unverified) |
 | `zone_12_health` | +0x1CD0 | i32 | respawn? | Health (unverified) |
@@ -9099,6 +9462,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_12_affected_by_explosions` | +0x1D2B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_12_explosive_damage_percentage` | +0x1D2C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_12_main_health_capped` | +0x1D3C | u8 | respawn? | Main health capped (unverified) |
+| `zone_13_damage_multiplier` | +0x1ED4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_13_damage_multiplier_dps` | +0x1ED8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_13_durable_resistance` | +0x1EDC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_13_armor` | +0x1EE8 | u32 | respawn? | Armor (unverified) |
 | `zone_13_health` | +0x1EF8 | i32 | respawn? | Health (unverified) |
@@ -9109,6 +9474,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_13_affected_by_explosions` | +0x1F53 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_13_explosive_damage_percentage` | +0x1F54 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_13_main_health_capped` | +0x1F64 | u8 | respawn? | Main health capped (unverified) |
+| `zone_14_damage_multiplier` | +0x20FC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_14_damage_multiplier_dps` | +0x2100 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_14_durable_resistance` | +0x2104 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_14_armor` | +0x2110 | u32 | respawn? | Armor (unverified) |
 | `zone_14_health` | +0x2120 | i32 | respawn? | Health (unverified) |
@@ -9119,6 +9486,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_14_affected_by_explosions` | +0x217B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_14_explosive_damage_percentage` | +0x217C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_14_main_health_capped` | +0x218C | u8 | respawn? | Main health capped (unverified) |
+| `zone_15_damage_multiplier` | +0x2324 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_15_damage_multiplier_dps` | +0x2328 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_15_durable_resistance` | +0x232C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_15_armor` | +0x2338 | u32 | respawn? | Armor (unverified) |
 | `zone_15_health` | +0x2348 | i32 | respawn? | Health (unverified) |
@@ -9129,6 +9498,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_15_affected_by_explosions` | +0x23A3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_15_explosive_damage_percentage` | +0x23A4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_15_main_health_capped` | +0x23B4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_16_damage_multiplier` | +0x254C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_16_damage_multiplier_dps` | +0x2550 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_16_durable_resistance` | +0x2554 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_16_armor` | +0x2560 | u32 | respawn? | Armor (unverified) |
 | `zone_16_health` | +0x2570 | i32 | respawn? | Health (unverified) |
@@ -9139,6 +9510,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_16_affected_by_explosions` | +0x25CB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_16_explosive_damage_percentage` | +0x25CC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_16_main_health_capped` | +0x25DC | u8 | respawn? | Main health capped (unverified) |
+| `zone_17_damage_multiplier` | +0x2774 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_17_damage_multiplier_dps` | +0x2778 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_17_durable_resistance` | +0x277C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_17_armor` | +0x2788 | u32 | respawn? | Armor (unverified) |
 | `zone_17_health` | +0x2798 | i32 | respawn? | Health (unverified) |
@@ -9149,6 +9522,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_17_affected_by_explosions` | +0x27F3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_17_explosive_damage_percentage` | +0x27F4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_17_main_health_capped` | +0x2804 | u8 | respawn? | Main health capped (unverified) |
+| `zone_18_damage_multiplier` | +0x299C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_18_damage_multiplier_dps` | +0x29A0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_18_durable_resistance` | +0x29A4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_18_armor` | +0x29B0 | u32 | respawn? | Armor (unverified) |
 | `zone_18_health` | +0x29C0 | i32 | respawn? | Health (unverified) |
@@ -9159,6 +9534,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_18_affected_by_explosions` | +0x2A1B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_18_explosive_damage_percentage` | +0x2A1C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_18_main_health_capped` | +0x2A2C | u8 | respawn? | Main health capped (unverified) |
+| `zone_19_damage_multiplier` | +0x2BC4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_19_damage_multiplier_dps` | +0x2BC8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_19_durable_resistance` | +0x2BCC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_19_armor` | +0x2BD8 | u32 | respawn? | Armor (unverified) |
 | `zone_19_health` | +0x2BE8 | i32 | respawn? | Health (unverified) |
@@ -9169,6 +9546,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_19_affected_by_explosions` | +0x2C43 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_19_explosive_damage_percentage` | +0x2C44 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_19_main_health_capped` | +0x2C54 | u8 | respawn? | Main health capped (unverified) |
+| `zone_20_damage_multiplier` | +0x2DEC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_20_damage_multiplier_dps` | +0x2DF0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_20_durable_resistance` | +0x2DF4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_20_armor` | +0x2E00 | u32 | respawn? | Armor (unverified) |
 | `zone_20_health` | +0x2E10 | i32 | respawn? | Health (unverified) |
@@ -9179,6 +9558,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_20_affected_by_explosions` | +0x2E6B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_20_explosive_damage_percentage` | +0x2E6C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_20_main_health_capped` | +0x2E7C | u8 | respawn? | Main health capped (unverified) |
+| `zone_21_damage_multiplier` | +0x3014 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_21_damage_multiplier_dps` | +0x3018 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_21_durable_resistance` | +0x301C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_21_armor` | +0x3028 | u32 | respawn? | Armor (unverified) |
 | `zone_21_health` | +0x3038 | i32 | respawn? | Health (unverified) |
@@ -9189,6 +9570,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_21_affected_by_explosions` | +0x3093 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_21_explosive_damage_percentage` | +0x3094 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_21_main_health_capped` | +0x30A4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_22_damage_multiplier` | +0x323C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_22_damage_multiplier_dps` | +0x3240 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_22_durable_resistance` | +0x3244 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_22_armor` | +0x3250 | u32 | respawn? | Armor (unverified) |
 | `zone_22_health` | +0x3260 | i32 | respawn? | Health (unverified) |
@@ -9199,6 +9582,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_22_affected_by_explosions` | +0x32BB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_22_explosive_damage_percentage` | +0x32BC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_22_main_health_capped` | +0x32CC | u8 | respawn? | Main health capped (unverified) |
+| `zone_23_damage_multiplier` | +0x3464 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_23_damage_multiplier_dps` | +0x3468 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_23_durable_resistance` | +0x346C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_23_armor` | +0x3478 | u32 | respawn? | Armor (unverified) |
 | `zone_23_health` | +0x3488 | i32 | respawn? | Health (unverified) |
@@ -9209,6 +9594,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_23_affected_by_explosions` | +0x34E3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_23_explosive_damage_percentage` | +0x34E4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_23_main_health_capped` | +0x34F4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_24_damage_multiplier` | +0x368C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_24_damage_multiplier_dps` | +0x3690 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_24_durable_resistance` | +0x3694 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_24_armor` | +0x36A0 | u32 | respawn? | Armor (unverified) |
 | `zone_24_health` | +0x36B0 | i32 | respawn? | Health (unverified) |
@@ -9219,6 +9606,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_24_affected_by_explosions` | +0x370B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_24_explosive_damage_percentage` | +0x370C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_24_main_health_capped` | +0x371C | u8 | respawn? | Main health capped (unverified) |
+| `zone_25_damage_multiplier` | +0x38B4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_25_damage_multiplier_dps` | +0x38B8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_25_durable_resistance` | +0x38BC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_25_armor` | +0x38C8 | u32 | respawn? | Armor (unverified) |
 | `zone_25_health` | +0x38D8 | i32 | respawn? | Health (unverified) |
@@ -9229,6 +9618,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_25_affected_by_explosions` | +0x3933 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_25_explosive_damage_percentage` | +0x3934 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_25_main_health_capped` | +0x3944 | u8 | respawn? | Main health capped (unverified) |
+| `zone_26_damage_multiplier` | +0x3ADC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_26_damage_multiplier_dps` | +0x3AE0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_26_durable_resistance` | +0x3AE4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_26_armor` | +0x3AF0 | u32 | respawn? | Armor (unverified) |
 | `zone_26_health` | +0x3B00 | i32 | respawn? | Health (unverified) |
@@ -9239,6 +9630,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_26_affected_by_explosions` | +0x3B5B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_26_explosive_damage_percentage` | +0x3B5C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_26_main_health_capped` | +0x3B6C | u8 | respawn? | Main health capped (unverified) |
+| `zone_27_damage_multiplier` | +0x3D04 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_27_damage_multiplier_dps` | +0x3D08 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_27_durable_resistance` | +0x3D0C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_27_armor` | +0x3D18 | u32 | respawn? | Armor (unverified) |
 | `zone_27_health` | +0x3D28 | i32 | respawn? | Health (unverified) |
@@ -9249,6 +9642,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_27_affected_by_explosions` | +0x3D83 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_27_explosive_damage_percentage` | +0x3D84 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_27_main_health_capped` | +0x3D94 | u8 | respawn? | Main health capped (unverified) |
+| `zone_28_damage_multiplier` | +0x3F2C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_28_damage_multiplier_dps` | +0x3F30 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_28_durable_resistance` | +0x3F34 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_28_armor` | +0x3F40 | u32 | respawn? | Armor (unverified) |
 | `zone_28_health` | +0x3F50 | i32 | respawn? | Health (unverified) |
@@ -9259,6 +9654,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_28_affected_by_explosions` | +0x3FAB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_28_explosive_damage_percentage` | +0x3FAC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_28_main_health_capped` | +0x3FBC | u8 | respawn? | Main health capped (unverified) |
+| `zone_29_damage_multiplier` | +0x4154 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_29_damage_multiplier_dps` | +0x4158 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_29_durable_resistance` | +0x415C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_29_armor` | +0x4168 | u32 | respawn? | Armor (unverified) |
 | `zone_29_health` | +0x4178 | i32 | respawn? | Health (unverified) |
@@ -9269,6 +9666,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_29_affected_by_explosions` | +0x41D3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_29_explosive_damage_percentage` | +0x41D4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_29_main_health_capped` | +0x41E4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_30_damage_multiplier` | +0x437C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_30_damage_multiplier_dps` | +0x4380 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_30_durable_resistance` | +0x4384 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_30_armor` | +0x4390 | u32 | respawn? | Armor (unverified) |
 | `zone_30_health` | +0x43A0 | i32 | respawn? | Health (unverified) |
@@ -9279,6 +9678,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_30_affected_by_explosions` | +0x43FB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_30_explosive_damage_percentage` | +0x43FC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_30_main_health_capped` | +0x440C | u8 | respawn? | Main health capped (unverified) |
+| `zone_31_damage_multiplier` | +0x45A4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_31_damage_multiplier_dps` | +0x45A8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_31_durable_resistance` | +0x45AC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_31_armor` | +0x45B8 | u32 | respawn? | Armor (unverified) |
 | `zone_31_health` | +0x45C8 | i32 | respawn? | Health (unverified) |
@@ -9289,6 +9690,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_31_affected_by_explosions` | +0x4623 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_31_explosive_damage_percentage` | +0x4624 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_31_main_health_capped` | +0x4634 | u8 | respawn? | Main health capped (unverified) |
+| `zone_32_damage_multiplier` | +0x47CC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_32_damage_multiplier_dps` | +0x47D0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_32_durable_resistance` | +0x47D4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_32_armor` | +0x47E0 | u32 | respawn? | Armor (unverified) |
 | `zone_32_health` | +0x47F0 | i32 | respawn? | Health (unverified) |
@@ -9299,6 +9702,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_32_affected_by_explosions` | +0x484B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_32_explosive_damage_percentage` | +0x484C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_32_main_health_capped` | +0x485C | u8 | respawn? | Main health capped (unverified) |
+| `zone_33_damage_multiplier` | +0x49F4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_33_damage_multiplier_dps` | +0x49F8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_33_durable_resistance` | +0x49FC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_33_armor` | +0x4A08 | u32 | respawn? | Armor (unverified) |
 | `zone_33_health` | +0x4A18 | i32 | respawn? | Health (unverified) |
@@ -9309,6 +9714,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_33_affected_by_explosions` | +0x4A73 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_33_explosive_damage_percentage` | +0x4A74 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_33_main_health_capped` | +0x4A84 | u8 | respawn? | Main health capped (unverified) |
+| `zone_34_damage_multiplier` | +0x4C1C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_34_damage_multiplier_dps` | +0x4C20 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_34_durable_resistance` | +0x4C24 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_34_armor` | +0x4C30 | u32 | respawn? | Armor (unverified) |
 | `zone_34_health` | +0x4C40 | i32 | respawn? | Health (unverified) |
@@ -9659,6 +10066,7 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `spool_up_time` | +0x00 | f32 | respawn? | seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing (unverified) |
 | `link_radius` | +0x10 | f32 | respawn? | Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified) |
 | `projectile` | +0xC4 | u32 | respawn? | the projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect) (a projectile reference) |
 | `damage` | +0xC8 | u32 | respawn? | the damage id its spray deals (DamageInfo; 0 on enemy sprays, whose projectile deals it) (a damage reference) |
@@ -9900,7 +10308,9 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `start_amount_stims` | +0x30 | u32 | respawn? | the stims a Helldiver drops in with, capped at max_amount_stims (Hellpod Space Optimization gives the max) (unverified) |
 | `stims_from_supply` | +0x34 | u32 | respawn? | Stims from supply (unverified) |
+| `max_amount_stims` | +0x38 | u32 | respawn? | the most stims a Helldiver carries: caps the starting stims and every refill (unverified) |
 
 ### HfMeleeWeapon
 
@@ -10338,6 +10748,7 @@ and statuses without code.
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
 | `type` | +0x00 | u32 | now? | its projectile type (must stay) |
+| `caliber` | +0x18 | f32 | now? | its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified) |
 | `pellet_count` | +0x1C | u32 | now? | projectiles per shot (unverified) |
 | `velocity` | +0x20 | f32 | now? | speed (m/s) (unverified) |
 | `mass` | +0x24 | f32 | now? | mass (g) (unverified) |
@@ -10417,7 +10828,9 @@ and statuses without code.
 | `inner_radius` | +0x10 | f32 | now? | Explosion inner radius (meters) (unverified) |
 | `outer_radius` | +0x14 | f32 | now? | Explosion outer radius (meters) (unverified) |
 | `shockwave_radius` | +0x18 | f32 | now? | Explosion shockwave radius (meters) (unverified) |
+| `cone_angle` | +0x1C | f32 | now? | degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified) |
 | `shrapnel_count` | +0x50 | u32 | now? | Shrapnel / bomblet count (projectiles) (unverified) |
+| `fire_template` | +0x60 | u32 | now? | the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) |
 
 ### HfArcSettings
 
@@ -10460,8 +10873,16 @@ and statuses without code.
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `id` | +0x00 | u32 | now? | The booster's id: its catalogue item (itemId = mixId, progressionCategory 5). Every lookup by id searches it; it must stay (unverified) |
 | `granted_stratagem` | +0x04 | u32 | now? | The stratagem type the booster grants (15 for Surplus EAT Allocation, else 0) (unverified) |
 | `tuning` | +0x08 | f32 | now? | The booster's tuning value, read where its effect applies (what it is depends on the booster: mappings/boosters.json) (unverified) |
+| `enabled` | +0x0C | u8 | now? | 0 hides the booster from the loadout's picker (unverified) |
+| `title` | +0x10 | u32 | now? | The text id of its name in the picker (unverified) |
+| `item_name` | +0x14 | u32 | now? | The text id of its name where items are named (the catalogue's item lookups) (unverified) |
+| `description` | +0x18 | u32 | now? | The text id of its description; number_format inserts its tuning (unverified) |
+| `icon` | +0x20 | u64 | now? | Its icon: a sprite of the game's texture atlases (mappings/hud-icons.json), in the picker, the loadout and item cards (unverified) |
+| `number_format` | +0x30 | u32 | now? | How the description shows tuning: 0 not at all, 1 its bits as an integer, 2 a positive integer, 3 a percentage (x 100), 4 a whole number (unverified) |
+| `package` | +0x34 | u32 | now? | The thin hash of a package the mission loads while a player holds the booster (0: none) (unverified) |
 
 ### HfPassiveModifier
 

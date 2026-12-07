@@ -137,6 +137,8 @@ public partial class MainWindow
         // Drawn again, the list keeps its place (a switch, a row's details, a move: issues 535 and 553). Emptied, it was
         // shorter than the view's offset until its rows came back, and the view jumped up: it keeps its height until they
         // are all drawn (DrawModRows), and the rows down to the view's bottom are drawn at once, so the view is not blank.
+        // The top row in view then goes back where it was (ModsPage.Place.cs).
+        var place = KeepModsPlace();
         var height = Math.Max(ModsList.MinHeight, ModsList.Bounds.Height);
         var bottom = ModsScroll.Offset.Y + ModsScroll.Viewport.Height;
         var inView = modNumbers.Keys.Count(r => r.TranslatePoint(default, ModsList) is { } at && at.Y < bottom);
@@ -144,6 +146,7 @@ public partial class MainWindow
         ModsList.Children.Clear();
         modSwitches.Clear();
         modNumbers.Clear();
+        modRows.Clear();
         if (paths.ModsFolder == null)
         {
             ModsSummary.Text = "Mods load in installations made with HellForge-Setup, from the installation's mods folder.";
@@ -197,6 +200,7 @@ public partial class MainWindow
         AddModSyncCard(paths.ModsFolder, data);
         SetModsLocked(modsLocked);
         DrawModRows(modsDrawing, Math.Max(ModRowsAtOnce, inView));
+        ReturnToModsPlace(place);
     }
 
     // The rows still to draw, in order, and the drawing they belong to: a few at a time (DrawModRows), so a long list
@@ -440,6 +444,7 @@ public partial class MainWindow
         var place = new TextBlock { Text = number.ToString(), Width = 26, FontSize = 12, Foreground = Grey, TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
         modNumbers[row] = place;
+        modRows[mod.Id] = row;
         Grid.SetColumn(place, 1);
         grid.Children.Add(place);
 

@@ -396,6 +396,8 @@ try
             // HellForge ships (the in-game editor) are put in place, or updated.
             foreach (var line in ModStaging.CheckLinks(modInstall)) Console.Error.WriteLine(line); // the Mods page shows a mod's (Notices)
             var bundledProblems = BundledMods.Sync(modInstall, Console.Error.WriteLine);
+            // GameGuard's files, which nothing here runs, out of the copy, Steam's download and an Easy Anti-Cheat live game
+            foreach (var line in GameGuardFiles.Clean(modInstall, SteamLocator.SteamRoot(modInstall))) Console.Error.WriteLine(line.Text);
             // a .rar or .7z dropped into mods/ is added as a folder first (ModInstaller.TakeDropped)
             bundledProblems.AddRange(ModInstaller.TakeDropped(modInstall));
             // a mod that ships a recipe for its game patch files has them rebuilt from this PC's game first (ModAssets)

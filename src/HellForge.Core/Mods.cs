@@ -103,7 +103,7 @@ public static partial class ModCatalog
         File.Exists(Path.Combine(folder, ManifestName)) ? Path.Combine(folder, ManifestName)
         : File.Exists(Path.Combine(folder, LegacyManifestName)) ? Path.Combine(folder, LegacyManifestName) : null;
     // The mod SDK version this HellForge provides (native/mod-sdk/hellforge_mod.h).
-    public const int SdkVersion = 20;
+    public const int SdkVersion = 21;
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}\\.dll$")]
     private static partial Regex DllName();
@@ -404,7 +404,8 @@ public static partial class ModCatalog
         var entries = list.EnumerateArray()
             .Select(entry => entry.ValueKind == JsonValueKind.String ? PremiumContent.Normalize(entry.GetString()!) : throw new InvalidDataException("premium entries are text."))
             .Distinct(StringComparer.Ordinal).ToList();
-        return entries.Count <= PremiumContent.MaxEntries ? entries : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries.");
+        return entries.Sum(PremiumContent.Weight) <= PremiumContent.MaxEntries ? entries
+            : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries, each entry of an any: counted.");
     }
 
     // The manifest's format, id, name and version.
@@ -673,11 +674,25 @@ public static class ModArchives
             }
         }
         if (archives.Count > 0) SaveHashes(cache, archives);
-        if (Directory.Exists(cache))
-            foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d))))
-                try { Directory.Delete(stale, recursive: true); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        RemoveStale(cache, keep);
         return results;
+    }
+
+    // The unpacked copies of zips no longer in the mods folder.
+    static void RemoveStale(string cache, HashSet<string> keep)
+    {
+        if (!Directory.Exists(cache)) return;
+        foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d)) && !Unpacking(d)))
+            try { Directory.Delete(stale, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Another load's unpack in progress (Unpack's staging folder): the launcher's page and Add mods read the mods folder at
+    // the same time, and one deleting the other's staging left an installed mod unloaded, so an update went in beside it.
+    static bool Unpacking(string folder)
+    {
+        try { return Path.GetFileName(folder).Contains(".partial-", StringComparison.Ordinal) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) < TimeSpan.FromHours(1); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
     // Where a zip of the mods folder is unpacked: <cache>/<zip name>-<content hash> (cache: the mods folder's .unpacked).

@@ -534,7 +534,7 @@ public static class StatsCatalog
     static readonly Dictionary<string, string> Units = new(StringComparer.Ordinal)
     {
         ["rpm"] = "rpm", ["mrad"] = "mrad", ["seconds"] = "s", ["milliseconds"] = "ms", ["degrees"] = "°", ["degrees_per_second"] = "°/s",
-        ["meters"] = "m", ["meters_per_second"] = "m/s", ["meters_per_second_squared"] = "m/s²", ["degrees_per_second_squared"] = "°/s²",
+        ["meters"] = "m", ["millimeters"] = "mm", ["meters_per_second"] = "m/s", ["meters_per_second_squared"] = "m/s²", ["degrees_per_second_squared"] = "°/s²",
         ["grams"] = "g", ["kilograms"] = "kg", ["multiplier"] = "×", ["factor"] = "×",
         ["ratio"] = "", ["percent"] = "%", ["damage"] = "", ["health"] = "hp", ["armor_class"] = "AP", ["force"] = "", ["rounds"] = "rnd",
         ["projectiles"] = "", ["count"] = "", ["throwables"] = "", ["magazines"] = "mag", ["uses"] = "uses", ["record_units"] = "",
