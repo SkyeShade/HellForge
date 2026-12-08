@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 20
+#define HF_MOD_SDK_VERSION 21
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -271,7 +271,7 @@ typedef struct HfArc
     uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
 } HfArc;
 
-#include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
+#include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
 
 /* The faction rosters of the enemy spawn director, for HfEnemy and HfEnemySwap (SDK 17). */
@@ -764,7 +764,7 @@ typedef struct HfContent
     uint32_t size;          /* sizeof(HfContent): set by the caller */
     /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
      * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, once they are installed */
+     * HF_KIND_ARC, or (SDK 21) HF_KIND_BOOSTER (its Booster value), once they are installed */
     uint32_t kind;
     uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
     uint64_t base;          /* the vanilla one of its kind it copies */
@@ -1717,6 +1717,14 @@ typedef struct HfApi
     int (*ui_on)(HfMod* mod, int screen, const char* element, HfUiCallback callback, void* user);
     /* Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged). */
     int (*ui_close)(HfMod* mod, int screen);
+
+    /* ---- SDK 21: boosters (check hf->size before calling) ---------------------------------------------------------- */
+    /* Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the
+     * mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits. */
+    uint32_t (*add_booster)(HfMod* mod, const HfBooster* booster);
+    /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
+     * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
+    int (*booster_active)(HfMod* mod, uint32_t booster);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

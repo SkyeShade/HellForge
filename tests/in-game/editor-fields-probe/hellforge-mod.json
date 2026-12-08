@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "hellforge.editor-fields-probe",
+  "name": "Editor fields probe",
+  "version": "1.0.0",
+  "description": "In-game test only (tests/in-game/editor-fields.json), never shipped: the Liberator round's caliber, the Melta Mine's explosion delay and fire, the Bastion's damage multiplier, the Constitution's bayonet.",
+  "gameplay": true
+}

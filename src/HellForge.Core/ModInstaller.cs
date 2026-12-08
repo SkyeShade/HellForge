@@ -30,7 +30,9 @@ public static class ModInstaller
         foreach (var path in chosen.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try { mods.Add(InspectOne(install, path, installed, mods)); }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            // ArgumentException and NotSupportedException: a name in the archive no path can hold
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                or ArgumentException or NotSupportedException)
             {
                 problems.Add($"{Path.GetFileName(path)}: {error.Message}");
             }
@@ -200,7 +202,8 @@ public static class ModInstaller
         foreach (var archive in Directory.GetFiles(install.Mods).Where(f => OtherArchives.Is(f) || IsPackZip(f)).Order(StringComparer.OrdinalIgnoreCase))
         {
             string? known;
-            lock (refusedDrops) refusedDrops.TryGetValue(DropKey(archive), out known);
+            try { lock (refusedDrops) refusedDrops.TryGetValue(DropKey(archive), out known); }
+            catch (IOException) { continue; } // gone since the listing: added or replaced meanwhile
             if (known == null && archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && MoveLoadedPack(install, archive) is { } moved)
             {
                 if (moved.Length > 0) notes.Add(moved);
@@ -220,7 +223,9 @@ public static class ModInstaller
     static bool IsPackZip(string file)
     {
         if (!file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
-        var key = DropKey(file);
+        string key;
+        try { key = DropKey(file); }
+        catch (IOException) { return false; } // gone since the listing
         lock (notPackZips) if (notPackZips.Contains(key)) return false;
         if (ZipHoldsPack(file)) return true;
         lock (notPackZips) notPackZips.Add(key);
