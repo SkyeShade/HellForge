@@ -49,6 +49,7 @@ static const uint8_t kAttDeltaPin[30] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x8
 typedef struct DeltaCopy
 {
     uint64_t baseKey, addPath, unit;
+    uint32_t unitMember;                /* typed model member of the private attachment copy */
     uint64_t patternLut;                 /* every pattern_lut the base's material overrides set (0: the base's) */
     uint64_t swaps[HF_PATTERN_SWAPS][2]; /* {from, to} texture hashes */
     uint32_t swapCount;
@@ -166,6 +167,63 @@ static AttSizes AttMeasure(const uint8_t* s)
 
 static void PatternTextures(const DeltaCopy* a, uint32_t component, uint32_t at, uint8_t* data, uint32_t size); /* patterns.c */
 
+/* HfAttachment.unit replaces one physical Unit, not the customization item's lookup key. */
+static uint32_t AttUnitOffset(uint32_t slot)
+{
+    switch (slot)
+    {
+        case 2: return offsetof(HfWeaponCustomization, optics_unit);
+        case 4: return offsetof(HfWeaponCustomization, muzzle_unit);
+        case 5: return offsetof(HfWeaponCustomization, magazine_unit);
+        default: return UINT32_MAX;
+    }
+}
+
+static int AttUnitDeltaOverlap(uint32_t at, uint32_t size, uint32_t field)
+{
+    return size != 0 && (at <= field ? field - at < size : at - field < sizeof(uint64_t));
+}
+
+static int AttUnitDeltaContains(uint32_t at, uint32_t size, uint32_t field)
+{
+    return at <= field && size >= sizeof(uint64_t) && field - at <= size - sizeof(uint64_t);
+}
+
+/* Partial or duplicate writes have no single model to substitute. */
+static const char* AttUnitInDeltas(const uint32_t* comp, const uint32_t* deltas, const uint8_t* data, uint32_t field, int* found)
+{
+    for (uint32_t d = 0; d < comp[2]; d++)
+    {
+        const uint32_t* delta = deltas + 3u * (comp[1] + d);
+        uint32_t at = delta[0], size = delta[1];
+        if (!AttUnitDeltaOverlap(at, size, field)) continue;
+        if (*found || !AttUnitDeltaContains(at, size, field))
+            return "its base has ambiguous writes to the slot's model field";
+        uint64_t physicalUnit = 0;
+        memcpy(&physicalUnit, data + delta[2] + (field - at), sizeof physicalUnit);
+        if (physicalUnit == 0) return "its base has no physical unit in the slot's model field";
+        *found = 1;
+    }
+    return NULL;
+}
+
+/* Prove the base writes one complete physical Unit in the slot's typed member. */
+static const char* AttResolveUnitMember(const uint8_t* s, const uint32_t* from, uint32_t field)
+{
+    const uint32_t* comps = *(uint32_t* const*)(s + 0x20);
+    const uint32_t* deltas = *(uint32_t* const*)(s + 0x30);
+    const uint8_t* data = *(uint8_t* const*)(s + 0x40);
+    int found = 0;
+    for (uint32_t c = 0; c < from[0]; c++)
+    {
+        const uint32_t* comp = comps + 3u * (from[1] + c);
+        if (comp[0] != ATT_CUSTOMIZATION) continue;
+        const char* why = AttUnitInDeltas(comp, deltas, data, field, &found);
+        if (why != NULL) return why;
+    }
+    return found ? NULL : "its base has no writes to the slot's model field";
+}
+
 /* The arrays of a storage being made: its key map and slot count, settings, component settings, deltas and data. */
 typedef struct AttArrays { uint8_t* keys; uint32_t slots; uint32_t *settings, *comps, *deltas; uint8_t* data; } AttArrays;
 
@@ -202,8 +260,8 @@ static void AttCopyDeltas(const uint8_t* s, const DeltaCopy* a, const AttArrays*
         {
             const uint32_t* nd = to->deltas + 3u * (nc[1] + d);
             uint8_t* bytes = to->data + nd[2];
-            for (uint32_t b = 0; a->unit && nc[0] == ATT_CUSTOMIZATION && b + 8 <= nd[1]; b++) /* the base's unit, where the record holds it */
-                if ((nd[0] + b) % 8 == 0 && *(const uint64_t*)(bytes + b) == a->baseKey) memcpy(bytes + b, &a->unit, 8);
+            if (a->unit && nc[0] == ATT_CUSTOMIZATION && AttUnitDeltaContains(nd[0], nd[1], a->unitMember))
+                memcpy(bytes + (a->unitMember - nd[0]), &a->unit, sizeof a->unit);
             PatternTextures(a, nc[0], nd[0], bytes, nd[1]);
         }
     }
@@ -337,9 +395,15 @@ static const char* AttWhy(uintptr_t game, const uint8_t* s, Attachment* a)
     a->copy.baseKey = *(const uint64_t*)(base + 0x20);
     a->slot = AttSlot(base);
     if (a->pattern && a->slot != 3) return "its base is not a paint (the pattern slot)";
-    if (a->copy.unit && a->slot != 2 && a->slot != 4 && a->slot != 5) return "a unit is for an optic, muzzle or magazine";
     if (AttDeltaSetting(s, a->copy.addPath) != NULL) return "its key is taken in the entity deltas";
-    if (AttDeltaSetting(s, a->copy.baseKey) == NULL) return "its base has no entity deltas";
+    const uint32_t* from = AttDeltaSetting(s, a->copy.baseKey);
+    if (from == NULL) return "its base has no entity deltas";
+    if (a->copy.unit)
+    {
+        a->copy.unitMember = AttUnitOffset(a->slot);
+        if (a->copy.unitMember == UINT32_MAX) return "a unit is for an optic, muzzle or magazine";
+        return AttResolveUnitMember(s, from, a->copy.unitMember);
+    }
     return NULL;
 }
 

@@ -3842,7 +3842,7 @@ static void RegisteredItemsFixture(void)
 /* Attachments (attachments.c): an item copied into HellForge's block appended to the game's item table, its base's
  * deltas copied under its own key in a grown delta storage swapped into the entity state, the base's unit replaced by
  * the mod's in the Customization delta, and both made again once only. */
-static void AttachmentsFixture(void)
+static void AttachmentsFixture(uint32_t slot, uint32_t member)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -3851,27 +3851,29 @@ static void AttachmentsFixture(void)
     memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
     memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
-    /* the game's items: a magazine (slot 5) whose add_path is its unit, and a paint without deltas */
+    /* The item's add_path selects the deltas but does not name its model. */
     static uint8_t items[2 * ATT_ITEM];
-    static uint32_t magazineSlot = 5;
-    const uint64_t baseUnit = 0x1111222233334444ull;
-    uint32_t id = 0xBA5E0001u; memcpy(items + 8, &id, 4); memcpy(items + 0x20, &baseUnit, 8);
-    uintptr_t slots = (uintptr_t)&magazineSlot; memcpy(items + 0x30, &slots, 8); uint32_t one = 1; memcpy(items + 0x38, &one, 4);
+    uint32_t baseSlot = slot;
+    const uint64_t baseUnit = 0x1111222233334444ull, baseKey = 0xAAAABBBBCCCCDDDDull;
+    uint32_t id = 0xBA5E0001u; memcpy(items + 8, &id, 4); memcpy(items + 0x20, &baseKey, 8);
+    uintptr_t slots = (uintptr_t)&baseSlot; memcpy(items + 0x30, &slots, 8); uint32_t one = 1; memcpy(items + 0x38, &one, 4);
     id = 0xBA5E0002u; memcpy(items + ATT_ITEM + 8, &id, 4);
     static struct { uint8_t* items; uint32_t count; uint32_t pad; } block;
     block.items = items; block.count = 2;
     at = (uintptr_t)&block; memcpy(game + ATT_TABLE, &at, 8);
     uint32_t count = 1; memcpy(game + ATT_COUNT, &count, 4);
-    /* the delta storage: the magazine's key -> one Customization setting -> a delta writing its unit at +0x80 */
+    /* One delta covers the typed model field and a separate value equal to the add_path. */
     static uint8_t keys[16 * 3], data[16];
-    static uint32_t settings[2] = {1, 0}, comps[3] = {ATT_CUSTOMIZATION, 0, 1}, deltas[3] = {0x80, 8, 0};
-    memcpy(keys + 16 * (baseUnit % 3), &baseUnit, 8);
-    memcpy(data, &baseUnit, 8);
+    static uint32_t settings[2] = {1, 0}, comps[3] = {ATT_CUSTOMIZATION, 0, 1}, deltas[6];
+    deltas[0] = member; deltas[1] = 16; deltas[2] = 0;
+    memset(keys, 0, sizeof keys);
+    memcpy(keys + 16 * (baseKey % 3), &baseKey, 8);
+    memcpy(data, &baseUnit, 8); memcpy(data + 8, &baseKey, 8);
     static uint8_t storage[0x50];
     void* parts[5] = {keys, settings, comps, deltas, data};
     for (int p = 0; p < 5; p++) memcpy(storage + 0x10 * p, &parts[p], 8);
     uint32_t three = 3; memcpy(storage + 8, &three, 4);
-    uint32_t dataCount = 8; memcpy(storage + 0x48, &dataCount, 4); /* a word after a pointer holding its array's count */
+    uint32_t dataCount = 16; memcpy(storage + 0x48, &dataCount, 4); /* a word after a pointer holding its array's count */
     at = (uintptr_t)storage; memcpy(state + ATT_DELTAS, &at, 8);
 
     uintptr_t savedGame = g_game;
@@ -3895,15 +3897,17 @@ static void AttachmentsFixture(void)
     uint8_t* grown = StatePointer(state, ATT_DELTAS);
     assert(grown == g_attGrown && grown != storage && g_attachments[0].state == 1 && g_attachments[1].state == -1); /* the paint has no deltas */
     const uint32_t* setting = AttDeltaSetting(grown, modUnit);
-    assert(setting != NULL && setting[0] == 1 && AttDeltaSetting(grown, baseUnit) != NULL);
+    assert(setting != NULL && setting[0] == 1 && AttDeltaSetting(grown, baseKey) != NULL);
     const uint32_t* newComp = *(uint32_t* const*)(grown + 0x20) + 3 * setting[1];
     const uint32_t* newDelta = *(uint32_t* const*)(grown + 0x30) + 3 * newComp[1];
-    assert(newComp[0] == ATT_CUSTOMIZATION && newDelta[0] == 0x80 && newDelta[1] == 8);
-    assert(*(const uint64_t*)(*(uint8_t* const*)(grown + 0x40) + newDelta[2]) == modUnit); /* the mod's unit */
-    assert(*(const uint64_t*)(*(uint8_t* const*)(grown + 0x40)) == baseUnit && *(const uint32_t*)(grown + 0x48) == 16);
+    assert(newComp[0] == ATT_CUSTOMIZATION && newDelta[0] == member && newDelta[1] == 16);
+    const uint64_t* copied = (const uint64_t*)(*(uint8_t* const*)(grown + 0x40) + newDelta[2]);
+    assert(copied[0] == modUnit && copied[1] == baseKey); /* only the model changes */
+    assert(memcmp(*(uint8_t* const*)(grown + 0x40), data, sizeof data) == 0 &&
+        *(const uint32_t*)(grown + 0x48) == 32);
     memcpy(&count, game + ATT_COUNT, 4);
     assert(count == 2 && *(uint8_t**)(game + ATT_TABLE + 8) == (uint8_t*)&g_attBlock && g_attBlock.count == 1);
-    assert(*(const uint32_t*)(g_attItems + 8) == drum && *(const uint64_t*)(g_attItems + 0x20) == modUnit && AttSlot(g_attItems) == 5);
+    assert(*(const uint32_t*)(g_attItems + 8) == drum && *(const uint64_t*)(g_attItems + 0x20) == modUnit && AttSlot(g_attItems) == slot);
     assert(*(const uint32_t*)(g_attItems + 0x10) != 0 && *(const uint32_t*)(g_attItems + 0x14) != 0); /* its own text */
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2); /* once */
     count = 1; memcpy(game + ATT_COUNT, &count, 4); /* the game loaded its items again */
@@ -3925,10 +3929,28 @@ static void AttachmentsFixture(void)
     int n = AttachmentItems(text, 0, sizeof text);
     text[n] = 0;
     assert(strstr(text, "\"attachments\":[{\"mixId\":") && strstr(text, "\"weapons\":[32343]}]") && Occurrences(text, "\"mixId\":") == 1);
+    Attachment option = g_attachments[0];
+    deltas[0] = member + 4;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* a partial model write */
+    deltas[0] = member;
+    comps[2] = 2; deltas[3] = member; deltas[4] = 8; deltas[5] = 0;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* two writes to the model */
+    comps[2] = 1;
+    memset(data, 0, 8);
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* the base has no model */
+    memcpy(data, &baseUnit, 8);
+    comps[0] = ATT_UNIT_CUSTOMIZATION;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* not an attachment model field */
+    comps[0] = ATT_CUSTOMIZATION;
+    baseSlot = 3;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* paint cannot replace a Unit */
+    option.copy.unit = 0;
+    assert(AttWhy((uintptr_t)game, storage, &option) == NULL); /* no Unit requested */
+    baseSlot = slot;
     /* A storage with a named row past readable memory is left as it is, nothing measured, until it reads (#574). */
     static uint8_t brokenKeys[16 * 3], brokenStorage[0x50];
     static uint32_t brokenSettings[2] = {1, 0}, brokenComps[3] = {ATT_CUSTOMIZATION, 0, 1};
-    memcpy(brokenKeys + 16 * (baseUnit % 3), &baseUnit, 8);
+    memcpy(brokenKeys + 16 * (baseKey % 3), &baseKey, 8);
     void* gone = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     VirtualFree(gone, 0, MEM_RELEASE);
     void* brokenParts[5] = {brokenKeys, brokenSettings, brokenComps, gone, data};
@@ -5262,7 +5284,10 @@ int main(int argc, char** argv)
     ShadowLaunchFixture();
     WeaponOrderFixture();
     RegisteredItemsFixture();
-    AttachmentsFixture();
+    AttachmentsFixture(2, offsetof(HfWeaponCustomization, optics_unit));
+    AttachmentsFixture(4, offsetof(HfWeaponCustomization, muzzle_unit));
+    AttachmentsFixture(5, offsetof(HfWeaponCustomization, magazine_unit));
+    puts("  copied attachment models: optic, muzzle and magazine use their typed field; unrelated values and stock writes stay");
     AttachmentCapFixture();
     AttachmentExtrasFixture();
     PatternsFixture();
