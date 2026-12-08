@@ -70,6 +70,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Copied attachments use their own models.** A mod's copied optic, muzzle or magazine can display its own model
+  when the original attachment's lookup key differs from its model's name. The original attachment is unchanged.
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
