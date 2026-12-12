@@ -800,6 +800,7 @@ LauncherUpdateTests.Register(Test, Check, Reject, root);
 LauncherTranslationTests.Register(Test, Check, Reject, root);
 GameLanguageCheckTests.Register(Test, Check, Reject, root);
 ModBatchTests.Register(Test, Check, Reject, root);
+ModPresetsTests.Register(Test, Check, Reject, root);
 ModBuildStatusTests.Register(Test, Check, Reject, root);
 DownloadedModsTests.Register(Test, Check, Reject, root);
 WeaponLevelsTests.Register(Test, Check, Reject, root);

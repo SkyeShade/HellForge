@@ -115,7 +115,37 @@ next time. HellForge's own files stay writable:
 When the session ends, anything else that appeared in `mods/` is listed in the Console. A new mod, or a mod whose
 folder gained files, is switched off until you switch it on here. Only switch it on again if you put those files there.
 
-The page saves its switches, order and pack options in `mods/hellforge-mods.json`.
+The page saves its switches, order and pack options in `mods/hellforge-mods.json`, and its presets in
+`mods/hellforge-presets.json`.
+
+## Finding and changing several mods
+
+- **Search:** shows the mods whose name or id holds every word you type, in any case. An id starts with its owner,
+  so an author's name finds their mods.
+- **Filters:** show only the mods that are on or off, and one kind: Gameplay, Per player, Client only, Code (a DLL,
+  sources or Lua), Stats or data, or Cosmetic packs. They only hide rows: dragging waits until you clear them.
+- **Select:** tick a row's box, Ctrl-click a row, or Shift-click to select from the last one ticked. Select all ticks
+  every mod shown.
+- **Enable, Disable and Remove...** act on the ticked mods shown. Remove... lists them and asks once. Mods HellForge
+  ships stay: switch them off instead.
+
+During a session, Enable and Disable work as the switches do; Remove... waits until it ends.
+
+## Presets and mod lists
+
+A preset is a named mod set: which mods are on, and their order. Presets on the bottom bar opens the PRESETS card.
+
+1. Set up your mods, type a name and click Save. A preset of the same name is replaced.
+2. Click a preset's Switch to.... The card lists what changes, and the mods it has on that you lack.
+3. Click Switch. The preset's mods are switched on and every other mod off, in its order.
+
+A preset never installs or deletes a mod. A missing mod has GET IT when its manifest gives a link: add it with Add
+mods..., then switch again. Rename and Delete change only the preset.
+
+To share your mods, click Export list... on the PRESETS card: the file lists the mods that are on, with their links.
+Your friend's Import list... makes it a preset, whose Switch to... shows what would change and which mods they lack.
+
+Presets wait until a session ends, as the game keeps the mods it started with. Export works any time.
 
 ## Changing mods while you play
 

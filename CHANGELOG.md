@@ -46,6 +46,11 @@ On `dev`, since 0.5.0-beta.
     G-142 Pyrotech.
   - The Orbital Airburst Strike and Eagle Cluster Bomb have their Shrapnel count and Shrapnel cone. Every explosion
     that shows a shrapnel count has its Shrapnel cone too.
+- **Search, filters, bulk actions and presets on the Mods page.** Search by name or id, and show only mods that are on,
+  off or of one kind. Tick several mods, or Ctrl- and Shift-click rows, to enable, disable or remove them at once.
+  Presets save which mods are on and their order under a name. Switching to one shows what changes first, and never
+  installs or deletes a mod. Export list... writes your mods to a file a friend imports as a preset
+  ([presets](docs/mods.md#presets-and-mod-lists)) (#633).
 
 ### Changed
 
@@ -191,6 +196,9 @@ On `dev`, since 0.5.0-beta.
 - **A mod's `premium` requirement in `mods` can be an `any:` list.** `requirement` may read
   `any:item:<mixId>,item:<mixId>`, owned when one of them is; its `name` reads like "item 1 or item 2"
   ([external launchers](docs/external-launchers.md)) (#635).
+- **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
+  `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
+  a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
 
 ## 0.5.0-beta (2026-11-18)
 
