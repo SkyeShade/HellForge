@@ -11,6 +11,7 @@ sealed class MissionRewardOperations
     public sealed record Operation(long Id, string ReceiptKey, int Faction, int Difficulty, int[] Roster);
     public sealed record Mission(Operation Operation, int Index, string Id);
     public const string Receipts = "missionOperationReceipts";
+    readonly Guid receiptSession = Guid.NewGuid();
     readonly Dictionary<long, Operation> known = [];
     readonly Dictionary<(long, int), Mission> started = [];
 
@@ -32,14 +33,28 @@ sealed class MissionRewardOperations
 
     static string LegacyKey(long id) => id.ToString(CultureInfo.InvariantCulture);
 
-    // Request IDs can be reused after a restart. Preserve wins only for the same generated operation, and never
-    // reinterpret a legacy numeric receipt as one for an occurrence whose seed and location it did not record.
-    static string ReceiptKey(JsonElement node, long id, long faction, long difficulty)
+    static long? Number(JsonElement node, string name) => Read(node, name, out var value) ? value : null;
+
+    static bool HasIdentityFields(JsonElement node) =>
+        node.TryGetProperty("seed", out _) || node.TryGetProperty("warId", out _) ||
+        node.TryGetProperty("planetIndex", out _) || node.TryGetProperty("campaignId", out _) ||
+        node.TryGetProperty("placementNodeIndex", out _);
+
+    // Preserve legacy numeric receipts for fieldless clients. A partial Create preserves its supplied identity
+    // and, without a valid seed, cannot carry its receipt into a new backend session.
+    string ReceiptKey(JsonElement node, long id, long faction, long difficulty)
     {
-        if (!Read(node, "seed", out var seed) || !Read(node, "warId", out var war) ||
-            !Read(node, "planetIndex", out var planet) || !Read(node, "campaignId", out var campaign) ||
-            !Read(node, "placementNodeIndex", out var placement)) return LegacyKey(id);
-        return string.Create(CultureInfo.InvariantCulture, $"v2:{war}:{planet}:{campaign}:{placement}:{seed}:{faction}:{difficulty}");
+        if (!HasIdentityFields(node)) return LegacyKey(id);
+        var seed = Number(node, "seed");
+        var war = Number(node, "warId");
+        var planet = Number(node, "planetIndex");
+        var campaign = Number(node, "campaignId");
+        var placement = Number(node, "placementNodeIndex");
+        if (seed != null && war != null && planet != null && campaign != null && placement != null)
+            return string.Create(CultureInfo.InvariantCulture, $"v2:{war}:{planet}:{campaign}:{placement}:{seed}:{faction}:{difficulty}");
+
+        var session = seed == null ? receiptSession.ToString("N") : "";
+        return string.Create(CultureInfo.InvariantCulture, $"v3:{session}:{id}:{war}:{planet}:{campaign}:{placement}:{seed}:{faction}:{difficulty}");
     }
 
     public void Created(JsonElement node, long id)

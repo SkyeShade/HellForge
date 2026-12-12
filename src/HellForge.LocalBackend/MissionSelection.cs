@@ -26,6 +26,11 @@ sealed class MissionSelection(IReadOnlyDictionary<(int Faction, uint Token), uin
     readonly Dictionary<(long Operation, string Seed), int> slots = [];
     Selection? candidate;
     internal MissionDecisionTrace? Trace { get; init; }
+    internal Func<int, uint, int, uint?>? LoadedTitle { get; init; }
+
+    uint Title(int faction, uint definition, int difficulty) =>
+        (difficulty == 11 ? LoadedTitle?.Invoke(faction, definition, difficulty) : null) ??
+        titles.GetValueOrDefault((faction, definition));
 
     static long? Number(JsonElement body, string field) =>
         body.ValueKind == JsonValueKind.Object && body.TryGetProperty(field, out var value) &&
@@ -40,9 +45,10 @@ sealed class MissionSelection(IReadOnlyDictionary<(int Faction, uint Token), uin
         var mission = Text(body, "seed");
         if (Number(body, "operationSeed") is not long seed || Number(body, "race") is not long faction || faction is < 2 or > 4 ||
             Number(body, "difficulty") is not long difficulty || difficulty is < 1 or > 11 ||
-            MissionSeed.DefinitionToken(mission) is not uint token || !titles.TryGetValue(((int)faction, token), out var title) || title == 0)
+            MissionSeed.DefinitionToken(mission) is not uint token)
             return null;
-        return new(seed, (int)faction, (int)difficulty, mission!, token, title);
+        var title = Title((int)faction, token, (int)difficulty);
+        return title == 0 ? null : new(seed, (int)faction, (int)difficulty, mission!, token, title);
     }
 
     internal enum LobbyIdentity { Missing, InvalidOrUnknown, First, Same, Changed, Clear }
@@ -108,7 +114,7 @@ sealed class MissionSelection(IReadOnlyDictionary<(int Faction, uint Token), uin
         Add("operationSeed", NumberIssue(body, "operationSeed", _ => true));
         Add("race", NumberIssue(body, "race", value => value is >= 2 and <= 4));
         Add("difficulty", NumberIssue(body, "difficulty", value => value is >= 1 and <= 11));
-        Add("seed", SeedIssue(body));
+        if (selection == null) Add("seed", SeedIssue(body));
         var previous = active.Count == 1 ? active.Values.Single().Selection : candidate;
         if (selection is { } next)
         {
@@ -145,7 +151,7 @@ sealed class MissionSelection(IReadOnlyDictionary<(int Faction, uint Token), uin
         if (value.ValueKind != JsonValueKind.String) return "wrong-type";
         if (MissionSeed.DefinitionToken(value.GetString()) is not uint token) return "malformed";
         return Number(body, "race") is long race && race is >= 2 and <= 4 &&
-            (!titles.TryGetValue(((int)race, token), out var title) || title == 0) ? "unrecognized-definition" : null;
+            Title((int)race, token, (int)(Number(body, "difficulty") ?? 0)) == 0 ? "unrecognized-definition" : null;
     }
 
     static void CompareFields(Selection prior, Selection next, Action<string, string?> add)
@@ -371,8 +377,6 @@ sealed class MissionSelection(IReadOnlyDictionary<(int Faction, uint Token), uin
         if (validated || active.Count == 0) StartCountdownWitness(id, validated);
         Trace?.Selection(validated ? "start-validated" : "start-unvalidated", before, Binding(), detail: detail);
     }
-
-    public uint? Resolve(string missionId, long operation, int slot) => ResolveScope(missionId, operation, slot)?.Title;
 
     internal MissionObjectiveReport.Scope? ResolveScope(string missionId, long operation, int slot)
     {

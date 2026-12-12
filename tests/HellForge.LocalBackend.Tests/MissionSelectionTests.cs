@@ -31,6 +31,8 @@ static class MissionSelectionTests
                 "3:1722699279:2":{"xp":0},
                 "3:1255258576:5":{"xp":123},
                 "3:3657147869:1":{"xp":123},
+                "3:2840909738:11":{"extraction_seconds":17,"medals":18,"xp":333},
+                "3:1719143516:11":{"extraction_seconds":16,"medals":29},
                 "3:158061641:3":{"xp":123}
             },"mod:operation-stats":{
                 "3:3":{"xp":25,"requisition":70,"medals":3,"forge_credits":7,"common_samples":4,"rare_samples":0,"super_samples":2}
@@ -47,7 +49,7 @@ static class MissionSelectionTests
             MissionDefinitionTitles = new Dictionary<(int Faction, uint Token), uint>
             {
                 [(3, 0x6e079048)] = Era, [(3, 0x41277c66)] = Air, [(3, BroadcastDefinition)] = Broadcast, [(3, 4231930002)] = Air,
-                [(3, 29770413)] = 3657147869, [(3, 2301501270)] = 158061641
+                [(3, 29770413)] = 3657147869, [(3, 2301501270)] = 158061641, [(3, 2292328715)] = 1719143516
             }
         });
         await app.StartAsync();
@@ -291,6 +293,22 @@ static class MissionSelectionTests
                 $"The countdown scope change affected D{level} automatic rewards or extraction settlement.");
         }
 
+        // City ICBM reuses a disabled definition with a new title. Title binding is separate from role evidence.
+        const int CityIcbmOperation = 82;
+        const long CityIcbmSeed = OpSeed + CityIcbmOperation;
+        var cityIcbm = Seed("88a2290b");
+        MissionRoleSnapshotFixture.Publish(authority, cityIcbm: true);
+        await Create(CityIcbmOperation, CityIcbmSeed, 11);
+        await Lobby(1, cityIcbm, CityIcbmSeed, difficulty: 11);
+        var cityIcbmId = await Start(CityIcbmOperation, 0);
+        await Lobby(2, cityIcbm, CityIcbmSeed, difficulty: 11);
+        check(Timer() == $"2:active:{CityIcbmOperation}:0:3:11:2840909738:{Guid.Parse(cityIcbmId):N}",
+            "The D11 city ICBM extraction identity used its disabled definition's stock title.");
+        var cityResult = await Settle(CityIcbmOperation, 0, cityIcbmId, 11);
+        check(Amount(cityResult, Medals) == 18 && (long)cityResult["experience"]! == MissionService.Rewards.Experience(11, true, 1),
+            "The D11 city ICBM did not use its loaded title for medals while keeping objective XP stock.");
+        MissionRoleSnapshotFixture.Publish(authority);
+
         // The same reported Broadcast ID is primary only in its exact selected mission scope.
         var broadcast = Seed(BroadcastDefinition.ToString("x8"));
         async Task<long> BroadcastRun(int op, int level, string selected, string report, bool replay = false)
@@ -365,6 +383,15 @@ static class MissionSelectionTests
             "An unreported class-4 candidate poisoned its row's verified primary entry.");
         check(await BroadcastRun(103, 3, classFourRow, $"[{ObjectiveRow(0x7100000F)},{ObjectiveRow(0x71000010)}]") == 400,
             "A reported unknown class 4 must retain the complete stock payout.");
+
+        const int ReusedOperation = 171;
+        await Create(ReusedOperation, OpSeed + 100);
+        await Settle(ReusedOperation, 0, await Start(ReusedOperation, 0));
+        await Create(ReusedOperation, OpSeed + 101);
+        var firstNewWin = await Settle(ReusedOperation, 1, await Start(ReusedOperation, 1));
+        var lastNewWin = await Settle(ReusedOperation, 0, await Start(ReusedOperation, 0));
+        check(Amount(firstNewWin, Forge) == 0 && Amount(lastNewWin, Forge) == 7,
+            "Reusing a request ID for a different seed combined both operations' wins or lost the new operation bonus.");
 
         const long CappedSeed = OpSeed + 11;
         await Create(5, CappedSeed);

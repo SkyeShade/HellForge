@@ -3,29 +3,43 @@ using System.Globalization;
 namespace HellForge.LocalBackend;
 
 // Candidate roles are authoritative only in an independently verified stock selection context.
-sealed class MissionObjectiveRoles
+sealed class MissionObjectiveRoles(bool loadedHeaders)
 {
     readonly record struct Key(uint Definition, uint Title, int Faction, int Difficulty);
     readonly Dictionary<Key, Dictionary<uint, int>?> rows = [];
+    readonly Dictionary<(uint Definition, int Faction, int Difficulty), uint>? loadedTitles = loadedHeaders ? [] : null;
 
     public static MissionObjectiveRoles? ParseStock(string? expectedBuild, string? runningBuild, bool stockContextVerified,
-        IEnumerable<string> lines)
+        IEnumerable<string> lines, bool loadedHeaders = false)
     {
         if (!stockContextVerified || string.IsNullOrWhiteSpace(expectedBuild) || runningBuild != expectedBuild) return null;
-        var roles = new MissionObjectiveRoles();
+        var roles = new MissionObjectiveRoles(loadedHeaders);
         foreach (var line in lines)
         {
             var parts = line.Split(' ');
-            if (!ReadHeader(parts, out var key, out var high, out var ambiguous) ||
-                !ReadClasses(parts[6], out var classes, ref ambiguous)) return null;
-            for (var difficulty = key.Difficulty; difficulty <= Math.Min(high, 10); difficulty++)
+            if (!ReadHeader(parts, out var key, out var high, out var ambiguous)) return null;
+            Dictionary<uint, int>? classes = null;
+            if (!loadedHeaders || parts[6] != "-")
             {
+                if (!ReadClasses(parts[6], out var parsed, ref ambiguous)) return null;
+                classes = parsed;
+            }
+            for (var difficulty = key.Difficulty; difficulty <= Math.Min(high, 11); difficulty++)
+            {
+                var identity = (key.Definition, key.Faction, difficulty);
+                if (roles.loadedTitles is { } titles &&
+                    !titles.TryAdd(identity, key.Title) && titles[identity] != key.Title) titles[identity] = 0;
+                if (difficulty > 10) continue;
                 var level = key with { Difficulty = difficulty };
                 if (!roles.rows.TryAdd(level, ambiguous ? null : classes)) roles.rows[level] = null;
             }
         }
-        return roles.rows.Count != 0 ? roles : null;
+        return roles.rows.Count != 0 || roles.loadedTitles is { Count: > 0 } ? roles : null;
     }
+
+    // null means no loaded table is available. Zero means this scope is missing or ambiguous in a loaded table.
+    internal uint? LoadedTitle(int faction, uint definition, int difficulty) =>
+        loadedTitles?.GetValueOrDefault((definition, faction, difficulty));
 
     static bool ReadHeader(string[] parts, out Key key, out int high, out bool ambiguous)
     {
@@ -60,12 +74,14 @@ sealed class MissionObjectiveRoles
         return true;
     }
 
+    internal int? Class(MissionObjectiveReport.Scope scope, uint objective) =>
+        rows.TryGetValue(new(scope.Definition, scope.Title, scope.Faction, scope.Difficulty), out var row) &&
+        row != null && row.TryGetValue(objective, out var role) ? role : null;
+
     public bool TryClassify(uint definition, uint title, int faction, int difficulty, uint objective, out bool isPrimary)
     {
-        isPrimary = false;
-        if (!rows.TryGetValue(new(definition, title, faction, difficulty), out var row) ||
-            row == null || !row.TryGetValue(objective, out var role) || role == 4) return false;
+        var role = Class(new(definition, title, faction, difficulty), objective);
         isPrimary = role == 0;
-        return true;
+        return role is >= 0 and <= 3;
     }
 }

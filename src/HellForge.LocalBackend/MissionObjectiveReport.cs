@@ -26,6 +26,28 @@ internal static class MissionObjectiveReport
         return found ? count : null;
     }
 
+    internal readonly record struct SideExperience(int Count, long Amount);
+
+    internal static SideExperience ConfiguredSideExperience(JsonElement report, JsonElement settings, Func<uint, int?> classify)
+    {
+        if (settings.ValueKind != JsonValueKind.Object || report.ValueKind != JsonValueKind.Object ||
+            !report.TryGetProperty("objectives", out var objectives) ||
+            objectives.ValueKind != JsonValueKind.Array) return default;
+        var seen = new HashSet<uint>();
+        var count = 0;
+        var amount = 0L;
+        foreach (var objective in objectives.EnumerateArray())
+        {
+            // A repeated type cannot be separated into instances in the end report.
+            if (!TryRead(objective, out var id, out var succeeded) || !seen.Add(id)) return default;
+            if (!succeeded || classify(id) is not (2 or 3) ||
+                MissionRewardRules.Number(settings, id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is not uint value) continue;
+            count++;
+            amount += value;
+        }
+        return new(count, amount);
+    }
+
     // Counts report rows, not in-game steps. A client may combine multiple steps into one reported type.
     internal readonly record struct ReportCounts(int DistinctSucceeded, int Primary, int Other, int Unclassified,
         int Duplicate, int Unknown, int Malformed, bool RoleScope, string TypeRoles, int OmittedTypes);

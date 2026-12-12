@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include "mission_timer_receipt.h"
 
 namespace missionlimit
 {
@@ -14,6 +15,15 @@ struct Scope { uint32_t faction, title, difficulty; };
 inline std::string Target(Scope scope)
 {
     return std::to_string(scope.faction) + ":" + std::to_string(scope.title) + ":" + std::to_string(scope.difficulty);
+}
+
+inline std::optional<Scope> DecodeTarget(std::string_view target)
+{
+    Scope scope{};
+    if (!missiontimer::TakeNumber(target, scope.faction) || !missiontimer::TakeNumber(target, scope.title) ||
+        !missiontimer::TakeNumber(target, scope.difficulty, true) || scope.faction < 2 || scope.faction > 4 ||
+        !scope.title || scope.difficulty < 1 || scope.difficulty > 10) return {};
+    return scope;
 }
 
 // This reads a preference for a scope supplied by the launch path. It cannot establish that identity itself.

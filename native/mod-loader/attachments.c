@@ -446,6 +446,8 @@ static int AttDeltasSettled(uintptr_t table)
     return table != 0 && ((uint8_t*)table == g_attGrown || (uint8_t*)table == g_attSeen);
 }
 
+static int AttDeltaIsCopy(uintptr_t table) { return table != 0 && (uint8_t*)table == g_attGrown; }
+
 /* The game's deltas edited after the grown storage copied them, copied again (#582). Edits of an entity delta (the stats
  * pass, set_stat, the editor: stats-tables.c StatsDeltaRow) write the game's storage: every reader of the field keeps its
  * address there, and a storage made again copies them. But the game reads the grown one, so each span it copied is

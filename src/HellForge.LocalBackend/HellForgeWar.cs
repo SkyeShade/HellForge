@@ -303,8 +303,10 @@ public sealed class HellForgeWar : IServedWar, IAsyncDisposable
         if (!Reports) return;
         try
         {
-            var mission = (body.TryGetProperty("missionId", out var id) && id.ValueKind == JsonValueKind.String && running.TryGetValue(id.GetString()!, out var byId) ? byId : null)
-                ?? (running.TryGetValue((Long(body, "operationId") ?? -1) + "/" + (Long(body, "missionIndex") ?? 0).ToString(CultureInfo.InvariantCulture), out var byIndex) ? byIndex : null);
+            // Only reports without a receipt can fall back to the slot reserved by the latest Start.
+            var mission = body.TryGetProperty("missionId", out var id)
+                ? id.ValueKind == JsonValueKind.String ? running.GetValueOrDefault(id.GetString()!) : null
+                : running.GetValueOrDefault((Long(body, "operationId") ?? -1) + "/" + (Long(body, "missionIndex") ?? 0).ToString(CultureInfo.InvariantCulture));
             if (mission == null) return;
             var success = body.TryGetProperty("missionSuccess", out var won) && won.ValueKind == JsonValueKind.True;
             End(mission, success, success ? "won" : "lost");

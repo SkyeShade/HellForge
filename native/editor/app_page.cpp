@@ -47,9 +47,10 @@ std::vector<Object*> Objects()
     return out;
 }
 
-/* A roster row's weight at the level, or a composition's tech levels (the budgeted reads drawing shares). */
+/* Mission availability is authored; spawning keeps its live weight and tech-level tests. */
 bool AtLevel(const Object* object, int level)
 {
+    if (object->authoredDifficulties) return object->SupportsDifficulty(level);
     char weight[32];
     snprintf(weight, sizeof weight, "spawn.weight_%d", level);
     const LiveState *low = nullptr, *high = nullptr;

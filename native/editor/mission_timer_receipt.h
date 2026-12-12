@@ -90,6 +90,16 @@ inline const char* OutcomeLabel(Outcome event)
     return "";
 }
 
+enum class WriteResult { Refused, Verified, RestoreNeeded };
+
+template<class Set, class Matches>
+WriteResult WriteChecked(std::optional<float> requested, Set set, Matches matches)
+{
+    if (!set(requested)) return WriteResult::Refused;
+    if (!requested || matches(*requested)) return WriteResult::Verified;
+    return set(std::nullopt) ? WriteResult::Refused : WriteResult::RestoreNeeded;
+}
+
 struct Silent { void operator()(Outcome) const {} };
 
 class Layer
@@ -97,13 +107,13 @@ class Layer
     std::string active;
     std::set<std::string> retired;
     std::optional<float> attempted;
-    bool applied = false, restoreReported = false, applyReported = false;
+    WriteResult lastWrite = WriteResult::Refused;
+    bool restoreReported = false, applyReported = false;
 
     template<class Write, class Report>
     bool ResetOverride(Write& write, Report& report)
     {
-        if (applied && !RestoreOverride(write, report)) return false;
-        applied = false;
+        if (lastWrite != WriteResult::Refused && !RestoreOverride(write, report)) return false;
         attempted.reset();
         applyReported = false;
         return true;
@@ -112,12 +122,13 @@ class Layer
     template<class Write, class Report>
     bool RestoreOverride(Write& write, Report& report)
     {
-        if (!write(std::nullopt))
+        if (write(std::nullopt) != WriteResult::Verified)
         {
             if (!restoreReported) report(Outcome::RestoreRetry);
             restoreReported = true;
             return false;
         }
+        lastWrite = WriteResult::Refused;
         restoreReported = false;
         report(Outcome::Restored);
         return true;
@@ -138,15 +149,17 @@ public:
     {
         const std::string next = deployment ? deployment->generation : "";
         if ((next != active || requested != attempted) && !ResetOverride(write, report)) return;
+        // A successful write without readback can still leave our layer installed.
+        if (lastWrite == WriteResult::RestoreNeeded && !RestoreOverride(write, report)) return;
         if (next != active)
         {
             if (!StartGeneration(next)) return;
             report(requested ? Outcome::ReceiptOverride : Outcome::ReceiptStock);
         }
-        if (active.empty() || !requested || applied) return;
+        if (active.empty() || !requested || lastWrite == WriteResult::Verified) return;
         attempted = requested;
-        applied = write(requested);
-        if (applied) report(Outcome::Applied);
+        lastWrite = write(requested);
+        if (lastWrite == WriteResult::Verified) report(Outcome::Applied);
         else if (!applyReported)
         {
             report(Outcome::ApplyRefused);

@@ -22,10 +22,11 @@ static class MissionRoleSnapshotFixture
         return new(path, Guid.NewGuid(), scope => scope.Difficulty is >= 1 and <= 10);
     }
 
-    internal static void Publish(MissionObjectiveRoleSnapshot.Authority authority, bool foreignSession = false)
+    internal static void Publish(MissionObjectiveRoleSnapshot.Authority authority, bool foreignSession = false, bool cityIcbm = false)
     {
         var session = foreignSession ? Guid.NewGuid() : authority.Session;
-        string text = $"v1 {session:N} {Build} loaded_candidates\n" + string.Join('\n', Rows) + $"\nend {Rows.Length}\n";
+        string[] rows = cityIcbm ? [.. Rows, "2292328715 2840909738 3 11 11 0 -"] : Rows;
+        string text = $"v{(cityIcbm ? 2 : 1)} {session:N} {Build} loaded_candidates\n" + string.Join('\n', rows) + $"\nend {rows.Length}\n";
         var path = Path.Combine(authority.Directory, MissionObjectiveRoleSnapshot.FileName);
         File.WriteAllText(path + ".tmp", text);
         File.Move(path + ".tmp", path, overwrite: true);

@@ -33,10 +33,11 @@ static const catalog::Row* Field(const catalog::Catalog& catalogue, const char* 
     return row;
 }
 
-static unsigned PageCount(const catalog::Catalog& catalogue, const char* nav, const char* title)
+static unsigned PageCount(const catalog::Catalog& catalogue, const char* faction, const char* title)
 {
     unsigned count = 0;
-    for (const auto* object : catalogue.Of(nav)) if (object->name == title) ++count;
+    for (const auto* object : catalogue.Of("mission-rewards"))
+        if (object->faction == faction && object->name == title) ++count;
     return count;
 }
 
@@ -49,18 +50,27 @@ static void ScopePages()
     };
     const missionpages::Titles names{{2400000001u, "Blitz"}, {251, "Launch ICBM"}, {252, "Destroy Command Bunkers"}};
     missionpages::Add(catalogue, scopes, names);
-    assert(PageCount(catalogue, "missions-automatons", "Blitz") == 1);
-    assert(PageCount(catalogue, "missions-terminids", "Blitz") == 1);
-    assert(PageCount(catalogue, "missions-illuminate", "Blitz") == 0);
+    assert(catalogue.navs.size() == 1 && catalogue.navs.front().id == "mission-rewards");
+    const auto& nav = catalogue.navs.front();
+    const std::vector<std::string> filters{"Terminids", "Automatons", "Illuminate"};
+    assert(nav.hasFilters && nav.levels && nav.filters == filters);
+    assert(PageCount(catalogue, "automatons", "Blitz") == 1);
+    assert(PageCount(catalogue, "terminids", "Blitz") == 1);
+    assert(PageCount(catalogue, "illuminate", "Blitz") == 0);
     const auto* bot = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "forge_credits");
     const auto* bug = Field(catalogue, "mod:mission-stats", "2:2400000001:5", "forge_credits");
     assert(bot != bug && bot->object != bug->object && bot->link != bug->link);
+    assert(bot->object->id == "missions-automatons/2400000001");
+    assert(bot->object->SupportsDifficulty(6) && !bug->object->SupportsDifficulty(6));
+    assert(bot->object->SupportsDifficulty(9) && !bot->object->SupportsDifficulty(7));
     assert(catalogue.Siblings(bot).size() == 1 && catalogue.Siblings(bot).front() == bot);
     assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:7", "forge_credits"));
     assert(Field(catalogue, "mod:mission-stats", "3:2400000001:9", "xp")->target == "3:2400000001:9");
-    assert(Field(catalogue, "mod:mission-stats", "4:251:11", "xp")->target == "4:251:11");
+    assert(!catalogue.Entry("mod:mission-stats", "4:251:11", "xp"));
+    assert(Field(catalogue, "mod:mission-stats", "4:251:11", "medals")->target == "4:251:11");
+    assert(Field(catalogue, "mod:operation-stats", "4:11", "xp")->label == "XP");
     const auto* objectiveXp = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "xp");
-    assert(objectiveXp->label == "Objective XP" && objectiveXp->note.find("Base mission XP is unchanged") != std::string::npos);
+    assert(objectiveXp->label == "Primary objective XP" && objectiveXp->note.find("Base mission XP is unchanged") != std::string::npos);
     assert(Field(catalogue, "mod:operation-stats", "3:5", "xp")->label == "XP");
     assert(Field(catalogue, "mod:operation-stats", "3:5", "forge_credits")->object->name == "Operation completion");
     assert(!catalogue.Entry("mod:operation-stats", "3:2400000001:5", "forge_credits"));
@@ -95,9 +105,47 @@ static void ScopePages()
     assert(time->link != Field(provedCatalogue, missionpages::MISSION, "3:2400000001:4", missionlimit::Key)->link);
     assert(time->link != Field(provedCatalogue, missionpages::MISSION, "2:2400000001:5", missionlimit::Key)->link);
     assert(!provedCatalogue.Entry(missionpages::OPERATION, "3:5", missionlimit::Key));
+    assert(!provedCatalogue.Entry(missionpages::MISSION, "3:251:11", missionlimit::Key));
+    catalog::Catalog nonSandbox;
+    missionpages::Add(nonSandbox, scopes, names, false);
+    assert(!nonSandbox.Entry(missionpages::MISSION, "3:2400000001:5", missionlimit::Key));
+    assert(missionpages::EnableLaunchTimeLimits(nonSandbox)); /* the game-thread hook became ready after the pages */
+    assert(Field(nonSandbox, missionpages::MISSION, "3:2400000001:5", missionlimit::Key));
+    assert(!nonSandbox.Entry(missionpages::MISSION, "3:2400000001:5", "extraction_seconds"));
     const size_t rows = catalogue.rows.size();
     missionpages::Add(catalogue, scopes, names);
-    assert(catalogue.rows.size() == rows && PageCount(catalogue, "missions-automatons", "Blitz") == 1);
+    assert(catalogue.rows.size() == rows && catalogue.navs.size() == 1 && PageCount(catalogue, "automatons", "Blitz") == 1);
+}
+
+static void ExactObjectivePages()
+{
+    using namespace missionpages;
+    catalog::Catalog catalogue;
+    const std::vector<Scope> scopes{{3, 2400000001u, 4, 11}};
+    const Titles names{{2400000001u, "Shared title"}};
+    const Titles labels{{111, "TERMINATE ILLEGAL BROADCAST"}};
+    const RoleSnapshot roles{true, {
+        {{1011, 1, 3, 4, 11, 2400000001u}, false, {{111, 2}, {112, 3}, {113, 1}, {114, 0}, {115, 4}}},
+        {{1012, 1, 3, 4, 4, 2400000001u}, false, {{111, 1}, {112, 3}, {114, 0}}},
+        {{1013, 1, 3, 4, 4, 2400000001u}, true, {{113, 2}, {113, 3}}},
+    }};
+    Add(catalogue, scopes, names, true, true, &roles, labels);
+    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "primary")->label == "Primary objective XP");
+    assert(Field(catalogue, "mod:mission-objective-xp", "1012:4", "primary")->target == "1012:4");
+    assert(!catalogue.Entry(MISSION, "3:2400000001:4", "xp"));
+    const auto* major = Field(catalogue, "mod:mission-objective-xp", "1011:4", "111");
+    assert(major->label == "TERMINATE ILLEGAL BROADCAST");
+    const auto& difficulty = major->object->page.front();
+    assert(!difficulty.flat && difficulty.parts.size() == 6);
+    for (const auto& part : difficulty.parts) assert(!part.fold);
+    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "112")->label == "Objective 0x00000070");
+    assert(Field(catalogue, "mod:mission-objective-xp", "1012:4", "112")->target == "1012:4");
+    assert(!catalogue.Entry("mod:mission-objective-xp", "1012:4", "111"));
+    for (auto key : {"113", "114", "115"}) assert(!catalogue.Entry("mod:mission-objective-xp", "1011:4", key));
+    assert(!catalogue.Entry("mod:mission-objective-xp", "1011:11", "112"));
+    assert(!catalogue.Entry("mod:mission-objective-xp", "1013:4", "113"));
+    assert(Field(catalogue, MISSION, "3:2400000001:4", missionlimit::Key));
+    assert(Field(catalogue, MISSION, "3:2400000001:4", "extraction_seconds"));
 }
 
 static void DecodeRange()
@@ -171,6 +219,20 @@ static void ReadIndexedTitles()
     };
     auto names = missionpages::ReadTitleIndex(data.size(), scopes, reader);
     assert(names.size() == 1 && names.at(2400000001u) == "Blitz" && reads <= 6);
+    constexpr uintptr_t game = 0x1000000, objectiveTable = 0x32ef870;
+    constexpr size_t objectiveBytes = 0xa0 * 0x99;
+    const auto objectiveKeys = missionpages::ReadObjectiveTitleKeys(game, objectiveTable + objectiveBytes, [&](uintptr_t at, void* out, size_t len) {
+        assert(at == game + objectiveTable && len == objectiveBytes);
+        auto* bytes = (uint8_t*)out;
+        memset(bytes, 0, len);
+        const uint32_t code = 111, title = 71;
+        memcpy(bytes + 0xa0, &code, sizeof code);
+        memcpy(bytes + 0xa0 + 0x34, &title, sizeof title);
+        return true;
+    });
+    missionpages::Titles objectiveTitles;
+    assert(missionpages::ReadTitleIndex(data.size(), scopes, reader, objectiveKeys, &objectiveTitles) == names);
+    assert(objectiveTitles.size() == 1 && objectiveTitles.at(111) == "Other");
     uint32_t invalid = 90;
     memcpy(data.data() + 64 - 12, &invalid, 4);
     assert(missionpages::ReadTitleIndex(data.size(), scopes, reader).empty());
@@ -187,7 +249,7 @@ static void ExtractionLayer()
     const auto set = [&](std::optional<float> seconds) {
         ++writes;
         effective = seconds.value_or(120.0f);
-        return true;
+        return WriteResult::Verified;
     };
     auto a = Decode("2:active:13:0:3:8:987:11111111111111111111111111111111");
     auto b = Decode("2:active:13:0:3:8:987:22222222222222222222222222222222");
@@ -214,7 +276,10 @@ static void ExtractionOutcomeLog()
     auto second = Decode("2:active:13:0:3:8:987:22222222222222222222222222222222");
     int writes = 0;
     bool allowRestore = false, allowApply = true;
-    auto write = [&](std::optional<float> seconds) { ++writes; return seconds ? allowApply : allowRestore; };
+    auto write = [&](std::optional<float> seconds) {
+        ++writes;
+        return (seconds ? allowApply : allowRestore) ? WriteResult::Verified : WriteResult::Refused;
+    };
     layer.Update({}, {}, write, report);
     layer.Update(active, {}, write, report);
     layer.Update(active, {}, write, report);
@@ -240,6 +305,33 @@ static void ExtractionOutcomeLog()
     layer.Update(second, 0.0f, write, report);
     assert(writes == 8 && events.size() == 8 && events.back() == Outcome::Restored);
     assert(!strcmp(OutcomeLabel(Outcome::ApplyRefused), "apply_refused"));
+}
+
+static void ExtractionUnverifiedCleanup()
+{
+    using namespace missiontimer;
+    Layer layer;
+    std::vector<Outcome> events;
+    int clears = 0;
+    float effective = 120;
+    const auto set = [&](std::optional<float> seconds) {
+        if (!seconds && ++clears < 3) return false;
+        effective = seconds.value_or(120.0f);
+        return true;
+    };
+    const auto write = [&](std::optional<float> seconds) {
+        return WriteChecked(seconds, set, [](float) { return false; });
+    };
+    const auto report = [&](Outcome outcome) { events.push_back(outcome); };
+    const auto deployment = Decode("2:active:13:0:3:8:987:11111111111111111111111111111111");
+    layer.Update(deployment, 12.0f, write, report);
+    assert(clears == 1 && effective == 12);
+    layer.Update({}, {}, write, report);
+    assert(clears == 2 && effective == 12 && events.back() == Outcome::RestoreRetry);
+    layer.Update({}, {}, write, report);
+    layer.Update({}, {}, write, report);
+    assert(clears == 3 && effective == 120);
+    assert((events == std::vector<Outcome>{Outcome::ReceiptOverride, Outcome::ApplyRefused, Outcome::RestoreRetry, Outcome::Restored}));
 }
 
 static void ExtractionScopeLog()
@@ -334,9 +426,11 @@ static void LocalRoleSnapshot()
         {{5, 1, 3, 5, 5, 6}, true, {{2, 0}, {2, 3}}},
     }};
     assert(EncodeRoleSnapshot(snapshot, session) ==
-        "v1 01010101010101010101010101010101 25480438 loaded_candidates\n"
+        "v2 01010101010101010101010101010101 25480438 loaded_candidates\n"
         "1 2 3 2 3 0 00000007:00000000,00000008:00000003\n"
-        "5 6 3 5 5 1 00000002:00000000,00000002:00000003\nend 2\n");
+        "3 4 3 11 11 0 -\n"
+        "4 4 3 4 4 0 -\n"
+        "5 6 3 5 5 1 00000002:00000000,00000002:00000003\nend 4\n");
     assert(EncodeRoleSnapshot(snapshot, "wrong-run").empty());
     snapshot.complete = false;
     assert(EncodeRoleSnapshot(snapshot, session).empty());
@@ -347,10 +441,12 @@ int main()
     LocalRoleSnapshot();
     ExtractionLayer();
     ExtractionOutcomeLog();
+    ExtractionUnverifiedCleanup();
     ExtractionScopeLog();
     MissionTimeLimit();
     ReadIndexedTitles();
     ScopePages();
+    ExactObjectivePages();
     DecodeRange();
     ReadSupportedRows();
     puts("mission pages: faction, mission title, difficulty, operation bonuses and stock fallback passed");

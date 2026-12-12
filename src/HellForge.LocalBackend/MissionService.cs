@@ -40,7 +40,6 @@ public sealed class MissionService
     public string? MissionStatsPath { get; init; }
     public string? MissionStatsChangesPath { get; init; }
     // A resolver must identify this exact local mission, operation and slot. Return the stock title nameId, not a broad engine kind.
-    public Func<string, long, int, uint?>? ResolveMissionType { get; init; }
     internal Func<string, long, int, MissionObjectiveReport.Scope?>? ResolveMissionScope { get; init; }
     internal Func<MissionObjectiveReport.Scope, MissionObjectiveRoles?>? ResolveObjectiveRoles { get; init; }
 
@@ -74,7 +73,7 @@ public sealed class MissionService
         switch (path)
         {
             case "/Operation/Create": Reports?.OperationsCreated(body); break;
-            case "/Operation/Mission/Start": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
+            case "/Operation/Mission/Start" when answer.Outcome == "mission_started": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
             case "/Operation/Mission/end" when answer.Outcome == "mission_ended": Reports?.MissionEnded(body); break;
             case "/Operation/Abandon": Reports?.OperationAbandoned(body); break;
         }
@@ -84,7 +83,7 @@ public sealed class MissionService
     (JsonNode Reply, string Outcome) Answer(string path, JsonElement body) => path switch
     {
         "/Operation/Create" => (Create(body), "operation_created"),
-        "/Operation/Mission/Start" => (Start(body), "mission_started"),
+        "/Operation/Mission/Start" => Start(body),
         "/Operation/Abandon" => (Abandon(body), "acknowledged"),
         "/Operation/Mission/end" => EndAnswer(body),
         "/Operation/Mission/Activity" => (Activity(body), "mission_activity"),
@@ -144,10 +143,11 @@ public sealed class MissionService
     bool Credit(PickupRelay.Pickup pickup) =>
         PileOf(pickup.Activity, pickup.Pile) is { } paid && profile.ApplyPickup(pickup.Mission, pickup.Pile, paid.Held, paid.Amount);
 
-    JsonObject Start(JsonElement body)
+    (JsonNode Reply, string Outcome) Start(JsonElement body)
     {
-        var id = rewardOperations.Started(body, Guid.NewGuid().ToString());
-        return new JsonObject { ["missionId"] = id };
+        var proposed = Guid.NewGuid().ToString();
+        var id = rewardOperations.Started(body, proposed);
+        return (new JsonObject { ["missionId"] = id }, id == proposed ? "mission_started" : "mission_start_retry");
     }
 
     JsonObject Abandon(JsonElement body)
@@ -211,13 +211,17 @@ public sealed class MissionService
             missionId = mission.Id;
             difficulty = mission.Operation.Difficulty;
         }
-        var title = mission != null ? ResolveMissionType?.Invoke(mission.Id, mission.Operation.Id, mission.Index) : null;
-        var row = title is uint resolved and not 0 && mission != null ? rules.Mission(mission.Operation.Faction, resolved, difficulty) : default;
-        var objectiveXp = success ? MissionRewardRules.Number(row, "xp") : null;
+        var scope = ValidatedScope(mission);
+        var row = scope is { Title: not 0 } resolved ? rules.Mission(resolved.Faction, resolved.Title, resolved.Difficulty) : default;
+        var objectiveRow = scope is { } exact ? rules.ObjectiveExperience(exact.Definition, exact.Difficulty) : default;
+        var objectiveXp = success ? MissionRewardRules.Number(objectiveRow, "primary") ?? MissionRewardRules.Number(row, "xp") : null;
         var succeeded = CountSucceededObjectives(body);
-        var objectiveRoles = ObjectiveClassification(mission);
+        var classes = scope is { } selected ? ResolveObjectiveRoles?.Invoke(selected) : null;
+        var objectiveRoles = ObjectiveClassification(scope, classes);
         var primary = CountConfiguredPrimary(body, objectiveXp, objectiveRoles);
-        var experience = Rewards.ExperienceWithPrimary(difficulty, success, succeeded, objectiveXp, primary);
+        var side = scope is { } matched && classes != null
+            ? MissionObjectiveReport.ConfiguredSideExperience(body, objectiveRow, id => classes.Class(matched, id)) : default;
+        var experience = Rewards.ExperienceWithObjectives(difficulty, success, succeeded, objectiveXp, primary, side);
         var operationExperience = 0L;
         var looted = SumItems(body, "lootedItems");
         var heavy = SumItems(body, "heavyLootedItems");
@@ -250,7 +254,7 @@ public sealed class MissionService
             looted.Clear();
             rewards.Clear();
         }
-        Trace?.Reward(new(RewardReason(paid, success, mission != null, title is uint and not 0, row.ValueKind, objectiveXp, (primary, succeeded)),
+        Trace?.Reward(new(RewardReason(paid, success, mission != null, scope is { Title: not 0 }, row.ValueKind, objectiveXp, (primary, succeeded)),
             difficulty, succeeded, primary, objectiveXp, Rewards.Experience(difficulty, success, succeeded), operationExperience, experience), MissionObjectiveReport.Describe(FindAll(body, "objectives"), objectiveRoles));
         return EndReply(body, missionId, experience, Items(looted), Items(rewards), updates);
     }
@@ -372,15 +376,19 @@ public sealed class MissionService
         // The caller must attest the roles of the same entries counted for stock XP for this exact deployment.
         // Unclassified or ambiguous report entries must not supply a primary count.
         public static long ExperienceWithPrimary(int difficulty, bool success, int stockSucceededCount,
-            uint? primaryOverride, int? trustedSucceededPrimaryCount)
-        {
-            if (!success || primaryOverride is not uint configured || trustedSucceededPrimaryCount is not int primary ||
-                primary <= 0 || primary > stockSucceededCount)
-                return Experience(difficulty, success, stockSucceededCount);
+            uint? primaryOverride, int? trustedSucceededPrimaryCount) =>
+            ExperienceWithObjectives(difficulty, success, stockSucceededCount, primaryOverride, trustedSucceededPrimaryCount, default);
 
-            var remainingStockSlots = Math.Max(0, 20 - primary);
-            var secondary = Math.Min(stockSucceededCount - primary, remainingStockSlots);
-            return Math.Min(uint.MaxValue, Experience(difficulty, true, secondary) + configured);
+        internal static long ExperienceWithObjectives(int difficulty, bool success, int stockSucceededCount,
+            uint? primaryOverride, int? trustedSucceededPrimaryCount, MissionObjectiveReport.SideExperience side)
+        {
+            var primary = success && primaryOverride.HasValue && trustedSucceededPrimaryCount is int count &&
+                count > 0 && count <= stockSucceededCount ? count : 0;
+            if (side.Count > stockSucceededCount - primary) side = default;
+            var replaced = primary + side.Count;
+            var stockSlots = Math.Min(stockSucceededCount - replaced, Math.Max(0, 20 - replaced));
+            var configured = side.Amount + (primary != 0 ? primaryOverride.GetValueOrDefault() : 0u);
+            return Math.Min(uint.MaxValue, Experience(difficulty, success, stockSlots) + configured);
         }
 
         // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,
@@ -406,11 +414,13 @@ public sealed class MissionService
         public static long Medals(int difficulty) => DifficultyMedals[Math.Clamp(difficulty, 1, DifficultyMedals.Length - 1)];
     }
 
-    Func<uint, bool?>? ObjectiveClassification(MissionRewardOperations.Mission? mission)
+    MissionObjectiveReport.Scope? ValidatedScope(MissionRewardOperations.Mission? mission) =>
+        mission != null && ResolveMissionScope?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is { } scope &&
+        scope.Difficulty == mission.Operation.Difficulty && scope.Faction == mission.Operation.Faction ? scope : null;
+
+    static Func<uint, bool?>? ObjectiveClassification(MissionObjectiveReport.Scope? selected, MissionObjectiveRoles? roles)
     {
-        if (mission == null || ResolveMissionScope?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is not { } scope ||
-            scope.Difficulty != mission.Operation.Difficulty || scope.Faction != mission.Operation.Faction ||
-            ResolveObjectiveRoles?.Invoke(scope) is not { } roles) return null;
+        if (selected is not { } scope || roles == null) return null;
         return id => roles.TryClassify(scope.Definition, scope.Title, scope.Faction, scope.Difficulty, id, out var primary) ? primary : null;
     }
 

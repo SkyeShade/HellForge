@@ -2,6 +2,7 @@
  * was (numbers keep their text). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include "json.h"
@@ -19,7 +20,7 @@ Value g_modSaved;                        /* the mod content file (mod-stats.json
 std::wstring g_modPath;
 std::wstring g_sandboxFolder;
 std::map<std::string, Change> g_journal; /* sandboxed: every change saved this session, the latest of each field */
-unsigned g_version = 1;
+std::atomic<unsigned> g_version{1};
 bool g_hostShown;                        /* joined: Get and Entries show the host's */
 Value g_hostSaved, g_hostModSaved;       /* the host's Local Stats file and mod content values */
 
@@ -358,8 +359,7 @@ bool ShowingHost()
 
 unsigned Version()
 {
-    std::lock_guard<std::mutex> hold(g_lock);
-    return g_version;
+    return g_version.load(std::memory_order_acquire);
 }
 
 bool Pending()

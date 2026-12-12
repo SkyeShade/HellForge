@@ -15,6 +15,11 @@ static class MissionObjectiveRoleSnapshot
     {
         internal MissionObjectiveRoles? ReadFor(MissionObjectiveReport.Scope scope, string? verifiedBuild) =>
             Read(Directory, Session, verifiedBuild, IsAttested(scope));
+
+        // Headers describe enabled definitions, not which objectives the game selected or completed.
+        // This may identify a D11 mission even when there is no attested D11 objective-role context.
+        internal uint? LoadedTitle(int faction, uint definition, int difficulty, string? verifiedBuild) =>
+            ReadSnapshot(Directory, Session, verifiedBuild)?.LoadedTitle(faction, definition, difficulty);
     }
 
     internal static Authority? LocalAuthority(string evidence, string? session, string? build, bool sandbox, bool locallyServing)
@@ -27,9 +32,12 @@ static class MissionObjectiveRoleSnapshot
             scope.Faction is >= 2 and <= 4 && scope.Difficulty is >= 1 and <= 10);
     }
 
-    public static MissionObjectiveRoles? Read(string directory, Guid session, string? build, bool stockContextVerified)
+    public static MissionObjectiveRoles? Read(string directory, Guid session, string? build, bool stockContextVerified) =>
+        stockContextVerified ? ReadSnapshot(directory, session, build) : null;
+
+    static MissionObjectiveRoles? ReadSnapshot(string directory, Guid session, string? build)
     {
-        if (!stockContextVerified || session == Guid.Empty || build != PinnedBuild) return null;
+        if (session == Guid.Empty || build != PinnedBuild) return null;
         try
         {
             var path = Path.Combine(directory, FileName);
@@ -50,9 +58,11 @@ static class MissionObjectiveRoleSnapshot
         if (bytes.Length is <= 0 or > MaxBytes || session == Guid.Empty || build != PinnedBuild ||
             bytes.Any(value => value is not (10 or 13) && (value < 32 || value > 126))) return null;
         string[] lines = Encoding.ASCII.GetString(bytes).Replace("\r\n", "\n").Split('\n');
-        if (lines.Length < 4 || lines[^1].Length != 0 || lines[0] != $"v1 {session:N} {build} loaded_candidates") return null;
+        if (lines.Length < 4 || lines[^1].Length != 0) return null;
+        var loadedHeaders = lines[0] == $"v2 {session:N} {build} loaded_candidates";
+        if (!loadedHeaders && lines[0] != $"v1 {session:N} {build} loaded_candidates") return null;
         int count = lines.Length - 3;
         if (count is <= 0 or > MaxRows || lines[^2] != $"end {count.ToString(CultureInfo.InvariantCulture)}") return null;
-        return MissionObjectiveRoles.ParseStock(build, build, stockContextVerified: true, lines[1..^2]);
+        return MissionObjectiveRoles.ParseStock(build, build, stockContextVerified: true, lines[1..^2], loadedHeaders: loadedHeaders);
     }
 }

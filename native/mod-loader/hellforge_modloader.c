@@ -531,6 +531,7 @@ static void ChannelInstall(uintptr_t game);
 #include "difficulty_ui.c" /* the level on the war table and in the HUD */
 #include "difficulty_missions.c" /* its missions and objectives */
 #include "difficulty_countdown.c" /* its mission countdown */
+#include "mission_countdown.c" /* the bundled editor's per-mission launch settings */
 #include "difficulty_codes.c" /* a mixed mission's launch code */
 #include "difficulty_cities.c" /* its larger structured maps and cities */
 #include "difficulty_carvers.c" /* before difficulty_maps.c: NavRetile re-files the navmesh's carvers */
@@ -548,6 +549,13 @@ static void ChannelInstall(uintptr_t game);
 #include "behaviour_turret.c" /* right after behaviours.c: the turret behaviour (TurretUpdate) */
 #include "crash_notes.c" /* after behaviours.c: the crash and freeze notes (BHV_CLOCK) */
 #include "packages.c"
+
+/* Private capability queried by the bundled editor, not a new HfApi slot. */
+__declspec(dllexport) int hf_mission_countdown_supported(void)
+{
+    return g_tickState == 1 && ScopedPinned(ApiModuleBase("game.dll", NULL));
+}
+
 #include "loadout_preview.c"
 #include "armory_diag.c" /* the Armory thumbnails' stalls, from packages.c's game-thread update */
 #include "forge_credits.c"

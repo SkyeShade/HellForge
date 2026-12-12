@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "app_internal.h"
 #include "mission_pages.h"
+#include "mission_time_limit.h"
 #include "mission_timer_receipt.h"
 #include "icons.h"
 
@@ -406,7 +407,8 @@ static missionpages::Titles MissionTitles()
     return titles;
 }
 
-static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages::Scope>& scopes)
+static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages::Scope>& scopes,
+    const missionpages::ObjectiveTitleKeys& objectiveKeys, missionpages::Titles& objectiveTitles)
 {
     std::wstring path = hfjson::Wide(g_host.modFolder) + L"\\mission-title-index.bin";
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -419,7 +421,7 @@ static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages:
             at.QuadPart = offset;
             DWORD got = 0;
             return SetFilePointerEx(file, at, NULL, FILE_BEGIN) && ReadFile(file, data, (DWORD)bytes, &got, NULL) && got == bytes;
-        });
+        }, objectiveKeys, &objectiveTitles);
     CloseHandle(file);
     return titles;
 }
@@ -451,6 +453,16 @@ static void PublishMissionRoles(const missionpages::RoleSnapshot& roles, const s
         DeleteFileW(temporary.c_str());
 }
 
+static bool g_mainCountdownShown;
+static bool MainCountdownAvailable()
+{
+    HMODULE loader;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCSTR>(g_host.api->build_id), &loader)) return false;
+    auto supported = reinterpret_cast<int (*)()>(GetProcAddress(loader, "hf_mission_countdown_supported"));
+    return supported && supported();
+}
+
 void AddMissionPages()
 {
     if (!g_catalogOk || g_layout != 25480438 || !g_host.api->module_base || !g_host.api->read) return;
@@ -458,13 +470,18 @@ void AddMissionPages()
     uintptr_t game = g_host.api->module_base("game.dll", &size);
     missionpages::RoleSnapshot roles;
     const auto session = MissionRoleSession();
-    auto scopes = missionpages::Read(game, size, [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; },
-        session.empty() ? nullptr : &roles);
+    const auto read = [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; };
+    auto scopes = missionpages::Read(game, size, read, session.empty() ? nullptr : &roles);
     if (!session.empty()) PublishMissionRoles(roles, session);
     auto titles = MissionTitles();
-    if (!scopes.empty()) titles.merge(IndexedMissionTitles(scopes));
+    missionpages::Titles objectiveTitles;
+    if (!scopes.empty())
+    {
+        const auto keys = roles.complete ? missionpages::ReadObjectiveTitleKeys(game, size, read) : missionpages::ObjectiveTitleKeys{};
+        titles.merge(IndexedMissionTitles(scopes, keys, objectiveTitles));
+    }
     size_t before = g_catalog.navs.size();
-    missionpages::Add(g_catalog, scopes, titles, true);
+    missionpages::Add(g_catalog, scopes, titles, true, false, roles.complete ? &roles : nullptr, objectiveTitles);
     if (g_catalog.navs.size() != before) BuildCategoryList();
     if (!scopes.empty() && titles.empty()) g_host.api->log(g_host.mod, "editor: mission titles unavailable; only operation bonuses shown");
 }
@@ -900,20 +917,17 @@ static void ExtractionTimerTick()
     }
     constexpr HfRef kNormalExtract = 148;
     const HfField field = {"StratagemDefinition", 25480438u, 84, 4, HF_TYPE_F32, __LINE__};
-    layer.Update(deployment, preference, [&](std::optional<float> seconds) {
+    const auto set = [&](std::optional<float> seconds) {
         const HfValue value = HF_F32(seconds.value_or(0.0f));
-        if (!g_host.api->set_live(g_host.mod, kNormalExtract, &field, seconds ? &value : nullptr, 0)) return false;
-        if (seconds)
-        {
-            HfLiveValue live{};
-            if (!g_host.api->get_live(g_host.mod, kNormalExtract, &field, &live) ||
-                live.now.type != HF_TYPE_F32 || live.now.number != *seconds)
-            {
-                g_host.api->set_live(g_host.mod, kNormalExtract, &field, nullptr, 0);
-                return false;
-            }
-        }
-        return true;
+        return g_host.api->set_live(g_host.mod, kNormalExtract, &field, seconds ? &value : nullptr, 0) != 0;
+    };
+    const auto matches = [&](float seconds) {
+        HfLiveValue live{};
+        return g_host.api->get_live(g_host.mod, kNormalExtract, &field, &live) &&
+            live.now.type == HF_TYPE_F32 && live.now.number == seconds;
+    };
+    layer.Update(deployment, preference, [&](std::optional<float> seconds) {
+        return missiontimer::WriteChecked(seconds, set, matches);
     }, [](missiontimer::Outcome outcome) {
         LogExtractionDecision("editor: local extraction outcome=", missiontimer::OutcomeLabel(outcome));
     });
@@ -931,7 +945,12 @@ void Tick()
     if (now >= next) { next = now + 250; ReadSession(); }
     SyncModValues();
     static ULONGLONG nextTimer;
-    if (now >= nextTimer) { nextTimer = now + 250; ExtractionTimerTick(); }
+    if (now >= nextTimer)
+    {
+        nextTimer = now + 250;
+        if (!g_mainCountdownShown && MainCountdownAvailable()) g_mainCountdownShown = missionpages::EnableLaunchTimeLimits(g_catalog);
+        ExtractionTimerTick();
+    }
     if (g_windowShown || !g_holdersRead) HolderTick(500); /* closed: the first pass only, so the marks are ready when it opens */
 }
 
@@ -1043,3 +1062,26 @@ void SaveStatus(bool ok, const std::string& text)
     if (!ok) Toast(text, ERROR_);
 }
 } // namespace editorapp
+
+
+/* The loader reads this on its existing game-thread preparation pass, not from the launch thunk. A null rows
+ * pointer is the allocation-free revision check, so a launch never consumes an obsolete table after an F8 edit. */
+extern "C" HF_MOD_EXPORT uint32_t hf_editor_mission_countdowns(HfMissionCountdownValue* rows, uint32_t capacity, uint32_t* version)
+{
+    const auto next = localstats::Version();
+    if (!rows) return next;
+    if (*version == next) return UINT32_MAX;
+    uint32_t count = 0;
+    for (const auto& entry : localstats::Entries())
+    {
+        if (entry.category != missionpages::MISSION || entry.key != missionlimit::Key ||
+            !(entry.value >= missionlimit::MinSeconds && entry.value <= missionlimit::MaxSeconds)) continue;
+        const auto scope = missionlimit::DecodeTarget(entry.target);
+        if (!scope) continue;
+        if (count == capacity) { count = 0; break; }
+        rows[count++] = {scope->faction, scope->title, scope->difficulty, static_cast<float>(entry.value)};
+    }
+    if (next != localstats::Version()) return UINT32_MAX;
+    *version = next;
+    return count;
+}

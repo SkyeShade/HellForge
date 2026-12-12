@@ -164,16 +164,20 @@ public static partial class LocalBackend
         var titles = receiptDirectory != null && settings.Mode == LoginMode.LocalSession
             ? settings.MissionDefinitionTitles ?? MissionDefinitionTitleMap.Load() : null;
         var trace = new MissionDecisionTrace(settings.EvidenceDirectory, observeOnly: titles is not { Count: > 0 });
+        var authority = settings.MissionRoleAuthority;
         var missionSelection = titles is { Count: > 0 }
-            ? new MissionSelection(titles, MissionTimers(receiptDirectory), MissionCountdownWitness.TryCreate(settings)) { Trace = trace } : null;
+            ? new MissionSelection(titles, MissionTimers(receiptDirectory), MissionCountdownWitness.TryCreate(settings))
+            {
+                Trace = trace,
+                LoadedTitle = authority != null
+                    ? (faction, definition, difficulty) => authority.LoadedTitle(faction, definition, difficulty, settings.VerifiedGameBuild) : null
+            } : null;
         var missions = new MissionService(profile, settings.Pickups)
         {
             Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
             MissionStatsPath = settings.MissionStatsPath, MissionStatsChangesPath = settings.MissionStatsChangesPath,
-            ResolveMissionType = missionSelection != null ? missionSelection.Resolve : null,
             ResolveMissionScope = missionSelection != null ? missionSelection.ResolveScope : null,
-            ResolveObjectiveRoles = settings.MissionRoleAuthority is { } authority
-                ? scope => authority.ReadFor(scope, settings.VerifiedGameBuild) : null,
+            ResolveObjectiveRoles = authority != null ? scope => authority.ReadFor(scope, settings.VerifiedGameBuild) : null,
             Trace = trace
         };
         return (missions, missionSelection);

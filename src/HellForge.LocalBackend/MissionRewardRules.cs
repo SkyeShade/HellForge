@@ -32,6 +32,9 @@ sealed class MissionRewardRules(JsonElement values)
     public JsonElement Mission(int faction, uint title, int difficulty) =>
         Row("mod:mission-stats", string.Create(CultureInfo.InvariantCulture, $"{faction}:{title}:{difficulty}"));
 
+    public JsonElement ObjectiveExperience(uint definition, int difficulty) =>
+        Row("mod:mission-objective-xp", string.Create(CultureInfo.InvariantCulture, $"{definition}:{difficulty}"));
+
     public JsonElement Operation(int faction, int difficulty) =>
         Row("mod:operation-stats", string.Create(CultureInfo.InvariantCulture, $"{faction}:{difficulty}"));
 

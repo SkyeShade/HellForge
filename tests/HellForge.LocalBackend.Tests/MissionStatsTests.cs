@@ -50,15 +50,23 @@ static class MissionStatsTests
         var path = Path.Combine(dir, SandboxStats.ModValuesName);
         var changes = Path.Combine(dir, SandboxStats.ChangesName);
         File.WriteAllText(path, Rules);
-        uint? Title(string missionId, long op, int index) => op == 108 ? null : op == 109 ? 4000000010u : 4000000060u;
+        var scopeReads = 0;
+        MissionObjectiveReport.Scope? ResolveScope(string missionId, long op, int index)
+        {
+            scopeReads++;
+            if (op == 108) return null;
+            var title = op == 109 ? 4000000010u : 4000000060u;
+            return new MissionObjectiveReport.Scope(1u, title, op == 101 ? 2 : 3, op == 102 ? 5 : 4);
+        }
         MissionService Service(ProfileStore p) => new(p)
         {
-            MissionStatsPath = path, MissionStatsChangesPath = changes, ResolveMissionType = Title
+            MissionStatsPath = path, MissionStatsChangesPath = changes, ResolveMissionScope = ResolveScope
         };
         var profileDir = Path.Combine(dir, "profile");
         var missionBaseXp = MissionService.Rewards.Experience(4, true, 0);
         CheckOperationReceipts(dir, check);
         CheckPrimaryObjectiveExperience(check);
+        CheckDefinitionObjectiveExperience(dir, check);
         string first;
         using (var p = ProfileStore.Open(profileDir))
         {
@@ -66,6 +74,7 @@ static class MissionStatsTests
             Create(s, 100);
             first = Start(s, 100, 1);
             var a = End(s, 100, 1, first, objectives: """[{"succeeded":true},{"succeeded":true},{"succeeded":false}]""");
+            check(scopeReads == 1, "Mission rewards and objective XP resolved the same settlement scope more than once.");
             check((long)a["experience"]! == missionBaseXp + 100 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
                 "Unclassified objective XP changed stock base/bonus or altered medals or requisition.");
             check(Amount(a, Forge) == 3 && Amount(a, Common) == 7 && Amount(a, Rare) == 5 && Amount(a, Super) == 2 &&
@@ -167,6 +176,54 @@ static class MissionStatsTests
             "Primary entries did not consume the original stock cap or alter fallback correctly.");
         check(Xp(2, uint.MaxValue, 1) == uint.MaxValue && Xp(int.MaxValue, 123, 1) == 1373,
             "Large data exceeded the experience cap or overflowed.");
+    }
+
+    static void CheckDefinitionObjectiveExperience(string dir, Action<bool, string> check)
+    {
+        var saved = Path.Combine(dir, "definition-xp.json");
+        File.WriteAllText(saved, """
+            {"format":1,"mod:mission-stats":{"3:4000000060:4":{"xp":91}},
+             "mod:mission-objective-xp":{
+               "1011:4":{"primary":123,"111":250,"112":0,"113":999,"114":999,"115":999},
+               "1011:5":{"111":70},
+               "1012:4":{"111":999,"112":56}}}
+            """);
+        var roles = MissionObjectiveRoles.ParseStock("25480438", "25480438", true,
+            ["1011 4000000060 3 4 5 0 0000006F:2,00000070:3,00000071:1,00000072:0,00000073:4",
+             "1012 4000000060 3 4 5 0 0000006F:1,00000070:3,00000071:1,00000072:0,00000073:4"]);
+        using var profile = ProfileStore.Open(Path.Combine(dir, "definition-xp-profile"));
+        int scopeCalls = 0;
+        var service = new MissionService(profile)
+        {
+            MissionStatsPath = saved,
+            ResolveMissionScope = (_, op, _) =>
+            {
+                scopeCalls++;
+                return new(op == 202 ? 1012u : 1011u, 4000000060, 3, op == 205 ? 11 : op == 203 ? 5 : 4);
+            },
+            ResolveObjectiveRoles = scope => scope.Difficulty <= 10 ? roles : null
+        };
+        const string objectives = """
+            [{"id":111,"succeeded":true},{"id":112,"succeeded":true},{"id":113,"succeeded":true},{"id":114,"succeeded":true}]
+            """;
+        long Run(int operation, string rows = objectives, int difficulty = 4, bool win = true)
+        {
+            Create(service, operation, difficulty: difficulty);
+            return (long)End(service, operation, 0, Start(service, operation, 0), win, difficulty, rows)["experience"]!;
+        }
+
+        check(Run(201) == 823, "Exact definition XP must pay main 123, major 250, optional zero and stock main step.");
+        check(Run(202) == 647, "Equal display title must not share exact edits; an objective classified as a step keeps stock.");
+        check(Run(203, difficulty: 5) == 720, "Another difficulty must use its own major value and stock main/optional/step.");
+        check(Run(204, """[{"id":111,"succeeded":false},{"id":112,"succeeded":false},{"id":114,"succeeded":true}]""") == 523,
+            "Failed side entries must not pay a configured amount.");
+        check(Run(205, difficulty: 11) == MissionService.Rewards.Experience(11, true, 4), "Unattested D11 must keep stock.");
+        check(Run(206, """[{"id":111,"succeeded":true},{"id":111,"succeeded":true}]""") == 500,
+            "Duplicate report IDs must not pay a configured side amount.");
+        check(Run(207, rows: """[{"id":115,"succeeded":true},{"id":112,"succeeded":true}]""") == 450,
+            "Class 4 must keep stock while an unambiguous completed optional objective uses configured zero.");
+        check(Run(208, win: false) == 550, "A completed side override must replace its own stock award on a lost mission only.");
+        check(scopeCalls == 8, "Resolving exact objective XP should reuse the same deployment lookup as other mission rewards.");
     }
 
     static void CheckOperationReceipts(string dir, Action<bool, string> check)
