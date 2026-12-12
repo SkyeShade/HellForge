@@ -43,7 +43,7 @@ public sealed partial class RegisteredItems(string path)
 
     // An attachment a mod added (native/mod-loader/attachments.c): a copy of a vanilla customization item (CopyOf) offered
     // on weapons mods registered. Each weapon gets a child for it, a copy of a vanilla child of the base item, under
-    // WeaponChild(attachment, weapon), held whenever the weapon is.
+    // WeaponChild(attachment, weapon), held whenever the weapon is and a level 1 reward in its mastery package.
     public sealed record ModAttachment(uint MixId, uint CopyOf, IReadOnlyList<uint> Weapons, string Mod = "");
 
     // The file's "attachments" (none in an older file).
@@ -272,7 +272,7 @@ public sealed partial class RegisteredItems(string path)
         List<ModAttachment> kept = [];
         foreach (var a in attachments)
         {
-            var cost = game == null || !game.ItemChildren.ContainsKey(a.CopyOf) ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
+            var cost = game == null ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
             if (cost > room - used)
             {
                 ReportEntry(a.Mod, "attachment", a.MixId, $"the game keeps {keeps.Items} catalogue items, and it needs {cost} more where {room - used} are left");
@@ -530,6 +530,7 @@ public sealed partial class RegisteredItems(string path)
             case "/Progression/ProgressionPackages" when node is JsonArray packages:
                 AddPackages(packages, items);
                 AddPatternRewards(packages, current.Patterns);
+                AddAttachmentRewards(packages, current.Attachments);
                 break;
             case "/Progression" when node is JsonObject progression:
                 AddProgress(progression, current);
@@ -570,13 +571,17 @@ public sealed partial class RegisteredItems(string path)
     }
 
     // After the weapon's own children (the client links a child to the run of its parent): a copy of a vanilla child of
-    // each attachment's base, as the attachment's child of this weapon.
+    // each attachment's base, as the attachment's child of this weapon. A base no weapon offers in the catalogue (a
+    // fixed underbarrel such as the Arbitrator's shotgun or the Stoker's flamethrower) takes one of the weapon's base's
+    // own children as its pattern, so its child is still there, as its mastery reward and its holding name it.
     static void AddAttachmentChildren(JsonArray catalogue, Item item, HashSet<uint?> known, CatalogueIndex index, IReadOnlyList<ModAttachment> attachments)
     {
         foreach (var a in attachments.Where(a => a.Weapons.Contains(item.MixId)))
         {
             var mixId = WeaponChild(a.MixId, item.MixId);
-            if (!index.ChildOfItem.TryGetValue(a.CopyOf, out var template) || !known.Add(mixId)) continue;
+            var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
+                index.ChildrenOf.GetValueOrDefault(item.CopyOf)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
+            if (template == null || !known.Add(mixId)) continue;
             var child = template.DeepClone().AsObject();
             child["itemId"] = a.MixId;
             child["mixId"] = mixId;
@@ -830,6 +835,17 @@ public sealed partial class RegisteredItems(string path)
         foreach (var plan in plans.Where(p => p.Pattern.IsWeapon))
             foreach (var w in plan.Weapons)
                 if (mastery.TryGetValue(w, out var package) && FirstLevel(package) is { } level) AddReward(level, WeaponChild(plan.Pattern.MixId, w));
+    }
+
+    // An attachment's child as a reward of the first level of each of its weapons' mastery packages, as a pattern's: the
+    // customize screen lists only rewards and unlockables, so without it an attachment never shows on a weapon with one.
+    static void AddAttachmentRewards(JsonArray packages, IReadOnlyList<ModAttachment> attachments)
+    {
+        if (attachments.Count == 0) return;
+        var mastery = MasteryByWeapon(packages);
+        foreach (var a in attachments)
+            foreach (var w in a.Weapons)
+                if (mastery.TryGetValue(w, out var package) && FirstLevel(package) is { } level) AddReward(level, WeaponChild(a.MixId, w));
     }
 
     // Each weapon's mastery package (type 2, naming the weapon in requiredItems).

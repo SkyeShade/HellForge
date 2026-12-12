@@ -201,6 +201,8 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **Attachments on weapons with weapon levels.** An attachment a mod adds to a primary was held but missing from its
+  Customize screen. It now shows there from weapon level 1 (#636).
 
 ### For launcher developers
 
