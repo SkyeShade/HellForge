@@ -17,7 +17,7 @@
 #define AT_ARMORY_OPEN 0x1457350u    /* (screen, open): opens or closes a category's page and sets the bar's labels */
 #define AT_ARMORY_INPUT 0x1457A10u   /* (screen, input, ...): the Armory's input; sets the weapon labels after the grid */
 #define AT_LOADOUT_SELECT 0x1470D90u /* (screen, index, u8): the Loadout's tab select; a mod's index never reaches it */
-/* SDK 23: the bar's layout (bar, animate): places the labels, Q/E and the clip in the bar's shown width (+0xE084, set to
+/* SDK 24: the bar's layout (bar, animate): places the labels, Q/E and the clip in the bar's shown width (+0xE084, set to
  * 1000 each frame by the bar's visual 0x17AA5D0) and scrolls when the labels (+0xE080, their width) are wider. Not
  * hooked by the Megapack (it detours the visual, which calls this). */
 #define AT_LAYOUT 0x17AC4B0u
@@ -43,7 +43,7 @@ static const AtList kAtLists[] = {
     {AT_LOADOUT, 0x32E26E8u, 2, HF_MENU_TABS_LOADOUT}, {AT_LOADOUT, 0x32E26E8u, 1, HF_MENU_TABS_LOADOUT},
     {AT_STATION, 0x21E9D00u, 3, HF_MENU_TABS_SPACE_STATION}, {AT_CUSTOMIZE, 0x21E6738u, 2, HF_MENU_TABS_CUSTOMIZE},
     {AT_TERMINAL, 0x328C9ECu, 1, HF_MENU_TABS_INFO_TERMINAL},
-    /* SDK 23: the SKINS page, HellForge's own: no game labels; AtShown knows it by its first mod label. */
+    /* SDK 24: the SKINS page, HellForge's own: no game labels; AtShown knows it by its first mod label. */
     {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS}};
 #define AT_LISTS (sizeof kAtLists / sizeof kAtLists[0])
 #define AT_KINDS (HF_MENU_TABS_ARMORY_SKINS + 1u)
@@ -95,7 +95,7 @@ static AtOpenFn g_atOpen;
 static AtInputFn g_atInput;
 static AtLayoutFn g_atLayout;
 static float g_atWide; /* the Armory bar's width last logged, 0 none */
-/* SDK 23, the SKINS page: HellForge's SKINS label on the categories; picked, the weapons page opens (its grid and
+/* SDK 24, the SKINS page: HellForge's SKINS label on the categories; picked, the weapons page opens (its grid and
  * records, which the mods' tabs rebuild) with the SKINS tabs alone on the bar, until the page closes. */
 #define AT_PAGE_OPEN 0x34u  /* in the screen: 1 a page shows, 0 the overview (0x1457350 keeps it) */
 #define AT_CATEGORY 0x30u   /* in the screen: the category the overview shows and the page opens (0 weapons) */
@@ -399,7 +399,7 @@ static void AtModInit(void)
     g_atMod.loaded = 1;
 }
 
-/* SDK 23: HellForge's own SKINS label on the categories, added with the first SKINS tab; 0 when the bar is full. It is
+/* SDK 24: HellForge's own SKINS label on the categories, added with the first SKINS tab; 0 when the bar is full. It is
  * HellForge's, so it stays when the mods that asked for it are taken out. */
 static uint32_t AtSkinsCategory(void)
 {

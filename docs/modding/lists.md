@@ -2,7 +2,7 @@
 
 <!-- diataxis: how-to -->
 
-SDK 23 lets a mod narrow three of the game's lists without hooking the code that builds them: the Armory's weapon
+SDK 24 lets a mod narrow three of the game's lists without hooking the code that builds them: the Armory's weapon
 grids, its armour grids and the stratagem picker. HellForge owns that code. A mod adds a rule (its own test per row)
 or a filter (text the row's name must contain). The types are in `hellforge_lists.h`, which `hellforge_mod.h` includes.
 
@@ -17,7 +17,7 @@ or a filter (text the row's name must contain). The types are in `hellforge_list
 
 ## Before you call
 
-- Check `hf->size >= offsetof(HfApi, list_state) + sizeof(void*)` and set `"sdk": 23` in `hellforge-mod.json`.
+- Check `hf->size >= offsetof(HfApi, list_state) + sizeof(void*)` and set `"sdk": 24` in `hellforge-mod.json`.
 - The lists are `HF_LIST_ARMORY_WEAPONS`, `HF_LIST_STRATAGEMS` and `HF_LIST_ARMORY_ARMOUR` (armour,
   helmets and capes).
 - Do not hook `0x18D7360` (the Armory grid), `0x18D7D50` (the armour grid), `0x18D43A0` (their card add) or
@@ -112,7 +112,7 @@ if (hf->list_state(mod, HF_LIST_ARMORY_WEAPONS, &state) && state.open && state.b
 - Each mod's band is its own slice, in the order the mods asked; the total is at most 200 units.
 - HellForge gives the band again after each build of the list, such as a tab change.
 - Take it away when the list closes, or it is still there when the list opens again.
-- Check `hf->size >= offsetof(HfApi, set_list_band) + sizeof(void*)` and set `"sdk": 23`.
+- Check `hf->size >= offsetof(HfApi, set_list_band) + sizeof(void*)` and set `"sdk": 24`.
 
 ## What HellForge does in a build
 
@@ -123,7 +123,7 @@ if (hf->list_state(mod, HF_LIST_ARMORY_WEAPONS, &state) && state.open && state.b
   armour and weapon lists share the grid's widgets and so one band position.
 - **Armory, SKINS page.** The grid there is the picked tab's mod's, and counts as the Armory list: `open` is 1 and the
   rules and filters apply to its rows. A rebuild calls that tab's callback again with `selected` 1; see
-  [The SKINS page](ui.md#the-skins-page-sdk-23).
+  [The SKINS page](ui.md#the-skins-page-sdk-24).
 - **Stratagem picker.** Before the walk over the types, HellForge decides which held types to hide. The walk's "held?"
   call points at HellForge, which answers no for those. Empty headings hide themselves. A rebuild calls the picker's
   builder again with the arguments of its last build, while the picker is up.

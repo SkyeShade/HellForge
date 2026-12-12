@@ -1,4 +1,4 @@
-/* SDK 23: the game's item lists (hellforge_lists.h, docs/modding/lists.md), for game.dll build 25480438.
+/* SDK 24: the game's item lists (hellforge_lists.h, docs/modding/lists.md), for game.dll build 25480438.
  * Armory weapon grids: the builder skips a row whose item is 0, so HellForge zeroes the hidden rows' items while it
  * runs and puts them back after. Stratagem picker: its walk over the types asks "held?" per type at one call site;
  * that call points here and also answers no for a hidden type. Included by world_calls.c after menu_tabs.c. */
@@ -850,7 +850,7 @@ static int LfListOk(HfMod* mod, uint32_t list, const char* call)
     return 0;
 }
 
-/* SDK 23, add_list_rule: every build of the list asks rule of each row. 0 done, 1 refused (logged). */
+/* SDK 24, add_list_rule: every build of the list asks rule of each row. 0 done, 1 refused (logged). */
 static int ApiAddListRule(HfMod* mod, uint32_t list, HfListRule rule, void* user)
 {
     if (!LfListOk(mod, list, "add_list_rule")) return 1;
@@ -866,7 +866,7 @@ static int ApiAddListRule(HfMod* mod, uint32_t list, HfListRule rule, void* user
     return 0;
 }
 
-/* SDK 23, set_list_filter: text every listed row's name must contain, any case; NULL or "" takes the mod's away.
+/* SDK 24, set_list_filter: text every listed row's name must contain, any case; NULL or "" takes the mod's away.
  * "#text" is text the row's category must contain instead; "@text", its traits. */
 static int ApiSetListFilter(HfMod* mod, uint32_t list, const char* text)
 {
@@ -887,7 +887,7 @@ static int ApiSetListFilter(HfMod* mod, uint32_t list, const char* text)
     return 0;
 }
 
-/* SDK 23, rebuild_list: the list built again on the next update, when it is up. 0 asked, 1 refused or not up. */
+/* SDK 24, rebuild_list: the list built again on the next update, when it is up. 0 asked, 1 refused or not up. */
 static int ApiRebuildList(HfMod* mod, uint32_t list)
 {
     if (!LfListOk(mod, list, "rebuild_list")) return 1;
@@ -910,7 +910,7 @@ static void LfOwnBand(HfMod* mod, uint32_t list, HfListState* out)
     out->band_h = own < at->applied - above ? own : at->applied - above;
 }
 
-/* SDK 23, list_state: what the list showed at its last build. 1 filled, 0 not (no build seen, or a bad call). */
+/* SDK 24, list_state: what the list showed at its last build. 1 filled, 0 not (no build seen, or a bad call). */
 static uint32_t ApiListState(HfMod* mod, uint32_t list, HfListState* state)
 {
     const uint32_t size = state ? state->size : 0;
@@ -923,7 +923,7 @@ static uint32_t ApiListState(HfMod* mod, uint32_t list, HfListState* state)
     return 1;
 }
 
-/* SDK 23, set_list_band: room of height units at the top of the list for the mod to draw in; 0 takes it away. */
+/* SDK 24, set_list_band: room of height units at the top of the list for the mod to draw in; 0 takes it away. */
 static int ApiSetListBand(HfMod* mod, uint32_t list, float height)
 {
     if (!LfListOk(mod, list, "set_list_band")) return 1;
@@ -956,5 +956,5 @@ static void LfForget(const HfMod* mod)
     for (int l = 0; had && l < LF_LISTS; l++) InterlockedExchange(&g_lfRebuild[l], 1);
 }
 
-/* The table's SDK 23 entries (ApiInit). */
+/* The table's SDK 24 entries (ApiInit). */
 #define LF_API ApiAddListRule, ApiSetListFilter, ApiRebuildList, ApiListState, ApiSetListBand

@@ -113,7 +113,7 @@ typedef struct HfFoundEntity
 #define HF_MENU_TABS_SPACE_STATION 5u     /* the Democracy Space Station (3 vanilla labels) */
 #define HF_MENU_TABS_CUSTOMIZE 6u         /* the armory's customize screen of one weapon (2 vanilla labels) */
 #define HF_MENU_TABS_INFO_TERMINAL 7u     /* the ship's Info Terminal (1 vanilla label) */
-#define HF_MENU_TABS_ARMORY_SKINS 8u      /* SDK 23: the Armory's SKINS page, HellForge's own (no vanilla labels; older: refused) */
+#define HF_MENU_TABS_ARMORY_SKINS 8u      /* SDK 24: the Armory's SKINS page, HellForge's own (no vanilla labels; older: refused) */
 typedef void (*HfMenuTabCallback)(HfMod* mod, uint32_t tab, int selected, void* user);
 
 /* A new ability (SDK 7, add_ability), moved here from hellforge_mod.h: a vanilla ability HellForge holds hold_seconds

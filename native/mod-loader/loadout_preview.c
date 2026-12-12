@@ -76,4 +76,4 @@ static void InstallLoadoutPreview(void)
     Note(g_loadoutPreviewState == 1 ? "loadout preview: recursive fallback guarded" : "loadout preview: could not hook recursive fallback");
 }
 
-#include "preview_fit.c" /* SDK 23: the Armory preview's size */
+#include "preview_fit.c" /* SDK 24: the Armory preview's size */

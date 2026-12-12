@@ -1,10 +1,10 @@
-/* HellForge mod SDK 23: an item's fit in the Armory's 3D preview (set_preview_fit). Included by hellforge_mod.h. */
+/* HellForge mod SDK 24: an item's fit in the Armory's 3D preview (set_preview_fit). Included by hellforge_mod.h. */
 #ifndef HELLFORGE_PREVIEW_H
 #define HELLFORGE_PREVIEW_H
 
 #include <stdint.h>
 
-/* An item's size and place in the Armory's 3D preview (SDK 23, set_preview_fit). The game fits the camera to the
+/* An item's size and place in the Armory's 3D preview (SDK 24, set_preview_fit). The game fits the camera to the
  * unit's bounding box, which misses parts some models draw outside it. */
 typedef struct HfPreviewFit
 {

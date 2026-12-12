@@ -163,7 +163,7 @@ uint32_t tab = HAS(hf, add_menu_tab) ? hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY
 | `HF_MENU_TABS_SPACE_STATION` | the Democracy Space Station | 3 |
 | `HF_MENU_TABS_CUSTOMIZE` | the armory's customize screen of one weapon | 2 |
 | `HF_MENU_TABS_INFO_TERMINAL` | the ship's Info Terminal | 1 |
-| `HF_MENU_TABS_ARMORY_SKINS` | the Armory's SKINS page (SDK 23) | 0 |
+| `HF_MENU_TABS_ARMORY_SKINS` | the Armory's SKINS page (SDK 24) | 0 |
 
 - A bar holds 8 labels, so a bar takes as many mod tabs as it has room for. Mods get them in the order they ask.
 - Picking a mod's tab does not run the game's select. The screen keeps what it showed, and the mod changes it.
@@ -173,7 +173,7 @@ uint32_t tab = HAS(hf, add_menu_tab) ? hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY
   the tab is not shown and the mod's log says so once the game has loaded.
 - A mod's tabs go when the mod is taken out while the game runs.
 
-### The SKINS page (SDK 23)
+### The SKINS page (SDK 24)
 
 `HF_MENU_TABS_ARMORY_SKINS` puts a tab on a page of HellForge's own. The first such tab adds a
 SKINS label to the Armory's categories, which takes one of that bar's 3 free places. Picking SKINS opens the weapons
@@ -181,7 +181,7 @@ page with the mods' SKINS tabs alone on its bar, in the order the mods asked, up
 
 ```c
 uint32_t tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_SKINS, "SUPPORT", OnSupport, NULL);
-if (tab == 0) tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_WEAPONS, "SUPPORT", OnSupport, NULL); /* SDK 22 */
+if (tab == 0) tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_WEAPONS, "SUPPORT", OnSupport, NULL); /* SDK 23 */
 ```
 
 - The page is the weapons page underneath: its grid and tab records are PRIMARY, SECONDARY and THROWABLE's, as the
@@ -192,7 +192,7 @@ if (tab == 0) tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_WEAPONS, "SUPPORT"
 - Each time the game sets the weapons labels again (its input after the grid, the way back from CUSTOMIZE), the SKINS
   labels go back, with the tab picked last. Back or Esc closes the page to the overview with WEAPONRY picked.
 
-### An item's size in the 3D preview (SDK 23)
+### An item's size in the 3D preview (SDK 24)
 
 The Armory's 3D preview fits its camera to the item's unit box. A model that draws outside that box, such as a backpack
 shown as a weapon, comes out too big. `set_preview_fit` scales and moves one item there:

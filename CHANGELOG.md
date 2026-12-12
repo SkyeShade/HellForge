@@ -198,14 +198,14 @@ On `dev`, since 0.5.0-beta.
   ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
 - **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
   the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
-- **SDK 23: item lists, a SKINS page and the Armory's preview fit.**
+- **SDK 24: item lists, a SKINS page and the Armory's preview fit.**
   - `add_list_rule` and `set_list_filter` hide rows of the Armory's weapon and armour grids and the stratagem picker.
     A rule is a mod's own test; a filter is text in the name, `#` the heading, `@` the card's traits. `set_list_band`
     makes room above a list for a mod's search box ([item lists](docs/modding/lists.md)).
   - `HF_MENU_TABS_ARMORY_SKINS` puts a mod's tab on a SKINS page of the Armory. The Armory's tab bar widens so all
-    its labels show ([SKINS page](docs/modding/ui.md#the-skins-page-sdk-23)).
+    its labels show ([SKINS page](docs/modding/ui.md#the-skins-page-sdk-24)).
   - `set_preview_fit` scales and moves an item in the Armory's 3D preview and grid thumbnail, such as a backpack shown
-    as a weapon ([preview fit](docs/modding/ui.md#an-items-size-in-the-3d-preview-sdk-23)) (#602).
+    as a weapon ([preview fit](docs/modding/ui.md#an-items-size-in-the-3d-preview-sdk-24)) (#602).
 - **Data specs edit other mods' resources.** An `edit` with `"source": {"mod": "<id>"}` changes a model or texture
   another installed mod ships, without changing that mod. It is built from that mod's own files, staged right after
   them, and built again when that mod updates; without it, only that patch is left out

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 23
+#define HF_MOD_SDK_VERSION 24
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -1733,7 +1733,7 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
-    /* ---- SDK 23: item lists, SKINS page, preview fit (hellforge_lists.h, docs/modding/lists.md; check hf->size) */
+    /* ---- SDK 24: item lists, SKINS page, preview fit (hellforge_lists.h, docs/modding/lists.md; check hf->size) */
     /* Asks rule of each row of the list (HF_LIST_...) at every build: 0 hides the row. 0 done, 1 refused. */
     int (*add_list_rule)(HfMod* mod, uint32_t list, HfListRule rule, void* user);
     /* Text each listed row's name must contain, any case ("#text": its category; "@text": its traits); NULL or "": none.

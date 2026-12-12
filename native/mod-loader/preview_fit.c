@@ -1,4 +1,4 @@
-/* SDK 23, set_preview_fit (build 25480438; docs/modding/ui.md). Included after loadout_preview.c.
+/* SDK 24, set_preview_fit (build 25480438; docs/modding/ui.md). Included after loadout_preview.c.
  * The Armory preview's update (0x18EA830) fits its camera to a box (+0x890 size, +0x87C centre; +0x88C/+0x83C the box
  * it blends from) only when the item's kind changes, so every support card kept the first one's fit. A new item (+0x7E4,
  * its loadout id) zeroes the size for a few updates, which makes the game fit that item's own box; fits then scale it.
@@ -327,7 +327,7 @@ static int PreviewFitStore(uint32_t weapon, const HfPreviewFit* fit)
     return 0;
 }
 
-/* SDK 23, set_preview_fit: weapon is a loadout id (add_weapon's, or a vanilla one); fit NULL or scale 0 clears it. */
+/* SDK 24, set_preview_fit: weapon is a loadout id (add_weapon's, or a vanilla one); fit NULL or scale 0 clears it. */
 static int ApiSetPreviewFit(HfMod* mod, uint32_t weapon, const HfPreviewFit* fit)
 {
     const char* why = PreviewFitInvalid(weapon, fit);
