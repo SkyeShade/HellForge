@@ -1176,7 +1176,7 @@ static const char* ApiTextSet(const HfMod* mod, uint32_t id, const char* text)
     return NULL;
 }
 
-/* SDK 22, add_text: a mod's own text under its key, for the game's UI where it takes a text id (a tab bar's labels). */
+/* SDK 23, add_text: a mod's own text under its key, for the game's UI where it takes a text id (a tab bar's labels). */
 static uint32_t ApiAddText(HfMod* mod, const char* key, const char* text)
 {
     if (mod == NULL || key == NULL || key[0] == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "add_text: it needs a key and a text"); return 0; }
@@ -1191,7 +1191,7 @@ static uint32_t ApiAddText(HfMod* mod, const char* key, const char* text)
     return id;
 }
 
-/* SDK 22, set_text: the game's own text id answered with the mod's text from now on, in every language (a label, a
+/* SDK 23, set_text: the game's own text id answered with the mod's text from now on, in every language (a label, a
  * tip, a description the game already shows). The same table as add_text's, so the same room. 0 done, 1 refused. */
 static int ApiSetText(HfMod* mod, uint32_t id, const char* text)
 {

@@ -82,7 +82,7 @@ typedef struct HfFoundEntity
 #define HF_MENU_ARMORY 2u     /* the Armory: its weapon tabs' grids, with CUSTOMIZE and EQUIP */
 #define HF_MENU_CUSTOMIZE 33u /* the armory's customize screen of one weapon */
 
-/* add_menu_tab's bars (SDK 22). Each bar holds 8 labels; the Armory's one bar shows one of its four lists at a time. */
+/* add_menu_tab's bars (SDK 23). Each bar holds 8 labels; the Armory's one bar shows one of its four lists at a time. */
 #define HF_MENU_TABS_ARMORY_CATEGORIES 0u /* the Armory's overview categories (5 vanilla labels): weapons first */
 #define HF_MENU_TABS_ARMORY_WEAPONS 1u    /* the Armory's weapons page: PRIMARY, SECONDARY, THROWABLE */
 #define HF_MENU_TABS_ARMORY_ARMOUR 2u     /* the Armory's second category's page (3 vanilla labels): helmet, armour, cape */

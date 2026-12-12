@@ -490,4 +490,4 @@ static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
     return EvpU32(screen + WC_SCREEN_WEAPON, 0);
 }
 
-#include "menu_tabs.c" /* SDK 22: after this file (its menu reads and pins) */
+#include "menu_tabs.c" /* SDK 23: after this file (its menu reads and pins) */

@@ -730,5 +730,5 @@ static int AttachmentItems(char* text, int n, int size)
 }
 
 #include "attachment_extras.c" /* members added to vanilla attachments' deltas (stats edits) */
-#include "item_picks.c" /* SDK 22: an item's customization picks, set through the game's own call */
+#include "item_picks.c" /* SDK 23: an item's customization picks, set through the game's own call */
 #include "patterns.c" /* mods' patterns: weapon paints (as attachments) and unit skins */

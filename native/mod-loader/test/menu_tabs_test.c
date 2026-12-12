@@ -1,4 +1,4 @@
-/* SDK 22 (registry.c ApiAddText and ApiSetText, menu_tabs.c): a mod's own texts (one id a key, a new text in the same
+/* SDK 23 (registry.c ApiAddText and ApiSetText, menu_tabs.c): a mod's own texts (one id a key, a new text in the same
  * entry, the room one mod has, a game text answered anew) and its menu tabs: the refusals, the room each bar has after
  * its vanilla labels, the list a bar shows, the callbacks as the selection moves, the game's selects kept from a mod's
  * label, and a mod taken out. The bars and the label lists are stand-ins; the game's own label calls are not run here.

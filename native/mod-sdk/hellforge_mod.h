@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 22
+#define HF_MOD_SDK_VERSION 23
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -132,7 +132,7 @@ typedef struct HfWeapon
      * spray (a flamethrower, the Sterilizer: a SprayWeaponComponentData record): a spray has no shared settings row,
      * so the weapon gets that record of its own with the damage in it (docs/modding/content.md "Sprays"). */
     uint32_t spray_damage;
-    /* SDK 22: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
+    /* SDK 23: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
      * of one (its id, the thin hash of its name). It becomes the weapon's default in that slot and the slot becomes one
      * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
      * none (a weapon with a projectile of its own then has no ammunition). */
@@ -1710,7 +1710,7 @@ typedef struct HfApi
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
      * (may be NULL) gets the menu state on top (HF_MENU_ARMORY, HF_MENU_CUSTOMIZE, 0 when none reads). Any thread. */
     uint32_t (*armory_weapon)(HfMod* mod, uint32_t* menu);
-    /* ---- SDK 22: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
+    /* ---- SDK 23: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
     /* A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a
      * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new
      * text for it takes the old one's place. A mod has room for 128 keys. Any thread. */

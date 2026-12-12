@@ -1,4 +1,4 @@
-/* SDK 22, add_menu_tab: mods' labels on the game's own tab bars, for game.dll build 25480438. Each bar is one widget
+/* SDK 23, add_menu_tab: mods' labels on the game's own tab bars, for game.dll build 25480438. Each bar is one widget
  * (labels +0xDFE8, count +0xE068, selected +0xE06C) inside a menu screen; the screen reacts to the bar's tab change with
  * its own code. Where that code would use a mod's index, its select is hooked and returns before it; where it ignores
  * an index past its own labels, nothing is hooked. Included at the end of world_calls.c (its menu reads and pins).
@@ -270,7 +270,7 @@ static int AtRefused(HfMod* mod, const char* label)
     return 1;
 }
 
-/* SDK 22, add_menu_tab: a label of the mod's on one of the game's tab bars; its handle, or 0 refused (logged). */
+/* SDK 23, add_menu_tab: a label of the mod's on one of the game's tab bars; its handle, or 0 refused (logged). */
 static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t bar, const char* label, HfMenuTabCallback on_select, void* user)
 {
     if (mod == NULL || bar >= AT_KINDS || label == NULL || label[0] == 0 || on_select == NULL)

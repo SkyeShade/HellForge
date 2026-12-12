@@ -1,4 +1,4 @@
-/* SDK 22: an item's customization picks (item_pick, set_item_pick): a weapon's, or a pack's or emplacement's card's
+/* SDK 23: an item's customization picks (item_pick, set_item_pick): a weapon's, or a pack's or emplacement's card's
  * paint. Included by attachments.c; its tick runs on attachments.c's game-thread update. game.dll 25480438: the
  * ItemCustomizationManager [game + 0x347CEF8] keeps at +0x178A4EC 512 entries of 0x94 bytes, {u32 item, u32 kind,
  * u32 template, u32 picks[3][10] by slot number, ...}. EquipCustomizationItem (0x1035370) is what the customize screen

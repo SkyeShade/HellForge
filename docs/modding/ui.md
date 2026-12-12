@@ -118,7 +118,7 @@ it is safe from inside a click callback.
 
 ## Texts for the game's own widgets
 
-Some of the game's widgets take a text id, not a string: a tab bar's labels, for one. `add_text` (SDK 22) gives the
+Some of the game's widgets take a text id, not a string: a tab bar's labels, for one. `add_text` (SDK 23) gives the
 mod's own string an id that the game's text lookup answers:
 
 ```c
@@ -130,7 +130,7 @@ uint32_t label = HAS(hf, add_text) ? hf->add_text(mod, "support_tab", "SUPPORT")
 - A new text for a key takes the old one's place, so a label can change. A mod has room for 128 keys.
 - The id is served from the call on, on any thread. It returns 0 when refused, and the mod's log says why.
 
-`set_text` (SDK 22) answers one of the game's own text ids with the mod's string, in every language:
+`set_text` (SDK 23) answers one of the game's own text ids with the mod's string, in every language:
 
 ```c
 if (HAS(hf, set_text)) hf->set_text(mod, 0x1234ABCDu, "SUPPORT WEAPONS");
@@ -141,7 +141,7 @@ if (HAS(hf, set_text)) hf->set_text(mod, 0x1234ABCDu, "SUPPORT WEAPONS");
 
 ## Tabs on the game's tab bars
 
-`add_menu_tab` (SDK 22) puts a label of the mod's on one of the game's own tab bars, after the game's labels. Clicks
+`add_menu_tab` (SDK 23) puts a label of the mod's on one of the game's own tab bars, after the game's labels. Clicks
 and Q/E reach it as they reach the game's tabs:
 
 ```c

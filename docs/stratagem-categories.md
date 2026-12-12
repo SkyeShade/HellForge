@@ -4,7 +4,7 @@
 
 This page is for contributors and curious modders. It explains how HellForge adds headings of its own to the game's
 stratagem selection screen (SDK 8): the native code involved, how it is tested, and what still needs checking in game.
-To use headings in a mod, read [Content: selection headings](modding/content.md#selection-headings), which has the API
+To use headings in a mod, read [Selection headings](modding/selection-headings.md), which has the API
 example and the limits, and see the `stratagem-categories` example mod.
 
 The implementation is covered by the native synthetic fixture and was checked in game on build 25480438 on 2026-10-18,
@@ -39,7 +39,7 @@ Item keys, types, the vanilla sections' order, disabled flags, selection handlin
 existing native path. The rows themselves are not written: StratagemInfo `+0xB8` keeps a vanilla category, because
 other consumers use it for HUD and ping presentation, and `+0x188` keeps the base's value.
 
-### Vanilla stratagems (SDK 22)
+### Vanilla stratagems (SDK 23)
 
 `place_stratagem` keeps a `{heading, order}` per vanilla type (1 to 149), and `StratagemSelectionPlace` answers for
 vanilla and mod types alike. The sort wrapper and the counts both go through it, so a placed vanilla stratagem leaves

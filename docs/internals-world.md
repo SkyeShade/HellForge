@@ -31,7 +31,7 @@ bindings do. Each slot and the first bytes of its function are checked before th
 
 ## The game's tab bars
 
-`add_menu_tab` (SDK 22, `menu_tabs.c`) shares a screen's tab bar with the game. Every bar is the same widget, inside
+`add_menu_tab` (SDK 23, `menu_tabs.c`) shares a screen's tab bar with the game. Every bar is the same widget, inside
 the screen that the menu object (game.dll+0x347CE38) keeps for its state:
 
 | Bar | Menu state | Screen (menu object +) | Bar (screen +) | Vanilla lists (game.dll+) |

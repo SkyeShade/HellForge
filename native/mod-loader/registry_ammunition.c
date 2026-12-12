@@ -1,4 +1,4 @@
-/* A mod weapon's ammunition (SDK 22, HfWeapon.ammunition) in its own customization record. Included by registry_load.c,
+/* A mod weapon's ammunition (SDK 23, HfWeapon.ammunition) in its own customization record. Included by registry_load.c,
  * at the end of registry_paints.c (REG_SLOTS_AT). */
 
 /* Its ammunition (HfWeapon.ammunition): the default of the ammunition slot, which joins the slots the player may change
