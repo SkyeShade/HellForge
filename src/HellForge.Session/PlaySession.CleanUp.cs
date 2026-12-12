@@ -412,8 +412,17 @@ sealed partial class PlaySession
                 };
                 if (back.Skipped + environment.Skipped > 0)
                     Say($"{back.Skipped + environment.Skipped} file(s) the game wrote were not copied back (links, or over the size limit).");
+                string[] failed = [.. back.Failed, .. environment.Failed];
+                if (failed.Length > 0)
+                {
+                    // The rest came back; these stay only in this session's folder, so the next session starts without them.
+                    result["sandboxCopyBackFailed"] = new JsonArray(failed.Select(line => (JsonNode?)JsonValue.Create(line)).ToArray());
+                    result["sandboxCopyBackError"] = failed[0];
+                    Say($"{failed.Length} file(s) the game saved could not be written back into {install.UserData}, so the next session " +
+                        $"won't have them (first: {failed[0]}). Their copies stay in {SandboxUserData}.");
+                }
                 // Leave the cache in failed or interrupted runs; it may be the only copy of what the game wrote.
-                if (OperatingSystem.IsWindows() && (string?)result["status"] == "observed" &&
+                if (OperatingSystem.IsWindows() && failed.Length == 0 && (string?)result["status"] == "observed" &&
                     (string?)result["gameExitCode"] == "0x00000000" &&
                     SandboxShaderCache.RemoveRedundantCopy(install, run, back, environment) is { } bytes)
                     result["sandboxShaderCacheDiscardedBytes"] = bytes;
