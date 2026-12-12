@@ -139,6 +139,10 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **A manifest can say which mods it requires and where it loads.** `requires` names mods with the versions that
+  work, and `loadAfter` and `loadBefore` place the mod next to others. The Mods page and the Console warn when one is
+  not met, and Fix order moves the mod on the player's click
+  ([required mods and load order](docs/modding/concepts.md#required-mods-and-load-order)) (#632).
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
@@ -178,6 +182,9 @@ On `dev`, since 0.5.0-beta.
 
 ### For launcher developers
 
+- **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
+  `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
+  ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).

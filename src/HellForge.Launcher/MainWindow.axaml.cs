@@ -344,7 +344,7 @@ public partial class MainWindow : Window
         // both on by default (Settings > Multiplayer): only a switch turned off is worth a line
         if (LocalPlayFabBox.IsChecked != true) Append("Local PlayFab is off (Settings > Multiplayer): co-op with friends needs it.", Orange);
         if (SdkShimsBox.IsChecked != true) Append("Lobby and session through Steam friends is off (Settings > Multiplayer): co-op with friends needs it.", Orange);
-        AppendCoopRelaysLine();
+        AppendCoopRelaysLine(); AppendModNeeds(modSync);
         List<string> gameOptions;
         try { gameOptions = HellForge.Core.GameLaunchOptions.Parse(LaunchOptionsBox.Text); }
         catch (InvalidDataException error)

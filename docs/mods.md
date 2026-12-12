@@ -94,6 +94,10 @@ cosmetic packs, Lua mods and mods that say they are not gameplay mods; friends n
   LOCKED means the selected profile's synced account lacks it: the mod loads, but its weapons, stratagems, patterns
   and attachments stay locked, and a cosmetic one is not loaded. Its details say what is missing.
 - A pack's details let you switch its options on and off (or All on, All off) and pick their variants.
+- NEEDS MODS marks a mod whose manifest requires a mod that is missing, switched off or of another version. LOAD ORDER
+  marks one that must load above or below another mod and does not. A line under the row says what is wrong, and Fix
+  order moves the mod where its author says it belongs. The page never reorders mods by itself, and a session still
+  starts; the Console lists these warnings when it does.
 - Mod notices, at the top in red, say why a mod could not be loaded.
 - The modlist code friends must match is at the bottom of the page.
 

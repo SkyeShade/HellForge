@@ -71,7 +71,7 @@ standard error and exits with 1.
 |---|---|
 | `status` | Prints the versions (HellForge, engine, mod SDK, game build), readiness (`ready.gameCopy`, `ready.sessionRunner`, `ready.linuxNamespace`), how the copy is kept off the internet (`networkBlock`: `wfp`, `firewall` or `linux-netns`), the launcher's settings, the last session, whether one is running, and the language packs in the copy (`languages`; English is always there). |
 | `profiles` | Lists the profiles (name, template, folder, used, selected) and the templates. `--create <name> --template <template>` makes a profile; the name is 1 to 32 lowercase letters, digits or hyphens. |
-| `mods` | Prints the Mods page's list, top first. Each mod has its id, name, version, description, enabled, group, tags, folder, archive (its zip, if it came as one), removable, and a pack's options. It also has `unsupported` (why this HellForge can't run it, or null), `premium` (the premium items it was built on, each with its `requirement` and `name`; a `requirement` of `any:<entry>,<entry>` is owned when one of its entries is), `url`, `icon`, and a source mod's `build` (see [Source mod builds](#source-mod-builds)). Also printed: the folder's problems, the modlist code friends compare (null when no gameplay mod is on) and the path of `hellforge-mods.json`. |
+| `mods` | Prints the Mods page's list, top first. Each mod has its id, name, version, description, enabled, group, tags, folder, archive (its zip, if it came as one), removable, and a pack's options. It also has `unsupported` (why this HellForge can't run it, or null), `premium` (the premium items it was built on, each with its `requirement` and `name`; a `requirement` of `any:<entry>,<entry>` is owned when one of its entries is), `url`, `icon`, a source mod's `build` (see [Source mod builds](#source-mod-builds)) and `dependencyProblems` (see [Mod dependencies](#mod-dependencies)). Also printed: the folder's problems, the modlist code friends compare (null when no gameplay mod is on) and the path of `hellforge-mods.json`. |
 | `mod-add --file <path>` | Adds a mod the way the Mods page's "Add mods..." does: a `.zip`, `.rar` or `.7z`, a folder mod's `hellforge-mod.json`, or a cosmetic pack's `manifest.json`. A mod with the same id is replaced (an update). Give `--file` more than once to add several (see [Several mods at once](#several-mods-at-once)). |
 | `mod-remove --id <id>` | Deletes the mod's zip or folder, with the folders around it that hold no other mod; `removed` names what went. Mods HellForge ships (tag `bundled`) come back by themselves: switch these off instead. Local Stats (tag `local-stats`) cannot be removed. `--ids <id,id,...>` removes several. |
 | `mod-switch --id <id> --on yes\|no` | Switches a mod on or off. Local Stats (tag `local-stats`) is always on and refuses `--on no`. `--ids <id,id,...>` switches several. |
@@ -207,6 +207,30 @@ A mod with C or C++ sources is compiled by HellForge before each session. `mods`
 | `unreadable` | Its sources could not be read; `error` says why. |
 
 The tags also name `native` (network field types or component writes), `premium` and `unsupported`.
+
+### Mod dependencies
+
+A manifest may say which mods it requires and where it must load next to them
+([required mods and load order](modding/concepts.md#required-mods-and-load-order)). `mods` gives each mod a
+`dependencyProblems` list of what is not met, empty when all is well:
+
+```json
+"dependencyProblems": [
+  {"kind": "version", "mods": ["owner.base-mod"], "text": "Addon needs Base Mod 1.2.0 or later; 1.1.0 is installed.", "fixOrder": null},
+  {"kind": "order", "mods": ["owner.base-mod"], "text": "Addon must load after Base Mod, so it sits above it on the Mods page. Move Addon above Base Mod.",
+   "fixOrder": ["owner.addon", "owner.base-mod", "owner.other"]}
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `missing` (not installed, or not loaded), `off` (switched off), `version` (outside the versions it needs), `order` (a `loadAfter` or `loadBefore` the order breaks) or `cycle` (two or more mods that each need to load after the other) |
+| `mods` | the other mods' ids: one, or every other mod in the cycle |
+| `text` | the sentence the Mods page shows |
+| `fixOrder` | for an `order` problem the page can fix: the whole new order, top first, to pass to `mod-order --ids`. Otherwise null |
+
+They are warnings: a session starts anyway. Change the order only when the player asks, as the Mods page's Fix order
+button does.
 
 ### Several mods at once
 
