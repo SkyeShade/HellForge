@@ -4116,6 +4116,209 @@ static inline int hf_hook_StratagemPackages(HfMod* mod, HfFn_StratagemPackages d
 typedef void (*HfFn_ReleaseUnusedSharedStratagems)(void* rcx);
 static inline HfFn_ReleaseUnusedSharedStratagems hf_fn_ReleaseUnusedSharedStratagems(HfMod* mod) { return (HfFn_ReleaseUnusedSharedStratagems)hf_function_(mod, "ReleaseUnusedSharedStratagems"); }
 
+/* AppendGameStratagems (game.dll+0xB4EEC0; hook or call). Appends the game's own stratagems to a loadout record after
+ * the player's picks: each of the game's systems of kinds 15, 94, 143, 246 and 260 (the system list at
+ * [game.dll+0x3326E68] + 0x8C8) adds its entries and raises the count. Its return value is incidental (what its last
+ * call left): a detour passes it on.
+ *   record  a loadout record (0x9F0 bytes): its stratagem entries from +0x188, 0x30 bytes each, their count at +0x788
+ *           (u32). The record holds 32, and the appends don't check it
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_AppendGameStratagems)(uint8_t* record);
+static inline HfFn_AppendGameStratagems hf_fn_AppendGameStratagems(HfMod* mod) { return (HfFn_AppendGameStratagems)hf_function_(mod, "AppendGameStratagems"); }
+static inline int hf_hook_AppendGameStratagems(HfMod* mod, HfFn_AppendGameStratagems detour, HfFn_AppendGameStratagems* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AppendGameStratagems", (void*)detour, (void**)original, priority);
+}
+
+/* ResetPlayerStratagems (game.dll+0x66EFD0; hook or call). Empties a player's in-mission stratagem list in
+ * hf_global_PlayerHistory (its count to 0) and, with preset, fills it from a preset group. Then it syncs the list
+ * (game.dll 0x66FBF0).
+ *   unused  not read
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8). It must be a player of the session: an
+ *           unknown one is read out of range
+ *   preset  nonzero: fill the list from the preset group afterwards
+ *   group   the preset group: 6 StratagemTypes (u32) at game.dll+0x213F550 + 24 group, 0 for none. Each one goes in
+ *           with its full uses
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_ResetPlayerStratagems)(uint64_t unused, uint32_t player, uint8_t preset, uint32_t group);
+static inline HfFn_ResetPlayerStratagems hf_fn_ResetPlayerStratagems(HfMod* mod) { return (HfFn_ResetPlayerStratagems)hf_function_(mod, "ResetPlayerStratagems"); }
+static inline int hf_hook_ResetPlayerStratagems(HfMod* mod, HfFn_ResetPlayerStratagems detour, HfFn_ResetPlayerStratagems* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "ResetPlayerStratagems", (void*)detour, (void**)original, priority);
+}
+
+/* LoadPlayerLoadout (game.dll+0x1364C00; hook or call). Loads a player's loadout for a load type. Unless the loadout is
+ * already loaded at that type, it releases the loaded copy (+0xA28), loads the loadout (+0x38) for the type and copies
+ * it to +0xA28, which the release walks later.
+ *   record    a player's record in hf_global_PlayerHistory (0x1690 bytes): the peer id at +0, the loadout at +0x38 and
+ *             its loaded copy at +0xA28, the type it is loaded at +0xA1C (u32)
+ *   type      the load type, as the game logs it. 2 in a mission: each list entry's packages are requested
+ *             (StratagemPackages, hf_global_PackageSystem)
+ *   ack       nonzero: the loading is to be acknowledged (kept at +0x1688)
+ *   ack_peer  the peer id that asked for the acknowledgement (kept at +0x1680), or 0
+ *   request   kept at +0x168C with the acknowledgement (0xFFFFFFFF from a caller that asks none); not reviewed further:
+ *             pass it on
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_LoadPlayerLoadout)(uint8_t* record, uint32_t type, uint8_t ack, uint64_t ack_peer, uint32_t request);
+static inline HfFn_LoadPlayerLoadout hf_fn_LoadPlayerLoadout(HfMod* mod) { return (HfFn_LoadPlayerLoadout)hf_function_(mod, "LoadPlayerLoadout"); }
+static inline int hf_hook_LoadPlayerLoadout(HfMod* mod, HfFn_LoadPlayerLoadout detour, HfFn_LoadPlayerLoadout* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "LoadPlayerLoadout", (void*)detour, (void**)original, priority);
+}
+
+/* UseListStratagem (game.dll+0x66E6D0; hook or call). Uses an entry of a player's in-mission stratagem list as its
+ * beacon activates: the entry's uses go down and its cooldown starts on every PlayerHistory (game.dll 0xB9AAB0, through
+ * StartStratagemCooldown), and the use goes to the other machines. After a type whose info row's +0x3C is 0, when the
+ * player can use Eagle Rearm (49) and AllEagleUsesSpent gives 1, it uses the list's Eagle Rearm entries too.
+ *   unused  not read
+ *   peer    the player's peer id (a record's +0 in hf_global_PlayerHistory). Nothing happens without a record
+ *   use     three u32: the StratagemType, the row (the entry in the player's list that is used) and the player's entity
+ *   where   where it is used (3 floats), which the use and its message carry
+ *   flag    the game's callers pass 1, one a variable. For type 124 it counts a second stat when nonzero
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_UseListStratagem)(uint64_t unused, uint64_t peer, const uint32_t* use, const float* where, uint8_t flag);
+static inline HfFn_UseListStratagem hf_fn_UseListStratagem(HfMod* mod) { return (HfFn_UseListStratagem)hf_function_(mod, "UseListStratagem"); }
+static inline int hf_hook_UseListStratagem(HfMod* mod, HfFn_UseListStratagem detour, HfFn_UseListStratagem* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UseListStratagem", (void*)detour, (void**)original, priority);
+}
+
+/* SetHudStratagemListOpen (game.dll+0x1835630; hook or call). Opens or closes the HUD's in-mission stratagem list.
+ * Nothing changes when it already is so. Closing resets the colour and alpha of each row's elements.
+ *   list  the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710
+ *         (u8)
+ *   open  nonzero to open it, 0 to close it
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_SetHudStratagemListOpen)(uint8_t* list, uint8_t open);
+static inline HfFn_SetHudStratagemListOpen hf_fn_SetHudStratagemListOpen(HfMod* mod) { return (HfFn_SetHudStratagemListOpen)hf_function_(mod, "SetHudStratagemListOpen"); }
+static inline int hf_hook_SetHudStratagemListOpen(HfMod* mod, HfFn_SetHudStratagemListOpen detour, HfFn_SetHudStratagemListOpen* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetHudStratagemListOpen", (void*)detour, (void**)original, priority);
+}
+
+/* UpdateHudStratagemList (game.dll+0x1834A10; hook or call). Updates the HUD's in-mission stratagem list each frame for
+ * a player: it finds their record in hf_global_PlayerHistory and updates the 16 rows from their list, or hides the list
+ * (SetWidgetVisible) when there is no record.
+ *   list    the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at
+ *           +0x37710 (u8)
+ *   step    the frame's time step in seconds, which the HUD's update passes on
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): whose list it shows
+ *   fade    how far the list has faded in, 0 to 1 (list + 0x3772C, which the HUD moves by ten times the time step each
+ *           frame)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_UpdateHudStratagemList)(uint8_t* list, float step, uint32_t player, float fade);
+static inline HfFn_UpdateHudStratagemList hf_fn_UpdateHudStratagemList(HfMod* mod) { return (HfFn_UpdateHudStratagemList)hf_function_(mod, "UpdateHudStratagemList"); }
+static inline int hf_hook_UpdateHudStratagemList(HfMod* mod, HfFn_UpdateHudStratagemList detour, HfFn_UpdateHudStratagemList* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UpdateHudStratagemList", (void*)detour, (void**)original, priority);
+}
+
+/* CopyPlayerLoadout (game.dll+0x1361F40; hook or call). Copies a player's loadout (their record's +0x38) out of
+ * hf_global_PlayerHistory by peer id. Returns out.
+ *   unused  not read
+ *   out     receives the copy (0x9F8 bytes): +0 whether the player was found (u8), +8 their loadout record (0x9F0
+ *           bytes: stratagem entries from +0x188, 0x30 each, their count at +0x788), cleared when not found
+ *   peer    the player's peer id (a record's +0 in hf_global_PlayerHistory)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t* (*HfFn_CopyPlayerLoadout)(uint64_t unused, uint8_t* out, uint64_t peer);
+static inline HfFn_CopyPlayerLoadout hf_fn_CopyPlayerLoadout(HfMod* mod) { return (HfFn_CopyPlayerLoadout)hf_function_(mod, "CopyPlayerLoadout"); }
+static inline int hf_hook_CopyPlayerLoadout(HfMod* mod, HfFn_CopyPlayerLoadout detour, HfFn_CopyPlayerLoadout* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CopyPlayerLoadout", (void*)detour, (void**)original, priority);
+}
+
+/* StartStratagemCooldown (game.dll+0x135C2C0; hook or call). Starts a list entry's cooldown: its end becomes +0x20 plus
+ * the cooldown. An Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) gives the list's other Eagles the same end,
+ * and Eagle Rearm also refills their uses. A type whose info row's +0x94 is set gets the same cooldown in every
+ * player's list. HellForge's rearms after uses hooks it.
+ *   history   a PlayerHistory (hf_global_PlayerHistory's, or another the game runs): records of 0x1690 bytes from +0,
+ *             their count at +0x2D200 (u32)
+ *   peer      the player's peer id (a record's +0)
+ *   slot      the entry in the player's list (record + 0x1C0 + 0x30 slot): when its cooldown started at +0x10, when it
+ *             ends at +0x18 and the time the end counts from at +0x20 (u64 each, microseconds on hf_global_Clock)
+ *   stamp     nonzero: the start (+0x10) becomes now
+ *   cooldown  seconds; 0 or less for the game's own for the player and type
+ * From HellForge's rearms after uses (stratagem_rearm.c) and a mod's hook by address (build 25480438); its arguments
+ * read from its code. */
+typedef void (*HfFn_StartStratagemCooldown)(void* history, uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+static inline HfFn_StartStratagemCooldown hf_fn_StartStratagemCooldown(HfMod* mod) { return (HfFn_StartStratagemCooldown)hf_function_(mod, "StartStratagemCooldown"); }
+static inline int hf_hook_StartStratagemCooldown(HfMod* mod, HfFn_StartStratagemCooldown detour, HfFn_StartStratagemCooldown* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StartStratagemCooldown", (void*)detour, (void**)original, priority);
+}
+
+/* StartStratagemCooldownAll (game.dll+0xB9A6D0; hook or call). StartStratagemCooldown's work for one player on every
+ * PlayerHistory the game runs (the systems of kind 277 in its system list at [game.dll+0x3326E68] + 0x6F68). Its return
+ * value is incidental (what its last call left): a detour passes it on.
+ *   peer      the player's peer id (a record's +0 in hf_global_PlayerHistory)
+ *   slot      the entry in the player's list, as StartStratagemCooldown's
+ *   stamp     nonzero: the start (+0x10) becomes now
+ *   cooldown  seconds; 0 or less for the game's own for the player and type
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_StartStratagemCooldownAll)(uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+static inline HfFn_StartStratagemCooldownAll hf_fn_StartStratagemCooldownAll(HfMod* mod) { return (HfFn_StartStratagemCooldownAll)hf_function_(mod, "StartStratagemCooldownAll"); }
+static inline int hf_hook_StartStratagemCooldownAll(HfMod* mod, HfFn_StartStratagemCooldownAll detour, HfFn_StartStratagemCooldownAll* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StartStratagemCooldownAll", (void*)detour, (void**)original, priority);
+}
+
+/* AllEagleUsesSpent (game.dll+0x66E580; hook or call). 1 when no Eagle (a type whose info row's +0xC8 is 49, Eagle
+ * Rearm) in the player's in-mission list has uses left, and when the player or their list isn't found; 0 when one has.
+ * UseListStratagem then uses Eagle Rearm itself.
+ *   stratagems  the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by
+ *               entity
+ *   player      the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_AllEagleUsesSpent)(const void* stratagems, uint32_t player);
+static inline HfFn_AllEagleUsesSpent hf_fn_AllEagleUsesSpent(HfMod* mod) { return (HfFn_AllEagleUsesSpent)hf_function_(mod, "AllEagleUsesSpent"); }
+static inline int hf_hook_AllEagleUsesSpent(HfMod* mod, HfFn_AllEagleUsesSpent detour, HfFn_AllEagleUsesSpent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AllEagleUsesSpent", (void*)detour, (void**)original, priority);
+}
+
+/* AnyEagleUseSpent (game.dll+0x66D650; hook or call). 1 when an Eagle (a type whose info row's +0xC8 is 49, Eagle
+ * Rearm) in the list has fewer uses left than its full count for the player, 0 when none has. ListStratagemUsable lets
+ * Eagle Rearm be used only then.
+ *   unused  not read
+ *   list    a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in
+ *           hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the
+ *           uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_AnyEagleUseSpent)(uint64_t unused, const uint8_t* list);
+static inline HfFn_AnyEagleUseSpent hf_fn_AnyEagleUseSpent(HfMod* mod) { return (HfFn_AnyEagleUseSpent)hf_function_(mod, "AnyEagleUseSpent"); }
+static inline int hf_hook_AnyEagleUseSpent(HfMod* mod, HfFn_AnyEagleUseSpent detour, HfFn_AnyEagleUseSpent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AnyEagleUseSpent", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemBeaconEnded (game.dll+0x66EE10; hook or call). A thrown stratagem's beacon goes without activating (the
+ * beacon's other end, beside UseListStratagem): it plays a sound, stamps now on the entry's +0x28 on every
+ * PlayerHistory and sends the row to the other machines.
+ *   unused  not read
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): the thrower
+ *   beacon  three u32: the StratagemType, the row (the entry in the player's list) and the player's entity. Only the
+ *           row is read
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_StratagemBeaconEnded)(uint64_t unused, uint32_t player, const uint32_t* beacon);
+static inline HfFn_StratagemBeaconEnded hf_fn_StratagemBeaconEnded(HfMod* mod) { return (HfFn_StratagemBeaconEnded)hf_function_(mod, "StratagemBeaconEnded"); }
+static inline int hf_hook_StratagemBeaconEnded(HfMod* mod, HfFn_StratagemBeaconEnded detour, HfFn_StratagemBeaconEnded* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StratagemBeaconEnded", (void*)detour, (void**)original, priority);
+}
+
+/* ListStratagemUsable (game.dll+0x66C920; call only). Whether an entry of a player's in-mission stratagem list can be
+ * used now: 1 if so. The HUD's rows and the stratagem input ask it. Among its tests: Eagle Rearm (49) only while
+ * AnyEagleUseSpent gives 1, and no type the first argument blocks. A different question from StratagemAvailable.
+ *   stratagems  the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by
+ *               entity. While its +0x14 is set, the types at +0x90 (u32 each, their count at +0xB8) can't be used
+ *   list        a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in
+ *               hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the
+ *               uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)
+ *   row         the entry, below the list's count
+ * From a mod's calls by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_ListStratagemUsable)(const void* stratagems, const uint8_t* list, uint32_t row);
+static inline HfFn_ListStratagemUsable hf_fn_ListStratagemUsable(HfMod* mod) { return (HfFn_ListStratagemUsable)hf_function_(mod, "ListStratagemUsable"); }
+
 /* LoadStratagemSettings (game.dll+0x11F2080; hook or call). Loads generated_stratagem_settings.dl_bin into the
  * stratagem list: clears exactly 150 slots (0x4B0 bytes), sets table[row +0] = row and counts the vanilla rows (game +
  * 0x348E3FC). A reload never clears the moved list's new slots, but resets the count, which HellForge raises again.

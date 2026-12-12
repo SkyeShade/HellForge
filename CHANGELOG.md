@@ -208,6 +208,10 @@ On `dev`, since 0.5.0-beta.
   stratagem in a card's slot and send the card's loadout to the lobby, or open the stratagem selection and take its
   input. The rest set up the slot widgets and their outlines, and read menu input and the cursor. Ten can be hooked
   ([SDK reference](docs/sdk-reference.md#functions)) (#630).
+- **The in-mission stratagem list by name.** `hf_fn_` now reaches 13 more of the game's functions. They load, copy and
+  empty a player's stratagem list, use one of its entries as its beacon activates or ends, and start its cooldown.
+  Others tell whether an entry can be used now and whether the Eagles have uses left, and open and update the HUD's
+  list. Twelve can be hooked ([SDK reference](docs/sdk-reference.md#functions)) (#631).
 
 ### For launcher developers
 
