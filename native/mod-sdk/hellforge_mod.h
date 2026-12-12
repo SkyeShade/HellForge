@@ -750,16 +750,12 @@ typedef struct HfContent
     uint64_t entity;
     uint64_t base_entity;
     /* SDK 17, a weapon: the beam and arc it fires of a mod's (0: its base's) */
-    uint32_t beam;
-    uint32_t arc;
+    uint32_t beam, arc;
     /* SDK 20, a weapon: the damage its spray deals of a mod's (0: its base's) */
     uint32_t spray_damage;
     /* HellForge 2026-11-20, a weapon pattern: its swatch (HfPattern.colours, linear RGB), or NULL */
     const float (*colours)[3]; uint32_t colour_count;
 } HfContent;
-/* content() only, not find(): well past the catalogue's kinds (1 to 15, hellforge_content.h), so new ones there keep
- * their numbers. */
-#define HF_KIND_WEAPON_PATTERN 64u
 
 typedef struct HfEventInfo
 {
