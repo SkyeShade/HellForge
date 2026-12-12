@@ -5,6 +5,8 @@ static const SdkFunction kSdkFunctions[] = {
     {"ConsumeDamageEvent", "game.dll", 0x12A7D40u, "40 55 53 57 41 55 41 56 41 57 48 8D AC 24 68 FF FF FF 48 81 EC B8 01 00 00 48 8B 05 B0 42 39 01", 1},
     {"KillDispatch", "game.dll", 0xB96310u, "48 89 5C 24 18 55 56 57 41 54 41 55 48 83 EC 40 48 8B 2D 41 0B 79 02 33 F6 41 8B D9 41 8B F8 4C", 1},
     {"ActivateStratagemBeacon", "game.dll", 0x6ABDB0u, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 B0 FC FF FF 48 81 EC 50 04 00 00 48", 1},
+    {"SetStratagemBallStratagem", "game.dll", 0x6A3560u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 20 48 8B 3D ?? ?? ??", 0},
+    {"ListRowHasStratagemBall", "game.dll", 0x69FC60u, "48 8B 05 ?? ?? ?? ?? 45 33 C9 44 8B 50 1C 45 85 D2 74 2F 4C 8B 58 60 66 0F 1F 84 00 00 00 00 00 4B 8D 0C 89", 0},
     {"SpawnEntity", "game.dll", 0xFDC140u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 4C 8B A1 20 F8 F3 00 48 8B F1 48 8B 05 79 A2 34 02 49", 1},
     {"RequestExplosion", "game.dll", 0x13C0A80u, "40 53 48 83 EC 30 8B 41 20 4C 8B DA 48 8B D9 3D 00 01 00 00 0F 83 69 02 00 00", 1},
     {"AddHealthFraction", "game.dll", 0x91E920u, "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC F0 00 00 00 0F 29 70 C8", 0},

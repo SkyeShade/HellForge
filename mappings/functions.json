@@ -57,6 +57,32 @@
       "meaning": "Activates a stratagem's beacon once it lands, once per beacon, on the thrower's machine. HF_ON_STRATAGEM comes from it",
       "source": "HD2Runtime 0.40.1 research event-actions; HellForge's HF_ON_STRATAGEM hook (event_sources.c)"
     },
+    "SetStratagemBallStratagem": {
+      "rva": "0x6A3560",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 20 48 8B 3D ?? ?? ??",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read (its caller leaves whatever the register holds)"},
+        {"name": "ball", "type": "uint32_t", "meaning": "the ball's entity, one hf_global_StratagemBallManager holds (not checked: another entity writes outside its arrays)"},
+        {"name": "stratagem", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, its row in the player's in-mission stratagem list, and the player's entity"}
+      ],
+      "hook": false,
+      "meaning": "Sets the stratagem a stratagem ball holds. The ball's stratagems record (76 bytes) gets the three values as given, and its records entry (40 bytes) the type at +8, the row at +0x18 and at +0x10 the peer id the engine gives for the player entity's network id (0 when it has none)",
+      "source": "game.dll: its code and its one caller (0xA8F372), read in IDA (build 25480438)"
+    },
+    "ListRowHasStratagemBall": {
+      "rva": "0x69FC60",
+      "code": "48 8B 05 ?? ?? ?? ?? 45 33 C9 44 8B 50 1C 45 85 D2 74 2F 4C 8B 58 60 66 0F 1F 84 00 00 00 00 00 4B 8D 0C 89",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read (its caller passes the player's in-mission stratagem list)"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (the list's +0x9E8)"},
+        {"name": "row", "type": "uint32_t", "meaning": "the row in the player's in-mission stratagem list"}
+      ],
+      "hook": false,
+      "meaning": "Whether a stratagem ball holds that row of that player's list: 1 if one of hf_global_StratagemBallManager's records below its +0x1C has that peer id at +0x10 and that row at +0x18, with its +1 clear. The HUD's stratagem row update (0x1836510) asks it about its row",
+      "source": "game.dll: its code and its one caller, the HUD's stratagem row (0x1836C15), read in IDA (build 25480438)"
+    },
     "SpawnEntity": {
       "rva": "0xFDC140",
       "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 4C 8B A1 20 F8 F3 00 48 8B F1 48 8B 05 79 A2 34 02 49",
