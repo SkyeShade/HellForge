@@ -136,6 +136,9 @@ On `dev`, since 0.5.0-beta.
   zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
 - **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
   again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
+- **Mods' boosters can be picked in the loadout (#651).** Picking a booster a mod added with `add_booster` (the
+  booster example's, for one) went back to no booster or the one picked before. The loadout sent any booster past the
+  game's 20 as "no booster". It now sends the mod's.
 
 ### For mod makers
 
