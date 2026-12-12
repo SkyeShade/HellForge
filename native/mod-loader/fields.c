@@ -325,7 +325,7 @@ static uintptr_t BoosterRowOf(uint64_t id, int* ready)
 {
     uintptr_t table = BoosterTable();
     *ready = table != 0 || g_boostersDone;
-    return table && id >= 1 && id < BOOSTER_ROWS ? table + (uintptr_t)id * BOOSTER_ROW : 0;
+    return table ? BoosterRow(id) : 0;
 }
 
 static uintptr_t MeleeRowOf(uint64_t id, int* ready)
@@ -1096,7 +1096,7 @@ static HfContent WeaponContent(const Weapon* w, uint32_t size)
 }
 
 /* SDK 7: the index-th piece of mod content: stratagems, then entities, projectiles, damage, (HellForge 2026-10-31)
- * registered arsenal weapons and (SDK 17) explosions, beams and arcs, each new kind last so the others keep their indexes,
+ * registered arsenal weapons, (SDK 17) explosions, beams and arcs and (SDK 21) boosters, each new kind last so the others keep their indexes,
  * in the order added (what a mod taken out added is left out). A stratagem without editor entities of its own lists each payload entity a mod
  * added, for the entity it copies. */
 static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
@@ -1139,7 +1139,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
             return GIVE();
         }
     if (AddedRowContent(&index, size, &c)) return GIVE();
-    if (PatternContent(&index, size, &c)) return GIVE();
+    if (AddedRowContent(&index, size, &c) || BoosterContent(&index, size, &c) || PatternContent(&index, size, &c)) return GIVE();
     return 0;
     #undef GIVE
 }
@@ -1199,6 +1199,7 @@ static uint64_t ApiFind(uint32_t kind, const char* name)
     case HF_KIND_EXPLOSION: return ExplosionNamed(name);
     case HF_KIND_WEAPON_BEAM: return RowNamed(&g_beams, name);
     case HF_KIND_ARC: return RowNamed(&g_arcs, name);
+    case HF_KIND_BOOSTER: return BoosterNamed(name);
     }
     return 0;
 }

@@ -2,13 +2,13 @@
 
 <!-- diataxis: explanation -->
 
-This page is for people working on HellForge itself. It explains what the SDK 21 calls read and call in the engine.
+This page is for people working on HellForge itself. It explains what the SDK 22 calls read and call in the engine.
 The mod's side is in [modding/world.md](modding/world.md), and the rest of the mod machinery in
 [internals.md](internals.md).
 
 ## What each call uses
 
-The SDK 21 calls (`world_calls.c`) call the engine's own C API, the table at game.dll+0x3326308, as the game's Lua
+The SDK 22 calls (`world_calls.c`) call the engine's own C API, the table at game.dll+0x3326308, as the game's Lua
 bindings do. Each slot and the first bytes of its function are checked before the first call.
 
 | Call | Reads or calls |

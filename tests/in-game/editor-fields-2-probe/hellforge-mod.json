@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "hellforge.editor-fields-2-probe",
+  "name": "Editor fields probe 2",
+  "version": "1.0.0",
+  "description": "In-game test only (tests/in-game/editor-fields-2.json), never shipped: the Helldiver's starting and maximum stims, the FLAM-40's spool-up, the Orbital Airburst shell's shrapnel cone.",
+  "gameplay": true
+}

@@ -3,7 +3,58 @@
  "build": "25480438",
  "note": "Fields players asked for on records the catalogues never reach (scripts/ExportEditorRequests.py).",
  "targets": {
+  "helldiver": {
+   "Helldiver": [
+    {
+     "kind": "component",
+     "component": "InventoryComponentData",
+     "resource": "0x4D1C334D294DFA97",
+     "record": 10,
+     "offset": 48,
+     "storage": "u32",
+     "min": 0,
+     "max": 100,
+     "unit": "stims",
+     "shared": false,
+     "key": "helldiver.supply.starting_stims",
+     "label": "Starting stims",
+     "note": "Stims a Helldiver drops in with, up to the maximum. Hellpod Space Optimization fills them to the maximum instead."
+    },
+    {
+     "kind": "component",
+     "component": "InventoryComponentData",
+     "resource": "0x4D1C334D294DFA97",
+     "record": 10,
+     "offset": 56,
+     "storage": "u32",
+     "min": 0,
+     "max": 100,
+     "unit": "stims",
+     "shared": false,
+     "key": "helldiver.supply.max_stims",
+     "label": "Maximum stims",
+     "note": "Stims a Helldiver can carry; armor that adds stims adds to it."
+    }
+   ]
+  },
   "stratagems": {
+   "A/FLAM-40 Flame Sentry": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x820CC3BAFE962858",
+     "record": 11,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
    "E/GL-21 Grenadier Battlement": [
     {
      "kind": "component",
@@ -187,9 +238,141 @@
      "key": "reload.duration",
      "label": "Reload duration override (0 = native)"
     }
+   ],
+   "Eagle Cluster Bomb": [
+    {
+     "kind": "ExplosionSettings",
+     "component": "",
+     "resource": "0x0",
+     "record": 417,
+     "offset": 80,
+     "storage": "u32",
+     "min": 0,
+     "max": 512,
+     "unit": "projectiles",
+     "shared": true,
+     "key": "explosion.payload_expiry.shrapnel_count",
+     "label": "Shrapnel count",
+     "note": "How many shrapnel projectiles it throws."
+    },
+    {
+     "kind": "ExplosionSettings",
+     "component": "",
+     "resource": "0x0",
+     "record": 417,
+     "offset": 28,
+     "storage": "f32",
+     "min": 0,
+     "max": 180,
+     "unit": "degrees",
+     "shared": true,
+     "key": "explosion.payload_expiry.cone_angle",
+     "label": "Shrapnel cone",
+     "note": "Degrees off the round's flight its shrapnel flies within: small is a narrow spray along the path, 180 all around. 0 has no direction (all around too)."
+    }
+   ],
+   "Orbital Airburst Strike": [
+    {
+     "kind": "ExplosionSettings",
+     "component": "",
+     "resource": "0x0",
+     "record": 379,
+     "offset": 80,
+     "storage": "u32",
+     "min": 0,
+     "max": 512,
+     "unit": "projectiles",
+     "shared": true,
+     "key": "explosion.shell_expiry.shrapnel_count",
+     "label": "Shrapnel count",
+     "note": "How many shrapnel projectiles it throws."
+    },
+    {
+     "kind": "ExplosionSettings",
+     "component": "",
+     "resource": "0x0",
+     "record": 379,
+     "offset": 28,
+     "storage": "f32",
+     "min": 0,
+     "max": 180,
+     "unit": "degrees",
+     "shared": true,
+     "key": "explosion.shell_expiry.cone_angle",
+     "label": "Shrapnel cone",
+     "note": "Degrees off the round's flight its shrapnel flies within: small is a narrow spray along the path, 180 all around. 0 has no direction (all around too)."
+    }
    ]
   },
   "throwables": {
+   "G-13 Incendiary Impact": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xEB725C39FC38B87C",
+     "record": 21,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-142 Pyrotech": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x03F31CAF3A7D8F4E",
+     "record": 10,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
+   "G-16 Impact": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x7686544F539BB9B7",
+     "record": 19,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-48 Giga Grenade": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x46333FC9E3D4BD34",
+     "record": 13,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
    "G-50 Seeker": [
     {
      "kind": "component",
@@ -205,6 +388,21 @@
      "key": "targeting.range",
      "label": "Seeker range",
      "note": "How far it finds a target to lock on to."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x2D398D1EC35E0838",
+     "record": 62,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
     }
    ],
    "G-60 Anti-Tank Seeker": [
@@ -222,10 +420,178 @@
      "key": "targeting.range",
      "label": "Seeker range",
      "note": "How far it finds a target to lock on to."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x8E325C933E55BF62",
+     "record": 49,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-8 Immolation": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x5C14F27759DD3BE0",
+     "record": 23,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G-89 Smokescreen": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xDAB81B0D80B511C7",
+     "record": 20,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
+    }
+   ],
+   "G/40-K Melta Mine": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xEE4C107B941AB7F4",
+     "record": 61,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from an enemy setting it off to the blast."
+    }
+   ],
+   "G/SH-39 Shield": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x1B9AC59697006337",
+     "record": 53,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Device duration",
+     "note": "Seconds the deployed device lasts before it ends."
+    }
+   ],
+   "TED-63 Dynamite": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0x14368DC8784220B0",
+     "record": 52,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the throw to the blast. Its first fuse setting only: the other settings keep theirs."
+    }
+   ],
+   "TM-1 Lure Mine": [
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xA20683199DFC19E8",
+     "record": 60,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "throwable.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from an enemy setting it off to the blast."
     }
    ]
   },
   "weapons": {
+   "AX/FLAM-75 Hot Dog / gun": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x65CD4325BA23F3C6",
+     "record": 15,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
+   "AX/TX-13 Dog Breath / gun": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0xB729A2BA153BCAED",
+     "record": 16,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
+   "B/FLAM-80 Cremator": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x78A8185F63A70795",
+     "record": 21,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
    "B/MD C4 Pack": [
     {
      "kind": "component",
@@ -268,6 +634,23 @@
      "shared": false,
      "key": "deposit.refill_amount",
      "label": "Charges from supply"
+    }
+   ],
+   "EXO-51 Lumberer Exosuit / left_gun": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x0736BEE2D6328726",
+     "record": 7,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
     }
    ],
    "FAF-14 Spear": [
@@ -317,6 +700,40 @@
      "note": "The explosion where the missile hits (its round's impact payload)."
     }
    ],
+   "FLAM-40 Flamethrower": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x39AB99895147A3BF",
+     "record": 20,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
+   "FLAM-66 Torcher": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x4FB0F8C02F55C82B",
+     "record": 17,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
    "M-103 Supply FRV / gun": [
     {
      "kind": "component",
@@ -332,6 +749,23 @@
      "key": "targeting.range",
      "label": "Lock-on range",
      "note": "How far it finds a target to lock on to."
+    }
+   ],
+   "M-104 Incinerator FRV / gun": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x444880F62CA7EAE8",
+     "record": 22,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
     }
    ],
    "MLS-4X Commando": [
@@ -424,6 +858,21 @@
      "key": "fired.impact_payload",
      "label": "Impact payload",
      "note": "The explosion where the missile hits something on its way."
+    },
+    {
+     "kind": "component",
+     "component": "ExplosiveComponentData",
+     "resource": "0xDDDB2910FF2B24E9",
+     "record": 24,
+     "offset": 12,
+     "storage": "f32",
+     "min": 0,
+     "max": 600,
+     "unit": "seconds",
+     "shared": false,
+     "key": "fired.explosion_delay",
+     "label": "Explosion delay",
+     "note": "Seconds from the hit to the blast. 0 goes off at once."
     }
    ],
    "P-33 Missile Pistol": [
@@ -473,6 +922,23 @@
      "note": "How far its missile looks for a target in flight."
     }
    ],
+   "P-72 Crisper": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x3F92BA65EF65CCA9",
+     "record": 18,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
+    }
+   ],
    "P-92 Warrant": [
     {
      "kind": "component",
@@ -503,6 +969,23 @@
      "key": "targeting.range",
      "label": "Lock-on range",
      "note": "How far it finds a target to lock on to."
+    }
+   ],
+   "SMG/FLAM-34 Stoker / underbarrel": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x992B6F65A5BAB53D",
+     "record": 13,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
     }
    ],
    "StA-X3 W.A.S.P. Launcher": [
@@ -584,6 +1067,23 @@
      "key": "targeting.range",
      "label": "Lock-on range",
      "note": "How far it finds a target to lock on to."
+    }
+   ],
+   "TX-41 Sterilizer": [
+    {
+     "kind": "component",
+     "component": "SprayWeaponComponentData",
+     "resource": "0x88F61AFFF48AC8A4",
+     "record": 19,
+     "offset": 0,
+     "storage": "f32",
+     "min": 0,
+     "max": 30,
+     "unit": "seconds",
+     "shared": false,
+     "key": "windup.spool_up_time",
+     "label": "Spool-up time",
+     "note": "Seconds from pulling the trigger to the flames coming out and burning. Letting go sooner fires nothing."
     }
    ]
   }

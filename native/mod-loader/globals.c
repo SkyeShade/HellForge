@@ -13,6 +13,9 @@ typedef struct SdkGlobal { const char* name; const char* module; uint32_t rva; u
 
 #define GL_MAX 256
 #define GL_PLAN_MAX 16
+#define GL_MAPPED (sizeof kSdkGlobals / sizeof kSdkGlobals[0] - 1)
+/* As FN_MAX: a global past GL_MAX would not resolve by name, so a mappings update that outgrows it fails the build. */
+_Static_assert(GL_MAPPED + GL_PLAN_MAX <= GL_MAX, "every mapped global and plan line has an entry");
 
 /* A global as this session has it: the plan's, then the build's mapped ones (names first come, first kept). */
 typedef struct GlEntry { const SdkGlobal* g; int state; int warned; } GlEntry; /* state 1: its witness read as reviewed */
@@ -43,6 +46,7 @@ static void GlAdd(const SdkGlobal* g)
 {
     for (int i = 0; i < g_globalCount; i++) if (!strcmp(g_globals[i].g->name, g->name)) return;
     if (g_globalCount < GL_MAX) g_globals[g_globalCount++] = (GlEntry){g, 0, 0};
+    else Note("globals: no room for %s (%d entries): it does not resolve by name", g->name, GL_MAX);
 }
 
 /* With FnStart, before any mod loads: the session's globals. */

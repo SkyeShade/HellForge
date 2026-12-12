@@ -39,6 +39,12 @@ void Overlay(ImDrawList* list, float width, float height);
 void Modal(ImDrawList* list, float width, float height, float dt);
 void Opened();
 void Closed();
+/* The key that opens and closes the window: a virtual-key code from the settings (toggle_key), F8 unless one is set. */
+unsigned ToggleKey();
+/* SETTINGS waits for the key to open the window with: the window's thread hands it the next key pressed (KeyPressed)
+ * instead of the window and the game. */
+bool KeyWanted();
+void KeyPressed(unsigned vk);
 /* The status of the last Local Stats save, shown in the window. */
 void SaveStatus(bool ok, const std::string& text);
 } // namespace editorapp

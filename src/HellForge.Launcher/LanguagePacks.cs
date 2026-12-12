@@ -184,7 +184,7 @@ public partial class MainWindow
     // list, AddLanguageNotes).
     void AddConsoleCommand(StackPanel row, StackPanel buttons, string command)
     {
-        row.Children.Add(new SelectableTextBlock { Text = command, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        row.Children.Add(Translation.Kept(new SelectableTextBlock { Text = command, FontSize = 12, TextWrapping = TextWrapping.Wrap }));
         var copy = new Button { Content = "Copy command", Classes = { "ghost" } };
         copy.Click += async (_, _) => { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(command); };
         buttons.Children.Add(copy);

@@ -1,4 +1,4 @@
-/* HellForge mod SDK 21: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
+/* HellForge mod SDK 22: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
  * weapon the armory shows (armory_weapon); docs/modding/world.md. It also holds the spawn director's
  * enemy constants (SDK 17, add_enemy). Included by hellforge_mod.h. */
 #pragma once

@@ -1,4 +1,4 @@
-/* SDK 21 (hellforge_world.h): particle effects on entities, entities near a point and the armory's customize screen, for
+/* SDK 22 (hellforge_world.h): particle effects on entities, entities near a point and the armory's customize screen, for
  * game.dll and helldivers2.exe build 25480438. Where each one reads and what it calls: docs/internals-world.md.
  * Included by hellforge_modloader.c after live_mods.c (channel.c's live pipe, actions.c's and event_polls.c's reads). */
 
@@ -192,6 +192,18 @@ static int WcGameThread(HfMod* mod, const char* what)
 }
 
 static void WcTick(HfMod* mod, float dt, void* user);
+
+/* The loader's own tick, for this machine's effects and those other machines send: started by the first of either. */
+static void WcStartTick(void)
+{
+    if (InterlockedExchange(&g_wcTicking, 1) != 0) return;
+    g_wcMod.api = &g_api;
+    snprintf(g_wcMod.id, sizeof g_wcMod.id, "hellforge.effects");
+    g_wcMod.log = g_log;
+    g_wcMod.loaded = 1;
+    ApiOnGameThread(&g_wcMod, WcTick, NULL);
+}
+
 static void WcEnd(const WcEffect* e, uint32_t how);
 
 /* Forgets every effect once the game's state changed (a world's particle ids end with it). A play asks before it
@@ -234,7 +246,7 @@ static void WcShare(HfMod* mod, uint32_t handle, uint32_t network, const WcPlay*
     if (WcSend(&wire)) ApiLog(mod, "play_effect: effect %u plays here only: more than %u shared effects a second", handle, CHANNEL_RATE);
 }
 
-/* SDK 21, play_effect: an effect here and, shared, on the other machines. Its handle, or 0 (the mod's log says why). */
+/* SDK 22, play_effect: an effect here and, shared, on the other machines. Its handle, or 0 (the mod's log says why). */
 static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
 {
     if (effect == NULL || effect->size < offsetof(HfEffect, position) + sizeof effect->position)
@@ -254,7 +266,7 @@ static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
     if (g_wcNextHandle == 0) g_wcNextHandle = 1;
     ReleaseSRWLockExclusive(&g_wcLock);
     WcKeep(mod, (WcEffect){mod, 0, 0, handle, id, effect->flags});
-    if (InterlockedExchange(&g_wcTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WcTick, NULL);
+    WcStartTick();
     if (effect->flags & HF_EFFECT_SHARED) WcShare(mod, handle, network, &p);
     return handle;
 }
@@ -266,7 +278,7 @@ static void WcEnd(const WcEffect* e, uint32_t how)
     ((WcIdFn)g_wcFn[how == HF_EFFECT_DESTROY ? WC_DESTROY : WC_STOP])(world, e->id); /* an id that already ended is ignored */
 }
 
-/* SDK 21, stop_effect: 1 stopped, 0 refused (logged). */
+/* SDK 22, stop_effect: 1 stopped, 0 refused (logged). */
 static int ApiStopEffect(HfMod* mod, uint32_t handle, uint32_t how)
 {
     if (how > HF_EFFECT_DESTROY) { ApiLog(mod, "stop_effect: refused: how is HF_EFFECT_STOP or HF_EFFECT_DESTROY"); return 0; }
@@ -297,7 +309,7 @@ static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     if (g_wcInboxCount < WC_INBOX) g_wcInbox[g_wcInboxCount++] = (WcInbox){from, wire};
     else InterlockedIncrement(&g_wcInboxDropped);
     ReleaseSRWLockExclusive(&g_wcLock);
-    if (InterlockedExchange(&g_wcTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WcTick, NULL);
+    WcStartTick();
 }
 
 static void WcPlayRemote(const WcInbox* in)
@@ -410,7 +422,7 @@ static int WcNearer(const void* a, const void* b)
     return x < y ? -1 : x > y;
 }
 
-/* SDK 21, find_entities: how many entities were written to out, nearest first. */
+/* SDK 22, find_entities: how many entities were written to out, nearest first. */
 static uint32_t ApiFindEntities(HfMod* mod, const HfEntityQuery* query, HfFoundEntity* out, uint32_t capacity)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
@@ -459,7 +471,7 @@ static void WcProve(uintptr_t game, int* state, const ActPin* pins, size_t count
     if (*state == 0) *state = ActPins(game, pins, count) ? 1 : -1;
 }
 
-/* SDK 21, armory_weapon: the weapon of the customize screen or the item selected in the Armory; 0 on any other menu.
+/* SDK 22, armory_weapon: the weapon of the customize screen or the item selected in the Armory; 0 on any other menu.
  * Each screen's reads are proven apart, so one that moved in an update leaves the other working. */
 static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
 {
@@ -476,14 +488,6 @@ static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
     if (state == HF_MENU_ARMORY) return armory > 0 ? WcArmorySelected(object) : 0;
     if (state != HF_MENU_CUSTOMIZE || !EvpPtr(object + WC_MENU_SCREEN, &screen)) return 0;
     return EvpU32(screen + WC_SCREEN_WEAPON, 0);
-}
-
-static void WorldCallsStart(void)
-{
-    g_wcMod.api = &g_api;
-    snprintf(g_wcMod.id, sizeof g_wcMod.id, "hellforge.effects");
-    g_wcMod.log = g_log;
-    g_wcMod.loaded = 1;
 }
 
 #include "menu_tabs.c" /* SDK 22: after this file (its menu reads and pins) */
