@@ -27,7 +27,7 @@ static uint8_t* BoosterGame(void)
     for (size_t i = 0; i < sizeof kBoosterSites / sizeof kBoosterSites[0]; i++)
         SiteAs(game, kBoosterSites[i].rva, kBoosterSites[i].dispAt, BoosterDisplacement(g + BOOSTER_TABLE, g, &kBoosterSites[i]));
     for (size_t i = 0; i < sizeof kBoosterBounds / sizeof kBoosterBounds[0]; i++)
-        game[kBoosterBounds[i].rva + kBoosterBounds[i].immAt] = (uint8_t)kBoosterBounds[i].value;
+        memcpy(game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, &kBoosterBounds[i].value, kBoosterBounds[i].width);
     return game;
 }
 
@@ -86,7 +86,12 @@ static void BoostersFixture(void)
     for (size_t i = 0; i < sizeof kBoosterSites / sizeof kBoosterSites[0]; i++)
         assert(*(int32_t*)(game + kBoosterSites[i].rva + kBoosterSites[i].dispAt) == BoosterDisplacement(table, g, &kBoosterSites[i]));
     for (size_t i = 0; i < sizeof kBoosterBounds / sizeof kBoosterBounds[0]; i++)
-        assert(game[kBoosterBounds[i].rva + kBoosterBounds[i].immAt] == kBoosterBounds[i].value + 11);
+    {
+        uint32_t bound = 0;
+        memcpy(&bound, game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, kBoosterBounds[i].width);
+        assert(bound == kBoosterBounds[i].value + 11);
+    }
+    assert(*(uint32_t*)(game + 0x146E6E3) == BST_ROWS); /* the pick's clamp (mov ebp, 32): a new booster is sent as itself */
     assert(memcmp(g_boosterMoved, game + BOOSTER_TABLE, (size_t)BOOSTER_ROWS * BOOSTER_ROW) == 0);
     static const uint8_t empty[BOOSTER_ROW];
     assert(memcmp(g_boosterMoved + BST_SENTINEL * BOOSTER_ROW, empty, BOOSTER_ROW) == 0);

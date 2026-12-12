@@ -15,6 +15,8 @@ On `dev`, since 0.5.0-beta.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
+- **Skip incompatible Lua mods.** The default-on Experimental setting skips confirmed Lua runtime mismatches for the
+  current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped (#628).
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
@@ -156,6 +158,9 @@ On `dev`, since 0.5.0-beta.
   zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
 - **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
   again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
+- **Mods' boosters can be picked in the loadout (#651, #659).** Picking a booster a mod added with `add_booster` (the
+  booster example's, for one) went back to no booster or the one picked before. The loadout sent any booster past the
+  game's 20 as "no booster". It now sends the mod's.
 
 ### For mod makers
 
@@ -220,12 +225,37 @@ On `dev`, since 0.5.0-beta.
   used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
   tell whether a ball holds a row of a player's list. They are for calling, not hooking
   ([SDK reference](docs/sdk-reference.md#globals)) (#637).
+- **SDK 22: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+  an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
+  living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
+  type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
+  ([world calls](docs/modding/world.md)) (#600).
+- **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
+  them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
+  weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
+  primaries only and lists no support weapons, so a mod opens the game's customize screen for them
+  ([how it works](docs/internals-arrays.md#paints-on-secondaries)) (#599).
+- **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
+  paint item, base, name and swatch, so a mod can offer them in a picker of its own
+  ([finding content](docs/modding/content.md)) (#599).
+- **SDK 23: texts, menu tabs, stratagems placed and item picks.** `add_text` gives a mod's string a text id and
+  `set_text` answers one of the game's own ids ([texts](docs/modding/ui.md#texts-for-the-games-own-widgets)).
+  `add_menu_tab` puts a mod's label on the game's own tab bars: the Armory's four, the Loadout, the Space Station, the
+  customize screen and the Info Terminal ([tabs](docs/modding/ui.md#tabs-on-the-games-tab-bars)). `place_stratagem`
+  lists a vanilla or another mod's stratagem under a mod's selection heading, and `set_stratagem_icon` gives a vanilla
+  one a mod's icon ([headings](docs/modding/selection-headings.md#vanilla-stratagems-under-your-headings)). `item_pick` and
+  `set_item_pick` read and set a weapon's, pack's or emplacement's customization picks, as the customize screen does
+  ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
+- **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
+  the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
 
 ### For launcher developers
 
 - **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
   `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
   ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).
+- `mods-stage` reports launch-only Lua skips in `compatibilitySkips`. It stages declared Bingus and HD2Runtime
+  dependencies ahead of their add-ons without changing the player's saved order (#628).
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).

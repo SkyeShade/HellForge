@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HellForge.Core.GameData;
 
 namespace HellForge.Core;
 
@@ -59,18 +60,74 @@ public static class LuaRuntimes
         {
             using var document = JsonDocument.Parse(File.ReadAllText(spec));
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return new(bingus, false, false, 0);
             var runtime = root.TryGetProperty("resource", out var resource) && resource.ValueKind == JsonValueKind.String &&
                 resource.GetString() == HD2RuntimeResource;
             var needs = root.TryGetProperty("requires", out var requires) && requires.ValueKind == JsonValueKind.Object &&
                 requires.TryGetProperty("hd2runtime", out _);
             var bridge = root.TryGetProperty("hellforge", out var hellforge) && hellforge.ValueKind == JsonValueKind.Object &&
-                hellforge.TryGetProperty("bridge", out var b) && b.TryGetInt32(out var n) ? n : 0;
+                hellforge.TryGetProperty("bridge", out var b) && b.ValueKind == JsonValueKind.Number && b.TryGetInt32(out var n) ? n : 0;
             return new Identity(bingus, runtime && !needs, needs, bridge);
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
             return new Identity(bingus, false, false, 0);
         }
+    }
+
+    public sealed record LaunchSkip(string Id, string Name, string Reason);
+
+    public static List<LaunchSkip> IncompatibleForLaunch(IReadOnlyList<ModManifest> mods, string buildId, bool skipIncompatible,
+        IReadOnlySet<string> hostMods)
+    {
+        // Keep the local runtime when the accepted host set explicitly needs it; the digest counts the host mod,
+        // not this machine's Lua runtime.
+        if (!skipIncompatible || mods.Any(m => hostMods.Contains(m.Id) && Identify(m.Folder).NeedsRuntime)) return [];
+        var skipped = new List<LaunchSkip>();
+        foreach (var mod in mods)
+        {
+            if (mod.Unsupported != null || !mod.Lua || hostMods.Contains(mod.Id)) continue;
+            try
+            {
+                var identity = Identify(mod.Folder);
+                // The bridge declaration is evidence for HD2Runtime itself, not a compatibility list for its add-ons.
+                if (!identity.Runtime || identity.Bingus || identity.Bridge <= 0 || identity.Bridge >= Bridge || !StagesOnlyRuntime(mod)) continue;
+                skipped.Add(new(mod.Id, mod.Name, $"This HD2Runtime declares HellForge Lua bridge {identity.Bridge}, " +
+                    $"but HellForge uses bridge {Bridge} for game build {buildId}. Update HD2Runtime."));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+            {
+                // Unknown is not incompatible; an unreadable advisory check must not change the selected mods.
+            }
+        }
+        return skipped;
+    }
+
+    static bool StagesOnlyRuntime(ModManifest mod)
+    {
+        if (mod.NeedsLoader || mod.HasSource || mod.HasDataSpec || mod.GeneratedData != null || mod.AssetOutputs.Count > 0 ||
+            File.Exists(Path.Combine(mod.Folder, ModWarbonds.FileName))) return false;
+
+        var runtime = new ResourceKey(ResourceTypes.Lua, ResourceTypes.Hash(HD2RuntimeResource));
+        var found = false;
+        foreach (var (folder, files) in ModStaging.Sources(mod))
+        {
+            // A selected option can be empty or can contain non-Lua assets. Do not use the catalogue's broad Lua tag
+            // to drop those assets, or a different Lua module in the same pack.
+            var patches = files.ToHashSet(StringComparer.Ordinal);
+            foreach (var file in patches)
+            {
+                var suffix = ModCatalog.PatchFile().Match(file).Groups[2].Value;
+                if (suffix.Length != 0)
+                {
+                    if (!patches.Contains(file[..^suffix.Length])) return false;
+                    continue;
+                }
+                if (!ResourceArchive.ContainsOnly(Path.Combine(folder, file), runtime)) return false;
+                found = true;
+            }
+        }
+        return found;
     }
 
     // What the enabled mods lack: Bingus Shared Loader for their Lua, HD2Runtime for its mods, HellForge's bridge in it.

@@ -324,7 +324,7 @@ public static class ModStaging
     }
 
     // A mod's folders of patches and their files: its data/, its pack's chosen folders, its generated data.
-    static List<(string Folder, IEnumerable<string> Files)> Sources(ModManifest mod)
+    internal static List<(string Folder, IEnumerable<string> Files)> Sources(ModManifest mod)
     {
         var sources = new List<(string Folder, IEnumerable<string> Files)> { (Path.Combine(mod.Folder, "data"), mod.DataFiles) };
         foreach (var folder in mod.PackFolders) sources.Add((folder, CosmeticPacks.PatchFiles(folder)));

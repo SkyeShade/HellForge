@@ -64,6 +64,43 @@ static class LauncherPollTests
             check(result.Read(path, false) is null, "The ended run was read again.");
         });
 
+        test("The current session publishes Lua skips separately from mod problems", () =>
+        {
+            var path = ResultPath(root, "lua-compatibility");
+            var result = new ResultFile();
+            File.WriteAllText(path, """{"status":"preparing"}""");
+            check(result.Read(path, true) is { } pending && ResultFile.ReadLuaSkips(pending) is null, "No stage result yet.");
+            File.WriteAllText(path, """
+                {"mods":{"problems":[],"compatibilitySkips":[
+                    {"id":"knife","name":"Knife","reason":"Requires a different game build."},
+                    {"id":"invalid","name":"Invalid","reason":false},
+                    {"id":"","name":"Missing id","reason":"Empty identifier"}
+                ]}}
+                """);
+            var reported = result.Read(path, true) is { } running ? ResultFile.ReadLuaSkips(running) : null;
+            check(reported is { Count: 1 } && reported.TryGetValue("knife", out var skip) &&
+                skip is { Name: "Knife", Reason: "Requires a different game build." }, "The Play and Mods views get the exact skip reason.");
+            result.Reset();
+            File.WriteAllText(path, """{"mods":{"compatibilitySkips":[]}}""");
+            check(result.Read(path, true) is { } next && ResultFile.ReadLuaSkips(next) is { Count: 0 }, "A new run without skips gets no stale notice.");
+        });
+
+        test("The Lua compatibility switch defaults on and preserves mod enablement and order", () =>
+        {
+            var folder = Path.GetDirectoryName(ResultPath(root, "lua-compatibility-setting"))!;
+            var path = Path.Combine(folder, ModSettings.FileName);
+            check(ModSettings.SkipIncompatibleLua(folder), "The switch starts on without a settings file.");
+            File.WriteAllText(path, """{"disabled":["disabled-lua"],"order":["enabled-lua","disabled-lua"]}""");
+            check(ModSettings.SkipIncompatibleLua(folder), "Existing installations also start with it on.");
+            ModSettings.SetSkipIncompatibleLua(folder, false);
+            ModSettings.SetLiveChanges(folder, true);
+            var settings = ModSettings.Read(folder);
+            check(!settings.SkipIncompatibleLua && settings.LiveChanges && settings.Disabled.SetEquals(["disabled-lua"]) &&
+                settings.Order.SequenceEqual(["enabled-lua", "disabled-lua"]), "Saving other settings keeps the override and mod choices.");
+            ModSettings.SetSkipIncompatibleLua(folder, true);
+            check(ModSettings.SkipIncompatibleLua(folder), "The switch turns back on after an explicit opt-out.");
+        });
+
         test("LineTail: the same lines across chunk boundaries, with a UTF-8 character split between reads", () =>
         {
             var path = ResultPath(root, "line-tail-chunks");
