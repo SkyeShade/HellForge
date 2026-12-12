@@ -202,6 +202,9 @@ int vpm_writable(uintptr_t address, size_t size);
 /* An export of a loaded module (GetModuleHandleA + GetProcAddress; the tests' harness stands in for it), or NULL: a
  * plugin's functions (Wwise's), looked up once, never per frame. */
 void* vpm_module_export(const char* module, const char* name);
+/* Registers a guarded hook only for a reviewed export inside the named image. */
+int vpm_hook_export(VpmComponent* self, const char* module, const char* name, const char* shipped,
+    void* detour, void** original, int32_t priority);
 
 /* HfApi.code_matches at game.dll + rva: 1 when the bytes as the game shipped them (before any hook) match the IDA-style
  * pattern. */
@@ -408,6 +411,8 @@ void vpm_setting_put(const char* section, const char* key, const char* value); /
 void vpm_settings_save_soon(void);
 /* Writes a waiting change now (Mod Options Menu's APPLY, as the Lua saved at once); nothing when none waits. */
 void vpm_settings_save_now(void);
+/* Flush now, returning 1 if there is no unwritten change; a failed write leaves the change queued. */
+int vpm_settings_save_confirmed(void);
 
 /* The component's own folder for files it keeps between sessions (caches, profiles):
  * %LOCALAPPDATA%\CowboyBingus\VanillaPlusMegapack\<component id>, as the game sees it (HellForge points the game's

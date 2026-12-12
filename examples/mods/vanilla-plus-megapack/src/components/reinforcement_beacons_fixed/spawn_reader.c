@@ -268,13 +268,18 @@ static int AutomaticAnchors(RbfReader* r, RbfSnapshot* out)
     return rc;
 }
 
-int rbf_snapshot(RbfReader* reader, RbfSnapshot* out)
+int rbf_local_snapshot(RbfReader* reader, RbfSnapshot* out)
 {
     uint32_t available = 0;
     rbf_clear(out);
     int rc = Session(reader, out, &available);
     if (rc != RBF_OK || out->identity == 0 || out->count == 0 || available == 0) return rc;
-    rc = LocalPlayer(reader, out);
+    return LocalPlayer(reader, out);
+}
+
+int rbf_snapshot(RbfReader* reader, RbfSnapshot* out)
+{
+    int rc = rbf_local_snapshot(reader, out);
     if (rc != RBF_OK || !out->owned) return rc;
     rc = BeaconRecords(reader, out);
     if (rc != RBF_OK || out->count != 1) return rc;

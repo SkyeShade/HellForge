@@ -14,18 +14,20 @@
 #include <string.h>
 #include "../../core/vpm.h"
 #include "native.h"
+#include "external_rows.h"
 
 /* ---- limits (the game's widgets) ------------------------------------------------------------------------------- */
 
 #define MOM_MAX_ROWS 32        /* the shared row array */
-#define MOM_CATEGORIES 9       /* the OPTIONS content's category buttons; the ninth (ACCOUNT) opens another screen */
+#define MOM_STOCK_CATEGORY_BUTTONS 9       /* the OPTIONS content's category buttons; the ninth (ACCOUNT) opens another screen */
 #define MOM_MOD_BUTTONS 8
 #define MOM_PAGE_MODS 7        /* past 8 categories: 7 per page and the page control on the 8th button */
 #define MOM_MAX_CHOICES 16     /* the game's selector limit, so at most 16 pages */
 #define MOM_MAX_MODS (MOM_PAGE_MODS * MOM_MAX_CHOICES)
 #define MOM_MAX_OPTIONS 256    /* the core's registry (VPM_MAX_OPTIONS) */
 #define MOM_MAX_SWITCHES 32    /* the core's components (VPM_MAX_COMPONENTS) */
-#define MOM_MAX_KEYS (MOM_MAX_OPTIONS + MOM_MAX_SWITCHES)
+#define MOM_EXTERNAL_FIRST (MOM_MAX_OPTIONS + MOM_MAX_SWITCHES)
+#define MOM_MAX_KEYS (MOM_EXTERNAL_FIRST + MOM_OPTIONS)
 #define MOM_NO_KEY (-1)        /* the page control's row: never an edit */
 
 #define MOM_TEXT_TEMPLATE 0xC67C7FAFu /* '#COUNT': a pure tag template, so a string COUNT argument shows any text */
@@ -72,6 +74,7 @@ void mom_model_update(void);
 /* The texts' language changed: rebuild the model (and its page control) at the next update. */
 void mom_model_texts_changed(void);
 int mom_model_revision(void);
+uint64_t mom_values_revision(void);
 /* The categories in button order (alphabetical, then registration order): their count. */
 int mom_model_categories(const MomCategory** out, int capacity);
 /* The page control for `count` categories (mom.modsPage clamped to its pages), and the page turned to `page`. */
@@ -88,7 +91,7 @@ int mom_apply_pending(void);
 void mom_drop_pending(void);
 /* Values set from code (vpm_option_set), as the Lua's set(): mom_values_seen takes every option's applied value as the
  * open view shows it; mom_values_set finds the options whose value changed since, replaces their pending edits and marks
- * them in changed[option index] (room for MOM_MAX_OPTIONS), and returns how many. */
+ * them in changed[key] (room for MOM_MAX_KEYS), and returns how many. */
 void mom_values_seen(void);
 int mom_values_set(uint8_t* changed);
 /* A slider's value snapped to its step and shown decimals: 1, or 0 for NaN and the infinities. */
@@ -136,7 +139,7 @@ typedef struct MomView
 {
     uintptr_t screen, content;
     int revision;               /* the model's when listed */
-    uint32_t values;            /* vpm_option_revision() when the rows last showed every value set from code */
+    uint64_t values;            /* vpm_option_revision() when the rows last showed every value set from code */
     uint32_t saved;             /* the category OPTIONS showed, given back on leaving */
     int64_t described;          /* the entry the description box shows: MOM_DESCRIBED_... or generation * 64 + index */
     uint8_t unapplied;          /* the game's unapplied-changes flag as last written */
@@ -195,6 +198,7 @@ typedef struct MomState
 {
     VpmComponent* self;
     int hasView;
+    int external_ready;
     int menuSeen;               /* the escape menu was open at the last step: its texts were refreshed for this opening */
     float labelWaited;          /* seconds since game.dll's code matched while its menu data does not read as reviewed */
     int labelFrames;

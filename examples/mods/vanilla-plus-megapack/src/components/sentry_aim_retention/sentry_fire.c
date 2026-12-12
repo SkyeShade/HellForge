@@ -90,6 +90,7 @@ int sar_release_fire(const SarFireRecord* r)
     if (memcmp(current, kZero, 4) != 0) return 1;
     if (!sar_writable(s->fire.mode_address, 4)) return 0;
     sar_natives()->fire_mode((void*)s->fire.manager, s->id, r->mode);
+    if (!FireIdentity(s)) return 1;
     return ReadEquals(s->fire.mode_address, &r->mode, 4);
 }
 
@@ -386,6 +387,7 @@ static int PauseFire(SarFireRecord* r, const SarRow* s, int handoff, const char*
     r->mode = s->fire.mode;
     r->handoff = handoff;
     sar_natives()->fire_mode((void*)s->fire.manager, s->id, 0);
+    if (!FireIdentity(s)) return Fail(why, "fire_identity_changed");
     if (!ReadEquals(s->fire.mode_address, kZero, 4)) return Fail(why, "fire_pause_failed");
     sar_state.fire_pauses++;
     FireLine(r, s, handoff ? "paused, a close replacement may resume it" : "paused");

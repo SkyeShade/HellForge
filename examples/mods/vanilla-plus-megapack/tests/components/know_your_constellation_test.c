@@ -1928,12 +1928,11 @@ static void PanelOff(void)
     ShowScreen(15);
     Frames(3, .11f);
     char status[160], line[200];
-    CHECK_LOG("[Know Your Constellation] panel off: the pack's Lua part has not started (Bingus Shared Loader starts it; "
-        "HellForge does not ship that loader); forecasts are computed and logged");
-    CHECK_EQ(fake_log_count("panel off: the pack's Lua part"), 1);
+    CHECK_LOG("[Know Your Constellation] panel off: waiting for the built-in game GUI or the optional Lua renderer");
+    CHECK_EQ(fake_log_count("panel off: waiting for the built-in game GUI"), 1);
     snprintf(status, sizeof status, "panel off: map %s composition rules resolved", F.key);
     CHECK(strcmp(State()->status, status) == 0);
-    CHECK(strncmp(vpm_status(fake_component(0)), "panel off (no Lua part); ", 25) == 0);
+    CHECK(strncmp(vpm_status(fake_component(0)), "panel off (no renderer); ", 25) == 0);
     snprintf(line, sizeof line, "[Know Your Constellation] forecast map %s: BALANCED TERMINIDS; large:", F.key);
     CHECK_LOG(line);
     snprintf(line, sizeof line, "[Know Your Constellation] forecast map %s small: ", F.key);
@@ -2556,10 +2555,10 @@ static int LuaFrames(int n, float dt, int* applies)
 static void LuaPanel(void)
 {
     LuaSession();
-    CHECK(StatusIs("ready") && strncmp(vpm_status(fake_component(0)), "panel off (no Lua part); ", 25) == 0);
+    CHECK(StatusIs("ready") && strncmp(vpm_status(fake_component(0)), "panel off (no renderer); ", 25) == 0);
     ShowScreen(15);
     Frames(4, .11f);
-    CHECK_LOG("[Know Your Constellation] panel: drawn through the pack's Lua part (the engine's Gui)");
+    CHECK_LOG("[Know Your Constellation] panel renderer attached: the pack's Lua part (the engine's Gui)");
     CHECK_NO_LOG("panel off:");
     CHECK(kyc_lua_route() && ShownKey(F.key) && StatusIs("visible map"));
     CHECK(fg.ink_wrong == 0 && fg.uninked == 0 && fg.outside == 0 && fg.wrong_world == 0 && fg.created == 1);

@@ -300,6 +300,7 @@ static void MycAdVerify(uint32_t frame, int changed)
         g.dirty = g.dirty || !rebound;
     }
     g.identity.cape = g.probe.cape;
+    if (!g.has_ui || !myc_preview_current(&g.ui.where)) MycAdLocateUi(&g.probe, frame);
     if (changed && !rebound && g.controller.nbindings > 0) myc_controller_prune(&g.controller);
     if (changed) myc_addon_cloak_local();
 }
@@ -382,6 +383,7 @@ void myc_addon_poll_ui(uint32_t frame)
 {
     MycUi* ui = &g.ui;
     int status = myc_preview_poll(&ui->watch);
+    if (status < 0) return; /* the next identity check locates the current preview */
     if (g.has_loadout && ui->watch.moved && myc_weapons_on()) myc_loadout_preview_changed(&g.loadout, frame);
     if (g.has_lineup) status = MycAdOwnStatus(ui, status, frame);
     if (status < 0) return;
@@ -395,10 +397,11 @@ void myc_addon_poll_ui(uint32_t frame)
 /* lint: per-frame */
 static void MycAdPreviewAndJobs(uint32_t frame)
 {
-    if (g.has_ui && g.active && (g.ui.shown || frame % MYC_UI_GATE_FRAMES == 0)) myc_addon_poll_ui(frame);
+    int preview_current = g.has_ui && myc_preview_current(&g.ui.where);
+    if (preview_current && g.active && (g.ui.shown || frame % MYC_UI_GATE_FRAMES == 0)) myc_addon_poll_ui(frame);
     if (g.dirty && g.has_identity) myc_addon_start_job(frame, MYC_TARGET_AVATAR, NULL);
-    else if (g.has_ui && g.ui.dirty) myc_addon_start_job(frame, MYC_TARGET_UI, NULL);
-    else if (g.has_lineup && g.lineup.pending) myc_addon_start_job(frame, MYC_TARGET_CARD, NULL);
+    else if (preview_current && g.ui.dirty) myc_addon_start_job(frame, MYC_TARGET_UI, NULL);
+    else if (preview_current && g.has_lineup && g.lineup.pending) myc_addon_start_job(frame, MYC_TARGET_CARD, NULL);
     else if (g.has_loadout && g.loadout.dirty && myc_weapons_on()) myc_addon_start_job(frame, MYC_TARGET_WEAPONS, NULL);
     else if (g.has_loadout && g.loadout.preview_dirty && myc_weapons_on()) myc_addon_start_job(frame, MYC_TARGET_UI_WEAPON, NULL);
 }
@@ -493,6 +496,12 @@ void myc_addon_settle(void* ctx, MycController* c, uint32_t frame, const char* w
     }
 }
 
+/* Keep retiring textures while the old preview is gone, but never settle against its saved unit slots. */
+static void MycAdSettleLivePreview(void* ctx, MycController* controller, uint32_t frame, const char* what)
+{
+    if (g.has_ui && myc_preview_current(&g.ui.where)) myc_addon_settle(ctx, controller, frame, what);
+}
+
 /* Every frame, at the start of game.dll's frame update (where the Lua's update ran). */
 /* lint: per-frame */
 void myc_addon_step(void)
@@ -503,8 +512,8 @@ void myc_addon_step(void)
     if (g.ui_controller.nretired > 0) myc_controller_collect(&g.ui_controller, frame);
     if (g.has_loadout && g.loadout.controller.nretired > 0) myc_loadout_collect(&g.loadout, frame);
     if (g.controller.has_pending) myc_addon_settle(NULL, &g.controller, frame, "Helldiver");
-    if (g.ui_controller.has_pending) myc_addon_settle(NULL, &g.ui_controller, frame, "Preview");
-    if (g.has_lineup && g.lineup.busy) myc_lineup_step(&g.lineup, frame, myc_addon_settle, NULL);
+    if (g.ui_controller.has_pending) MycAdSettleLivePreview(NULL, &g.ui_controller, frame, "Preview");
+    if (g.has_lineup && g.lineup.busy) myc_lineup_step(&g.lineup, frame, MycAdSettleLivePreview, NULL);
     if (g.has_cloak && frame <= g.cloak.young_until) myc_cloak_young(&g.cloak, frame);
     if (g.job) { myc_addon_job_step(frame); return; }
     if (MycAdLocalStep(frame) || !g.syncing || !g.has_identity) return;

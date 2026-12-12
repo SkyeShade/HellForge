@@ -31,7 +31,6 @@ static struct
     uint32_t gameValue, applied, settled;
     uintptr_t config, field, owner;
     int dirty, stopped;
-    uintptr_t fieldChecked, countdownChecked; /* the page checks passed, once per object */
 } s;
 
 static void SetStatus(const char* status)
@@ -52,14 +51,10 @@ const char* blm_scanner_state(void) { return s.status; }
 
 static int Plausible(uintptr_t value) { return value >= 0x10000 && value < 0x800000000000ull && value % 8 == 0; }
 
-/* A store with its page checked once per target. */
-static int Store(uintptr_t at, uintptr_t* checked, const void* value)
+/* Check the field at the point of the store. */
+static int Store(uintptr_t at, const void* value)
 {
-    if (*checked != at)
-    {
-        if (!blm_writable(at, 4)) return 0;
-        *checked = at;
-    }
+    if (!blm_writable(at, 4)) return 0;
     memcpy((void*)at, value, 4);
     return 1;
 }
@@ -72,7 +67,7 @@ static void Shorten(uint32_t seconds)
     if (!Plausible(matchmaking) || !vpm_read_f32(matchmaking + COUNTDOWN, &left)) return;
     if (isnan(left) || left <= (float)seconds || left > (float)GAME_VALUE_LIMIT) return;
     const float value = (float)seconds;
-    if (Store(matchmaking + COUNTDOWN, &s.countdownChecked, &value)) s.shortened++;
+    if ((uintptr_t)blm_global(MATCHMAKING_PTR) == matchmaking && Store(matchmaking + COUNTDOWN, &value)) s.shortened++;
 }
 
 /* The field holds a value the game wrote (or this is the first look): 1, or 0 after stopping. */
@@ -112,7 +107,7 @@ static int Settle(uint32_t current)
     uint32_t seconds = (uint32_t)s.setting < gameValue ? (uint32_t)s.setting : gameValue;
     if (seconds != current)
     {
-        if (!Store(s.field, &s.fieldChecked, &seconds) || blm_load32(s.field) != seconds)
+        if ((uintptr_t)blm_global(CONFIG_PTR) != s.config || !Store(s.field, &seconds) || blm_load32(s.field) != seconds)
         {
             s.stopped = 1;
             SetStatus("config_write_failed");
@@ -184,9 +179,10 @@ int blm_scanner_set_setting(double value)
 static int PutBack(void)
 {
     uint32_t now;
-    if (s.config == 0 || s.config != s.owner || !s.hasSettled || !s.hasGameValue || s.settled == s.gameValue) return 1;
+    if (s.config == 0 || s.config != s.owner || (uintptr_t)blm_global(CONFIG_PTR) != s.config ||
+        !s.hasSettled || !s.hasGameValue || s.settled == s.gameValue) return 1;
     if (!vpm_read_u32(s.field, &now) || now != s.settled) return 1;
-    if (!Store(s.field, &s.fieldChecked, &s.gameValue)) return 0;
+    if (!Store(s.field, &s.gameValue)) return 0;
     s.settled = s.gameValue; /* the field holds the game's value now: not a rewrite */
     return 1;
 }

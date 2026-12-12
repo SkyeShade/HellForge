@@ -14,13 +14,8 @@
  * one end a burst), as the Lua's update guard counted them.
  *
  * On HellForge:
- * - The panel. The Lua drew it with stingray.Gui, which only the game's Lua reaches on HellForge. The pack ships one
- *   Lua file for it (lua/forecast_panel.lua, in the pack's data patch, started by Bingus Shared Loader): it makes the
- *   engine Gui calls and nothing else. This file still decides everything (which screen and mission, show, wait, hide,
- *   move), kyc_panel.c still lays the panel out, and kyc_lua.c hands each change to the Lua part's next update, which
- *   draws it in one call into the DLL (kyc_lua.c says how). So a change is drawn one frame later than the Lua drew it.
- *   Without the Lua part (no Bingus Shared Loader, another version) the panel is off: the first forecast logs why
- *   ("panel off: ..."), and every new forecast is logged (headline, large enemies with their meters, small enemies).
+ * - The panel uses the game's built-in Lua to call the native GUI once a checked update has supplied its state.
+ *   The existing companion can provide that route too. Until a renderer attaches, forecasts are computed and logged.
  * - Level 11. HellForge moves the difficulty table and adds level 11: the settings row comes from
  *   HfApi.difficulty_row while it has moved, else from the game's own table (as the Lua), checked by its level; a
  *   level-11 mission is accepted once HellForge has that level (the Lua refused every difficulty above 10), and its
@@ -60,6 +55,7 @@
 #include <string.h>
 #include "kyc.h"
 #include "kyc_lua.h"
+#include "kyc_native.h"
 #include "kyc_panel.h"
 #include "locale_data.h"
 
@@ -161,7 +157,7 @@ static void Report(VpmComponent* self, const char* message)
     snprintf(s.status, sizeof s.status, "%s", message);
     vpm_log(self, "%s", message);
     char shown[192];
-    if (PanelOff()) snprintf(shown, sizeof shown, "panel off (no Lua part); %s", message);
+    if (PanelOff()) snprintf(shown, sizeof shown, "panel off (no renderer); %s", message);
     vpm_set_status(self, PanelOff() ? shown : message);
 }
 
@@ -378,7 +374,8 @@ static int Selection(VpmComponent* self, int screen, int* hid)
 static void LuaPart(VpmComponent* self)
 {
     int adopted = kyc_lua_adopt();
-    if (adopted > 0) vpm_log(self, "panel: drawn through the pack's Lua part (the engine's Gui)");
+    if (adopted > 0) vpm_log(self, "panel renderer attached: %s (the engine's Gui)",
+        kyc_lua_uses_native() ? "the game's built-in Lua from C" : "the pack's Lua part");
     else if (adopted < 0) vpm_log(self, "panel off: %s", kyc_lua_absent());
 }
 
@@ -469,6 +466,7 @@ static void Failed(VpmComponent* self)
 /* lint: per-frame */
 static void Tick(VpmComponent* self, float dt)
 {
+    kyc_native_tick(self);
     if (Idle()) { Clean(); return; }
     kyc_error_clear();
     if (Frame(self, dt)) { Clean(); return; }
@@ -498,6 +496,7 @@ static int Start(VpmComponent* self)
     kyc_roster_reset();
     if (!kyc_lua_route() || kyc_panel_view()->gui == 0) kyc_panel_reset(); /* else a stop's clear waits for the Lua */
     kyc_lua_bind(self);
+    kyc_native_begin();
     kyc_use_readers(override);
     snprintf(s.status, sizeof s.status, "starting");
     Report(self, "ready");
