@@ -18,6 +18,14 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public string? ItemCatalog { get; init; }
     public string? FixtureOverride { get; init; }
     public bool CaptureMissionBodies { get; init; }
+    public bool ObserveCountdown { get; init; }
+    public string? MissionStatsPath { get; init; }
+    public string? MissionStatsChangesPath { get; init; }
+    public string? SandboxStatsDirectory { get; init; }
+    public string? MissionReceiptDirectory { get; init; }
+    public string? VerifiedGameBuild { get; init; }
+    internal MissionObjectiveRoleSnapshot.Authority? MissionRoleAuthority { get; init; }
+    public IReadOnlyDictionary<(int Faction, uint Token), uint>? MissionDefinitionTitles { get; init; }
     public WarClock? WarClock { get; init; }
     public AccountKeys? AccountKeys { get; init; }
     public LiveWar? LiveWar { get; init; }
@@ -149,6 +157,48 @@ public static partial class LocalBackend
         return fixtures;
     }
 
+    static (MissionService? Service, MissionSelection? Selection) MissionRewards(BackendSettings settings, ProfileStore? profile, HellForgeWar? hellforgeWar)
+    {
+        if (profile == null) return (null, null);
+        var receiptDirectory = settings.SandboxStatsDirectory ?? settings.MissionReceiptDirectory;
+        var titles = receiptDirectory != null && settings.Mode == LoginMode.LocalSession
+            ? settings.MissionDefinitionTitles ?? MissionDefinitionTitleMap.Load() : null;
+        var trace = new MissionDecisionTrace(settings.EvidenceDirectory, observeOnly: titles is not { Count: > 0 });
+        var authority = settings.MissionRoleAuthority;
+        var missionSelection = titles is { Count: > 0 }
+            ? new MissionSelection(titles, MissionTimers(receiptDirectory), MissionCountdownWitness.TryCreate(settings))
+            {
+                Trace = trace,
+                LoadedTitle = authority != null
+                    ? (faction, definition, difficulty) => authority.LoadedTitle(faction, definition, difficulty, settings.VerifiedGameBuild) : null
+            } : null;
+        var missions = new MissionService(profile, settings.Pickups)
+        {
+            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
+            MissionStatsPath = settings.MissionStatsPath, MissionStatsChangesPath = settings.MissionStatsChangesPath,
+            ResolveMissionScope = missionSelection != null ? missionSelection.ResolveScope : null,
+            ResolveObjectiveRoles = authority != null ? scope => authority.ReadFor(scope, settings.VerifiedGameBuild) : null,
+            Trace = trace
+        };
+        return (missions, missionSelection);
+    }
+
+
+    static MissionTimerHandoff? MissionTimers(string? directory)
+    {
+        if (directory == null) return null;
+        var timers = new MissionTimerHandoff(directory);
+        try
+        {
+            // The backend starts before the copied game's editor directory is needed.
+            Directory.CreateDirectory(directory);
+            if (timers.Clear()) return timers;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        Console.Error.WriteLine("Local mission timer: deployment handoff unavailable for this session.");
+        return null;
+    }
+
     public static WebApplication Create(BackendSettings settings)
     {
         CheckSettings(settings);
@@ -156,10 +206,7 @@ public static partial class LocalBackend
         var (hellforgeWar, liveWar) = Wars(settings);
         var profile = settings.Profile;
         if (settings.StartupFixtures) profile ??= ProfileStore.Open(null);
-        var missions = profile != null ? new MissionService(profile, settings.Pickups)
-        {
-            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar
-        } : null;
+        var (missions, missionSelection) = MissionRewards(settings, profile, hellforgeWar);
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();
         var playFab = new PlayFabService(presence);
@@ -213,7 +260,7 @@ public static partial class LocalBackend
         var requests = new Requests
         {
             Mode = settings.Mode, StartupFixtures = settings.StartupFixtures, Profile = profile, Missions = missions, Purchases = purchases, War = warServices, Presence = presence,
-            PlayFab = playFab, CaptureBodies = captureBodies, SeasonPassDetails = seasonPassDetails, WarClock = warClock,
+            PlayFab = playFab, MissionIdentity = MissionIdentityEvidence.TryCreate(settings), MissionSelection = missionSelection, CaptureBodies = captureBodies, SeasonPassDetails = seasonPassDetails, WarClock = warClock,
             AccountKeys = accountKeys, RegisteredItems = settings.RegisteredItems, ModWarbonds = settings.ModWarbonds, Startup = startup, AuditPath = auditPath, Browse = settings.Browse,
             LiveMods = settings.LiveMods, Planets = settings.Planets
         };

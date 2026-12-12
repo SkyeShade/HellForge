@@ -1,5 +1,6 @@
 /* The editor's window (app_internal.h): the header, BROWSE's panes, the status bar and the footer. */
 #include <algorithm>
+#include "app_badges.h"
 #include "app_internal.h"
 #include "icons.h"
 
@@ -395,7 +396,8 @@ static void DrawRowBadge(const Row* row, const RowView& v, float bxr, float cy, 
     else if (locked) Chip("LOCKED", bxr, cy, FAINT, LINE, true);
     else if (blocked && v.source != STAGED) Chip("IN ORDER", bxr, cy, FAINT, LINE, true);
     else if (v.source == STAGED) Chip(v.reset ? "PENDING RESET" : "PENDING", bxr, cy, PENDING, PENDING_SOFT, true);
-    else if (v.source == EDITED) Chip(row->Live() || LiveStat(row) ? "EDITED" : "NEXT BOOT", bxr, cy, GOLD, GOLD_WASH, true);
+    else if (v.source == EDITED) Chip(EditedBadge(row->Live(), LiveStat(row), row->applies, true).data(),
+        bxr, cy, GOLD, GOLD_WASH, true);
     else if (v.source == MODDED && IsLuaHolder(v.holder)) Chip("LUA", bxr, cy, LUA, LUA_SOFT, true);
     else if (v.source == MODDED) Chip("MOD", bxr, cy, MOD, MOD_SOFT, true);
 }
@@ -495,7 +497,8 @@ static void StatusPick(const Row* row, float cy, float maxw)
     const Row::Option* o = v.has ? g_catalog.Reference(row->pick, v.value) : nullptr;
     float x = 18;
     x += g_cv.Text(row->key, x, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 300))) + 16;
-    x += g_cv.Text(AppliesText(row), x, cy, T(SZ_SMALL, row->Live() ? FAINT : PENDING, ui::BODY, ui::LEFT, 220)) + 14;
+    if (ShowApplyTiming(row->applies))
+        x += g_cv.Text(AppliesText(row), x, cy, T(SZ_SMALL, row->Live() ? FAINT : PENDING, ui::BODY, ui::LEFT, 220)) + 14;
     if (row->shared || !row->also.empty()) x += Chip("SHARED", x, cy, PENDING, PENDING_SOFT, false) + 6;
     std::string text = !row->note.empty() ? row->note : o != nullptr ? o->group + ": " + o->note :
         "Enter picks " + std::string(row->pick == "status" ? "a status effect" : row->pick == "explosion" ? "an explosion" : "a projectile");
@@ -571,7 +574,8 @@ static void StatusField(const Row* row, float cy, float maxw)
     std::string range = RangeText(row);
     x += g_cv.Text(row->key, x, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 260))) + 16;
     x += g_cv.Text(range, x, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, 240)) + 14;
-    x += g_cv.Text(AppliesText(row), x, cy, T(SZ_SMALL, row->Live() ? FAINT : PENDING, ui::BODY, ui::LEFT, 220)) + 14;
+    if (ShowApplyTiming(row->applies))
+        x += g_cv.Text(AppliesText(row), x, cy, T(SZ_SMALL, row->Live() ? FAINT : PENDING, ui::BODY, ui::LEFT, 220)) + 14;
     if (row->shared || !row->also.empty()) x += Chip("SHARED", x, cy, PENDING, PENDING_SOFT, false) + 6;
     if (row->unverified) x += Chip("UNVERIFIED EFFECT", x, cy, FAINT, LINE, false) + 6;
     StatusAside(row, ViewOf(row), x, cy, maxw);

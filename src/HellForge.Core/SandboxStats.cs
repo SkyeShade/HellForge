@@ -32,8 +32,8 @@ public static partial class SandboxStats
         var presets = Path.Combine(folder, PresetsName);
         if (!File.Exists(changesFile) && !File.Exists(settingsFile) && !Directory.Exists(presets)) return null;
         var (changes, refused) = File.Exists(changesFile) ? Read(Text(changesFile, MaxChangesBytes, folder)) : ([], 0);
-        var stats = changes.Where(c => !c.Category.StartsWith("mod:", StringComparison.Ordinal)).ToList();
-        var modValues = changes.Where(c => c.Category.StartsWith("mod:", StringComparison.Ordinal)).ToList();
+        var stats = changes.Where(c => !IsModValue(c)).ToList();
+        var modValues = changes.Where(IsModValue).ToList();
         var appliedStats = stats.Count == 0 ? 0 : ApplyStats(modsFolder, stats, profile);
         refused += stats.Count - appliedStats;
         var editor = Path.Combine(modsFolder, BundledMods.EditorFolder);
@@ -53,8 +53,8 @@ public static partial class SandboxStats
         List<Change> changes;
         try { changes = Read(changesJson).Changes; }
         catch (Exception error) when (error is InvalidDataException or JsonException) { return (stats, modValues); }
-        var statChanges = changes.Where(c => !c.Category.StartsWith("mod:", StringComparison.Ordinal)).ToList();
-        var modChanges = changes.Where(c => c.Category.StartsWith("mod:", StringComparison.Ordinal)).ToList();
+        var statChanges = changes.Where(c => !IsModValue(c)).ToList();
+        var modChanges = changes.Where(IsModValue).ToList();
         if (statChanges.Count > 0)
         {
             var document = Document(stats);
@@ -63,20 +63,49 @@ public static partial class SandboxStats
             if (!Valid(all, profile)) all = ApplyEach(document, statChanges, profile).Document;
             stats = Pretty(all);
         }
-        if (modChanges.Count > 0)
-        {
-            var document = Document(modValues);
-            foreach (var change in modChanges) Put(document, change);
-            modValues = Pretty(document);
-        }
+        if (modChanges.Count > 0) modValues = Pretty(MergeModValues(modValues, modChanges));
         return (stats, modValues);
 
-        static JsonObject Document(string? text)
-        {
-            try { return (string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject) ?? new JsonObject { ["format"] = 1 }; }
-            catch (JsonException) { return new JsonObject { ["format"] = 1 }; }
-        }
         static string Pretty(JsonObject document) => document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+    }
+
+    static JsonObject Document(string? text)
+    {
+        try { return (string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject) ?? new JsonObject { ["format"] = 1 }; }
+        catch (JsonException) { return new JsonObject { ["format"] = 1 }; }
+    }
+
+    static bool IsModValue(Change change) => change.Category.StartsWith("mod:", StringComparison.Ordinal);
+
+    static JsonObject MergeModValues(string? saved, List<Change> changes)
+    {
+        var document = Document(saved);
+        foreach (var change in changes) Put(document, change);
+        return document;
+    }
+
+    // Reads the saved mod values and the running sandbox's pending copies without opening other sandbox data.
+    public static string? ReadModValuesOverlay(string? valuesPath, string? changesPath)
+    {
+        var saved = OptionalModValuesText(valuesPath);
+        try
+        {
+            if (OptionalModValuesText(changesPath) is not { } changesJson) return saved;
+            var changes = Read(changesJson).Changes.Where(IsModValue).ToList();
+            return changes.Count == 0 ? saved : MergeModValues(saved, changes).ToJsonString();
+        }
+        catch (Exception error) when (error is InvalidDataException or JsonException) { return saved; }
+    }
+
+    static string? OptionalModValuesText(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return File.Exists(full) ? Text(full, MaxChangesBytes, Path.GetDirectoryName(full)!) : null;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     // The editor's list: {"format":1,"changes":[{"category","target","key","value"} or {..., "remove":true}]}. A change
@@ -171,11 +200,8 @@ public static partial class SandboxStats
     // one), the changes put in, written whole.
     static void ApplyModValues(string path, List<Change> changes, string protectedRoot)
     {
-        JsonObject document;
-        try { document = (File.Exists(path) ? JsonNode.Parse(Text(path, MaxChangesBytes, protectedRoot)) as JsonObject : null) ?? new JsonObject { ["format"] = 1 }; }
-        catch (JsonException) { document = new JsonObject { ["format"] = 1 }; }
-        foreach (var change in changes) Put(document, change);
-        Write(path, document);
+        var saved = File.Exists(path) ? Text(path, MaxChangesBytes, protectedRoot) : null;
+        Write(path, MergeModValues(saved, changes));
     }
 
     static bool CopySettings(string from, string to, string protectedRoot)

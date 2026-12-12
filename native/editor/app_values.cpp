@@ -589,6 +589,7 @@ bool LaterSlotFilled(const Row* row)
 std::string AppliesText(const Row* row)
 {
     if (LiveStat(row)) return "applies on respawn (expected)";
+    if (row->applies == "debrief") return "applies at debrief";
     std::string when = row->applies == "now" ? "applies now" : row->applies == "respawn" ? "applies on respawn" :
         row->applies == "mission" ? "applies next mission" : "applies from the next boot";
     return row->Live() && !row->verified ? when + " (expected)" : when;

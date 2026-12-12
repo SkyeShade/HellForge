@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <algorithm>
+#include "app_badges.h"
 #include "app_internal.h"
 #include "icons.h"
 #include "translate.h"
@@ -83,7 +84,7 @@ void DrawChanges(float y0, float h)
         g_cv.Text(e.reset && !live.read ? "\xE2\x80\x94" : Format(e.row, e.value), x + lw - 250, cy, T(SZ_LABEL, e.state == 1 ? PENDING : GOLD, ui::BODY, ui::RIGHT, 160));
         if (e.state == 1) Chip(e.reset ? "PENDING RESET" : "PENDING", x + lw - 112, cy, PENDING, PENDING_SOFT, true);
         else if (e.state == 2) Chip("ERROR", x + lw - 112, cy, ERROR_, ERROR_SOFT, true);
-        else Chip(e.row->Live() || LiveStat(e.row) ? "EDITED" : "NEXT BOOT", x + lw - 112, cy, GOLD, GOLD_WASH, true);
+        else Chip(EditedBadge(e.row->Live(), LiveStat(e.row), e.row->applies, false).data(), x + lw - 112, cy, GOLD, GOLD_WASH, true);
     };
     o.after = [&](int i, float x, float y, float lw, float rh) {
         if (Locked()) return; /* the host's: nothing to reset here */

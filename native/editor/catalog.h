@@ -40,7 +40,7 @@ struct Row
         }
         return r;
     }
-    std::string unit, applies, link;        /* applies: now, respawn, mission, boot */
+    std::string unit, applies, link;        /* applies: now, respawn, mission, debrief, boot */
     std::vector<std::string> also;            /* the other items a change reaches */
     std::vector<std::string> alsoIf;          /* ... only when they equip the same ammunition (alsoAmmo) */
     std::string alsoAmmo;
@@ -92,11 +92,13 @@ struct Object
     std::string group;                        /* the filter chip it is under, where the line under its name (subtitle) is not it */
     std::string notOffered;                   /* why HD2R Editor offers no projectile swap for it, or "" */
     std::string sprite, detail;               /* its icon by another name (an armor perk's passive); what it is */
+    uint16_t authoredDifficulties = 0;         /* bit n: availability at difficulty n instead of a live spawn check */
+    bool SupportsDifficulty(int level) const { return level > 0 && level < 16 && (authoredDifficulties & (1u << level)); }
     std::vector<Category> page;
     std::vector<Row*> rows;
 };
 
-/* levels: its objects filter by the difficulty they spawn at too (Spawn Rosters and Compositions), from their live values */
+/* levels: its objects filter by difficulty from authored availability or live spawn values. */
 struct Nav { std::string id, label, group, tone; std::vector<std::string> filters; bool hasFilters = false, levels = false; };
 
 /* Where a copy of a page points (Catalog::AddCopy): the page's ids for its kinds and the copy's own for each. */
