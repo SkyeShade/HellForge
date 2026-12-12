@@ -65,6 +65,13 @@ static const char* OtherHolder(uint64_t target, const SdkComponent* c, const Sdk
 static uint32_t FieldBase(uint64_t target, const SdkComponent* c, const SdkField* f, uintptr_t at, uint32_t now, const char** holder)
 {
     uint32_t base = BaseBeforeEdits(target, c, f, at, now);
+    if (c == &kCopyDamage)
+    {
+        Projectile* p = EditedProjectile(target);
+        int ready = 1;
+        uintptr_t source = p ? CopyDamageSourceRow(p, CopySource(p), &ready) : 0;
+        if (source) memcpy(&base, (const void*)(source + f->offset), f->size);
+    }
     *holder = OtherHolder(target, c, f, at);
     /* a Lua or code mod's live edit is another mod's value as well (the top one; the editors' own are not) */
     for (int i = g_editCount - 1; i >= 0; i--)
@@ -258,6 +265,22 @@ static int PlaceLiveEdit(HfMod* mod, FieldEdit* e, int index)
     return index >= 0 && ApplyLive(index, replaced, &previous);
 }
 
+/* A copy's damage link is restored as well as its visible bytes. A remaining lower-ranked edit still owns its field. */
+static void RemoveLiveValue(HfMod* mod, uint64_t target, const SdkComponent* c, const SdkField* f, int index, uint32_t flags)
+{
+    FieldEdit previous = {0};
+    if (index >= 0) { previous = g_edits[index]; LiveLeave(index); RemoveEdit(index); }
+    if (flags & HF_LIVE_BASE) RestoreBase(mod, target, c, f);
+    if (index < 0 || (c != &kCopyDamage && c != &kCopyLink)) return;
+    for (int i = g_editCount - 1; i >= 0; --i)
+    {
+        if (!SameField(&previous, &g_edits[i]) || g_edits[i].failed) continue;
+        CopyFieldChanged(&previous, g_edits[i].value, 0);
+        return;
+    }
+    CopyFieldChanged(&previous, previous.original, 1);
+}
+
 /* Changes a field now (SDK 6, set_live): the same deferred edit as set_field, applied at once and kept for later loads.
  * value NULL undoes the mod's live edit of the field. Returns when the change applies (HF_APPLIES_...), or 0 refused.
  * An edit under a higher-ranked one (an editor's over a Lua mod's) is kept, not written: it becomes the value the one
@@ -272,8 +295,7 @@ static int ApiSetLive(HfMod* mod, HfRef target, const HfField* field, const HfVa
     int index = LiveEditOf(mod, target, c, f), result = 0;
     if (value == NULL)
     {
-        if (index >= 0) { LiveLeave(index); RemoveEdit(index); }
-        if (flags & HF_LIVE_BASE) RestoreBase(mod, target, c, f);
+        RemoveLiveValue(mod, target, c, f, index, flags);
         result = (int)f->applies;
     }
     else

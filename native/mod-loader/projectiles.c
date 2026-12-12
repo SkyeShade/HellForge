@@ -53,6 +53,8 @@ static const uint8_t kBoundAPin[12] = {0x48, 0x3d, 0x5f, 0x01, 0x00, 0x00, 0x0f,
 static const uint8_t kBoundBPin[13] = {0x49, 0x81, 0xfe, 0x5f, 0x01, 0x00, 0x00, 0x0f, 0x83, 0xe4, 0x00, 0x00, 0x00};
 static const uint8_t kClearPin[6] = {0x41, 0xb8, 0xf8, 0x0a, 0x00, 0x00};
 
+#include "copied_projectile_damage.h"
+_Static_assert(PRJ_MAX_NEW == DMG_COPIES, "one private damage row per copied projectile");
 typedef struct Projectile
 {
     HfMod* mod;
@@ -60,6 +62,10 @@ typedef struct Projectile
     uint32_t type, base, damage, visualFrom, impact, expiry;
     uint64_t spawnEffect, flightEffect;
     uint8_t* row; /* HellForge's row, once installed */
+    const char* title;
+    uint32_t damageSource, damageDefault;
+    CopyDamage damageEdit;
+    uint8_t linkView[PRJ_DAMAGE_AT + 4];
 } Projectile;
 
 #include "projectile_sites.h"
@@ -78,6 +84,69 @@ static const Projectile* ProjectileNamed(const char* name)
 {
     for (uint32_t i = 0; i < g_projectileCount; i++) if (!LiveGone(LC_PROJECTILE, i) && strcmp(g_projectiles[i].name, name) == 0) return &g_projectiles[i];
     return NULL;
+}
+
+#define PRJ_TITLE_BYTES 128u
+#define PRJ_MAX_TITLES (4u * PRJ_MAX_NEW)
+static const char* g_projectileTitles[PRJ_MAX_TITLES];
+static uint32_t g_projectileTitleCount;
+
+static uint32_t ProjectileTitleTail(uint32_t lead)
+{
+    if (lead < 0xC2u) return 0;
+    if (lead < 0xE0u) return 1;
+    if (lead < 0xF0u) return 2;
+    return lead <= 0xF4u ? 3 : 0;
+}
+
+/* Decode a multibyte UTF-8 scalar; zero cannot be a valid result. */
+static uint32_t ProjectileTitleDecode(uint32_t lead, const unsigned char* text, size_t size, size_t* at)
+{
+    static const uint32_t minimum[] = {0, 0x80u, 0x800u, 0x10000u};
+    uint32_t rest = ProjectileTitleTail(lead);
+    if (!rest || rest > size - *at) return 0;
+    uint32_t cp = lead & ((1u << (6 - rest)) - 1u);
+    for (uint32_t i = 0; i < rest; i++)
+    {
+        uint32_t next = text[(*at)++];
+        if ((next & 0xC0u) != 0x80u) return 0;
+        cp = (cp << 6) | (next & 0x3Fu);
+    }
+    if (cp < minimum[rest] || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return 0;
+    return cp;
+}
+
+static int ProjectileTitleScalar(const unsigned char* text, size_t size, size_t* at)
+{
+    uint32_t cp = text[(*at)++];
+    if (cp >= 0x80u) cp = ProjectileTitleDecode(cp, text, size, at);
+    return cp >= 0x20u && (cp < 0x7Fu || cp > 0x9Fu);
+}
+
+static const char* ProjectileTitleFull(HfMod* mod)
+{
+    static int reported;
+    if (!reported) ApiLog(mod, "add_projectile: the session has no room for another display title");
+    reported = 1;
+    return NULL;
+}
+
+/* content() strings outlive a live replacement. Bound storage and reuse identical titles across reloads. */
+static const char* ProjectileTitle(HfMod* mod, const HfProjectile* def)
+{
+    if (def->size < offsetof(HfProjectile, title) + sizeof def->title || def->title == NULL) return NULL;
+    const char* text = def->title;
+    size_t n = 0;
+    while (n < PRJ_TITLE_BYTES && text[n]) n++;
+    if (n == 0 || n == PRJ_TITLE_BYTES) return NULL;
+    for (size_t i = 0; i < n;) if (!ProjectileTitleScalar((const unsigned char*)text, n, &i)) return NULL;
+    for (uint32_t i = 0; i < g_projectileTitleCount; i++) if (!strcmp(g_projectileTitles[i], text)) return g_projectileTitles[i];
+    if (g_projectileTitleCount == PRJ_MAX_TITLES) return ProjectileTitleFull(mod);
+    char* copy = (char*)malloc(n + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, text, n + 1);
+    g_projectileTitles[g_projectileTitleCount++] = copy;
+    return copy;
 }
 
 /* Whether the definition cannot go in; the mod's log says why. live: a mod set up while the game runs; impact and expiry:
@@ -144,6 +213,7 @@ static uint32_t ApiAddProjectile(HfMod* mod, const HfProjectile* def)
     p->impact = impact;
     p->expiry = expiry;
     p->spawnEffect = def->spawn_effect;
+    p->title = ProjectileTitle(mod, def);
     if (def->size >= offsetof(HfProjectile, flight_effect) + sizeof def->flight_effect) p->flightEffect = def->flight_effect;
     MemoryBarrier(); /* the entry is whole before the count shows it */
     if (index == g_projectileCount) g_projectileCount++;
@@ -270,6 +340,8 @@ static int ProjectileRow(Projectile* p, uintptr_t game, const char** why)
     if (SafeRead(base, p->row, PRJ_ROW) || *(uint32_t*)p->row != p->base) return -1;
     if (look != 0 && SafeRead(look + PRJ_VISUAL_AT, p->row + PRJ_VISUAL_AT, PRJ_VISUAL_SIZE)) return 0;
     ProjectileRowGiven(p);
+    memcpy(&p->damageDefault, p->row + PRJ_DAMAGE_AT, 4);
+    p->damageSource = p->damageDefault;
     memcpy(p->row, &p->type, 4);
     return 1;
 }
@@ -333,7 +405,7 @@ static int ProjectileGraceOver(void)
 /* The lists the new rows may name, moved first. */
 static int ProjectileListsIn(uintptr_t game, int graceOver)
 {
-    return InstallDamage(game, graceOver) && InstallRows(&g_arcs, game, graceOver) && InstallRows(&g_beams, game, graceOver) &&
+    return InstallDamage(game, graceOver, g_projectileCount != 0) && InstallRows(&g_arcs, game, graceOver) && InstallRows(&g_beams, game, graceOver) &&
         InstallExplosions(game, graceOver);
 }
 

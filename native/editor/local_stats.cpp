@@ -324,6 +324,19 @@ std::vector<Entry> Entries()
     return g_hostShown ? EntriesOf({&g_hostSaved, &g_hostModSaved}) : EntriesOf({&g_saved, &g_modSaved});
 }
 
+std::vector<Entry> EntriesWithPrefix(const std::string& category, const std::string& target, const char* prefix)
+{
+    std::lock_guard<std::mutex> hold(g_lock);
+    std::vector<Entry> entries;
+    const Value* section = ShownOf(category).Find(category);
+    const Value* targetFields = section ? section->Find(target) : nullptr;
+    if (!targetFields) return entries;
+    for (const auto& field : targetFields->members)
+        if (field.first.rfind(prefix, 0) == 0 && field.second.kind == Value::Number)
+            entries.push_back({category, target, field.first, field.second.AsNumber()});
+    return entries;
+}
+
 std::vector<Entry> OwnEntries()
 {
     std::lock_guard<std::mutex> hold(g_lock);
