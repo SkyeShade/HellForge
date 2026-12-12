@@ -63,6 +63,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Linux setup adds HellForge to the app menu, with an icon.** It writes
+  `~/.local/share/applications/hellforge.desktop` and `~/.local/share/icons/hicolor/512x512/apps/hellforge.png` (#623).
 - **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
   The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
   setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
@@ -691,8 +693,6 @@ packs, and the launcher says when a newer HellForge is out.
 - **The game offers only the voices in the game copy.** Steam answered the game for the player's own install, so a voice
   whose pack the copy lacked was offered and crashed the game. HellForge now answers from the copy
   ([Steam Cloud](docs/steam-cloud.md#the-stand-in), #493).
-- **Linux setup now adds HellForge to the app menu automatically, and also gives it an icon**. (#623) It writes to
-  `~/.local/share/applications/hellforge.desktop` and `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`.
 
 ### Fixed
 
