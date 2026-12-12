@@ -705,6 +705,23 @@ typedef struct HfMenuStack
 HF_ASSERT_OFFSET(HfMenuStack, top, 0x0);
 static inline HfMenuStack* hf_global_MenuStack(HfMod* mod) { return (HfMenuStack*)hf_global_object_(mod, "MenuStack"); }
 
+/* InputState (game.dll+0x347CF18, a pointer to it). The game's input: its devices, their bindings and the actions they
+ * fire. The first of the systems 0x13F2930 lays out in one block, up to +0xE1AF8 where the next begins (MenuStack,
+ * LocalUser and PlayerHistory point further into the same block). Its actions are 32 bytes each from +0x328 (0x585B80
+ * gives an action's index); when each input device was last used at +0xA7C20 + 8 i (u64, larger is later).
+ * From game.dll: the block's constructor 0x13F2930 stores it here; the input updates 0x12F8820 and 0x12F9EA0 set the
+ * two flags from the device used last, by the kinds the device setup 0x1743E30 gives (2 xbox_controller, 1 ds_pad, 3
+ * the keyboard, 4 the mouse); HellForge's example mods read it as the input owner (vanilla-plus-megapack). */
+typedef struct HfInputState
+{
+    uint8_t _unknown_00[0xE1AD4];
+    uint8_t mouse_in_use;                /* +0xE1AD4 1 when the input device used last is a mouse (the game's device kinds 4 and 9, its devices with cursor and mouse axes) */
+    uint8_t gamepad_in_use;              /* +0xE1AD5 1 when the input device used last is a gamepad (device kinds 1 and 2, which the game gives its PlayStation and Xbox controllers); both 0 for the keyboard */
+} HfInputState;
+HF_ASSERT_OFFSET(HfInputState, mouse_in_use, 0xE1AD4);
+HF_ASSERT_OFFSET(HfInputState, gamepad_in_use, 0xE1AD5);
+static inline HfInputState* hf_global_InputState(HfMod* mod) { return (HfInputState*)hf_global_object_(mod, "InputState"); }
+
 /* Armory (game.dll+0x33269E8, a pointer to it). The armory's list (BuildArmoryList's, or HellForge's larger copy when
  * mods add weapons): 32-byte entries, the loadout id at +0 and the entity at +8 (u64). Type t's entries start at entry
  * [+0x1B24 + 4 t] and number [+0x1B40 + 4 t] (u32; 7 types, 1 primary, 2 support, 3 secondary).
@@ -1258,6 +1275,53 @@ typedef struct HfStratagemBlockerManager
 } HfStratagemBlockerManager;
 HF_ASSERT_OFFSET(HfStratagemBlockerManager, map, 0x18);
 static inline HfStratagemBlockerManager* hf_global_StratagemBlockerManager(HfMod* mod) { return (HfStratagemBlockerManager*)hf_global_object_(mod, "StratagemBlockerManager"); }
+
+/* StratagemBallManager (game.dll+0x3326D98, a pointer to it). The StratagemBallComponent manager (component world
+ * +0xEB5110): stratagem balls, each holding a stratagem from a player's in-mission list (SetStratagemBallStratagem).
+ * Per index i: a pointer at [+0x48] + 8 i (its +8 the entity, u32), 32 bytes at [+0x58] + 32 i, and the two records
+ * below; the arrays' capacity (u32) at +0x10. Indexes below +0x1C (u32) come first, and the game's list checks walk
+ * only those. At +0x30 a map of entities to indexes.
+ * From game.dll: StratagemBallComponent's growth function 0x6A4ED0 names it and its add helpers (0x542DB0, 0x542E50)
+ * load this cell; the world's constructor (0x568230) stores component world +0xEB5110 here, and the world's capacity
+ * report (0x56A920) prints "stratagem_ball" with its +0x14. The records' fields from SetStratagemBallStratagem
+ * (0x6A3560), which writes them with the network field types stratagem type (0xC2EB5C15) and peer_id (0xFE9AEE41). */
+typedef struct HfStratagemBallManager
+{
+    uint8_t _unknown_00[0x18];
+    uint32_t count;                      /* +0x18 the balls it holds */
+    uint8_t _unknown_1C[0x14];
+    void* map;                           /* +0x30 the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it */
+    uint8_t _unknown_38[0x18];
+    void* stratagems;                    /* +0x50 76 bytes per index: +0 the StratagemType, +4 its row in the player's in-mission stratagem list, +8 the player's entity (u32 each) */
+    uint8_t _unknown_58[0x8];
+    void* records;                       /* +0x60 40 bytes per index: +1 a byte the list checks need clear (u8), +8 the StratagemType (u32), +0x10 the player's peer id (u64), +0x18 the row in the player's in-mission stratagem list (u32). ListRowHasStratagemBall and the stratagem input's check (0x66D200) compare a list row with them */
+} HfStratagemBallManager;
+HF_ASSERT_OFFSET(HfStratagemBallManager, count, 0x18);
+HF_ASSERT_OFFSET(HfStratagemBallManager, map, 0x30);
+HF_ASSERT_OFFSET(HfStratagemBallManager, stratagems, 0x50);
+HF_ASSERT_OFFSET(HfStratagemBallManager, records, 0x60);
+static inline HfStratagemBallManager* hf_global_StratagemBallManager(HfMod* mod) { return (HfStratagemBallManager*)hf_global_object_(mod, "StratagemBallManager"); }
+
+/* ShipInventoryManager (game.dll+0x33266D0, a pointer to it). The ShipInventoryComponent manager (component world
+ * +0xEB5178), for at most 4 entities. Per index i: a pointer at +0x70 + 8 i (its +8 the entity, u32) and a block of
+ * 0x34 bytes at +0x90 + 0x34 i holding StratagemTypes (u32 each from +0, their count at +0x28). Indexes below +0x10
+ * (u32) come first, and the first +0x14 (u32) of those are the ones whose pointer has bit 0 of its +0x14 set. While
+ * +0x14 is not 0, the in-mission stratagem list's check (0x66C920, which takes this object first) refuses the types in
+ * index 0's block (+0x90, their count at +0xB8). At +0x58 a map of entities to indexes.
+ * From game.dll: the world's capacity report (0x56A920) prints "ship_inventory" (capacity 4) with its +0x8, the most it
+ * has held, which its add helper 0x5432B0 keeps; its add helpers (0x543230, 0x5432B0) load this cell; the world's
+ * constructor (0x568230) stores component world +0xEB5178 here; ShipInventoryComponent's rpc_sync_stratagems handler
+ * (0x670530) logs under that name. */
+typedef struct HfShipInventoryManager
+{
+    uint8_t _unknown_00[0xC];
+    uint32_t count;                      /* +0xC the entities it holds (at most 4) */
+    uint8_t _unknown_10[0x48];
+    void* map;                           /* +0x58 the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it */
+} HfShipInventoryManager;
+HF_ASSERT_OFFSET(HfShipInventoryManager, count, 0xC);
+HF_ASSERT_OFFSET(HfShipInventoryManager, map, 0x58);
+static inline HfShipInventoryManager* hf_global_ShipInventoryManager(HfMod* mod) { return (HfShipInventoryManager*)hf_global_object_(mod, "ShipInventoryManager"); }
 
 /* OrbitalAbilityManager (game.dll+0x33267F0, a pointer to it). The OrbitalAbilityComponent manager (component world
  * +0xF064A8): Orbital abilities (OrbitalAbilitySettings resolves their records; private copies at +0xD8, copy map at

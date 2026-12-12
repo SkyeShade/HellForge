@@ -56,6 +56,8 @@ Settings > Installation > Uninstall HellForge... shows exactly what will be remo
   is removed too.
 - The removed shell installer's app-menu entry, `~/.local/bin/hellforge-linux` command and
   `~/.config/hellforge-linux/config` saved settings, when the saved settings name this prefix.
+- Its own app-menu entry, `~/.local/share/applications/hellforge.desktop`, when it still has HellForge's exact `Exec=` line,
+  and its icon, `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`, when the icon still matches.
 - The Account Sync helper, relay and their hashes in the
   [helper folder](linux-account-sync.md#the-root-owned-helper), and the sudoers rule
   (`/etc/sudoers.d/zz-hellforge-capture`, and `hellforge-capture` from an earlier version), through the same pkexec

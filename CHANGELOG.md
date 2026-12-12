@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
+  them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
+  them (#634).
 - **Skip incompatible Lua mods.** The default-on Experimental setting skips confirmed Lua runtime mismatches for the
   current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped (#628).
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
@@ -62,6 +65,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Linux setup adds HellForge to the app menu, with an icon.** It writes
+  `~/.local/share/applications/hellforge.desktop` and `~/.local/share/icons/hicolor/512x512/apps/hellforge.png` (#623).
 - **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
   The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
   setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
@@ -203,6 +208,23 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **Attachments on weapons with weapon levels.** An attachment a mod adds to a primary was held but missing from its
+  Customize screen. It now shows there from weapon level 1 (#636).
+- **The loadout screen's stratagem slots by name.** `hf_fn_` now reaches 20 more of the game's functions. They build a
+  lobby card's loadout panel, show a loadout on it and write it back, and move its focus and hover. Others put a
+  stratagem in a card's slot and send the card's loadout to the lobby, or open the stratagem selection and take its
+  input. The rest set up the slot widgets and their outlines, and read menu input and the cursor. Ten can be hooked
+  ([SDK reference](docs/sdk-reference.md#functions)) (#630).
+- **The in-mission stratagem list by name.** `hf_fn_` now reaches 13 more of the game's functions. They load, copy and
+  empty a player's stratagem list, use one of its entries as its beacon activates or ends, and start its cooldown.
+  Others tell whether an entry can be used now and whether the Eagles have uses left, and open and update the HUD's
+  list. Twelve can be hooked ([SDK reference](docs/sdk-reference.md#functions)) (#631).
+- **Stratagem balls, the ship inventory and the input by name.** `hf_global_` now reaches three more of the game's
+  objects. `StratagemBallManager` keeps each stratagem ball's stratagem with its row in the player's stratagem list,
+  and `ShipInventoryManager` holds lists of stratagem types that the in-mission list checks before it lets one be
+  used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
+  tell whether a ball holds a row of a player's list. They are for calling, not hooking
+  ([SDK reference](docs/sdk-reference.md#globals)) (#637).
 - **SDK 22: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
   an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
   living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
@@ -243,6 +265,9 @@ On `dev`, since 0.5.0-beta.
 - **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
   `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
   a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
+- **Animation events as a game event.** `hf_on_animation` tells a mod each event the game sends an entity's animation
+  state machine: the entity, the event's name hash and whether it also goes to the other machines
+  ([Logic at run time](docs/modding/runtime.md#game-events)) (#573).
 
 ## 0.5.0-beta (2026-11-18)
 

@@ -16,8 +16,8 @@ there) and `mappings/` (functions, globals, fields and content); do not edit it 
 ## Contents
 
 - [API](#api): [SDK 1](#sdk-1), [SDK 2](#sdk-2), [SDK 3](#sdk-3), [SDK 4](#sdk-4), [SDK 5](#sdk-5), [SDK 6](#sdk-6), [SDK 7](#sdk-7), [SDK 9](#sdk-9), [SDK 10](#sdk-10), [SDK 11](#sdk-11-actions-hf_act_-check-hf-size-before-calling), [SDK 12](#sdk-12), [SDK 13](#sdk-13), [SDK 14](#sdk-14-mod-sync-hfsyncstate-check-hf-size-before-calling), [SDK 15](#sdk-15), [SDK 16](#sdk-16-the-lobby-browser-hfbrowsestate-check-hf-size-before-calling), [SDK 16](#sdk-16-game-functions-and-globals-by-name-hellforge_functionsh-hellforge_globalsh-check-hf-size), [SDK 16](#sdk-16-the-mods-status-check-hf-size-before-calling), [SDK 16](#sdk-16-the-mod-channel-co-op-docsmoddingconceptsmd-co-op), [SDK 16](#sdk-16-live-mods-see-the-top-of-this-file-check-hf-size-before-calling), [SDK 17](#sdk-17-explosions-check-hf-size-before-calling), [SDK 17](#sdk-17-beams-and-arcs-check-hf-size-before-calling), [SDK 17](#sdk-17-enemies-check-hf-size-before-calling), [SDK 17](#sdk-17-the-games-rpcs-hellforge_rpcsh-docsmoddingnetworkingmd-check-hf-size-before-calling), [SDK 18](#sdk-18-patterns-check-hf-size-before-calling), [SDK 19](#sdk-19-screens-in-the-games-own-ui-hellforge_uih-docsmoddinguimd-check-hf-size), [SDK 21](#sdk-21-boosters-check-hf-size-before-calling), [SDK 22](#sdk-22-effects-entities-and-the-armory-hellforge_worldh-docsmoddingworldmd-check-hf-size), [SDK 23](#sdk-23-texts-menu-tabs-stratagems-placed-item-picks-docsmoddinguimd-contentmd-check-hf-size)
-- [Functions](#functions): [ConsumeDamageEvent](#consumedamageevent), [KillDispatch](#killdispatch), [ActivateStratagemBeacon](#activatestratagembeacon), [SpawnEntity](#spawnentity), [RequestExplosion](#requestexplosion), [AddHealthFraction](#addhealthfraction), [RestoreZone](#restorezone), [QueueStatusRequest](#queuestatusrequest), [SetVelocity](#setvelocity), [FireProjectile](#fireprojectile), [QueueDamage](#queuedamage), [NeedsAmmo](#needsammo), [TryStartAction](#trystartaction), [RequestEntitySpawn](#requestentityspawn), [AbilityTick](#abilitytick), [SiloMissileArmedAbility](#silomissilearmedability), [LinkedMissile](#linkedmissile), [LinkerRecord](#linkerrecord), [LinkedRack](#linkedrack), [SetMissileEngine](#setmissileengine), [LaunchMissile](#launchmissile), [SetExplosiveOwner](#setexplosiveowner), [SetGuidanceTarget](#setguidancetarget), [RackReleaseItem](#rackreleaseitem), [StartAbility](#startability), [BehaviourUpdate](#behaviourupdate), [BehaviourStage](#behaviourstage), [BehaviourEvent](#behaviourevent), [BehaviourResume](#behaviourresume), [PelicanTransportUpdate](#pelicantransportupdate), [PelicanTransportStage](#pelicantransportstage), [PelicanTransportEvent](#pelicantransportevent), [BehaviourOwnPosition](#behaviourownposition), [BehaviourOrbitStep](#behaviourorbitstep), [BehaviourMoveTo](#behaviourmoveto), [BehaviourFace](#behaviourface), [BehaviourTargetPosition](#behaviourtargetposition), [PelicanTurretIdle](#pelicanturretidle), [TurretActive](#turretactive), [TurretHasAmmo](#turrethasammo), [PelicanTurretStage](#pelicanturretstage), [BehaviourSetTarget](#behavioursettarget), [WeaponDegreesTo](#weapondegreesto), [IsValidTarget](#isvalidtarget), [FindPerceptionEntry](#findperceptionentry), [MagazineRounds](#magazinerounds), [AddMagazineRounds](#addmagazinerounds), [MagazineCapacity](#magazinecapacity), [WeaponWithinDegrees](#weaponwithindegrees), [EntityDescriptor](#entitydescriptor), [MarkReplicated](#markreplicated), [ShieldRecord](#shieldrecord), [MoveObject](#moveobject), [SpawnProjectile](#spawnprojectile), [CatalogueAddItem](#catalogueadditem), [CatalogueSort](#cataloguesort), [AddItemAmount](#additemamount), [RemoveItemAmount](#removeitemamount), [LoadEntities](#loadentities), [BuildArmoryList](#buildarmorylist), [ArmoryEntryOf](#armoryentryof), [EngineText](#enginetext), [OpenMenuPresenter](#openmenupresenter), [MenuSoundUpdate](#menusoundupdate), [RequestPackages](#requestpackages), [EntityOfNetwork](#entityofnetwork), [QueryLoadoutPreview](#queryloadoutpreview), [PushArmoryLoadout](#pusharmoryloadout), [RollCacheLoot](#rollcacheloot), [RequestWarbondPurchase](#requestwarbondpurchase), [FinishWarbondPurchase](#finishwarbondpurchase), [SpawnWarbondShowcase](#spawnwarbondshowcase), [UpdateWarbondSpent](#updatewarbondspent), [UpdateWarbondPager](#updatewarbondpager), [WarbondPagerInput](#warbondpagerinput), [SetElementText](#setelementtext), [SetElementTextAlt](#setelementtextalt), [SetElementNumber](#setelementnumber), [SetWidgetVisible](#setwidgetvisible), [SetElementColour](#setelementcolour), [InitElement](#initelement), [InitTextElement](#inittextelement), [AddChildElement](#addchildelement), [SetElementPosition](#setelementposition), [SetElementSize](#setelementsize), [SetElementPivot](#setelementpivot), [SetElementAnchor](#setelementanchor), [SetElementAlpha](#setelementalpha), [SetElementLayer](#setelementlayer), [MarkElementTextChanged](#markelementtextchanged), [LayoutElement](#layoutelement), [SetPickerHeading](#setpickerheading), [StratagemAvailable](#stratagemavailable), [SortArray](#sortarray), [HighestDifficulty](#highestdifficulty), [FindConfigSetting](#findconfigsetting), [ShowDifficultyWidget](#showdifficultywidget), [ComputeMissionRating](#computemissionrating), [EnemyDirectorTick](#enemydirectortick), [ArenaAllocate](#arenaallocate), [GameMemset](#gamememset), [CreateGenerationBlock](#creategenerationblock), [InitLevel](#initlevel), [GenerateRouteCells](#generateroutecells), [GenerateRouteCellVoronoi](#generateroutecellvoronoi), [GenerateSubregionHeights](#generatesubregionheights), [GenerateVoronoi](#generatevoronoi), [FinalizeVoronoi](#finalizevoronoi), [ForceFlattenZones](#forceflattenzones), [SelectSubRegionCellsFromHeightGroup](#selectsubregioncellsfromheightgroup), [SampleSubregionNoise](#samplesubregionnoise), [GenerateLocationClusters](#generatelocationclusters), [SpreadLocations](#spreadlocations), [SpreadLocationsCities](#spreadlocationscities), [GenerateOutpostLocations](#generateoutpostlocations), [GenerateObjectiveLocations](#generateobjectivelocations), [AddImportantLocations](#addimportantlocations), [GenerateMissionStampList](#generatemissionstamplist), [FixUnreachableAreas](#fixunreachableareas), [CullUnitsOutsidePlayableArea](#cullunitsoutsideplayablearea), [GenerateCityRoads](#generatecityroads), [CreateCityFootprintList](#createcityfootprintlist), [FlattenCityRoads](#flattencityroads), [StampIndexSize](#stampindexsize), [StampIndexCheckLayout](#stampindexchecklayout), [HashMapInsert](#hashmapinsert), [SetupDestructionRecordMap](#setupdestructionrecordmap), [RegisterStaticDestructionRecords](#registerstaticdestructionrecords), [SelectObjectives](#selectobjectives), [LaunchMission](#launchmission), [MissionTimerWidget](#missiontimerwidget), [UpdateHudObjectives](#updatehudobjectives), [UpdateMapScreen](#updatemapscreen), [BuildMapMarkerSlots](#buildmapmarkerslots), [HudMandatoryObjectives](#hudmandatoryobjectives), [MissionHudTopBar](#missionhudtopbar), [BuildMissionResult](#buildmissionresult), [TelemetrySelectedMission](#telemetryselectedmission), [TelemetryMissionEnd](#telemetrymissionend), [RollArtilleryShell](#rollartilleryshell), [ArtilleryAim](#artilleryaim), [SolveBallisticAim](#solveballisticaim), [PredictProjectileLanding](#predictprojectilelanding), [GenerateRegionMissions](#generateregionmissions), [GenerateCampaignPlanetMissions](#generatecampaignplanetmissions), [GenerateDefencePlanetMissions](#generatedefenceplanetmissions), [DifficultyBarBuild](#difficultybarbuild), [DifficultyBarDestroy](#difficultybardestroy), [DifficultyBarChoose](#difficultybarchoose), [SetImageSprite](#setimagesprite), [SetImageSpriteOrTexture](#setimagespriteortexture), [SetElementResourceSlot](#setelementresourceslot), [SetImageWithBase](#setimagewithbase), [UiElementRect](#uielementrect), [MissionCardMinimap](#missioncardminimap), [WarTableHologramUpdate](#wartablehologramupdate), [WarTableHologramZoom](#wartablehologramzoom), [WarTableHologramHeightAt](#wartablehologramheightat), [WarTableHologramTerrainHeight](#wartablehologramterrainheight), [EngineRenderStep](#enginerenderstep), [UnitSetLocalPose](#unitsetlocalpose), [UpdateUnit](#updateunit), [UnitFromHandle](#unitfromhandle), [MainWorld](#mainworld), [UnitNodeWorldPosition](#unitnodeworldposition), [UnitActorByName](#unitactorbyname), [SetResourceOverride](#setresourceoverride), [ClearResourceOverride](#clearresourceoverride), [CanGetResource](#cangetresource), [TransportCleanup](#transportcleanup), [DestroyConnection](#destroyconnection), [SessionPeersRemoved](#sessionpeersremoved), [NetworkManagerUpdate](#networkmanagerupdate), [CollisionFilterPairs](#collisionfilterpairs), [PhysicsHandleBody](#physicshandlebody), [CreateNavmeshCut](#createnavmeshcut), [RemoveNavmeshCuts](#removenavmeshcuts), [EnableNavmeshCuts](#enablenavmeshcuts), [NavWorldSetup](#navworldsetup), [BuildNavTile](#buildnavtile), [BuildPhysicsPools](#buildphysicspools), [EngineAllocatorAllocate](#engineallocatorallocate), [DestroyNetworkTypeEntry](#destroynetworktypeentry), [FindPackage](#findpackage), [PackageHasLoaded](#packagehasloaded), [LobbyMemberData](#lobbymemberdata), [LobbySetMemberData](#lobbysetmemberdata), [RegistryAllocate](#registryallocate), [ProjectileWeaponCopy](#projectileweaponcopy), [MagazineCopy](#magazinecopy), [AttachToUnit](#attachtounit), [SetBehaviour](#setbehaviour), [UnlinkRelation](#unlinkrelation), [RemoveEntity](#removeentity), [DestroyEntity](#destroyentity), [CloseStratagemSelector](#closestratagemselector), [SetStratagemCardEnabled](#setstratagemcardenabled), [SetLobbySetting](#setlobbysetting), [SetQuickplay](#setquickplay), [ReleasePackages](#releasepackages), [BeamInfoOf](#beaminfoof), [DamageInfoOf](#damageinfoof), [ProjectileInfoOf](#projectileinfoof), [PluginUpdate](#pluginupdate), [GameUpdate](#gameupdate), [PlayLoadoutSound](#playloadoutsound), [CreditorOf](#creditorof), [PickEnemy](#pickenemy), [EntityAttribute](#entityattribute), [ApplyDamage](#applydamage), [IsDead](#isdead), [HealthRecord](#healthrecord), [RestoreHealth](#restorehealth), [HealthSettings](#healthsettings), [SetLifeState](#setlifestate), [HealthManagerUpdate](#healthmanagerupdate), [DrainCombatQueues](#draincombatqueues), [EnqueueDamageEvent](#enqueuedamageevent), [ProduceDamage](#producedamage), [InitHitInfo](#inithitinfo), [EntityToNetwork](#entitytonetwork), [HealthZoneOfNode](#healthzoneofnode), [BuildDamageValues](#builddamagevalues), [IsBoosterActive](#isboosteractive), [ApplyStatus](#applystatus), [HasStatus](#hasstatus), [RemoveStatus](#removestatus), [AddStat](#addstat), [StatsPlayerIndex](#statsplayerindex), [StatMapLookup](#statmaplookup), [BuildScore](#buildscore), [KillCreditListener](#killcreditlistener), [PassiveValue](#passivevalue), [ChangeState](#changestate), [SetPlayerAvatar](#setplayeravatar), [SetPlayerState](#setplayerstate), [TurretSettings](#turretsettings), [SensorEyeSettings](#sensoreyesettings), [ProjectileWeaponRecord](#projectileweaponrecord), [WeaponDataRecord](#weapondatarecord), [BeamWeaponRecord](#beamweaponrecord), [WeaponProjectileType](#weaponprojectiletype), [ProjectileFire](#projectilefire), [GenericFire](#genericfire), [WeaponHeatStep](#weaponheatstep), [SpendRound](#spendround), [ProjectileWeaponUpdate](#projectileweaponupdate), [BeamWeaponUpdate](#beamweaponupdate), [BeamShot](#beamshot), [ReloadMagazine](#reloadmagazine), [TurretUpdate](#turretupdate), [TurretSpeedFactor](#turretspeedfactor), [SensorEyeRanges](#sensoreyeranges), [PerceptionUpdate](#perceptionupdate), [WindUpUpdate](#windupupdate), [ApplyAttribute](#applyattribute), [UpdateCustomization](#updatecustomization), [UpdateCustomizations](#updatecustomizations), [SetArmorKit](#setarmorkit), [SetHelmetKit](#sethelmetkit), [SetCapeKit](#setcapekit), [PlayerSlot](#playerslot), [BehaviourExplosion](#behaviourexplosion), [RequestExplosionAt](#requestexplosionat), [ExplosionKick](#explosionkick), [ExplosionGather](#explosiongather), [ProcessExplosion](#processexplosion), [ProjectileKick](#projectilekick), [BehaviourStartAbility](#behaviourstartability), [CorpseSource](#corpsesource), [StatusReceivable](#statusreceivable), [FlushNetworkFields](#flushnetworkfields), [Wield](#wield), [SwitchWeapon](#switchweapon), [QueueFieldWrite](#queuefieldwrite), [BeamTypeOf](#beamtypeof), [OutOfAmmo](#outofammo), [ChargeFire](#chargefire), [EncyclopediaRecord](#encyclopediarecord), [PickerCatalogueItem](#pickercatalogueitem), [NavigationRecord](#navigationrecord), [BehaviourStageCount](#behaviourstagecount), [BehaviourEventSlot](#behavioureventslot), [BehaviourSlotEvent](#behaviourslotevent), [FillDistancesTo](#filldistancesto), [UpdateImageUv](#updateimageuv), [HiveMindDefinition](#hiveminddefinition), [UnloadDamageList](#unloaddamagelist), [CollectOperationsForDifficulty](#collectoperationsfordifficulty), [FinalizeVoronoiStructured](#finalizevoronoistructured), [ReVoronoi](#revoronoi), [PlaceRoadProps](#placeroadprops), [StampIndexInit](#stampindexinit), [StampIndexInsert](#stampindexinsert), [CreateMinimapTexture](#createminimaptexture), [UpdateMissionCardDuration](#updatemissioncardduration), [SetupPhysicsConfig](#setupphysicsconfig), [SiloRemoteLink](#siloremotelink), [LaserDesignatorUpdate](#laserdesignatorupdate), [LinkRemoteOnPickup](#linkremoteonpickup), [MissilePreDestroy](#missilepredestroy), [CompactLinkerCopies](#compactlinkercopies), [SiloRemoteCleanup](#siloremotecleanup), [PelicanTurretAim](#pelicanturretaim), [RealizePellet](#realizepellet), [NetworkApplyState](#networkapplystate), [BehaviourSpawnSetup](#behaviourspawnsetup), [BehaviourNetworkFill](#behaviournetworkfill), [LoadProjectileList](#loadprojectilelist), [UnloadProjectileList](#unloadprojectilelist), [ProjectileLookupA](#projectilelookupa), [ProjectileLookupB](#projectilelookupb), [AttachmentItemById](#attachmentitembyid), [EntityDelta](#entitydelta), [RemoveSessionPeer](#removesessionpeer), [IsSteamFriend](#issteamfriend), [ApplySpawnDeltas](#applyspawndeltas), [HiveMindOf](#hivemindof), [RegisterDestructible](#registerdestructible), [LoadDestructibleIndex](#loaddestructibleindex), [DestructibleIndexEntry](#destructibleindexentry), [PlayerNearness](#playernearness), [BuildWarbondPager](#buildwarbondpager), [RefreshWarbondBuyButton](#refreshwarbondbuybutton), [UpdateWarbondBuyButton](#updatewarbondbuybutton), [WarbondScreenData](#warbondscreendata), [BuildWarbondList](#buildwarbondlist), [UpdateWarbondPanel](#updatewarbondpanel), [DrawWarbondClaimButton](#drawwarbondclaimbutton), [UpdateWarbondPage](#updatewarbondpage), [ItemPresetKit](#itempresetkit), [ValidateBootLoadout](#validatebootloadout), [StratagemPackages](#stratagempackages), [ReleaseUnusedSharedStratagems](#releaseunusedsharedstratagems), [LoadStratagemSettings](#loadstratagemsettings), [BuildStratagemPicker](#buildstratagempicker), [MasteryPackageOf](#masterypackageof), [BuildCustomizationList](#buildcustomizationlist), [CreateWorld](#createworld), [StretchCityTemplate](#stretchcitytemplate), [LaySites](#laysites), [KeepTownEdges](#keeptownedges), [BuildingPlaced](#buildingplaced), [AreaRimHeight](#arearimheight), [FindPocketNeighbour](#findpocketneighbour), [SendMissionEndTelemetry](#sendmissionendtelemetry), [MissionResultReport](#missionresultreport), [ObjectiveSpawnSetup](#objectivespawnsetup), [RateOfFireCycle](#rateoffirecycle), [WeaponFunctionPress](#weaponfunctionpress), [ProjectileWeaponRateSeed](#projectileweaponrateseed), [ProjectileWeaponNetApply](#projectileweaponnetapply), [ProjectileWeaponSystemPass](#projectileweaponsystempass), [SetCurrentFireMode](#setcurrentfiremode), [WeaponFunctionValue](#weaponfunctionvalue), [WeaponApplyReplicatedTrigger](#weaponapplyreplicatedtrigger), [RpcFireSingleRound](#rpcfiresingleround), [RpcFireSingleRoundAdvanced](#rpcfiresingleroundadvanced), [SendFireSingleRoundAdvanced](#sendfiresingleroundadvanced), [RpcAddProjectileToManager](#rpcaddprojectiletomanager), [SetWielder](#setwielder), [ProjectileWeaponNetInit](#projectileweaponnetinit), [WeaponBuild](#weaponbuild), [ProjectileWeaponEnterOwned](#projectileweaponenterowned), [OwnsWarbond](#ownswarbond), [WarbondCurrencyToken](#warbondcurrencytoken), [HasCatalogueItem](#hascatalogueitem), [WeaponMagazineRecord](#weaponmagazinerecord), [WeaponWindUpRecord](#weaponwinduprecord), [RechargeRecord](#rechargerecord), [WeaponReloadRecord](#weaponreloadrecord), [WeaponRoundsRecord](#weaponroundsrecord), [WeaponChargeRecord](#weaponchargerecord), [EquipmentRecord](#equipmentrecord), [ThrowerRecord](#throwerrecord), [ArcWeaponRecord](#arcweaponrecord), [WeaponHeatRecord](#weaponheatrecord), [WeaponCustomizationRecord](#weaponcustomizationrecord), [WeaponMagazineTypeRecord](#weaponmagazinetyperecord), [RechargeTypeRecord](#rechargetyperecord), [WeaponReloadTypeRecord](#weaponreloadtyperecord), [WeaponRoundsTypeRecord](#weaponroundstyperecord), [EquipmentTypeRecord](#equipmenttyperecord), [ThrowerTypeRecord](#throwertyperecord), [ThrowableTypeRecord](#throwabletyperecord), [ArcWeaponTypeRecord](#arcweapontyperecord), [WeaponHeatTypeRecord](#weaponheattyperecord), [AbilityWeaponTypeRecord](#abilityweapontyperecord), [WeaponCustomizationTypeRecord](#weaponcustomizationtyperecord), [WeaponUpdate](#weaponupdate), [WeaponDataUpdate](#weapondataupdate), [WeaponHeatUpdate](#weaponheatupdate), [WeaponHeatInstanceStep](#weaponheatinstancestep), [WeaponChargeUpdate](#weaponchargeupdate), [ChargeRelease](#chargerelease), [ChargeOvercharge](#chargeovercharge), [ChargeMultiplier](#chargemultiplier), [EquipmentUpdate](#equipmentupdate), [ThrowerUpdate](#throwerupdate), [ThrowableUpdate](#throwableupdate), [ArcWeaponUpdate](#arcweaponupdate), [AbilityWeaponUpdate](#abilityweaponupdate), [WeaponCustomizationUpdate](#weaponcustomizationupdate), [StartReload](#startreload), [CanReload](#canreload), [ReloadStateHas](#reloadstatehas), [WeaponReloadBusy](#weaponreloadbusy), [OwnSpareAmmo](#ownspareammo), [WeaponRefill](#weaponrefill), [MagazineRefill](#magazinerefill), [RoundsRefill](#roundsrefill), [HeatsinkRefill](#heatsinkrefill), [AbilityWeaponModeSettings](#abilityweaponmodesettings), [AbilityWeaponFire](#abilityweaponfire), [MeleeHitVolumeStart](#meleehitvolumestart), [UnitSettings](#unitsettings), [VehicleSettings](#vehiclesettings), [HellpodPayloadSettings](#hellpodpayloadsettings), [AvatarSettings](#avatarsettings), [JumppackSettings](#jumppacksettings), [DisplacementSettings](#displacementsettings), [OrbitalAbilitySettings](#orbitalabilitysettings), [RotationSettings](#rotationsettings), [EagleSettings](#eaglesettings), [VehicleUpdate](#vehicleupdate), [SquadTransportUpdate](#squadtransportupdate), [HellpodPayloadUpdate](#hellpodpayloadupdate), [AiSpawnerUpdate](#aispawnerupdate), [BugholeUpdate](#bugholeupdate), [VehicleMotionUpdate](#vehiclemotionupdate), [AvatarUpdate](#avatarupdate), [DisplacementUpdate](#displacementupdate), [OrbitalAbilityUpdate](#orbitalabilityupdate), [EagleUpdate](#eagleupdate), [EncounterUpdate](#encounterupdate), [GuardForceUpdate](#guardforceupdate), [EagleStage](#eaglestage), [EagleTrackAim](#eagletrackaim), [EagleStrike](#eaglestrike), [EagleFlight](#eagleflight), [JumppackTimers](#jumppacktimers), [JumppackFlight](#jumppackflight), [SetJumppackActive](#setjumppackactive), [JumppackTakeOff](#jumppacktakeoff), [PickPatrolComposition](#pickpatrolcomposition), [SpawnSquad](#spawnsquad), [DirectorSpawnAllowed](#directorspawnallowed), [AiEnemyBudgetDespawnPass](#aienemybudgetdespawnpass), [AiEnemyBudgetDespawn](#aienemybudgetdespawn), [PatrolClock](#patrolclock), [PickReinforcementComposition](#pickreinforcementcomposition), [DispatchReinforcement](#dispatchreinforcement), [FillOutpost](#filloutpost), [UnitSetLocalPosition](#unitsetlocalposition), [UnitSetLocalRotation](#unitsetlocalrotation), [UnitSetLocalScale](#unitsetlocalscale), [UnitTeleportLocalPosition](#unitteleportlocalposition), [UnitTeleportLocalPose](#unitteleportlocalpose), [WorldSetUnitMoving](#worldsetunitmoving), [UnitDeltaPosition](#unitdeltaposition), [UnitDeltaRotation](#unitdeltarotation), [UnitDeltaPose](#unitdeltapose), [UnitTeleportLocalRotation](#unitteleportlocalrotation), [UnitTeleportLocalScale](#unitteleportlocalscale), [WorldSpawnUnit](#worldspawnunit), [WorldDestroyUnit](#worlddestroyunit), [WorldQueueUnitsDestroy](#worldqueueunitsdestroy), [WorldLinkUnitHandles](#worldlinkunithandles), [WorldLinkUnit](#worldlinkunit), [WorldUnlinkUnit](#worldunlinkunit), [WorldMendUnit](#worldmendunit), [WorldUpdate](#worldupdate), [WorldUpdateScene](#worldupdatescene), [WorldCreateLineObject](#worldcreatelineobject), [LineObjectAddLine](#lineobjectaddline), [LineObjectAddCone](#lineobjectaddcone), [LineObjectAddCircle](#lineobjectaddcircle), [LineObjectAddSphere](#lineobjectaddsphere), [LineObjectAddHalfSphere](#lineobjectaddhalfsphere), [LineObjectAddBox](#lineobjectaddbox), [LineObjectAddCapsule](#lineobjectaddcapsule), [LineObjectDispatch](#lineobjectdispatch), [MurmurHash64A](#murmurhash64a), [MaterialSetScalar](#materialsetscalar), [MaterialSetVector2](#materialsetvector2), [MaterialSetVector3](#materialsetvector3), [MaterialSetVector4](#materialsetvector4), [MaterialSetMatrix4x4](#materialsetmatrix4x4), [MaterialSetTexture](#materialsettexture), [MaterialSetResource](#materialsetresource), [MaterialSetShaderPassFlag](#materialsetshaderpassflag), [MaterialReinitializeShader](#materialreinitializeshader), [CameraWorldToScreen](#cameraworldtoscreen), [CameraScreenToWorld](#camerascreentoworld), [CameraSyncRange](#camerasyncrange), [CameraSyncFrustum](#camerasyncfrustum), [CameraSetLocal](#camerasetlocal), [CameraInsideFrustum](#camerainsidefrustum), [GuiAddPrimitive](#guiaddprimitive), [GuiRect](#guirect), [ResourceManagerGet](#resourcemanagerget), [ResourceManagerCanGet](#resourcemanagercanget), [ResourceManagerSetOverride](#resourcemanagersetoverride), [ResourceManagerClearOverride](#resourcemanagerclearoverride), [MurmurHash64ALower](#murmurhash64alower), [RendererWindowSize](#rendererwindowsize), [ReleaseWorld](#releaseworld), [CreateViewport](#createviewport), [WorldDestroyViewport](#worlddestroyviewport), [NetworkCreateGameSession](#networkcreategamesession), [NetworkShutdownGameSession](#networkshutdowngamesession), [LevelIsPointInsideVolume](#levelispointinsidevolume), [LevelRandomPointInsideVolume](#levelrandompointinsidevolume), [LevelHasVolume](#levelhasvolume), [LevelUnitIndex](#levelunitindex), [LevelSpawnAllLayers](#levelspawnalllayers), [UnitAnimationFindVariable](#unitanimationfindvariable), [UnitAnimationHasVariable](#unitanimationhasvariable), [UnitAnimationGetVariable](#unitanimationgetvariable), [UnitAnimationSetVariable](#unitanimationsetvariable), [UnitSetUnitVisibility](#unitsetunitvisibility), [UnitSetVisibilityGroup](#unitsetvisibilitygroup), [UnitCrossfadeAnimation](#unitcrossfadeanimation), [UnitCrossfadeAnimationSetTime](#unitcrossfadeanimationsettime), [UnitCopySceneGraphLocalFrom](#unitcopyscenegraphlocalfrom), [UnitSetBonesLod](#unitsetboneslod), [UnitAnimationFindConstraintTarget](#unitanimationfindconstrainttarget), [UnitAnimationSetConstraintTargetPosition](#unitanimationsetconstrainttargetposition), [LightSync](#lightsync), [LightSetEnabled](#lightsetenabled), [WorldDestroyLevel](#worlddestroylevel), [WorldDestroyPrefab](#worlddestroyprefab), [WorldPlayCameraShake](#worldplaycamerashake), [WorldStopCameraShake](#worldstopcamerashake), [WorldUpdateAnimations](#worldupdateanimations), [GuiManagerDestroyGui](#guimanagerdestroygui), [SpawnEntityAddComponents](#spawnentityaddcomponents), [SpawnEntityFinishComponents](#spawnentityfinishcomponents), [ActivateEntity](#activateentity), [DeactivateEntity](#deactivateentity), [UnitLocalPosition](#unitlocalposition), [UnitLocalRotation](#unitlocalrotation), [UnitLocalScale](#unitlocalscale), [UnitLocalPose](#unitlocalpose), [UnitWorldPose](#unitworldpose), [UnitWorldRotation](#unitworldrotation), [UnitNumMeshes](#unitnummeshes), [UnitMesh](#unitmesh), [UnitAlive](#unitalive), [UnitHasAnimationBlender](#unithasanimationblender), [UnitHasAnimationStateMachine](#unithasanimationstatemachine), [UnitAnimationRootMode](#unitanimationrootmode), [UnitAnimationBoneMode](#unitanimationbonemode), [TriggerAnimationEvent](#triggeranimationevent), [SetAnimationVariable](#setanimationvariable), [UnitAnimationHasEvent](#unitanimationhasevent), [UnitAnimationEvent](#unitanimationevent), [UnitAnimationEventQueued](#unitanimationeventqueued), [UnitAnimationSetStates](#unitanimationsetstates), [UnitAnimationSetVariableQueued](#unitanimationsetvariablequeued), [UnitAnimationGetStates](#unitanimationgetstates), [UnitAnimationEventArgs](#unitanimationeventargs), [TriggerUnitAnimationEventArgs](#triggerunitanimationeventargs), [TriggerAnimationEventSpeed](#triggeranimationeventspeed), [TriggerAnimationEventPercent](#triggeranimationeventpercent), [AbilityAnimationEvent](#abilityanimationevent), [UnitNumSceneGraphItems](#unitnumscenegraphitems), [UnitSceneGraphParent](#unitscenegraphparent), [UnitNumTerrains](#unitnumterrains), [UnitNumLodObjects](#unitnumlodobjects), [UnitNumLights](#unitnumlights), [UnitNumCameras](#unitnumcameras), [UnitHasNode](#unithasnode), [UnitNode](#unitnode), [UnitLevel](#unitlevel), [UnitId](#unitid), [UnitResourceName](#unitresourcename), [UnitDebugName](#unitdebugname)
-- [Globals](#globals): [Game](#game), [PlayerManager](#playermanager), [LocalUser](#localuser), [GameMode](#gamemode), [EntityManager](#entitymanager), [HealthManager](#healthmanager), [MotionManager](#motionmanager), [ExplosionQueue](#explosionqueue), [ProjectileSystem](#projectilesystem), [CombatQueues](#combatqueues), [ScoreManager](#scoremanager), [WielderManager](#wieldermanager), [InventoryManager](#inventorymanager), [Destructibles](#destructibles), [DestructionRecords](#destructionrecords), [DepositManager](#depositmanager), [AvatarManager](#avatarmanager), [WieldableManager](#wieldablemanager), [FactionManager](#factionmanager), [BehaviourManager](#behaviourmanager), [AnimationManager](#animationmanager), [TagManager](#tagmanager), [Clock](#clock), [EngineApi](#engineapi), [EngineUnitApi](#engineunitapi), [WwiseApi](#wwiseapi), [AbilityManager](#abilitymanager), [WeaponLinkerManager](#weaponlinkermanager), [SeekingMissileManager](#seekingmissilemanager), [LaserDesignatorManager](#laserdesignatormanager), [GuidanceTargets](#guidancetargets), [ExplosiveManager](#explosivemanager), [EquipmentManager](#equipmentmanager), [HellpodRackManager](#hellpodrackmanager), [AttachableManager](#attachablemanager), [MountManager](#mountmanager), [DropAnchors](#dropanchors), [PerceptionManager](#perceptionmanager), [WeaponManager](#weaponmanager), [WeaponMagazines](#weaponmagazines), [WeaponTargeting](#weapontargeting), [ShieldManager](#shieldmanager), [CustomizationManager](#customizationmanager), [BombardmentManager](#bombardmentmanager), [Progression](#progression), [PlayerHistory](#playerhistory), [Profile](#profile), [MenuStates](#menustates), [MenuStack](#menustack), [Armory](#armory), [ThumbnailManager](#thumbnailmanager), [PackageSystem](#packagesystem), [GameConfig](#gameconfig), [NavigationSystem](#navigationsystem), [PhysicsPlugin](#physicsplugin), [ObjectiveManager](#objectivemanager), [HiveMindManager](#hivemindmanager), [Telemetry](#telemetry), [GuardForces](#guardforces), [UnitRegistry](#unitregistry), [EngineCore](#enginecore), [NetworkManager](#networkmanager), [NetworkConfigOwner](#networkconfigowner), [EngineEntityIndex](#engineentityindex), [NavWorlds](#navworlds), [PhysicsProperties](#physicsproperties), [CollisionFilterA](#collisionfiltera), [CollisionFilterB](#collisionfilterb), [StatusReceivers](#statusreceivers), [ComponentWorld](#componentworld), [GameModeMission](#gamemodemission), [CareerStats](#careerstats), [ProjectileWeapons](#projectileweapons), [WeaponDatas](#weapondatas), [BeamWeapons](#beamweapons), [LinkedAmmo](#linkedammo), [Corpses](#corpses), [WeaponWindUps](#weaponwindups), [Recharges](#recharges), [WeaponReloads](#weaponreloads), [WeaponRoundsManager](#weaponroundsmanager), [WeaponCharges](#weaponcharges), [Throwers](#throwers), [Throwables](#throwables), [ArcWeapons](#arcweapons), [WeaponHeats](#weaponheats), [AbilityWeapons](#abilityweapons), [MeleeWeapons](#meleeweapons), [WeaponCustomizations](#weaponcustomizations), [AiSpawnerManager](#aispawnermanager), [BugholeManager](#bugholemanager), [VehicleMotionManager](#vehiclemotionmanager), [VehicleManager](#vehiclemanager), [SquadTransportManager](#squadtransportmanager), [SquadFormationManager](#squadformationmanager), [GoreManager](#goremanager), [StratagemBlockerManager](#stratagemblockermanager), [OrbitalAbilityManager](#orbitalabilitymanager), [HellpodPayloadManager](#hellpodpayloadmanager), [UnitManager](#unitmanager), [RotationManager](#rotationmanager), [DisplacementManager](#displacementmanager), [JumppackManager](#jumppackmanager), [EagleManager](#eaglemanager), [EncounterManager](#encountermanager), [AiSquadManager](#aisquadmanager), [SensorEyeManager](#sensoreyemanager), [TurretManager](#turretmanager), [LocomotionManager](#locomotionmanager)
+- [Functions](#functions): [ConsumeDamageEvent](#consumedamageevent), [KillDispatch](#killdispatch), [ActivateStratagemBeacon](#activatestratagembeacon), [SetStratagemBallStratagem](#setstratagemballstratagem), [ListRowHasStratagemBall](#listrowhasstratagemball), [SpawnEntity](#spawnentity), [RequestExplosion](#requestexplosion), [AddHealthFraction](#addhealthfraction), [RestoreZone](#restorezone), [QueueStatusRequest](#queuestatusrequest), [SetVelocity](#setvelocity), [FireProjectile](#fireprojectile), [QueueDamage](#queuedamage), [NeedsAmmo](#needsammo), [TryStartAction](#trystartaction), [RequestEntitySpawn](#requestentityspawn), [AbilityTick](#abilitytick), [SiloMissileArmedAbility](#silomissilearmedability), [LinkedMissile](#linkedmissile), [LinkerRecord](#linkerrecord), [LinkedRack](#linkedrack), [SetMissileEngine](#setmissileengine), [LaunchMissile](#launchmissile), [SetExplosiveOwner](#setexplosiveowner), [SetGuidanceTarget](#setguidancetarget), [RackReleaseItem](#rackreleaseitem), [StartAbility](#startability), [BehaviourUpdate](#behaviourupdate), [BehaviourStage](#behaviourstage), [BehaviourEvent](#behaviourevent), [BehaviourResume](#behaviourresume), [PelicanTransportUpdate](#pelicantransportupdate), [PelicanTransportStage](#pelicantransportstage), [PelicanTransportEvent](#pelicantransportevent), [BehaviourOwnPosition](#behaviourownposition), [BehaviourOrbitStep](#behaviourorbitstep), [BehaviourMoveTo](#behaviourmoveto), [BehaviourFace](#behaviourface), [BehaviourTargetPosition](#behaviourtargetposition), [PelicanTurretIdle](#pelicanturretidle), [TurretActive](#turretactive), [TurretHasAmmo](#turrethasammo), [PelicanTurretStage](#pelicanturretstage), [BehaviourSetTarget](#behavioursettarget), [WeaponDegreesTo](#weapondegreesto), [IsValidTarget](#isvalidtarget), [FindPerceptionEntry](#findperceptionentry), [MagazineRounds](#magazinerounds), [AddMagazineRounds](#addmagazinerounds), [MagazineCapacity](#magazinecapacity), [WeaponWithinDegrees](#weaponwithindegrees), [EntityDescriptor](#entitydescriptor), [MarkReplicated](#markreplicated), [ShieldRecord](#shieldrecord), [MoveObject](#moveobject), [SpawnProjectile](#spawnprojectile), [CatalogueAddItem](#catalogueadditem), [CatalogueSort](#cataloguesort), [AddItemAmount](#additemamount), [RemoveItemAmount](#removeitemamount), [LoadEntities](#loadentities), [BuildArmoryList](#buildarmorylist), [ArmoryEntryOf](#armoryentryof), [EngineText](#enginetext), [OpenMenuPresenter](#openmenupresenter), [MenuSoundUpdate](#menusoundupdate), [RequestPackages](#requestpackages), [EntityOfNetwork](#entityofnetwork), [QueryLoadoutPreview](#queryloadoutpreview), [PushArmoryLoadout](#pusharmoryloadout), [RollCacheLoot](#rollcacheloot), [RequestWarbondPurchase](#requestwarbondpurchase), [FinishWarbondPurchase](#finishwarbondpurchase), [SpawnWarbondShowcase](#spawnwarbondshowcase), [UpdateWarbondSpent](#updatewarbondspent), [UpdateWarbondPager](#updatewarbondpager), [WarbondPagerInput](#warbondpagerinput), [SetElementText](#setelementtext), [SetElementTextAlt](#setelementtextalt), [SetElementNumber](#setelementnumber), [SetWidgetVisible](#setwidgetvisible), [SetElementColour](#setelementcolour), [InitElement](#initelement), [InitTextElement](#inittextelement), [AddChildElement](#addchildelement), [SetElementPosition](#setelementposition), [SetElementSize](#setelementsize), [SetElementPivot](#setelementpivot), [SetElementAnchor](#setelementanchor), [SetElementAlpha](#setelementalpha), [SetElementLayer](#setelementlayer), [MarkElementTextChanged](#markelementtextchanged), [LayoutElement](#layoutelement), [InitOutlineElement](#initoutlineelement), [LayoutOutlineElement](#layoutoutlineelement), [InputActionIndex](#inputactionindex), [InputNavDirection](#inputnavdirection), [CursorOverElement](#cursoroverelement), [SetPickerHeading](#setpickerheading), [StratagemAvailable](#stratagemavailable), [SortArray](#sortarray), [HighestDifficulty](#highestdifficulty), [FindConfigSetting](#findconfigsetting), [ShowDifficultyWidget](#showdifficultywidget), [ComputeMissionRating](#computemissionrating), [EnemyDirectorTick](#enemydirectortick), [ArenaAllocate](#arenaallocate), [GameMemset](#gamememset), [CreateGenerationBlock](#creategenerationblock), [InitLevel](#initlevel), [GenerateRouteCells](#generateroutecells), [GenerateRouteCellVoronoi](#generateroutecellvoronoi), [GenerateSubregionHeights](#generatesubregionheights), [GenerateVoronoi](#generatevoronoi), [FinalizeVoronoi](#finalizevoronoi), [ForceFlattenZones](#forceflattenzones), [SelectSubRegionCellsFromHeightGroup](#selectsubregioncellsfromheightgroup), [SampleSubregionNoise](#samplesubregionnoise), [GenerateLocationClusters](#generatelocationclusters), [SpreadLocations](#spreadlocations), [SpreadLocationsCities](#spreadlocationscities), [GenerateOutpostLocations](#generateoutpostlocations), [GenerateObjectiveLocations](#generateobjectivelocations), [AddImportantLocations](#addimportantlocations), [GenerateMissionStampList](#generatemissionstamplist), [FixUnreachableAreas](#fixunreachableareas), [CullUnitsOutsidePlayableArea](#cullunitsoutsideplayablearea), [GenerateCityRoads](#generatecityroads), [CreateCityFootprintList](#createcityfootprintlist), [FlattenCityRoads](#flattencityroads), [StampIndexSize](#stampindexsize), [StampIndexCheckLayout](#stampindexchecklayout), [HashMapInsert](#hashmapinsert), [SetupDestructionRecordMap](#setupdestructionrecordmap), [RegisterStaticDestructionRecords](#registerstaticdestructionrecords), [SelectObjectives](#selectobjectives), [LaunchMission](#launchmission), [MissionTimerWidget](#missiontimerwidget), [UpdateHudObjectives](#updatehudobjectives), [UpdateMapScreen](#updatemapscreen), [BuildMapMarkerSlots](#buildmapmarkerslots), [HudMandatoryObjectives](#hudmandatoryobjectives), [MissionHudTopBar](#missionhudtopbar), [BuildMissionResult](#buildmissionresult), [TelemetrySelectedMission](#telemetryselectedmission), [TelemetryMissionEnd](#telemetrymissionend), [RollArtilleryShell](#rollartilleryshell), [ArtilleryAim](#artilleryaim), [SolveBallisticAim](#solveballisticaim), [PredictProjectileLanding](#predictprojectilelanding), [GenerateRegionMissions](#generateregionmissions), [GenerateCampaignPlanetMissions](#generatecampaignplanetmissions), [GenerateDefencePlanetMissions](#generatedefenceplanetmissions), [DifficultyBarBuild](#difficultybarbuild), [DifficultyBarDestroy](#difficultybardestroy), [DifficultyBarChoose](#difficultybarchoose), [SetImageSprite](#setimagesprite), [SetImageSpriteOrTexture](#setimagespriteortexture), [SetElementResourceSlot](#setelementresourceslot), [SetImageWithBase](#setimagewithbase), [UiElementRect](#uielementrect), [MissionCardMinimap](#missioncardminimap), [WarTableHologramUpdate](#wartablehologramupdate), [WarTableHologramZoom](#wartablehologramzoom), [WarTableHologramHeightAt](#wartablehologramheightat), [WarTableHologramTerrainHeight](#wartablehologramterrainheight), [EngineRenderStep](#enginerenderstep), [UnitSetLocalPose](#unitsetlocalpose), [UpdateUnit](#updateunit), [UnitFromHandle](#unitfromhandle), [MainWorld](#mainworld), [UnitNodeWorldPosition](#unitnodeworldposition), [UnitActorByName](#unitactorbyname), [SetResourceOverride](#setresourceoverride), [ClearResourceOverride](#clearresourceoverride), [CanGetResource](#cangetresource), [TransportCleanup](#transportcleanup), [DestroyConnection](#destroyconnection), [SessionPeersRemoved](#sessionpeersremoved), [NetworkManagerUpdate](#networkmanagerupdate), [CollisionFilterPairs](#collisionfilterpairs), [PhysicsHandleBody](#physicshandlebody), [CreateNavmeshCut](#createnavmeshcut), [RemoveNavmeshCuts](#removenavmeshcuts), [EnableNavmeshCuts](#enablenavmeshcuts), [NavWorldSetup](#navworldsetup), [BuildNavTile](#buildnavtile), [BuildPhysicsPools](#buildphysicspools), [EngineAllocatorAllocate](#engineallocatorallocate), [DestroyNetworkTypeEntry](#destroynetworktypeentry), [FindPackage](#findpackage), [PackageHasLoaded](#packagehasloaded), [LobbyMemberData](#lobbymemberdata), [LobbySetMemberData](#lobbysetmemberdata), [RegistryAllocate](#registryallocate), [ProjectileWeaponCopy](#projectileweaponcopy), [MagazineCopy](#magazinecopy), [AttachToUnit](#attachtounit), [SetBehaviour](#setbehaviour), [UnlinkRelation](#unlinkrelation), [RemoveEntity](#removeentity), [DestroyEntity](#destroyentity), [CloseStratagemSelector](#closestratagemselector), [BuildLoadoutPanel](#buildloadoutpanel), [RefreshLoadoutPanel](#refreshloadoutpanel), [CommitLoadoutPanel](#commitloadoutpanel), [InitLoadoutSlot](#initloadoutslot), [SetLoadoutSlotType](#setloadoutslottype), [ApplyLoadoutSlotState](#applyloadoutslotstate), [UpdateLoadoutSlotHover](#updateloadoutslothover), [UpdateLoadoutPanelHover](#updateloadoutpanelhover), [HandleLoadoutPanelNav](#handleloadoutpanelnav), [SetLoadoutPanelFocus](#setloadoutpanelfocus), [StratagemTypeFromStableId](#stratagemtypefromstableid), [SetLobbyCardStratagem](#setlobbycardstratagem), [CommitLobbyCard](#commitlobbycard), [OpenStratagemSelector](#openstratagemselector), [StratagemSelectorInput](#stratagemselectorinput), [SetStratagemCardEnabled](#setstratagemcardenabled), [SetLobbySetting](#setlobbysetting), [SetQuickplay](#setquickplay), [ReleasePackages](#releasepackages), [BeamInfoOf](#beaminfoof), [DamageInfoOf](#damageinfoof), [ProjectileInfoOf](#projectileinfoof), [PluginUpdate](#pluginupdate), [GameUpdate](#gameupdate), [PlayLoadoutSound](#playloadoutsound), [CreditorOf](#creditorof), [PickEnemy](#pickenemy), [EntityAttribute](#entityattribute), [ApplyDamage](#applydamage), [IsDead](#isdead), [HealthRecord](#healthrecord), [RestoreHealth](#restorehealth), [HealthSettings](#healthsettings), [SetLifeState](#setlifestate), [HealthManagerUpdate](#healthmanagerupdate), [DrainCombatQueues](#draincombatqueues), [EnqueueDamageEvent](#enqueuedamageevent), [ProduceDamage](#producedamage), [InitHitInfo](#inithitinfo), [EntityToNetwork](#entitytonetwork), [HealthZoneOfNode](#healthzoneofnode), [BuildDamageValues](#builddamagevalues), [IsBoosterActive](#isboosteractive), [ApplyStatus](#applystatus), [HasStatus](#hasstatus), [RemoveStatus](#removestatus), [AddStat](#addstat), [StatsPlayerIndex](#statsplayerindex), [StatMapLookup](#statmaplookup), [BuildScore](#buildscore), [KillCreditListener](#killcreditlistener), [PassiveValue](#passivevalue), [ChangeState](#changestate), [SetPlayerAvatar](#setplayeravatar), [SetPlayerState](#setplayerstate), [TurretSettings](#turretsettings), [SensorEyeSettings](#sensoreyesettings), [ProjectileWeaponRecord](#projectileweaponrecord), [WeaponDataRecord](#weapondatarecord), [BeamWeaponRecord](#beamweaponrecord), [WeaponProjectileType](#weaponprojectiletype), [ProjectileFire](#projectilefire), [GenericFire](#genericfire), [WeaponHeatStep](#weaponheatstep), [SpendRound](#spendround), [ProjectileWeaponUpdate](#projectileweaponupdate), [BeamWeaponUpdate](#beamweaponupdate), [BeamShot](#beamshot), [ReloadMagazine](#reloadmagazine), [TurretUpdate](#turretupdate), [TurretSpeedFactor](#turretspeedfactor), [SensorEyeRanges](#sensoreyeranges), [PerceptionUpdate](#perceptionupdate), [WindUpUpdate](#windupupdate), [ApplyAttribute](#applyattribute), [UpdateCustomization](#updatecustomization), [UpdateCustomizations](#updatecustomizations), [SetArmorKit](#setarmorkit), [SetHelmetKit](#sethelmetkit), [SetCapeKit](#setcapekit), [PlayerSlot](#playerslot), [BehaviourExplosion](#behaviourexplosion), [RequestExplosionAt](#requestexplosionat), [ExplosionKick](#explosionkick), [ExplosionGather](#explosiongather), [ProcessExplosion](#processexplosion), [ProjectileKick](#projectilekick), [BehaviourStartAbility](#behaviourstartability), [CorpseSource](#corpsesource), [StatusReceivable](#statusreceivable), [FlushNetworkFields](#flushnetworkfields), [Wield](#wield), [SwitchWeapon](#switchweapon), [QueueFieldWrite](#queuefieldwrite), [BeamTypeOf](#beamtypeof), [OutOfAmmo](#outofammo), [ChargeFire](#chargefire), [EncyclopediaRecord](#encyclopediarecord), [PickerCatalogueItem](#pickercatalogueitem), [NavigationRecord](#navigationrecord), [BehaviourStageCount](#behaviourstagecount), [BehaviourEventSlot](#behavioureventslot), [BehaviourSlotEvent](#behaviourslotevent), [FillDistancesTo](#filldistancesto), [UpdateImageUv](#updateimageuv), [HiveMindDefinition](#hiveminddefinition), [UnloadDamageList](#unloaddamagelist), [CollectOperationsForDifficulty](#collectoperationsfordifficulty), [FinalizeVoronoiStructured](#finalizevoronoistructured), [ReVoronoi](#revoronoi), [PlaceRoadProps](#placeroadprops), [StampIndexInit](#stampindexinit), [StampIndexInsert](#stampindexinsert), [CreateMinimapTexture](#createminimaptexture), [UpdateMissionCardDuration](#updatemissioncardduration), [SetupPhysicsConfig](#setupphysicsconfig), [SiloRemoteLink](#siloremotelink), [LaserDesignatorUpdate](#laserdesignatorupdate), [LinkRemoteOnPickup](#linkremoteonpickup), [MissilePreDestroy](#missilepredestroy), [CompactLinkerCopies](#compactlinkercopies), [SiloRemoteCleanup](#siloremotecleanup), [PelicanTurretAim](#pelicanturretaim), [RealizePellet](#realizepellet), [NetworkApplyState](#networkapplystate), [BehaviourSpawnSetup](#behaviourspawnsetup), [BehaviourNetworkFill](#behaviournetworkfill), [LoadProjectileList](#loadprojectilelist), [UnloadProjectileList](#unloadprojectilelist), [ProjectileLookupA](#projectilelookupa), [ProjectileLookupB](#projectilelookupb), [AttachmentItemById](#attachmentitembyid), [EntityDelta](#entitydelta), [RemoveSessionPeer](#removesessionpeer), [IsSteamFriend](#issteamfriend), [ApplySpawnDeltas](#applyspawndeltas), [HiveMindOf](#hivemindof), [RegisterDestructible](#registerdestructible), [LoadDestructibleIndex](#loaddestructibleindex), [DestructibleIndexEntry](#destructibleindexentry), [PlayerNearness](#playernearness), [BuildWarbondPager](#buildwarbondpager), [RefreshWarbondBuyButton](#refreshwarbondbuybutton), [UpdateWarbondBuyButton](#updatewarbondbuybutton), [WarbondScreenData](#warbondscreendata), [BuildWarbondList](#buildwarbondlist), [UpdateWarbondPanel](#updatewarbondpanel), [DrawWarbondClaimButton](#drawwarbondclaimbutton), [UpdateWarbondPage](#updatewarbondpage), [ItemPresetKit](#itempresetkit), [ValidateBootLoadout](#validatebootloadout), [StratagemPackages](#stratagempackages), [ReleaseUnusedSharedStratagems](#releaseunusedsharedstratagems), [AppendGameStratagems](#appendgamestratagems), [ResetPlayerStratagems](#resetplayerstratagems), [LoadPlayerLoadout](#loadplayerloadout), [UseListStratagem](#useliststratagem), [SetHudStratagemListOpen](#sethudstratagemlistopen), [UpdateHudStratagemList](#updatehudstratagemlist), [CopyPlayerLoadout](#copyplayerloadout), [StartStratagemCooldown](#startstratagemcooldown), [StartStratagemCooldownAll](#startstratagemcooldownall), [AllEagleUsesSpent](#alleagleusesspent), [AnyEagleUseSpent](#anyeagleusespent), [StratagemBeaconEnded](#stratagembeaconended), [ListStratagemUsable](#liststratagemusable), [LoadStratagemSettings](#loadstratagemsettings), [BuildStratagemPicker](#buildstratagempicker), [MasteryPackageOf](#masterypackageof), [BuildCustomizationList](#buildcustomizationlist), [CreateWorld](#createworld), [StretchCityTemplate](#stretchcitytemplate), [LaySites](#laysites), [KeepTownEdges](#keeptownedges), [BuildingPlaced](#buildingplaced), [AreaRimHeight](#arearimheight), [FindPocketNeighbour](#findpocketneighbour), [SendMissionEndTelemetry](#sendmissionendtelemetry), [MissionResultReport](#missionresultreport), [ObjectiveSpawnSetup](#objectivespawnsetup), [RateOfFireCycle](#rateoffirecycle), [WeaponFunctionPress](#weaponfunctionpress), [ProjectileWeaponRateSeed](#projectileweaponrateseed), [ProjectileWeaponNetApply](#projectileweaponnetapply), [ProjectileWeaponSystemPass](#projectileweaponsystempass), [SetCurrentFireMode](#setcurrentfiremode), [WeaponFunctionValue](#weaponfunctionvalue), [WeaponApplyReplicatedTrigger](#weaponapplyreplicatedtrigger), [RpcFireSingleRound](#rpcfiresingleround), [RpcFireSingleRoundAdvanced](#rpcfiresingleroundadvanced), [SendFireSingleRoundAdvanced](#sendfiresingleroundadvanced), [RpcAddProjectileToManager](#rpcaddprojectiletomanager), [SetWielder](#setwielder), [ProjectileWeaponNetInit](#projectileweaponnetinit), [WeaponBuild](#weaponbuild), [ProjectileWeaponEnterOwned](#projectileweaponenterowned), [OwnsWarbond](#ownswarbond), [WarbondCurrencyToken](#warbondcurrencytoken), [HasCatalogueItem](#hascatalogueitem), [WeaponMagazineRecord](#weaponmagazinerecord), [WeaponWindUpRecord](#weaponwinduprecord), [RechargeRecord](#rechargerecord), [WeaponReloadRecord](#weaponreloadrecord), [WeaponRoundsRecord](#weaponroundsrecord), [WeaponChargeRecord](#weaponchargerecord), [EquipmentRecord](#equipmentrecord), [ThrowerRecord](#throwerrecord), [ArcWeaponRecord](#arcweaponrecord), [WeaponHeatRecord](#weaponheatrecord), [WeaponCustomizationRecord](#weaponcustomizationrecord), [WeaponMagazineTypeRecord](#weaponmagazinetyperecord), [RechargeTypeRecord](#rechargetyperecord), [WeaponReloadTypeRecord](#weaponreloadtyperecord), [WeaponRoundsTypeRecord](#weaponroundstyperecord), [EquipmentTypeRecord](#equipmenttyperecord), [ThrowerTypeRecord](#throwertyperecord), [ThrowableTypeRecord](#throwabletyperecord), [ArcWeaponTypeRecord](#arcweapontyperecord), [WeaponHeatTypeRecord](#weaponheattyperecord), [AbilityWeaponTypeRecord](#abilityweapontyperecord), [WeaponCustomizationTypeRecord](#weaponcustomizationtyperecord), [WeaponUpdate](#weaponupdate), [WeaponDataUpdate](#weapondataupdate), [WeaponHeatUpdate](#weaponheatupdate), [WeaponHeatInstanceStep](#weaponheatinstancestep), [WeaponChargeUpdate](#weaponchargeupdate), [ChargeRelease](#chargerelease), [ChargeOvercharge](#chargeovercharge), [ChargeMultiplier](#chargemultiplier), [EquipmentUpdate](#equipmentupdate), [ThrowerUpdate](#throwerupdate), [ThrowableUpdate](#throwableupdate), [ArcWeaponUpdate](#arcweaponupdate), [AbilityWeaponUpdate](#abilityweaponupdate), [WeaponCustomizationUpdate](#weaponcustomizationupdate), [StartReload](#startreload), [CanReload](#canreload), [ReloadStateHas](#reloadstatehas), [WeaponReloadBusy](#weaponreloadbusy), [OwnSpareAmmo](#ownspareammo), [WeaponRefill](#weaponrefill), [MagazineRefill](#magazinerefill), [RoundsRefill](#roundsrefill), [HeatsinkRefill](#heatsinkrefill), [AbilityWeaponModeSettings](#abilityweaponmodesettings), [AbilityWeaponFire](#abilityweaponfire), [MeleeHitVolumeStart](#meleehitvolumestart), [UnitSettings](#unitsettings), [VehicleSettings](#vehiclesettings), [HellpodPayloadSettings](#hellpodpayloadsettings), [AvatarSettings](#avatarsettings), [JumppackSettings](#jumppacksettings), [DisplacementSettings](#displacementsettings), [OrbitalAbilitySettings](#orbitalabilitysettings), [RotationSettings](#rotationsettings), [EagleSettings](#eaglesettings), [VehicleUpdate](#vehicleupdate), [SquadTransportUpdate](#squadtransportupdate), [HellpodPayloadUpdate](#hellpodpayloadupdate), [AiSpawnerUpdate](#aispawnerupdate), [BugholeUpdate](#bugholeupdate), [VehicleMotionUpdate](#vehiclemotionupdate), [AvatarUpdate](#avatarupdate), [DisplacementUpdate](#displacementupdate), [OrbitalAbilityUpdate](#orbitalabilityupdate), [EagleUpdate](#eagleupdate), [EncounterUpdate](#encounterupdate), [GuardForceUpdate](#guardforceupdate), [EagleStage](#eaglestage), [EagleTrackAim](#eagletrackaim), [EagleStrike](#eaglestrike), [EagleFlight](#eagleflight), [JumppackTimers](#jumppacktimers), [JumppackFlight](#jumppackflight), [SetJumppackActive](#setjumppackactive), [JumppackTakeOff](#jumppacktakeoff), [PickPatrolComposition](#pickpatrolcomposition), [SpawnSquad](#spawnsquad), [DirectorSpawnAllowed](#directorspawnallowed), [AiEnemyBudgetDespawnPass](#aienemybudgetdespawnpass), [AiEnemyBudgetDespawn](#aienemybudgetdespawn), [PatrolClock](#patrolclock), [PickReinforcementComposition](#pickreinforcementcomposition), [DispatchReinforcement](#dispatchreinforcement), [FillOutpost](#filloutpost), [UnitSetLocalPosition](#unitsetlocalposition), [UnitSetLocalRotation](#unitsetlocalrotation), [UnitSetLocalScale](#unitsetlocalscale), [UnitTeleportLocalPosition](#unitteleportlocalposition), [UnitTeleportLocalPose](#unitteleportlocalpose), [WorldSetUnitMoving](#worldsetunitmoving), [UnitDeltaPosition](#unitdeltaposition), [UnitDeltaRotation](#unitdeltarotation), [UnitDeltaPose](#unitdeltapose), [UnitTeleportLocalRotation](#unitteleportlocalrotation), [UnitTeleportLocalScale](#unitteleportlocalscale), [WorldSpawnUnit](#worldspawnunit), [WorldDestroyUnit](#worlddestroyunit), [WorldQueueUnitsDestroy](#worldqueueunitsdestroy), [WorldLinkUnitHandles](#worldlinkunithandles), [WorldLinkUnit](#worldlinkunit), [WorldUnlinkUnit](#worldunlinkunit), [WorldMendUnit](#worldmendunit), [WorldUpdate](#worldupdate), [WorldUpdateScene](#worldupdatescene), [WorldCreateLineObject](#worldcreatelineobject), [LineObjectAddLine](#lineobjectaddline), [LineObjectAddCone](#lineobjectaddcone), [LineObjectAddCircle](#lineobjectaddcircle), [LineObjectAddSphere](#lineobjectaddsphere), [LineObjectAddHalfSphere](#lineobjectaddhalfsphere), [LineObjectAddBox](#lineobjectaddbox), [LineObjectAddCapsule](#lineobjectaddcapsule), [LineObjectDispatch](#lineobjectdispatch), [MurmurHash64A](#murmurhash64a), [MaterialSetScalar](#materialsetscalar), [MaterialSetVector2](#materialsetvector2), [MaterialSetVector3](#materialsetvector3), [MaterialSetVector4](#materialsetvector4), [MaterialSetMatrix4x4](#materialsetmatrix4x4), [MaterialSetTexture](#materialsettexture), [MaterialSetResource](#materialsetresource), [MaterialSetShaderPassFlag](#materialsetshaderpassflag), [MaterialReinitializeShader](#materialreinitializeshader), [CameraWorldToScreen](#cameraworldtoscreen), [CameraScreenToWorld](#camerascreentoworld), [CameraSyncRange](#camerasyncrange), [CameraSyncFrustum](#camerasyncfrustum), [CameraSetLocal](#camerasetlocal), [CameraInsideFrustum](#camerainsidefrustum), [GuiAddPrimitive](#guiaddprimitive), [GuiRect](#guirect), [ResourceManagerGet](#resourcemanagerget), [ResourceManagerCanGet](#resourcemanagercanget), [ResourceManagerSetOverride](#resourcemanagersetoverride), [ResourceManagerClearOverride](#resourcemanagerclearoverride), [MurmurHash64ALower](#murmurhash64alower), [RendererWindowSize](#rendererwindowsize), [ReleaseWorld](#releaseworld), [CreateViewport](#createviewport), [WorldDestroyViewport](#worlddestroyviewport), [NetworkCreateGameSession](#networkcreategamesession), [NetworkShutdownGameSession](#networkshutdowngamesession), [LevelIsPointInsideVolume](#levelispointinsidevolume), [LevelRandomPointInsideVolume](#levelrandompointinsidevolume), [LevelHasVolume](#levelhasvolume), [LevelUnitIndex](#levelunitindex), [LevelSpawnAllLayers](#levelspawnalllayers), [UnitAnimationFindVariable](#unitanimationfindvariable), [UnitAnimationHasVariable](#unitanimationhasvariable), [UnitAnimationGetVariable](#unitanimationgetvariable), [UnitAnimationSetVariable](#unitanimationsetvariable), [UnitSetUnitVisibility](#unitsetunitvisibility), [UnitSetVisibilityGroup](#unitsetvisibilitygroup), [UnitCrossfadeAnimation](#unitcrossfadeanimation), [UnitCrossfadeAnimationSetTime](#unitcrossfadeanimationsettime), [UnitCopySceneGraphLocalFrom](#unitcopyscenegraphlocalfrom), [UnitSetBonesLod](#unitsetboneslod), [UnitAnimationFindConstraintTarget](#unitanimationfindconstrainttarget), [UnitAnimationSetConstraintTargetPosition](#unitanimationsetconstrainttargetposition), [LightSync](#lightsync), [LightSetEnabled](#lightsetenabled), [WorldDestroyLevel](#worlddestroylevel), [WorldDestroyPrefab](#worlddestroyprefab), [WorldPlayCameraShake](#worldplaycamerashake), [WorldStopCameraShake](#worldstopcamerashake), [WorldUpdateAnimations](#worldupdateanimations), [GuiManagerDestroyGui](#guimanagerdestroygui), [SpawnEntityAddComponents](#spawnentityaddcomponents), [SpawnEntityFinishComponents](#spawnentityfinishcomponents), [ActivateEntity](#activateentity), [DeactivateEntity](#deactivateentity), [UnitLocalPosition](#unitlocalposition), [UnitLocalRotation](#unitlocalrotation), [UnitLocalScale](#unitlocalscale), [UnitLocalPose](#unitlocalpose), [UnitWorldPose](#unitworldpose), [UnitWorldRotation](#unitworldrotation), [UnitNumMeshes](#unitnummeshes), [UnitMesh](#unitmesh), [UnitAlive](#unitalive), [UnitHasAnimationBlender](#unithasanimationblender), [UnitHasAnimationStateMachine](#unithasanimationstatemachine), [UnitAnimationRootMode](#unitanimationrootmode), [UnitAnimationBoneMode](#unitanimationbonemode), [TriggerAnimationEvent](#triggeranimationevent), [SetAnimationVariable](#setanimationvariable), [UnitAnimationHasEvent](#unitanimationhasevent), [UnitAnimationEvent](#unitanimationevent), [UnitAnimationEventQueued](#unitanimationeventqueued), [UnitAnimationSetStates](#unitanimationsetstates), [UnitAnimationSetVariableQueued](#unitanimationsetvariablequeued), [UnitAnimationGetStates](#unitanimationgetstates), [UnitAnimationEventArgs](#unitanimationeventargs), [TriggerUnitAnimationEventArgs](#triggerunitanimationeventargs), [TriggerAnimationEventSpeed](#triggeranimationeventspeed), [TriggerAnimationEventPercent](#triggeranimationeventpercent), [AbilityAnimationEvent](#abilityanimationevent), [UnitNumSceneGraphItems](#unitnumscenegraphitems), [UnitSceneGraphParent](#unitscenegraphparent), [UnitNumTerrains](#unitnumterrains), [UnitNumLodObjects](#unitnumlodobjects), [UnitNumLights](#unitnumlights), [UnitNumCameras](#unitnumcameras), [UnitHasNode](#unithasnode), [UnitNode](#unitnode), [UnitLevel](#unitlevel), [UnitId](#unitid), [UnitResourceName](#unitresourcename), [UnitDebugName](#unitdebugname)
+- [Globals](#globals): [Game](#game), [PlayerManager](#playermanager), [LocalUser](#localuser), [GameMode](#gamemode), [EntityManager](#entitymanager), [HealthManager](#healthmanager), [MotionManager](#motionmanager), [ExplosionQueue](#explosionqueue), [ProjectileSystem](#projectilesystem), [CombatQueues](#combatqueues), [ScoreManager](#scoremanager), [WielderManager](#wieldermanager), [InventoryManager](#inventorymanager), [Destructibles](#destructibles), [DestructionRecords](#destructionrecords), [DepositManager](#depositmanager), [AvatarManager](#avatarmanager), [WieldableManager](#wieldablemanager), [FactionManager](#factionmanager), [BehaviourManager](#behaviourmanager), [AnimationManager](#animationmanager), [TagManager](#tagmanager), [Clock](#clock), [EngineApi](#engineapi), [EngineUnitApi](#engineunitapi), [WwiseApi](#wwiseapi), [AbilityManager](#abilitymanager), [WeaponLinkerManager](#weaponlinkermanager), [SeekingMissileManager](#seekingmissilemanager), [LaserDesignatorManager](#laserdesignatormanager), [GuidanceTargets](#guidancetargets), [ExplosiveManager](#explosivemanager), [EquipmentManager](#equipmentmanager), [HellpodRackManager](#hellpodrackmanager), [AttachableManager](#attachablemanager), [MountManager](#mountmanager), [DropAnchors](#dropanchors), [PerceptionManager](#perceptionmanager), [WeaponManager](#weaponmanager), [WeaponMagazines](#weaponmagazines), [WeaponTargeting](#weapontargeting), [ShieldManager](#shieldmanager), [CustomizationManager](#customizationmanager), [BombardmentManager](#bombardmentmanager), [Progression](#progression), [PlayerHistory](#playerhistory), [Profile](#profile), [MenuStates](#menustates), [MenuStack](#menustack), [InputState](#inputstate), [Armory](#armory), [ThumbnailManager](#thumbnailmanager), [PackageSystem](#packagesystem), [GameConfig](#gameconfig), [NavigationSystem](#navigationsystem), [PhysicsPlugin](#physicsplugin), [ObjectiveManager](#objectivemanager), [HiveMindManager](#hivemindmanager), [Telemetry](#telemetry), [GuardForces](#guardforces), [UnitRegistry](#unitregistry), [EngineCore](#enginecore), [NetworkManager](#networkmanager), [NetworkConfigOwner](#networkconfigowner), [EngineEntityIndex](#engineentityindex), [NavWorlds](#navworlds), [PhysicsProperties](#physicsproperties), [CollisionFilterA](#collisionfiltera), [CollisionFilterB](#collisionfilterb), [StatusReceivers](#statusreceivers), [ComponentWorld](#componentworld), [GameModeMission](#gamemodemission), [CareerStats](#careerstats), [ProjectileWeapons](#projectileweapons), [WeaponDatas](#weapondatas), [BeamWeapons](#beamweapons), [LinkedAmmo](#linkedammo), [Corpses](#corpses), [WeaponWindUps](#weaponwindups), [Recharges](#recharges), [WeaponReloads](#weaponreloads), [WeaponRoundsManager](#weaponroundsmanager), [WeaponCharges](#weaponcharges), [Throwers](#throwers), [Throwables](#throwables), [ArcWeapons](#arcweapons), [WeaponHeats](#weaponheats), [AbilityWeapons](#abilityweapons), [MeleeWeapons](#meleeweapons), [WeaponCustomizations](#weaponcustomizations), [AiSpawnerManager](#aispawnermanager), [BugholeManager](#bugholemanager), [VehicleMotionManager](#vehiclemotionmanager), [VehicleManager](#vehiclemanager), [SquadTransportManager](#squadtransportmanager), [SquadFormationManager](#squadformationmanager), [GoreManager](#goremanager), [StratagemBlockerManager](#stratagemblockermanager), [StratagemBallManager](#stratagemballmanager), [ShipInventoryManager](#shipinventorymanager), [OrbitalAbilityManager](#orbitalabilitymanager), [HellpodPayloadManager](#hellpodpayloadmanager), [UnitManager](#unitmanager), [RotationManager](#rotationmanager), [DisplacementManager](#displacementmanager), [JumppackManager](#jumppackmanager), [EagleManager](#eaglemanager), [EncounterManager](#encountermanager), [AiSquadManager](#aisquadmanager), [SensorEyeManager](#sensoreyemanager), [TurretManager](#turretmanager), [LocomotionManager](#locomotionmanager)
 - [Components](#components): [HfProjectileWeapon](#hfprojectileweapon), [HfWeaponData](#hfweapondata), [HfWeaponMagazine](#hfweaponmagazine), [HfTag](#hftag), [HfMount](#hfmount), [HfBehavior](#hfbehavior), [HfLoadoutPackage](#hfloadoutpackage), [HfDeposit](#hfdeposit), [HfHealth](#hfhealth), [HfJumppack](#hfjumppack), [HfRecharge](#hfrecharge), [HfShield](#hfshield), [HfHellpodPayload](#hfhellpodpayload), [HfSensorEye](#hfsensoreye), [HfTurret](#hfturret), [HfWeaponWindUp](#hfweaponwindup), [HfBeamWeapon](#hfbeamweapon), [HfWeaponHeat](#hfweaponheat), [HfEagle](#hfeagle), [HfThrower](#hfthrower), [HfBombardment](#hfbombardment), [HfExplosive](#hfexplosive), [HfThrowable](#hfthrowable), [HfVehicleMotion](#hfvehiclemotion), [HfWeaponCharge](#hfweaponcharge), [HfWeaponReload](#hfweaponreload), [HfWeaponRounds](#hfweaponrounds), [HfArcWeapon](#hfarcweapon), [HfSprayWeapon](#hfsprayweapon), [HfHiveMind](#hfhivemind), [HfOrbitalAbility](#hforbitalability), [HfRotation](#hfrotation), [HfDisplacement](#hfdisplacement), [HfSeekingMissile](#hfseekingmissile), [HfLoadoutEntry](#hfloadoutentry), [HfHellpodRack](#hfhellpodrack), [HfAvatar](#hfavatar), [HfInventory](#hfinventory), [HfMeleeWeapon](#hfmeleeweapon), [HfAbilityWeapon](#hfabilityweapon), [HfUnit](#hfunit), [HfSquadTransportFormation](#hfsquadtransportformation), [HfSquadTransport](#hfsquadtransport), [HfGore](#hfgore), [HfAiSpawner](#hfaispawner), [HfStratagemBlocker](#hfstratagemblocker), [HfBughole](#hfbughole), [HfEquipment](#hfequipment), [HfWieldable](#hfwieldable), [HfAttachable](#hfattachable), [HfWeaponCustomization](#hfweaponcustomization), [HfAiEnemy](#hfaienemy), [HfLocomotion](#hflocomotion), [HfStatusEffectReceiver](#hfstatuseffectreceiver)
 - [Settings tables](#settings-tables): [HfDifficultySettings](#hfdifficultysettings), [HfDamageInfo](#hfdamageinfo), [HfProjectileSettings](#hfprojectilesettings), [HfStratagemCode](#hfstratagemcode), [HfStratagemRearm](#hfstratagemrearm), [HfStratagemSettings](#hfstratagemsettings), [HfExplosionSettings](#hfexplosionsettings), [HfArcSettings](#hfarcsettings), [HfBeamSettings](#hfbeamsettings), [HfStatusEffectSettings](#hfstatuseffectsettings), [HfBoosterSettings](#hfboostersettings), [HfPassiveModifier](#hfpassivemodifier), [HfPassiveStat](#hfpassivestat), [HfMeleeHitVolume](#hfmeleehitvolume), [HfEnemyRoster](#hfenemyroster), [HfEnemyRosterLevel11](#hfenemyrosterlevel11), [HfEnemyComposition](#hfenemycomposition), [HfDemolitionTemplate](#hfdemolitiontemplate), [HfEnemySummon](#hfenemysummon), [HfEnemyDeathExplosion](#hfenemydeathexplosion), [HfEnemyLimits](#hfenemylimits)
 - [Content](#content): [HF_ITEM_...](#hf_item_-168-hf_kind_item), [HF_PROJECTILE_...](#hf_projectile_-61-hf_kind_projectile), [HF_STRATAGEM_...](#hf_stratagem_-149-hf_kind_stratagem), [HF_BEHAVIOUR_...](#hf_behaviour_-2-hf_kind_behaviour), [HF_ENTITY_...](#hf_entity_-369-hf_kind_entity), [HF_DAMAGE_...](#hf_damage_-348-hf_kind_damage), [HF_PACKAGE_...](#hf_package_-1-hf_kind_package), [HF_TAG_...](#hf_tag_-1-hf_kind_tag), [HF_TRAIT_...](#hf_trait_-29-hf_kind_trait), [HF_CATEGORY_...](#hf_category_-5-hf_kind_category), [HF_BEAM_...](#hf_beam_-3-hf_kind_beam), [HF_BOOSTER_...](#hf_booster_-20-hf_kind_booster), [HF_EXPLOSION_...](#hf_explosion_-310-hf_kind_explosion), [HF_WEAPON_BEAM_...](#hf_weapon_beam_-1-hf_kind_weapon_beam), [HF_ARC_...](#hf_arc_-1-hf_kind_arc)
@@ -309,6 +309,34 @@ typedef uint64_t (*HfFn_ActivateStratagemBeacon)(void* manager, int32_t element,
 | `s8` | `uint64_t` | not reviewed: pass it on |
 | `s9` | `uint64_t` | not reviewed: pass it on |
 | `s10` | `uint64_t` | not reviewed: pass it on |
+
+### SetStratagemBallStratagem
+
+`game.dll+0x6A3560`, call only. Sets the stratagem a stratagem ball holds. The ball's stratagems record (76 bytes) gets the three values as given, and its records entry (40 bytes) the type at +8, the row at +0x18 and at +0x10 the peer id the engine gives for the player entity's network id (0 when it has none). From game.dll: its code and its one caller (0xA8F372), read in IDA (build 25480438).
+
+```c
+typedef void (*HfFn_SetStratagemBallStratagem)(uint64_t unused, uint32_t ball, const uint32_t* stratagem);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read (its caller leaves whatever the register holds) |
+| `ball` | `uint32_t` | the ball's entity, one hf_global_StratagemBallManager holds (not checked: another entity writes outside its arrays) |
+| `stratagem` | `const uint32_t*` | three u32: the StratagemType, its row in the player's in-mission stratagem list, and the player's entity |
+
+### ListRowHasStratagemBall
+
+`game.dll+0x69FC60`, call only. Whether a stratagem ball holds that row of that player's list: 1 if one of hf_global_StratagemBallManager's records below its +0x1C has that peer id at +0x10 and that row at +0x18, with its +1 clear. The HUD's stratagem row update (0x1836510) asks it about its row. From game.dll: its code and its one caller, the HUD's stratagem row (0x1836C15), read in IDA (build 25480438).
+
+```c
+typedef uint8_t (*HfFn_ListRowHasStratagemBall)(uint64_t unused, uint64_t peer, uint32_t row);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read (its caller passes the player's in-mission stratagem list) |
+| `peer` | `uint64_t` | the player's peer id (the list's +0x9E8) |
+| `row` | `uint32_t` | the row in the player's in-mission stratagem list |
 
 ### SpawnEntity
 
@@ -1538,6 +1566,69 @@ typedef void (*HfFn_LayoutElement)(void* element);
 | Argument | Type | Meaning |
 |---|---|---|
 | `element` | `void*` | the UI element |
+
+### InitOutlineElement
+
+`game.dll+0x17909F0`, call only. Sets up a rectangular outline: a box whose six images draw its sides. Give it a size with SetElementSize, then LayoutOutlineElement; SetElementColour on the outline colours it. A loadout slot's outline is one (InitLoadoutSlot). From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_InitOutlineElement)(void* outline, uint16_t layer);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `outline` | `void*` | zeroed memory for the outline (2456 bytes), which the caller keeps. It becomes a box element (InitElement's kind 1) with six images: two lines across at +0x110 and +0x268 and four half sides at +0x3C0, +0x518, +0x670 and +0x7C8. Its line thickness at +0x980 (float, 3) and the gap in the middle of its left and right sides at +0x984 (float, 16) |
+| `layer` | `uint16_t` | the layer its images are drawn in (a loadout slot's outline is 15) |
+
+### LayoutOutlineElement
+
+`game.dll+0x1791380`, call only. Sizes and places an outline's six images for its size, its line thickness (+0x980) and its side gap (+0x984). Call it after changing any of them. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_LayoutOutlineElement)(void* outline);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `outline` | `void*` | the outline (InitOutlineElement's) |
+
+### InputActionIndex
+
+`game.dll+0x585B80`, call only. An input action's index into the input state's actions (32 bytes each from +0x328, whose first byte the loadout card tests): the action's high 32 bits, or 0xFFFFFFFF when its class is above 12. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint32_t (*HfFn_InputActionIndex)(uint64_t action);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `action` | `uint64_t` | the input action: a class (0 to 12) in the low 32 bits and a number in the high 32. The loadout card's select is 0xA00000000, its directions 0x100000000 to 0x800000000 |
+
+### InputNavDirection
+
+`game.dll+0x178E020`, call only. Which way the menu input goes now: 0 none, 3 left, 4 right, 1 and 2 the vertical ones (on the loadout card 1 goes from the stratagems to the equipment row and 2 back). From the input state's actions 1 to 4, or 5 to 8 through a second test. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint32_t (*HfFn_InputNavDirection)(uint8_t* input);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `input` | `uint8_t*` | the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index) |
+
+### CursorOverElement
+
+`game.dll+0x178F970`, call only. Whether the menu cursor is over a UI element's rect: 1 if so, 0 if not. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_CursorOverElement)(void* cursor, void* element, float* where);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `cursor` | `void*` | the cursor element: hf_global_MenuStack + 0x5F0, as the game passes it |
+| `element` | `void*` | the UI element to test |
+| `where` | `float*` | NULL, or two floats that receive where in the element the cursor is, x then y, each 0 to 1 |
 
 ### SetPickerHeading
 
@@ -2987,6 +3078,203 @@ typedef void (*HfFn_CloseStratagemSelector)(void* ui);
 | Argument | Type | Meaning |
 |---|---|---|
 | `ui` | `void*` | the loadout UI |
+
+### BuildLoadoutPanel
+
+`game.dll+0x1893F30`, hook or call. Builds a lobby card's loadout panel once: the stratagem slots 85 px apart from (30, 30), the booster box at (-35, 30) and the equipment row of the expanded part. It shows nothing until RefreshLoadoutPanel. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_BuildLoadoutPanel)(uint8_t* panel);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the panel's memory (lobby card + 0x5B78), which it sets up. Its box at +0, the expanded part at +0x110 with the 7 equipment slot widgets from +0x858, the booster box at +0x8AF8 and the 4 stratagem slot widgets from +0x8EC0 (0x12A8 bytes each, InitLoadoutSlot's). Then the record shown at +0xD960 (u64), the hovered slot at +0xD968 and the focused one at +0xD96C (u32: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none), the focus before at +0xD970 (u32) and whether it is expanded at +0xD978 (u8) |
+
+### RefreshLoadoutPanel
+
+`game.dll+0x1895A20`, hook or call. Shows a loadout record on a lobby card's loadout panel: its stratagems in the four slot widgets in order (a type without flag 2 at its info row's +0x80 is skipped, and the Health Pack Racks while a galactic war effect of type 52 is on, which 0x11DF110 checks), its booster and, expanded, the equipment row. The panel remembers the record at +0xD960. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_RefreshLoadoutPanel)(uint8_t* panel, uint8_t* record, uint8_t expanded, uint8_t force);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's) |
+| `record` | `uint8_t*` | the loadout record to show, or NULL to empty the four stratagem slots. Its stratagem entries from +0x188, 0x30 bytes each with the StratagemType at +0 (32 at most), their count at +0x788 (u32), the booster at +0x130 (u32) and the player's peer id at +0x9E8 (u64) |
+| `expanded` | `uint8_t` | nonzero: the expanded panel, 113 px taller, which also shows the equipment row |
+| `force` | `uint8_t` | nonzero: refresh even when the panel already shows this record this way |
+
+### CommitLoadoutPanel
+
+`game.dll+0x18966A0`, hook or call. Writes a lobby card's four stratagem slots into a loadout record, empty slots left out. CommitLobbyCard calls it for the card's record and for the copy it sends. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_CommitLoadoutPanel)(uint8_t* panel, uint8_t* record);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's) |
+| `record` | `uint8_t*` | the loadout record to write: its stratagem entries (+0x188, 0x30 bytes each) are cleared, then each slot holding a stratagem gives one in order, its StratagemType at +0 and at +4 a count worked out from its info row's +0x50; their count at +0x788 (u32). It reads the player's peer id at +0x9E8 (u64) |
+
+### InitLoadoutSlot
+
+`game.dll+0x1892DB0`, call only. Sets up a loadout card's slot widget: the box that shows a stratagem or an item with its background, icon and outline. Add it to a parent with AddChildElement; SetLoadoutSlotType gives it a stratagem. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_InitLoadoutSlot)(uint8_t* widget, uint64_t unused, uint8_t small);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `widget` | `uint8_t*` | zeroed memory for the widget (0x12A8 bytes), which it sets up. Its box at +0, a filled rectangle at +0x110 (10 px smaller, at (5, 5), layer 12), images at +0x228 (layer 13) and +0x380 (the stratagem's icon, layer 14), an element at +0x4D8 (layer 15), its outline at +0x798 (InitOutlineElement's, layer 15, the widget's size), an image at +0x1130 (layer 16), its state bits at +0x1288 (u16: 1 hovered, 2 focused, 4 unavailable, which the navigation skips, 8 while the stratagem selection is open) and its StratagemType at +0x128C (u32) |
+| `unused` | `uint64_t` | not read |
+| `small` | `uint8_t` | nonzero: 55 x 55 px (the equipment row's), 0: 80 x 80 (the stratagems') |
+
+### SetLoadoutSlotType
+
+`game.dll+0x1893600`, call only. Sets the stratagem a slot widget shows: the type at +0x128C and the icon (+0x380) from the type's info row. It does not change the loadout. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetLoadoutSlotType)(uint8_t* widget, uint32_t type);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `widget` | `uint8_t*` | the slot widget (InitLoadoutSlot's) |
+| `type` | `uint32_t` | the StratagemType to show, or 0 for none |
+
+### ApplyLoadoutSlotState
+
+`game.dll+0x18932F0`, call only. Redraws a slot widget from its state bits (+0x1288). Its outline is 3 px and white when hovered, 3 px and yellow when focused and not hovered, else 2 px and 0.4 grey, and it lays the outline out again (LayoutOutlineElement). Call it after changing the bits. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_ApplyLoadoutSlotState)(uint8_t* widget);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `widget` | `uint8_t*` | the slot widget (InitLoadoutSlot's) |
+
+### UpdateLoadoutSlotHover
+
+`game.dll+0x1893550`, call only. Tests whether the menu cursor is over a slot widget (CursorOverElement) and sets its hover bit to match, redrawing it on a change. An unavailable widget (state bit 4) loses its hover, and one waiting for its layout is skipped. Returns the hover bit. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_UpdateLoadoutSlotHover)(uint8_t* widget);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `widget` | `uint8_t*` | the slot widget (InitLoadoutSlot's) |
+
+### UpdateLoadoutPanelHover
+
+`game.dll+0x1894BC0`, hook or call. As a lobby card updates: works out which of its loadout panel's slots the menu cursor is over (+0xD968: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none) and sets the slots' hover bits. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_UpdateLoadoutPanelHover)(uint8_t* panel, uint64_t unused, uint8_t no_cursor);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's) |
+| `unused` | `uint64_t` | not read: the game's caller leaves whatever the register holds |
+| `no_cursor` | `uint8_t` | nonzero: clear every slot's hover instead of testing the cursor |
+
+### HandleLoadoutPanelNav
+
+`game.dll+0x18950B0`, hook or call. A loadout panel's input: moves its focus with the directions (InputNavDirection) and takes select on a stratagem slot or the booster. Returns 0 nothing, 1 select on the focused slot, 2 a click on the hovered slot (the focus moves to it), 3 the focus moved, 4 the focus left past the first slot, 5 past the booster. A 1 or 2 opens the selection (OpenStratagemSelector). From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint32_t (*HfFn_HandleLoadoutPanelNav)(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's) |
+| `input` | `uint8_t*` | the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index) |
+| `unused` | `uint64_t` | not read |
+| `nav` | `uint8_t` | nonzero: take the directions; 0: only select |
+
+### SetLoadoutPanelFocus
+
+`game.dll+0x1895770`, hook or call. Moves a loadout panel's focus (+0xD96C), keeping the one before at +0xD970, and sets the focus bit of both slots. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_SetLoadoutPanelFocus)(uint8_t* panel, uint32_t index);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `panel` | `uint8_t*` | the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's) |
+| `index` | `uint32_t` | the slot to focus: 0-3 stratagems, 4 the booster, 5-11 the equipment row, -1 none |
+
+### StratagemTypeFromStableId
+
+`game.dll+0x11F2490`, call only. The StratagemType whose info row has this stable id, from type 1 up, or else through the player's catalogue, an item of that id that stands for another stratagem; 0 when there is none. From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint32_t (*HfFn_StratagemTypeFromStableId)(uint32_t stable);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `stable` | `uint32_t` | the stratagem's stable id (its info row's +4) |
+
+### SetLobbyCardStratagem
+
+`game.dll+0x189D050`, hook or call. Puts a stratagem in one of a lobby card's four slot widgets by its stable id; on an expanded card it also sends rpc_loadout_set_stratagem_in_slot (to targets -2 and -4). The loadout record changes with CommitLobbyCard, which the stratagem selection calls next. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_SetLobbyCardStratagem)(uint8_t* card, uint32_t slot, uint32_t stable);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `card` | `uint8_t*` | the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout panel at +0x5B78, its loadout record at +0x1EDF0 (u64) |
+| `slot` | `uint32_t` | the stratagem slot, 0-3; 4 or more does nothing |
+| `stable` | `uint32_t` | the stratagem's stable id (StratagemTypeFromStableId gives its type) |
+
+### CommitLobbyCard
+
+`game.dll+0x189D120`, hook or call. Commits a lobby card's stratagem slots (CommitLoadoutPanel) into its loadout record (+0x1EDF0) and into a copy it sends as rpc_sync_stratagem_changes, with each stratagem's uses and cooldown. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks and calls by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_CommitLobbyCard)(uint8_t* card, int64_t target);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `card` | `uint8_t*` | the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout panel at +0x5B78, its loadout record at +0x1EDF0 (u64) |
+| `target` | `int64_t` | -1, as the stratagem selection passes: the loadout is applied on this machine first and sent to targets -2 and -4. Any other value is the one target it is sent to |
+
+### OpenStratagemSelector
+
+`game.dll+0x146E9D0`, hook or call. Opens the selection for the focused slot of this machine's lobby card on the loadout screen: a stratagem slot (focus 0-3) the stratagem selection for that slot, the booster (4) the boosters'. Other modes serve the card's other view (its +0x1B818 = 1). CloseStratagemSelector closes it. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_OpenStratagemSelector)(uint8_t* ui);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `ui` | `uint8_t*` | the loadout UI (CloseStratagemSelector's): its selection's mode at +0x2818 (u32: 10 stratagems, 5 boosters, 0 none) and slot at +0x281C (u32), its lobby cards from +0x53A78 (0x1EE18 bytes each, this machine's first) |
+
+### StratagemSelectorInput
+
+`game.dll+0x146E0A0`, hook or call. The loadout screen's input while a selection is open. A pick in the stratagem selection (mode 10) goes in its slot, or in the slot of a stratagem sharing one of the info row's +0x104 flags 0x100000, 0x200000 and 0x400000 with it (SetLobbyCardStratagem), is committed (CommitLobbyCard, -1), saves the loadout and moves the focus to the first empty slot, or closes the selection when the four are full. Back (action 0x900000000) closes it. Returns 1 when it took the input. From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_StratagemSelectorInput)(uint8_t* ui, uint8_t* input);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `ui` | `uint8_t*` | the loadout UI (CloseStratagemSelector's) |
+| `input` | `uint8_t*` | the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index) |
 
 ### SetStratagemCardEnabled
 
@@ -4933,6 +5221,192 @@ typedef void (*HfFn_ReleaseUnusedSharedStratagems)(void* rcx);
 | Argument | Type | Meaning |
 |---|---|---|
 | `rcx` | `void*` | not reviewed: pass it on |
+
+### AppendGameStratagems
+
+`game.dll+0xB4EEC0`, hook or call. Appends the game's own stratagems to a loadout record after the player's picks: each of the game's systems of kinds 15, 94, 143, 246 and 260 (the system list at [game.dll+0x3326E68] + 0x8C8) adds its entries and raises the count. Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_AppendGameStratagems)(uint8_t* record);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `record` | `uint8_t*` | a loadout record (0x9F0 bytes): its stratagem entries from +0x188, 0x30 bytes each, their count at +0x788 (u32). The record holds 32, and the appends don't check it |
+
+### ResetPlayerStratagems
+
+`game.dll+0x66EFD0`, hook or call. Empties a player's in-mission stratagem list in hf_global_PlayerHistory (its count to 0) and, with preset, fills it from a preset group. Then it syncs the list (game.dll 0x66FBF0). From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_ResetPlayerStratagems)(uint64_t unused, uint32_t player, uint8_t preset, uint32_t group);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read |
+| `player` | `uint32_t` | the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8). It must be a player of the session: an unknown one is read out of range |
+| `preset` | `uint8_t` | nonzero: fill the list from the preset group afterwards |
+| `group` | `uint32_t` | the preset group: 6 StratagemTypes (u32) at game.dll+0x213F550 + 24 group, 0 for none. Each one goes in with its full uses |
+
+### LoadPlayerLoadout
+
+`game.dll+0x1364C00`, hook or call. Loads a player's loadout for a load type. Unless the loadout is already loaded at that type, it releases the loaded copy (+0xA28), loads the loadout (+0x38) for the type and copies it to +0xA28, which the release walks later. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_LoadPlayerLoadout)(uint8_t* record, uint32_t type, uint8_t ack, uint64_t ack_peer, uint32_t request);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `record` | `uint8_t*` | a player's record in hf_global_PlayerHistory (0x1690 bytes): the peer id at +0, the loadout at +0x38 and its loaded copy at +0xA28, the type it is loaded at +0xA1C (u32) |
+| `type` | `uint32_t` | the load type, as the game logs it. 2 in a mission: each list entry's packages are requested (StratagemPackages, hf_global_PackageSystem) |
+| `ack` | `uint8_t` | nonzero: the loading is to be acknowledged (kept at +0x1688) |
+| `ack_peer` | `uint64_t` | the peer id that asked for the acknowledgement (kept at +0x1680), or 0 |
+| `request` | `uint32_t` | kept at +0x168C with the acknowledgement (0xFFFFFFFF from a caller that asks none); not reviewed further: pass it on |
+
+### UseListStratagem
+
+`game.dll+0x66E6D0`, hook or call. Uses an entry of a player's in-mission stratagem list as its beacon activates: the entry's uses go down and its cooldown starts on every PlayerHistory (game.dll 0xB9AAB0, through StartStratagemCooldown), and the use goes to the other machines. After a type whose info row's +0x3C is 0, when the player can use Eagle Rearm (49) and AllEagleUsesSpent gives 1, it uses the list's Eagle Rearm entries too. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_UseListStratagem)(uint64_t unused, uint64_t peer, const uint32_t* use, const float* where, uint8_t flag);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read |
+| `peer` | `uint64_t` | the player's peer id (a record's +0 in hf_global_PlayerHistory). Nothing happens without a record |
+| `use` | `const uint32_t*` | three u32: the StratagemType, the row (the entry in the player's list that is used) and the player's entity |
+| `where` | `const float*` | where it is used (3 floats), which the use and its message carry |
+| `flag` | `uint8_t` | the game's callers pass 1, one a variable. For type 124 it counts a second stat when nonzero |
+
+### SetHudStratagemListOpen
+
+`game.dll+0x1835630`, hook or call. Opens or closes the HUD's in-mission stratagem list. Nothing changes when it already is so. Closing resets the colour and alpha of each row's elements. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_SetHudStratagemListOpen)(uint8_t* list, uint8_t open);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `list` | `uint8_t*` | the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8) |
+| `open` | `uint8_t` | nonzero to open it, 0 to close it |
+
+### UpdateHudStratagemList
+
+`game.dll+0x1834A10`, hook or call. Updates the HUD's in-mission stratagem list each frame for a player: it finds their record in hf_global_PlayerHistory and updates the 16 rows from their list, or hides the list (SetWidgetVisible) when there is no record. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_UpdateHudStratagemList)(uint8_t* list, float step, uint32_t player, float fade);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `list` | `uint8_t*` | the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8) |
+| `step` | `float` | the frame's time step in seconds, which the HUD's update passes on |
+| `player` | `uint32_t` | the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): whose list it shows |
+| `fade` | `float` | how far the list has faded in, 0 to 1 (list + 0x3772C, which the HUD moves by ten times the time step each frame) |
+
+### CopyPlayerLoadout
+
+`game.dll+0x1361F40`, hook or call. Copies a player's loadout (their record's +0x38) out of hf_global_PlayerHistory by peer id. Returns out. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t* (*HfFn_CopyPlayerLoadout)(uint64_t unused, uint8_t* out, uint64_t peer);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read |
+| `out` | `uint8_t*` | receives the copy (0x9F8 bytes): +0 whether the player was found (u8), +8 their loadout record (0x9F0 bytes: stratagem entries from +0x188, 0x30 each, their count at +0x788), cleared when not found |
+| `peer` | `uint64_t` | the player's peer id (a record's +0 in hf_global_PlayerHistory) |
+
+### StartStratagemCooldown
+
+`game.dll+0x135C2C0`, hook or call. Starts a list entry's cooldown: its end becomes +0x20 plus the cooldown. An Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) gives the list's other Eagles the same end, and Eagle Rearm also refills their uses. A type whose info row's +0x94 is set gets the same cooldown in every player's list. HellForge's rearms after uses hooks it. From HellForge's rearms after uses (stratagem_rearm.c) and a mod's hook by address (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_StartStratagemCooldown)(void* history, uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `history` | `void*` | a PlayerHistory (hf_global_PlayerHistory's, or another the game runs): records of 0x1690 bytes from +0, their count at +0x2D200 (u32) |
+| `peer` | `uint64_t` | the player's peer id (a record's +0) |
+| `slot` | `uint32_t` | the entry in the player's list (record + 0x1C0 + 0x30 slot): when its cooldown started at +0x10, when it ends at +0x18 and the time the end counts from at +0x20 (u64 each, microseconds on hf_global_Clock) |
+| `stamp` | `uint8_t` | nonzero: the start (+0x10) becomes now |
+| `cooldown` | `float` | seconds; 0 or less for the game's own for the player and type |
+
+### StartStratagemCooldownAll
+
+`game.dll+0xB9A6D0`, hook or call. StartStratagemCooldown's work for one player on every PlayerHistory the game runs (the systems of kind 277 in its system list at [game.dll+0x3326E68] + 0x6F68). Its return value is incidental (what its last call left): a detour passes it on. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint64_t (*HfFn_StartStratagemCooldownAll)(uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `peer` | `uint64_t` | the player's peer id (a record's +0 in hf_global_PlayerHistory) |
+| `slot` | `uint32_t` | the entry in the player's list, as StartStratagemCooldown's |
+| `stamp` | `uint8_t` | nonzero: the start (+0x10) becomes now |
+| `cooldown` | `float` | seconds; 0 or less for the game's own for the player and type |
+
+### AllEagleUsesSpent
+
+`game.dll+0x66E580`, hook or call. 1 when no Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the player's in-mission list has uses left, and when the player or their list isn't found; 0 when one has. UseListStratagem then uses Eagle Rearm itself. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_AllEagleUsesSpent)(const void* stratagems, uint32_t player);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `stratagems` | `const void*` | the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity |
+| `player` | `uint32_t` | the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8) |
+
+### AnyEagleUseSpent
+
+`game.dll+0x66D650`, hook or call. 1 when an Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the list has fewer uses left than its full count for the player, 0 when none has. ListStratagemUsable lets Eagle Rearm be used only then. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_AnyEagleUseSpent)(uint64_t unused, const uint8_t* list);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read |
+| `list` | `const uint8_t*` | a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64) |
+
+### StratagemBeaconEnded
+
+`game.dll+0x66EE10`, hook or call. A thrown stratagem's beacon goes without activating (the beacon's other end, beside UseListStratagem): it plays a sound, stamps now on the entry's +0x28 on every PlayerHistory and sends the row to the other machines. From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef void (*HfFn_StratagemBeaconEnded)(uint64_t unused, uint32_t player, const uint32_t* beacon);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `unused` | `uint64_t` | not read |
+| `player` | `uint32_t` | the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): the thrower |
+| `beacon` | `const uint32_t*` | three u32: the StratagemType, the row (the entry in the player's list) and the player's entity. Only the row is read |
+
+### ListStratagemUsable
+
+`game.dll+0x66C920`, call only. Whether an entry of a player's in-mission stratagem list can be used now: 1 if so. The HUD's rows and the stratagem input ask it. Among its tests: Eagle Rearm (49) only while AnyEagleUseSpent gives 1, and no type the first argument blocks. A different question from StratagemAvailable. From a mod's calls by address on the in-mission stratagem list (build 25480438); its arguments read from its code.
+
+```c
+typedef uint8_t (*HfFn_ListStratagemUsable)(const void* stratagems, const uint8_t* list, uint32_t row);
+```
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `stratagems` | `const void*` | the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity. While its +0x14 is set, the types at +0x90 (u32 each, their count at +0xB8) can't be used |
+| `list` | `const uint8_t*` | a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64) |
+| `row` | `uint32_t` | the entry, below the list's count |
 
 ### LoadStratagemSettings
 
@@ -8688,6 +9162,15 @@ See also: [Hooks and game memory](modding/hooks.md#game-globals).
 |---|---|---|---|
 | `top` | +0x0 | u32 | the menu on top (11 the loadout screen) |
 
+### InputState
+
+`game.dll+0x347CF18` (a pointer to it), `HfInputState`. The game's input: its devices, their bindings and the actions they fire. The first of the systems 0x13F2930 lays out in one block, up to +0xE1AF8 where the next begins (MenuStack, LocalUser and PlayerHistory point further into the same block). Its actions are 32 bytes each from +0x328 (0x585B80 gives an action's index); when each input device was last used at +0xA7C20 + 8 i (u64, larger is later). From game.dll: the block's constructor 0x13F2930 stores it here; the input updates 0x12F8820 and 0x12F9EA0 set the two flags from the device used last, by the kinds the device setup 0x1743E30 gives (2 xbox_controller, 1 ds_pad, 3 the keyboard, 4 the mouse); HellForge's example mods read it as the input owner (vanilla-plus-megapack).
+
+| Field | Offset | Type | Meaning |
+|---|---|---|---|
+| `mouse_in_use` | +0xE1AD4 | u8 | 1 when the input device used last is a mouse (the game's device kinds 4 and 9, its devices with cursor and mouse axes) |
+| `gamepad_in_use` | +0xE1AD5 | u8 | 1 when the input device used last is a gamepad (device kinds 1 and 2, which the game gives its PlayStation and Xbox controllers); both 0 for the keyboard |
+
 ### Armory
 
 `game.dll+0x33269E8` (a pointer to it), `HfArmory`. The armory's list (BuildArmoryList's, or HellForge's larger copy when mods add weapons): 32-byte entries, the loadout id at +0 and the entity at +8 (u64). Type t's entries start at entry [+0x1B24 + 4 t] and number [+0x1B40 + 4 t] (u32; 7 types, 1 primary, 2 support, 3 secondary). From HellForge's weapon registry (registry.c, registry_load.c) and warbond showcase (warbond_showcase.c).
@@ -9015,6 +9498,26 @@ See also: [Hooks and game memory](modding/hooks.md#game-globals).
 | Field | Offset | Type | Meaning |
 |---|---|---|---|
 | `map` | +0x18 | ptr | the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it |
+
+### StratagemBallManager
+
+`game.dll+0x3326D98` (a pointer to it), `HfStratagemBallManager`. The StratagemBallComponent manager (component world +0xEB5110): stratagem balls, each holding a stratagem from a player's in-mission list (SetStratagemBallStratagem). Per index i: a pointer at [+0x48] + 8 i (its +8 the entity, u32), 32 bytes at [+0x58] + 32 i, and the two records below; the arrays' capacity (u32) at +0x10. Indexes below +0x1C (u32) come first, and the game's list checks walk only those. At +0x30 a map of entities to indexes. From game.dll: StratagemBallComponent's growth function 0x6A4ED0 names it and its add helpers (0x542DB0, 0x542E50) load this cell; the world's constructor (0x568230) stores component world +0xEB5110 here, and the world's capacity report (0x56A920) prints "stratagem_ball" with its +0x14. The records' fields from SetStratagemBallStratagem (0x6A3560), which writes them with the network field types stratagem type (0xC2EB5C15) and peer_id (0xFE9AEE41).
+
+| Field | Offset | Type | Meaning |
+|---|---|---|---|
+| `count` | +0x18 | u32 | the balls it holds |
+| `map` | +0x30 | ptr | the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it |
+| `stratagems` | +0x50 | ptr | 76 bytes per index: +0 the StratagemType, +4 its row in the player's in-mission stratagem list, +8 the player's entity (u32 each) |
+| `records` | +0x60 | ptr | 40 bytes per index: +1 a byte the list checks need clear (u8), +8 the StratagemType (u32), +0x10 the player's peer id (u64), +0x18 the row in the player's in-mission stratagem list (u32). ListRowHasStratagemBall and the stratagem input's check (0x66D200) compare a list row with them |
+
+### ShipInventoryManager
+
+`game.dll+0x33266D0` (a pointer to it), `HfShipInventoryManager`. The ShipInventoryComponent manager (component world +0xEB5178), for at most 4 entities. Per index i: a pointer at +0x70 + 8 i (its +8 the entity, u32) and a block of 0x34 bytes at +0x90 + 0x34 i holding StratagemTypes (u32 each from +0, their count at +0x28). Indexes below +0x10 (u32) come first, and the first +0x14 (u32) of those are the ones whose pointer has bit 0 of its +0x14 set. While +0x14 is not 0, the in-mission stratagem list's check (0x66C920, which takes this object first) refuses the types in index 0's block (+0x90, their count at +0xB8). At +0x58 a map of entities to indexes. From game.dll: the world's capacity report (0x56A920) prints "ship_inventory" (capacity 4) with its +0x8, the most it has held, which its add helper 0x5432B0 keeps; its add helpers (0x543230, 0x5432B0) load this cell; the world's constructor (0x568230) stores component world +0xEB5178 here; ShipInventoryComponent's rpc_sync_stratagems handler (0x670530) logs under that name.
+
+| Field | Offset | Type | Meaning |
+|---|---|---|---|
+| `count` | +0xC | u32 | the entities it holds (at most 4) |
+| `map` | +0x58 | ptr | the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it |
 
 ### OrbitalAbilityManager
 
