@@ -212,6 +212,12 @@ static void ApplyRow(const Row* row, double value)
     }
     LiveState& live = Live(row, true);
     if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row); return; }
+    /* An unknown damage source is refused before the siblings' saved values go, so a refusal keeps them. */
+    if (row->component == "CopiedProjectileLink" && g_catalog.CopiedDamageSaveKey(*row, value).empty())
+    {
+        SetError(row, "No loaded damage declaration has this ID.");
+        return;
+    }
     for (const Row* s : g_catalog.Siblings(row))
     {
         double v;

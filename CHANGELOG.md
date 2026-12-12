@@ -17,7 +17,6 @@ On `dev`, since 0.5.0-beta.
   gets the key you pick (#592).
 - Mod authors can group their settings with existing fields on supported Browse item pages in the
   in-game editor (#617).
-
 - **Edit copied projectile stats in F8 (#618).** The changes stay on the copy, and Local Stats replays them
   even if the copy's numeric ID changes.
 - **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
@@ -151,6 +150,10 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
+  changing its identity or what fires it.
+- **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
+  item page. The editor can report when a setting takes effect and whether the mod saved it.
 - **A manifest can say which mods it requires and where it loads.** `requires` names mods with the versions that
   work, and `loadAfter` and `loadBefore` place the mod next to others. The Mods page and the Console warn when one is
   not met, and Fix order moves the mod on the player's click
@@ -206,11 +209,6 @@ On `dev`, since 0.5.0-beta.
 - **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
   `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
   a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
-
-- **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
-  changing its identity or what fires it.
-- **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
-  item page. The editor can report when a setting takes effect and whether the mod saved it.
 
 ## 0.5.0-beta (2026-11-18)
 
