@@ -3968,7 +3968,6 @@ static void AttachmentsFixture(void)
     /* An edit of the game's deltas after the grown copy was made (the stats pass, set_stat: StatsDeltaRow keeps the game's
      * storage) reaches the copy the game reads at its next compare, at the same offset; the mod's own copy keeps its unit (#582). */
     const uint32_t edited = 0x0BADF00Du;
-    uint8_t* grownData = *(uint8_t* const*)(grown + 0x40);
     memcpy(data, &edited, 4);
     g_attMirrorAt = GetTickCount64() + 60000;
     AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit); /* not before its next compare */
