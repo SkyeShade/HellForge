@@ -2,7 +2,7 @@
 
 <!-- diataxis: how-to -->
 
-Three SDK 21 calls let a code mod act on the world around the player. `play_effect` hangs particles on an entity, on
+Three SDK 22 calls let a code mod act on the world around the player. `play_effect` hangs particles on an entity, on
 this machine or on every machine of the lobby. `find_entities` lists the enemies, allies or other entities near a point. `armory_weapon` names the
 weapon the armory's customize screen shows. The types are in `hellforge_world.h`, which `hellforge_mod.h` includes.
 
@@ -16,14 +16,14 @@ weapon the armory's customize screen shows. The types are in `hellforge_world.h`
 
 ## Before you call
 
-- The manifest needs `"sdk": 21`, and the code checks `hf->size` before each call, as with every newer call.
+- The manifest needs `"sdk": 22`, and the code checks `hf->size` before each call, as with every newer call.
 - `play_effect` and `stop_effect` run on the game thread only: in a game event, or in an `on_game_thread` callback
   ([the game thread](runtime.md#the-game-thread)). Elsewhere they are refused, and your log says so.
 - `find_entities` and `armory_weapon` may be called from any thread.
 
 ```c
 #define HAS(hf, call) ((hf)->size >= offsetof(HfApi, call) + sizeof (hf)->call)
-if (!HAS(hf, armory_weapon)) { hf->log(mod, "needs HellForge with SDK 21"); return 0; }
+if (!HAS(hf, armory_weapon)) { hf->log(mod, "needs HellForge with SDK 22"); return 0; }
 ```
 
 ## An effect every player sees

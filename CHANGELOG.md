@@ -12,13 +12,47 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
+  closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
+  gets the key you pick (#592).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
   other planet. The HellForge war and the live war stay as their servers send them.
+- **Mods can add boosters (SDK 21).** `add_booster` puts a booster of the mod's own in the loadout's booster picker,
+  with its own name, description and icon. Its effect is the mod's code (`booster_active` says when the mission has it)
+  or its base booster's. All mods share 10 boosters. `examples/mods/booster-example` adds two
+  ([boosters](docs/modding/content.md#boosters)).
+- **The launcher can show other languages (#603).** Settings > LAUNCHER LANGUAGE picks one, or Auto follows Windows'
+  display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
+  ([launcher-translations.md](docs/launcher-translations.md)).
+
+- **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
+  `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
+  Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **More fields players asked for in the in-game editor (#638).**
+  - Every round and projectile page has its Caliber, which with the drag sets how fast the air slows it.
+  - Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar is its Small fire, and None puts it out.
+  - The impact grenades, the G/40-K Melta Mine, the TM-1 Lure Mine, the TED-63 Dynamite and the MS-11 Solo Silo's
+    missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
+  - Every vehicle, the TD-220 Bastion and TD-110 Maelstrom too, has a Damage multiplier and a Damage over time
+    multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
+  - The R-2 Amendment, R-2124 Constitution and SG-97 Sweeper have a Bayonet (when fitted) melee section: its hit
+    volume, which sets its reach, and its damage.
+- **Three more editor fields from the feature requests (#640).**
+  - The Helldiver page has Starting stims and Maximum stims, beside Stims from supply.
+  - Every flamethrower has a Spool-up time, how long the trigger is held before the flames come out. That includes
+    the TX-41 Sterilizer, the Flame Sentry, the Stoker's underbarrel, the guard dogs, the Lumberer, the FRV and the
+    G-142 Pyrotech.
+  - The Orbital Airburst Strike and Eagle Cluster Bomb have their Shrapnel count and Shrapnel cone. Every explosion
+    that shows a shrapnel count has its Shrapnel cone too.
 
 ### Changed
 
+- **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
+  The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
+  setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
+  them. The launcher's log lists what it removed (#593).
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
   on or off on the MODS tab of the escape menu, and it comes on. Vanilla Plus's three fixes are three of them. An update
   moves the old Vanilla Plus, and any Megapack copy you added yourself, to `mods-retired`. Your Megapack settings stay.
@@ -31,16 +65,25 @@ On `dev`, since 0.5.0-beta.
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
+- **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
+  no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
 
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
+- **Windows Sandbox leaves less data after a normal quit (#586, #587).** Finished sessions no longer keep a second
+  copy of the verified shader cache. The next launch still reuses the saved copy.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
   logged instead of crashing.
+- **Magazine and attachment edits work with mods that add attachments or patterns (#582).** With a mod such as
+  Scope of Authority on, editor and stats file changes to a weapon's magazine size, starting and spare magazines and
+  attachments said "next respawn" but never reached the game. The game reads a copy of those values that HellForge
+  makes to add the mods' attachments, and the edits went to the original. The copy now follows them, from your next
+  respawn.
 - **A stratagem's Input code shows its arrows again (#566).** The in-game editor showed garbled text such as "â??"
   instead of the arrows, so the code could not be edited from what it showed. Type U, R, D and L, or the arrows.
 - **The editor no longer says NEXT BOOT for changes the game already took.** An attachment's or default magazine's
@@ -84,14 +127,68 @@ On `dev`, since 0.5.0-beta.
   NEW INSIGHT and WAYWARD, at Super Earth's spot with no sector. The map drew them on top of Super Earth, so its
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
+- **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
+  game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
+  `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
+  the build, for mapped globals too (#597, #604).
+- **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
+  at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
+  zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
+- **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
+  again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
 
 ### For mod makers
 
-- **SDK 21: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+- **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
+  loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
+  found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
+- The crash note in `modloader.log` covers Lua errors too (`crash: Lua error e24c4a02 raised: "..."`), with the
+  message, the game addresses on the stack and the modules outside the game. One that no Lua call catches ends the
+  game. The game's log then says only `Unhandled exception: 3796650498 (0xe24c4a02)`. This happens at the first planet
+  hover when a Lua mod replaced the game's boot script and did not start it, and the note says so (#568, #581, #605).
+- **Skinned models bend.** A mod model's skinned glTF mesh keeps up to four weighted joints per vertex, in the
+  game's own skinned layout, so belts, straps and cables bend between joints as clips move them
+  ([models](docs/modding/models.md#meshes-lods-and-shadows)). Models without weights build as before (#598).
+- **BC7 textures.** A data spec texture can be `"format": "bc7"`, the game's own format for a weapon's `base_data`.
+  It keeps a normal map about twice as close to the PNG as `bc3`, at a quarter of `rgba8`'s size
+  ([textures](docs/modding/textures.md#formats)) (#598).
+- **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
+  weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
+  ([data](docs/modding/data.md#edit)) (#598).
+- **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
+  Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
+  showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
+- **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
+  element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
+  and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
+- **Animation events and states by name.** `hf_fn_TriggerAnimationEvent` and `hf_fn_SetAnimationVariable` send an
+  entity's animation state machine an event or a variable, as the game's own code does, and both can be hooked.
+  `hf_global_AnimationManager` is the manager they use. Three more start one part of the way in or at a speed,
+  like the game's reloads. Seven unit calls reach a unit's state machine directly. They check for an event and send
+  one now, queued, or with a start and a speed. Others read each layer's state, switch a layer straight to a state,
+  or queue a variable ([SDK reference](docs/sdk-reference.md#functions)) (#572).
+- **First-person animations.** First person is a unit of its own with its own state machine, and
+  `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
+  sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **A premium entry can name alternatives.** `any:<entry>,<entry>` in a manifest's `premium` list is owned when any
+  listed entry is, such as `any:item:<token>,item:<token>` for a warbond's two tokens. Each listed entry counts toward
+  the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
+  doesn't name is never owned: it is owned once the synced inventory holds it
+  ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **SDK 22: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
   an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
   living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
   type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
   ([world calls](docs/modding/world.md)) (#600).
+
+### For launcher developers
+
+- **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
+  is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
+  copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
+- **A mod's `premium` requirement in `mods` can be an `any:` list.** `requirement` may read
+  `any:item:<mixId>,item:<mixId>`, owned when one of them is; its `name` reads like "item 1 or item 2"
+  ([external launchers](docs/external-launchers.md)) (#635).
 
 ## 0.5.0-beta (2026-11-18)
 

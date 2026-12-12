@@ -11,6 +11,8 @@ Every HellForge document, by who it is for, and what an installation holds. To i
 - [Using mods](mods.md): adding and removing mods, the Mods page, load order and playing with friends.
 - [Translating the in-game editor](editor-translations.md): showing the editor (F8) in another language, and writing a
   word list for one.
+- [Translating the launcher](launcher-translations.md): showing the launcher in another language, and writing a word
+  list for one.
 - [Lua mods](lua-bridge.md): Bingus Shared Loader, HD2Runtime and their mods on HellForge, and the Lua bridge behind them.
 - [The HellForge war](hellforge-war.md): the war every HellForge player shares, its server and its mission reports.
 - [War scripts](war-script.md): your own major orders, dispatches, reward mail and planet modifiers on top of the war.
@@ -68,7 +70,7 @@ Reference and related pages:
   game's styles, set from code, with click handlers.
 - [Screens over the game](modding/overlay.md): for code mod authors; the SDK 17 screens, what each drawing call does,
   the input, the backdrop and the overlay host.
-- [Effects, entities and the armory](modding/world.md): for code mod authors; SDK 21 particle effects on entities,
+- [Effects, entities and the armory](modding/world.md): for code mod authors; SDK 22 particle effects on entities,
   shared across the lobby, enemies and allies near a point and the weapon on the armory's customize screen.
 - [Building a lobby browser](lobby-browser.md): for front-end developers drawing their own lobby browser on the ship's
   terminal; the SDK 16 calls, the terminal's visit, what each lobby says and the rules a browser keeps.
@@ -86,7 +88,7 @@ Reference and related pages:
   pipe, event sources and native edits.
 - [Moved arrays and longer lists](internals-arrays.md): how the game state's progression arrays move, and how a
   weapon's customize screen holds more than 64 cards.
-- [How the world calls work](internals-world.md): what the SDK 21 effect, enemy and armory calls read and call in
+- [How the world calls work](internals-world.md): what the SDK 22 effect, enemy and armory calls read and call in
   the engine, and how a shared effect reaches the other machines.
 - [Performance fixes in the engine](performance.md): what the mod loader changes so the game and HellForge do less
   work, and how to turn a fix off.

@@ -180,8 +180,9 @@ typedef struct Weapon
 /* three for each attachment or weapon pattern and one for each unit pattern (attachments.c asserts ATT_MAX and PAT_MAX fit) */
 #define REG_ATTACHMENT_TEXTS (1024 * 3 + 128)
 typedef struct ModText { uint32_t id; char* text; } ModText;
-/* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most */
-#define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99)
+/* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most, and two for
+ * each booster (boosters.c: its title and description), 10 at most */
+#define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99 + 2 * 10)
 static ModText* g_texts;
 static StableArray g_textStore = {NULL, sizeof(ModText), REG_TEXT_CEILING, 0};
 static int g_textCount;
@@ -417,6 +418,7 @@ static uint32_t g_gameItems, g_gamePackages;
 
 static int StratagemItems(char* text, int n, int size, int first);
 static int DifficultyItems(char* text, int n, int size, int first);
+static int BoosterItems(char* text, int n, int size, int first); /* boosters.c */
 
 /* <session>/<name>, created anew for writing. */
 static HANDLE CreateSessionFile(const wchar_t* name)
@@ -462,13 +464,14 @@ static int RegisteredItemsText(char* text, int size)
     int before = n;
     n = StratagemItems(text, n, size, listed == 0);
     n = DifficultyItems(text, n, size, listed == 0 && n == before);
+    n = BoosterItems(text, n, size, listed == 0 && n == before);
     n += snprintf(text + n, size - n, "]");
     n = AttachmentItems(text, n, size);
     n = PatternItems(text, n, size);
     return n + snprintf(text + n, size - n, "}\n");
 }
 
-/* Every weapon, stratagem and difficulty mods registered, for the backend (RegisteredItems.cs). The text grows until all
+/* Every weapon, stratagem, difficulty and booster mods registered, for the backend (RegisteredItems.cs). The text grows until all
  * of it fits: a fixed 16 KiB stopped, unsaid, at about 150 weapons, and the backend never heard of the rest or of any
  * stratagem. */
 static void WriteRegisteredItems(void)
@@ -824,12 +827,27 @@ static OwnedTable* OwnedTableOf(uint32_t c, const uint8_t* index)
     return owned;
 }
 
+/* A registered weapon's own loadout record. Table 29 is copied by CopyLoadoutAndList, not OwnedCopy, so it is in no
+ * OwnedTable: without this, component_record, hf_record and hf_set found no record past the vanilla ones. */
+static uintptr_t OwnLoadoutRecordOf(uint8_t* table, uint32_t slots, uint64_t resource, uint32_t* stride)
+{
+    if (table == NULL || table != g_loadoutTable) return 0;
+    uint8_t* row = FindRow(table, slots, 16, resource);
+    uint32_t record;
+    if (row == NULL) return 0;
+    memcpy(&record, row + 8, 4);
+    if (record < REG_LOADOUT_RECORDS || record >= g_loadoutRecords) return 0; /* a vanilla record: its base's, shared */
+    if (stride != NULL) *stride = REG_LOADOUT_STRIDE;
+    return (uintptr_t)(table + (size_t)slots * 16 + (size_t)record * REG_LOADOUT_STRIDE);
+}
+
 /* component_record for a registered weapon: its own record of the component, or 0 when it shares the base's. */
 static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride)
 {
     if (!WeaponRegistered(resource)) return 0;
     uint8_t* table = StatePointer(EntityState(), REG_TABLES + 8 * c->index);
     uint32_t slots = SlotsOf(c->index);
+    if (c->index == REG_LOADOUT) return OwnLoadoutRecordOf(table, slots, resource, stride);
     for (int i = 0; i < g_ownedCount; i++)
     {
         OwnedTable* owned = &g_owned[i];

@@ -268,7 +268,7 @@ static class StatsTests
             check(patriot.Select(s => s.Title).SequenceEqual(["Hellpod / Call-in", "Weapon · Left gun", "Weapon · Right gun", "Health & Armor", "Damage Zones"]),
                 "Patriot page: " + string.Join(", ", patriot.Select(s => s.Title)));
             check(patriot[4].Groups.Select(g => g.Title).Take(4).SequenceEqual(["Cockpit front left", "Cockpit front right", "Cockpit rear", "Hips"]) &&
-                patriot[4].Groups.All(g => g.Rows.Count == 6), "Zones by their native names, armor, health and share each, their explosion share and durable damage share.");
+                patriot[4].Groups.All(g => g.Rows.Count == 8), "Zones by their native names, armor, health and share each, their explosion share, durable damage share and damage multipliers.");
             var fields = StatsSchema.Current.Targets["vehicles"]["EXO-45 Patriot Exosuit"].Fields;
             check(fields["zone_2.armor"] is { Component: "HealthComponentData", Offset: 1840 } && fields["rotation.turn_speed"].Component == "RotationComponentData",
                 "Zone fields at +736 + 552 per zone; the exosuit's rotation.");
@@ -369,6 +369,14 @@ static class StatsTests
                     weapons[name].Fields.Values.Any(f => f is { Kind: "ProjectileSettings", Offset: 180, Storage: "f32" }), name + ": its round's ricochets and ricochet angle (ProjectileSettings +0xB0, +0xB4)");
             check(StatsSchema.Current.Targets["projectiles"]["280"].Fields["ricochets"] is { Offset: 176, Record: 280 } &&
                 StatsSchema.Current.Targets["projectiles"]["280"].Fields["ricochet_min_speed"].Offset == 184, "A projectile's own page has its ricochets");
+            check(weapons["AR-23 Liberator"].Fields["projectile.caliber"] is { Kind: "ProjectileSettings", Record: 276, Offset: 24, Storage: "f32", Unit: "millimeters" } &&
+                StatsSchema.Current.Targets["projectiles"]["226"].Fields["caliber"] is { Offset: 24, Record: 226 }, "Every round has its caliber (ProjectileSettings +0x18)");
+            var melta = StatsSchema.Current.Targets["throwables"]["G/40-K Melta Mine"].Fields["explosion.fire_template"];
+            check(melta is { Kind: "ExplosionSettings", Record: 368, Offset: 96, Storage: "u32" } && melta.Choices.Any(c => c.Value == 1 && c.Label.StartsWith("Small", StringComparison.Ordinal)),
+                "The Melta Mine's flame pillar is its explosion's fire template (ExplosionSettings +0x60)");
+            check(StatsSchema.Current.Targets.Values.SelectMany(t => t.Values).All(t => t.Fields.Values.Count(f => f is { Kind: "ExplosionSettings", Offset: 96 }) ==
+                t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 16 or 20 or 24 or 80 }).Select(f => f.Record).Distinct().Count()),
+                "One fire template per explosion row a page shows");
             foreach (var name in new[] { "M-105 Stalwart", "FLAM-40 Flamethrower", "TX-41 Sterilizer", "PLAS-45 Epoch", "StA-X3 W.A.S.P. Launcher", "40-K Meltagun" })
                 check(weapons[name].Fields["reload.duration"] is { Component: "WeaponReloadComponentData", Offset: 56, Storage: "f32", Note: not null }, name + ": its reload duration override");
             check(!weapons["AR-23 Liberator"].Fields.ContainsKey("reload.duration"), "A weapon whose magazines set the reload duration keeps it on the magazines");
@@ -393,6 +401,13 @@ static class StatsTests
                 "The Sai's Improved Cooldown carries heatsink counts HellForge adds; the default heatsink and one with its own counts do not");
             var patriot = StatsSchema.Current.Targets["vehicles"]["EXO-45 Patriot Exosuit"].Fields;
             check(patriot["entity.durable_resistance"].Offset == 268 && patriot["zone_0.durable_resistance"] is { Offset: 724, Section: not null }, "A vehicle's durable damage share, default and per zone");
+            foreach (var name in new[] { "TD-220 Bastion MK XVI", "TD-110 Maelstrom" })
+            {
+                var tank = StatsSchema.Current.Targets["vehicles"][name].Fields;
+                check(tank["entity.damage_multiplier"] is { Offset: 260, Storage: "u32", Section: "Health & Armor" } && tank["entity.damage_multiplier"].Choices.Count() == 5 &&
+                    tank["zone_0.damage_multiplier"] is { Offset: 716, Section: not null } && tank["zone_0.damage_multiplier_dps"].Offset == 720,
+                    name + ": its damage multipliers, default zone and per zone (HealthComponent zone +0xC4, +0xC8)");
+            }
             var targets = StatsSchema.Current.Targets;
             foreach (var name in new[] { "GL-21 Grenade Launcher", "GP-31 Grenade Pistol", "GL-52 De-Escalator" })
                 check(weapons[name].Fields.Values.Count(f => f is { Kind: "ProjectileSettings", Offset: 160, Storage: "f32" }) == 1 &&
@@ -426,6 +441,25 @@ static class StatsTests
             check(silo["remote.sway"] is { Component: "WeaponDataComponentData", Record: 349 } && silo["fired.detonation_payload"] is { Component: "ExplosiveComponentData", Offset: 36 } &&
                 silo["fired.impact_payload"].Offset == 40 && weapons["FAF-14 Spear"].Fields["terminal.primary.impact.explosion"] is { Kind: "ProjectileSettings", Record: 225, Offset: 144 },
                 "The Solo Silo's remote handling and missile payloads; the Spear's impact payload");
+            var throwables = targets["throwables"];
+            foreach (var name in new[] { "G/40-K Melta Mine", "G-16 Impact", "TED-63 Dynamite", "TM-1 Lure Mine" })
+                check(throwables[name].Fields["throwable.explosion_delay"] is { Component: "ExplosiveComponentData", Offset: 12, Storage: "f32", Note: not null } &&
+                    !throwables[name].Blocked.ContainsKey("throwable.explosion_delay"), name + ": its explosion delay (ExplosiveComponent +0xC)");
+            check(throwables["G/SH-39 Shield"].Fields["throwable.explosion_delay"].Name == "Device duration" && silo["fired.explosion_delay"] is { Offset: 12, Record: 24 },
+                "The shield's delay is how long it lasts; the silo missile has its delay");
+            var helldiver = targets["helldiver"]["Helldiver"].Fields;
+            check(helldiver["helldiver.supply.starting_stims"] is { Component: "InventoryComponentData", Record: 10, Offset: 48, Storage: "u32" } &&
+                helldiver["helldiver.supply.max_stims"] is { Component: "InventoryComponentData", Record: 10, Offset: 56 }, "The Helldiver's starting and maximum stims (InventoryComponent +0x30, +0x38)");
+            foreach (var name in new[] { "FLAM-40 Flamethrower", "FLAM-66 Torcher", "TX-41 Sterilizer", "SMG/FLAM-34 Stoker / underbarrel" })
+                check(weapons[name].Fields["windup.spool_up_time"] is { Component: "SprayWeaponComponentData", Offset: 0, Storage: "f32", Shared: false }, name + ": its spool-up (SprayWeapon +0)");
+            check(targets["stratagems"]["A/FLAM-40 Flame Sentry"].Fields.ContainsKey("windup.spool_up_time") && targets["throwables"]["G-142 Pyrotech"].Fields.ContainsKey("windup.spool_up_time"),
+                "The Flame Sentry and the Pyrotech have their spool-up too");
+            var airburst = targets["stratagems"]["Orbital Airburst Strike"].Fields;
+            check(airburst["explosion.shell_expiry.cone_angle"] is { Kind: "ExplosionSettings", Record: 379, Offset: 28, Storage: "f32" } &&
+                airburst["explosion.shell_expiry.shrapnel_count"] is { Record: 379, Offset: 80 } && targets["stratagems"]["Eagle Cluster Bomb"].Fields["explosion.payload_expiry.cone_angle"].Record == 417,
+                "The Orbital Airburst shell's and the Cluster Bomb's shrapnel cone (ExplosionSettings +0x1C)");
+            check(targets.Values.SelectMany(t => t.Values).All(t => t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 80 }).Select(f => f.Record).ToHashSet()
+                .SetEquals(t.Fields.Values.Where(f => f is { Kind: "ExplosionSettings", Offset: 28 }).Select(f => f.Record))), "A shrapnel cone beside every shrapnel count a page shows");
             check(targets["stratagems"]["Eagle 110mm Rocket Pods"].Fields["eagle.fire_duration"].Max >= 2, "The rocket pods' attack duration reaches its own 2 s");
             var enemies = targets["enemies"];
             var charger = enemies["Charger"].Fields;

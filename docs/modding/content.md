@@ -4,12 +4,12 @@
 
 This chapter is for code mod authors who want to change the game's weapons, stratagems and other entities, or add new
 ones. New content can be entities, weapons, projectiles and damage types, stratagems and their selection headings,
-behaviours, abilities and a difficulty level. Putting an entity in the spawn rosters is in [new enemies](enemies.md).
+boosters, behaviours, abilities and a difficulty level. Putting an entity in the spawn rosters is in [new enemies](enemies.md).
 
 After reading it you will be able to:
 
 - change any field of an existing entity by name, with checks that refuse a mistake instead of crashing;
-- add a new entity, weapon, projectile, damage type, stratagem, behaviour or ability as a copy of a vanilla one;
+- add a new entity, weapon, projectile, damage type, stratagem, booster, behaviour or ability as a copy of a vanilla one;
 - add difficulty level 11;
 - find vanilla content and other mods' content by name.
 
@@ -27,6 +27,7 @@ sounds are game data, built by a data spec: see [data mods](data.md) (this chapt
 - [Projectiles and damage](#projectiles-and-damage)
 - [Stratagems](#stratagems)
 - [Selection headings](#selection-headings)
+- [Boosters](#boosters)
 - [Behaviours](#behaviours)
 - [Abilities](#abilities)
 - [A difficulty](#a-difficulty)
@@ -67,6 +68,7 @@ constant is in the [SDK reference](../sdk-reference.md). The calls on this page,
 | `add_attachment` | 17 | an attachment on your weapons | its item id, or 0 | 1,024 |
 | `add_stratagem` | 4 | a stratagem | its type (150 and up), or 0 | 48 |
 | `add_stratagem_category` | 8 | a heading in the selection screen | a handle, or 0 | 28 |
+| `add_booster` | 21 | a booster | its value (22 to 31), or 0 | 10 |
 | `add_behaviour` | 4 | a behaviour | its id (694 and up), or 0 | 8 |
 | `add_ability` | 7 | an ability | its id (2868 and up), or 0 | 8 |
 | `add_difficulty` | 5 | difficulty level 11 | 11, or 0 | one mod |
@@ -311,6 +313,9 @@ The weapon has everything its base has (handling, magazine, ammunition, customis
 its model, its text and the components it owns. `own_components` lists up to 8 components to own
 (`{"WeaponMagazineComponentData", NULL}`); after `HF_EVENT_ENTITIES_READY`,
 `hf_record(mod, hf->weapon_entity(id), HfWeaponMagazine)` is the weapon's own record.
+
+Its loadout entry is always its own. `hf_set(mod, entity, LoadoutEntry, traits_1, HF_U32(<trait id>))` changes the
+armory's trait labels of this weapon only, and `hf_record` reads them.
 
 `own_all = 1` gives the weapon its own copy of every record its base has, as it does for an entity
 ([what a copy shares](#what-a-copy-shares)). An edit of the base never changes the weapon, and the weapon's edits never
@@ -567,6 +572,63 @@ HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .
 - Handles are for the session only; never save them.
 
 More on headings: [stratagem-categories.md](../stratagem-categories.md).
+
+## Boosters
+
+`add_booster` (SDK 21) adds a booster: a row of its own in the game's booster table, with its own name, description and
+icon. Players own it and pick it in the loadout like a vanilla booster. It returns the booster's value (22 to 31), or 0.
+
+`examples/mods/booster-example` adds two:
+
+```c
+HfBooster surgeon = {sizeof surgeon};
+surgeon.base = HF_BOOSTER_VITALITY_ENHANCEMENT;
+surgeon.name = "field_surgeon";
+surgeon.title = "Field Surgeon";
+surgeon.description = "Every 20 seconds, one injured limb of each Helldiver is mended.";
+surgeon.icon = 0xE91AC7A0F72AC1FDull; /* the B-1 Supply Pack's sprite */
+uint32_t booster = hf->add_booster(mod, &surgeon);
+```
+
+Call it from `hellforge_mod_init`. `name` is the booster's identity: its catalogue item, which saved loadouts keep, is
+the name's 32-bit id.
+
+### Its effect
+
+A booster has one of two effects:
+
+- **Your code.** Ask `booster_active(mod, booster)` on the game thread, for example every few seconds in
+  `on_game_thread`. It answers 1 while the mission has the booster, on every player's machine.
+- **Its base's.** With `flags = HF_BOOSTER_BASE_EFFECT`, the game treats the base as active while your booster is. The
+  numbers are the base's, and the base's granted stratagem and package come with it.
+
+Without the flag, the booster does nothing of the game's: no stratagem, no package.
+
+A booster is the squad's, as the game's are. One player brings it, and every player has it. Your code runs on each
+machine, so act on that machine's own Helldiver. Two players cannot bring the same booster, but one can bring your copy
+and another its base; the base's effect then applies once.
+
+### Text and icon
+
+`title` and `description` are optional (`NULL`: the base's). A description of your own shows no number; the base's
+shows the base's.
+
+`icon` is a sprite of the game's texture atlases (0: the base's). [mappings/hud-icons.json](../../mappings/hud-icons.json)
+lists the boosters', stratagems' and weapons' sprites. A picture of your own is not possible yet.
+
+### Owning it
+
+The local backend gives the booster to the player for the session, as a copy of its base's catalogue item. A player
+who may not hold the base does not get the copy. Nothing is saved to the profile. A saved loadout naming a removed
+booster gets the default.
+
+### Limits and co-op
+
+- All mods share 10 boosters: the game sends a player's booster to the others in 5 bits.
+- Every player needs the same mods (the modlist code checks), since a booster travels as its value. A host without
+  them refuses the pick.
+- `find(HF_KIND_BOOSTER, name)` finds a mod's booster by its identity, and `content` lists it (`HF_KIND_BOOSTER`).
+- The booster's row is `BoosterSettings` (`get_live`, `set_live`), by its value.
 
 ## Behaviours
 

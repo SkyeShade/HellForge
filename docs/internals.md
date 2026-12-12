@@ -26,7 +26,8 @@ hold the rest:
 - [The load chain](#the-load-chain)
 - [Registries](#registries): [weapons](#weapons), [the game state's arrays](#the-game-states-arrays-and-the-customize-list),
   [projectiles and damage](#projectiles-and-damage), [explosions, beams and arcs](#explosions-beams-and-arcs),
-  [stratagems](#stratagems), [entities and behaviours](#entities-and-behaviours), [abilities](#abilities)
+  [stratagems](#stratagems), [boosters](#boosters), [entities and behaviours](#entities-and-behaviours),
+  [abilities](#abilities)
 - [Difficulty 11](#difficulty-11) (its own page)
 - [Named fields](#named-fields)
 - [Data spec builds](#data-spec-builds)
@@ -154,7 +155,7 @@ covers the events mods can subscribe to.
 
 ## Registries
 
-When a mod adds a weapon, projectile, damage type, stratagem, entity, behaviour or ability, HellForge changes the game's
+When a mod adds a weapon, projectile, damage type, stratagem, booster, entity, behaviour or ability, HellForge changes the game's
 data. This section explains what it does, what it checks first, and how each one behaves in co-op. The mod's side of all
 this is in [modding/content.md](modding/content.md).
 
@@ -354,6 +355,20 @@ and damage type mods added, with what it copies.
 
 For selection headings, [stratagem-categories.md](stratagem-categories.md) has the implementation notes and acceptance
 checks. Controller selection and saved loadouts still need in-game validation.
+
+### Boosters
+
+The booster table (`game.dll + 0x32FDA90`) holds a 56-byte row per Booster value: 0 None, 1 to 20 the vanilla ones.
+HellForge moves it to a 32-row copy before the item catalogue arrives (layout: `native/mod-loader/boosters.c`).
+It rewrites 117 instructions, 8 from the image base, and raises 82 bounds of 21 to 32. All are checked against the
+reviewed build first.
+
+- 21 stays the game's "no booster" and the host's refusal, so mods' boosters are 22 to 31. A pick travels in 5 bits.
+- A row is its base's with its own id (its catalogue item), text and icon sprite. Without `HF_BOOSTER_BASE_EFFECT`
+  its granted stratagem and package are cleared.
+- With the flag, a hook on `IsBoosterActive` (`game.dll + 0x856D40`) answers for the base while the copy is active.
+  The game's effects ask it with literal values and read the base's tuning row.
+- The icon setters take atlas sprites only (`game.dll + 0x144F800`): a texture of a mod's needs them redirected.
 
 ### Entities and behaviours
 

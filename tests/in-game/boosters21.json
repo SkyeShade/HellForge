@@ -1,0 +1,19 @@
+{
+  "about": "SDK 21's boosters in the real game: two boosters of a mod's own, the booster table moved with every instruction and bound, the backend serving each as a copy of its base's item, find and content, and booster_active in a mission (tests/in-game/README.md). Picking one in the loadout and its effect are by hand.",
+  "mods": [
+    "booster-probe"
+  ],
+  "only": true,
+  "mission": true,
+  "checks": [
+    {"name": "the probe loads with SDK 21", "log": "mod-hellforge.booster-probe.log", "contains": "PROBE sdk ok"},
+    {"name": "both boosters are added as 22 and 23", "log": "mod-hellforge.booster-probe.log", "contains": "PROBE added ok"},
+    {"name": "no base, a flag that is not one and a taken name are refused", "log": "mod-hellforge.booster-probe.log", "contains": "PROBE refusals ok"},
+    {"name": "the booster table moves with every instruction and bound", "log": "modloader.log", "regex": "boosters: the table moved to 0x[0-9a-f]+ \\(117 instructions, 82 bounds raised\\) with 2 new booster\\(s\\)"},
+    {"name": "find names a mod's booster", "log": "mod-hellforge.booster-probe.log", "contains": "PROBE find ok"},
+    {"name": "content lists both", "log": "mod-hellforge.booster-probe.log", "contains": "PROBE content ok"},
+    {"name": "booster_active answers in the mission", "log": "mod-hellforge.booster-probe.log", "regex": "PROBE mission booster_active: medic [01], drill [01], vitality [01], hellpod space [01]"},
+    {"name": "no booster is refused", "log": "modloader.log", "absent": "boosters: no booster added"},
+    {"name": "nothing failed", "log": "mod-hellforge.booster-probe.log", "absent": "FAIL"}
+  ]
+}
