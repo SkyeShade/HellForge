@@ -46,6 +46,7 @@ The modding guide, in reading order:
    [The asset kit](modding/assets.md): sharing patch files made from the game's resources without Arrowhead's bytes.
 6. [Content](modding/content.md): changing and adding weapons, projectiles, stratagems, entities, behaviours, abilities
    and difficulties.
+   [Selection headings](modding/selection-headings.md): mods' and vanilla stratagems under headings of a mod's own.
    [Projectiles and damage](modding/projectiles.md): projectiles, damage types, explosions, beams, arcs and sprays of a
    mod's own.
    [New enemies](modding/enemies.md): enemies with roster rows and squads of their own, and replacement rules.
@@ -68,8 +69,12 @@ Reference and related pages:
   switched on or off during a session, and how a mod takes part.
 - [Screens in the game's own UI](modding/ui.md): for code mod authors; SDK 19 menus and overlays in XAML with the
   game's styles, set from code, with click handlers.
+- [Item lists](modding/lists.md): for code mod authors; SDK 24 rules, name filters and bands for the Armory's
+  grids and the stratagem picker, without hooking their builders.
 - [Screens over the game](modding/overlay.md): for code mod authors; the SDK 17 screens, what each drawing call does,
   the input, the backdrop and the overlay host.
+- [Effects, entities and the armory](modding/world.md): for code mod authors; SDK 22 particle effects on entities,
+  shared across the lobby, enemies and allies near a point and the weapon on the armory's customize screen.
 - [Building a lobby browser](lobby-browser.md): for front-end developers drawing their own lobby browser on the ship's
   terminal; the SDK 16 calls, the terminal's visit, what each lobby says and the rules a browser keeps.
 
@@ -86,6 +91,10 @@ Reference and related pages:
   pipe, event sources and native edits.
 - [Moved arrays and longer lists](internals-arrays.md): how the game state's progression arrays move, and how a
   weapon's customize screen holds more than 64 cards.
+- [How the world calls work](internals-world.md): what the SDK 22 effect, enemy and armory calls read and call in
+  the engine, and how a shared effect reaches the other machines.
+- [How attachment values and item picks work](internals-customization.md): how an attachment's own values join its
+  copied deltas, and how `set_item_pick` goes through the game's own customization call.
 - [Performance fixes in the engine](performance.md): what the mod loader changes so the game and HellForge do less
   work, and how to turn a fix off.
 - [Performance fixes in level generation](performance-loading.md): the fixes that make the game's level generation

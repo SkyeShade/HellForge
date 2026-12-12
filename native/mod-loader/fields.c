@@ -1096,7 +1096,7 @@ static HfContent WeaponContent(const Weapon* w, uint32_t size)
 }
 
 /* SDK 7: the index-th piece of mod content: stratagems, then entities, projectiles, damage, (HellForge 2026-10-31)
- * registered arsenal weapons, (SDK 17) explosions, beams and arcs and (SDK 21) boosters, each new kind last so the others keep their indexes,
+ * registered arsenal weapons, (SDK 17) explosions, beams and arcs, (SDK 21) boosters and weapon patterns, each new kind last so the others keep their indexes,
  * in the order added (what a mod taken out added is left out). A stratagem without editor entities of its own lists each payload entity a mod
  * added, for the entity it copies. */
 static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
@@ -1138,8 +1138,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
             c = WeaponContent(&g_weapons[i], size);
             return GIVE();
         }
-    if (AddedRowContent(&index, size, &c)) return GIVE();
-    if (BoosterContent(&index, size, &c)) return GIVE();
+    if (AddedRowContent(&index, size, &c) || BoosterContent(&index, size, &c) || PatternContent(&index, size, &c)) return GIVE();
     return 0;
     #undef GIVE
 }
@@ -1223,3 +1222,5 @@ static void* ApiRecord(HfMod* mod, HfRef entity, const char* component, uint32_t
     }
     return record;
 }
+
+#include "attachment_sets.c" /* an attachment's own values, checked as named fields */
