@@ -9301,6 +9301,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `constitution` | +0x18 | i32 | respawn? | Constitution (unverified) |
 | `constitution_rate` | +0x1C | f32 | respawn? | Constitution rate (unverified) |
 | `zone_bleedout_change_rate` | +0x24 | f32 | respawn? | Zone bleedout change rate (unverified) |
+| `damage_multiplier_7` | +0x104 | u32 | respawn? | Damage multiplier (unverified) |
+| `damage_multiplier_dps_7` | +0x108 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `durable_resistance_7` | +0x10C | f32 | respawn? | Durable resistance (unverified) |
 | `armor_118` | +0x118 | u32 | respawn? | Main armor (armor_class) (unverified) |
 | `explosive_damage_percentage` | +0x184 | f32 | respawn? | Explosion damage share (unverified) |
@@ -9376,6 +9378,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_5_affected_by_explosions` | +0xE13 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_5_explosive_damage_percentage` | +0xE14 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_5_main_health_capped` | +0xE24 | u8 | respawn? | Main health capped (unverified) |
+| `zone_6_damage_multiplier` | +0xFBC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_6_damage_multiplier_dps` | +0xFC0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_6_durable_resistance` | +0xFC4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_6_armor` | +0xFD0 | u32 | respawn? | Armor (unverified) |
 | `zone_6_health` | +0xFE0 | i32 | respawn? | Health (unverified) |
@@ -9386,6 +9390,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_6_affected_by_explosions` | +0x103B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_6_explosive_damage_percentage` | +0x103C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_6_main_health_capped` | +0x104C | u8 | respawn? | Main health capped (unverified) |
+| `zone_7_damage_multiplier` | +0x11E4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_7_damage_multiplier_dps` | +0x11E8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_7_durable_resistance` | +0x11EC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_7_armor` | +0x11F8 | u32 | respawn? | Armor (unverified) |
 | `zone_7_health` | +0x1208 | i32 | respawn? | Health (unverified) |
@@ -9396,6 +9402,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_7_affected_by_explosions` | +0x1263 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_7_explosive_damage_percentage` | +0x1264 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_7_main_health_capped` | +0x1274 | u8 | respawn? | Main health capped (unverified) |
+| `zone_8_damage_multiplier` | +0x140C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_8_damage_multiplier_dps` | +0x1410 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_8_durable_resistance` | +0x1414 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_8_armor` | +0x1420 | u32 | respawn? | Armor (unverified) |
 | `zone_8_health` | +0x1430 | i32 | respawn? | Health (unverified) |
@@ -9406,6 +9414,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_8_affected_by_explosions` | +0x148B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_8_explosive_damage_percentage` | +0x148C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_8_main_health_capped` | +0x149C | u8 | respawn? | Main health capped (unverified) |
+| `zone_9_damage_multiplier` | +0x1634 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_9_damage_multiplier_dps` | +0x1638 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_9_durable_resistance` | +0x163C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_9_armor` | +0x1648 | u32 | respawn? | Armor (unverified) |
 | `zone_9_health` | +0x1658 | i32 | respawn? | Health (unverified) |
@@ -9416,6 +9426,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_9_affected_by_explosions` | +0x16B3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_9_explosive_damage_percentage` | +0x16B4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_9_main_health_capped` | +0x16C4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_10_damage_multiplier` | +0x185C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_10_damage_multiplier_dps` | +0x1860 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_10_durable_resistance` | +0x1864 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_10_armor` | +0x1870 | u32 | respawn? | Armor (unverified) |
 | `zone_10_health` | +0x1880 | i32 | respawn? | Health (unverified) |
@@ -9426,6 +9438,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_10_affected_by_explosions` | +0x18DB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_10_explosive_damage_percentage` | +0x18DC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_10_main_health_capped` | +0x18EC | u8 | respawn? | Main health capped (unverified) |
+| `zone_11_damage_multiplier` | +0x1A84 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_11_damage_multiplier_dps` | +0x1A88 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_11_durable_resistance` | +0x1A8C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_11_armor` | +0x1A98 | u32 | respawn? | Armor (unverified) |
 | `zone_11_health` | +0x1AA8 | i32 | respawn? | Health (unverified) |
@@ -9436,6 +9450,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_11_affected_by_explosions` | +0x1B03 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_11_explosive_damage_percentage` | +0x1B04 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_11_main_health_capped` | +0x1B14 | u8 | respawn? | Main health capped (unverified) |
+| `zone_12_damage_multiplier` | +0x1CAC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_12_damage_multiplier_dps` | +0x1CB0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_12_durable_resistance` | +0x1CB4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_12_armor` | +0x1CC0 | u32 | respawn? | Armor (unverified) |
 | `zone_12_health` | +0x1CD0 | i32 | respawn? | Health (unverified) |
@@ -9446,6 +9462,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_12_affected_by_explosions` | +0x1D2B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_12_explosive_damage_percentage` | +0x1D2C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_12_main_health_capped` | +0x1D3C | u8 | respawn? | Main health capped (unverified) |
+| `zone_13_damage_multiplier` | +0x1ED4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_13_damage_multiplier_dps` | +0x1ED8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_13_durable_resistance` | +0x1EDC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_13_armor` | +0x1EE8 | u32 | respawn? | Armor (unverified) |
 | `zone_13_health` | +0x1EF8 | i32 | respawn? | Health (unverified) |
@@ -9456,6 +9474,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_13_affected_by_explosions` | +0x1F53 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_13_explosive_damage_percentage` | +0x1F54 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_13_main_health_capped` | +0x1F64 | u8 | respawn? | Main health capped (unverified) |
+| `zone_14_damage_multiplier` | +0x20FC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_14_damage_multiplier_dps` | +0x2100 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_14_durable_resistance` | +0x2104 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_14_armor` | +0x2110 | u32 | respawn? | Armor (unverified) |
 | `zone_14_health` | +0x2120 | i32 | respawn? | Health (unverified) |
@@ -9466,6 +9486,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_14_affected_by_explosions` | +0x217B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_14_explosive_damage_percentage` | +0x217C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_14_main_health_capped` | +0x218C | u8 | respawn? | Main health capped (unverified) |
+| `zone_15_damage_multiplier` | +0x2324 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_15_damage_multiplier_dps` | +0x2328 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_15_durable_resistance` | +0x232C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_15_armor` | +0x2338 | u32 | respawn? | Armor (unverified) |
 | `zone_15_health` | +0x2348 | i32 | respawn? | Health (unverified) |
@@ -9476,6 +9498,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_15_affected_by_explosions` | +0x23A3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_15_explosive_damage_percentage` | +0x23A4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_15_main_health_capped` | +0x23B4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_16_damage_multiplier` | +0x254C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_16_damage_multiplier_dps` | +0x2550 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_16_durable_resistance` | +0x2554 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_16_armor` | +0x2560 | u32 | respawn? | Armor (unverified) |
 | `zone_16_health` | +0x2570 | i32 | respawn? | Health (unverified) |
@@ -9486,6 +9510,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_16_affected_by_explosions` | +0x25CB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_16_explosive_damage_percentage` | +0x25CC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_16_main_health_capped` | +0x25DC | u8 | respawn? | Main health capped (unverified) |
+| `zone_17_damage_multiplier` | +0x2774 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_17_damage_multiplier_dps` | +0x2778 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_17_durable_resistance` | +0x277C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_17_armor` | +0x2788 | u32 | respawn? | Armor (unverified) |
 | `zone_17_health` | +0x2798 | i32 | respawn? | Health (unverified) |
@@ -9496,6 +9522,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_17_affected_by_explosions` | +0x27F3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_17_explosive_damage_percentage` | +0x27F4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_17_main_health_capped` | +0x2804 | u8 | respawn? | Main health capped (unverified) |
+| `zone_18_damage_multiplier` | +0x299C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_18_damage_multiplier_dps` | +0x29A0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_18_durable_resistance` | +0x29A4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_18_armor` | +0x29B0 | u32 | respawn? | Armor (unverified) |
 | `zone_18_health` | +0x29C0 | i32 | respawn? | Health (unverified) |
@@ -9506,6 +9534,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_18_affected_by_explosions` | +0x2A1B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_18_explosive_damage_percentage` | +0x2A1C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_18_main_health_capped` | +0x2A2C | u8 | respawn? | Main health capped (unverified) |
+| `zone_19_damage_multiplier` | +0x2BC4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_19_damage_multiplier_dps` | +0x2BC8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_19_durable_resistance` | +0x2BCC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_19_armor` | +0x2BD8 | u32 | respawn? | Armor (unverified) |
 | `zone_19_health` | +0x2BE8 | i32 | respawn? | Health (unverified) |
@@ -9516,6 +9546,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_19_affected_by_explosions` | +0x2C43 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_19_explosive_damage_percentage` | +0x2C44 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_19_main_health_capped` | +0x2C54 | u8 | respawn? | Main health capped (unverified) |
+| `zone_20_damage_multiplier` | +0x2DEC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_20_damage_multiplier_dps` | +0x2DF0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_20_durable_resistance` | +0x2DF4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_20_armor` | +0x2E00 | u32 | respawn? | Armor (unverified) |
 | `zone_20_health` | +0x2E10 | i32 | respawn? | Health (unverified) |
@@ -9526,6 +9558,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_20_affected_by_explosions` | +0x2E6B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_20_explosive_damage_percentage` | +0x2E6C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_20_main_health_capped` | +0x2E7C | u8 | respawn? | Main health capped (unverified) |
+| `zone_21_damage_multiplier` | +0x3014 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_21_damage_multiplier_dps` | +0x3018 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_21_durable_resistance` | +0x301C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_21_armor` | +0x3028 | u32 | respawn? | Armor (unverified) |
 | `zone_21_health` | +0x3038 | i32 | respawn? | Health (unverified) |
@@ -9536,6 +9570,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_21_affected_by_explosions` | +0x3093 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_21_explosive_damage_percentage` | +0x3094 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_21_main_health_capped` | +0x30A4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_22_damage_multiplier` | +0x323C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_22_damage_multiplier_dps` | +0x3240 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_22_durable_resistance` | +0x3244 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_22_armor` | +0x3250 | u32 | respawn? | Armor (unverified) |
 | `zone_22_health` | +0x3260 | i32 | respawn? | Health (unverified) |
@@ -9546,6 +9582,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_22_affected_by_explosions` | +0x32BB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_22_explosive_damage_percentage` | +0x32BC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_22_main_health_capped` | +0x32CC | u8 | respawn? | Main health capped (unverified) |
+| `zone_23_damage_multiplier` | +0x3464 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_23_damage_multiplier_dps` | +0x3468 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_23_durable_resistance` | +0x346C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_23_armor` | +0x3478 | u32 | respawn? | Armor (unverified) |
 | `zone_23_health` | +0x3488 | i32 | respawn? | Health (unverified) |
@@ -9556,6 +9594,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_23_affected_by_explosions` | +0x34E3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_23_explosive_damage_percentage` | +0x34E4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_23_main_health_capped` | +0x34F4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_24_damage_multiplier` | +0x368C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_24_damage_multiplier_dps` | +0x3690 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_24_durable_resistance` | +0x3694 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_24_armor` | +0x36A0 | u32 | respawn? | Armor (unverified) |
 | `zone_24_health` | +0x36B0 | i32 | respawn? | Health (unverified) |
@@ -9566,6 +9606,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_24_affected_by_explosions` | +0x370B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_24_explosive_damage_percentage` | +0x370C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_24_main_health_capped` | +0x371C | u8 | respawn? | Main health capped (unverified) |
+| `zone_25_damage_multiplier` | +0x38B4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_25_damage_multiplier_dps` | +0x38B8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_25_durable_resistance` | +0x38BC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_25_armor` | +0x38C8 | u32 | respawn? | Armor (unverified) |
 | `zone_25_health` | +0x38D8 | i32 | respawn? | Health (unverified) |
@@ -9576,6 +9618,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_25_affected_by_explosions` | +0x3933 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_25_explosive_damage_percentage` | +0x3934 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_25_main_health_capped` | +0x3944 | u8 | respawn? | Main health capped (unverified) |
+| `zone_26_damage_multiplier` | +0x3ADC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_26_damage_multiplier_dps` | +0x3AE0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_26_durable_resistance` | +0x3AE4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_26_armor` | +0x3AF0 | u32 | respawn? | Armor (unverified) |
 | `zone_26_health` | +0x3B00 | i32 | respawn? | Health (unverified) |
@@ -9586,6 +9630,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_26_affected_by_explosions` | +0x3B5B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_26_explosive_damage_percentage` | +0x3B5C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_26_main_health_capped` | +0x3B6C | u8 | respawn? | Main health capped (unverified) |
+| `zone_27_damage_multiplier` | +0x3D04 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_27_damage_multiplier_dps` | +0x3D08 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_27_durable_resistance` | +0x3D0C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_27_armor` | +0x3D18 | u32 | respawn? | Armor (unverified) |
 | `zone_27_health` | +0x3D28 | i32 | respawn? | Health (unverified) |
@@ -9596,6 +9642,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_27_affected_by_explosions` | +0x3D83 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_27_explosive_damage_percentage` | +0x3D84 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_27_main_health_capped` | +0x3D94 | u8 | respawn? | Main health capped (unverified) |
+| `zone_28_damage_multiplier` | +0x3F2C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_28_damage_multiplier_dps` | +0x3F30 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_28_durable_resistance` | +0x3F34 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_28_armor` | +0x3F40 | u32 | respawn? | Armor (unverified) |
 | `zone_28_health` | +0x3F50 | i32 | respawn? | Health (unverified) |
@@ -9606,6 +9654,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_28_affected_by_explosions` | +0x3FAB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_28_explosive_damage_percentage` | +0x3FAC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_28_main_health_capped` | +0x3FBC | u8 | respawn? | Main health capped (unverified) |
+| `zone_29_damage_multiplier` | +0x4154 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_29_damage_multiplier_dps` | +0x4158 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_29_durable_resistance` | +0x415C | f32 | respawn? | Durable resistance (unverified) |
 | `zone_29_armor` | +0x4168 | u32 | respawn? | Armor (unverified) |
 | `zone_29_health` | +0x4178 | i32 | respawn? | Health (unverified) |
@@ -9616,6 +9666,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_29_affected_by_explosions` | +0x41D3 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_29_explosive_damage_percentage` | +0x41D4 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_29_main_health_capped` | +0x41E4 | u8 | respawn? | Main health capped (unverified) |
+| `zone_30_damage_multiplier` | +0x437C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_30_damage_multiplier_dps` | +0x4380 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_30_durable_resistance` | +0x4384 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_30_armor` | +0x4390 | u32 | respawn? | Armor (unverified) |
 | `zone_30_health` | +0x43A0 | i32 | respawn? | Health (unverified) |
@@ -9626,6 +9678,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_30_affected_by_explosions` | +0x43FB | u8 | respawn? | Own explosion share (unverified) |
 | `zone_30_explosive_damage_percentage` | +0x43FC | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_30_main_health_capped` | +0x440C | u8 | respawn? | Main health capped (unverified) |
+| `zone_31_damage_multiplier` | +0x45A4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_31_damage_multiplier_dps` | +0x45A8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_31_durable_resistance` | +0x45AC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_31_armor` | +0x45B8 | u32 | respawn? | Armor (unverified) |
 | `zone_31_health` | +0x45C8 | i32 | respawn? | Health (unverified) |
@@ -9636,6 +9690,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_31_affected_by_explosions` | +0x4623 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_31_explosive_damage_percentage` | +0x4624 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_31_main_health_capped` | +0x4634 | u8 | respawn? | Main health capped (unverified) |
+| `zone_32_damage_multiplier` | +0x47CC | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_32_damage_multiplier_dps` | +0x47D0 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_32_durable_resistance` | +0x47D4 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_32_armor` | +0x47E0 | u32 | respawn? | Armor (unverified) |
 | `zone_32_health` | +0x47F0 | i32 | respawn? | Health (unverified) |
@@ -9646,6 +9702,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_32_affected_by_explosions` | +0x484B | u8 | respawn? | Own explosion share (unverified) |
 | `zone_32_explosive_damage_percentage` | +0x484C | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_32_main_health_capped` | +0x485C | u8 | respawn? | Main health capped (unverified) |
+| `zone_33_damage_multiplier` | +0x49F4 | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_33_damage_multiplier_dps` | +0x49F8 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_33_durable_resistance` | +0x49FC | f32 | respawn? | Durable resistance (unverified) |
 | `zone_33_armor` | +0x4A08 | u32 | respawn? | Armor (unverified) |
 | `zone_33_health` | +0x4A18 | i32 | respawn? | Health (unverified) |
@@ -9656,6 +9714,8 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `zone_33_affected_by_explosions` | +0x4A73 | u8 | respawn? | Own explosion share (unverified) |
 | `zone_33_explosive_damage_percentage` | +0x4A74 | f32 | respawn? | Explosion damage taken (unverified) |
 | `zone_33_main_health_capped` | +0x4A84 | u8 | respawn? | Main health capped (unverified) |
+| `zone_34_damage_multiplier` | +0x4C1C | u32 | respawn? | Damage multiplier (unverified) |
+| `zone_34_damage_multiplier_dps` | +0x4C20 | u32 | respawn? | Damage over time multiplier (unverified) |
 | `zone_34_durable_resistance` | +0x4C24 | f32 | respawn? | Durable resistance (unverified) |
 | `zone_34_armor` | +0x4C30 | u32 | respawn? | Armor (unverified) |
 | `zone_34_health` | +0x4C40 | i32 | respawn? | Health (unverified) |
@@ -10006,6 +10066,7 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `spool_up_time` | +0x00 | f32 | respawn? | seconds from the trigger pull to the spray starting (0.7 on the flamethrowers; 0 on the Sterilizer); let go sooner and it stops without firing (unverified) |
 | `link_radius` | +0x10 | f32 | respawn? | Radius of the capsule joining consecutive spray projectiles (metres; 0: none, as on every player flamer) (unverified) |
 | `projectile` | +0xC4 | u32 | respawn? | the projectile type an enemy spray throws (0 on every player flamer: the spray is its particle effect) (a projectile reference) |
 | `damage` | +0xC8 | u32 | respawn? | the damage id its spray deals (DamageInfo; 0 on enemy sprays, whose projectile deals it) (a damage reference) |
@@ -10247,7 +10308,9 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `start_amount_stims` | +0x30 | u32 | respawn? | the stims a Helldiver drops in with, capped at max_amount_stims (Hellpod Space Optimization gives the max) (unverified) |
 | `stims_from_supply` | +0x34 | u32 | respawn? | Stims from supply (unverified) |
+| `max_amount_stims` | +0x38 | u32 | respawn? | the most stims a Helldiver carries: caps the starting stims and every refill (unverified) |
 
 ### HfMeleeWeapon
 
@@ -10685,6 +10748,7 @@ and statuses without code.
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
 | `type` | +0x00 | u32 | now? | its projectile type (must stay) |
+| `caliber` | +0x18 | f32 | now? | its caliber (mm): SpawnProjectile builds the round's air-drag area from it with drag, (caliber/2000 m)^2 x pi/2 x 1.2 x drag (unverified) |
 | `pellet_count` | +0x1C | u32 | now? | projectiles per shot (unverified) |
 | `velocity` | +0x20 | f32 | now? | speed (m/s) (unverified) |
 | `mass` | +0x24 | f32 | now? | mass (g) (unverified) |
@@ -10764,7 +10828,9 @@ and statuses without code.
 | `inner_radius` | +0x10 | f32 | now? | Explosion inner radius (meters) (unverified) |
 | `outer_radius` | +0x14 | f32 | now? | Explosion outer radius (meters) (unverified) |
 | `shockwave_radius` | +0x18 | f32 | now? | Explosion shockwave radius (meters) (unverified) |
+| `cone_angle` | +0x1C | f32 | now? | degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified) |
 | `shrapnel_count` | +0x50 | u32 | now? | Shrapnel / bomblet count (projectiles) (unverified) |
+| `fire_template` | +0x60 | u32 | now? | the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) |
 
 ### HfArcSettings
 

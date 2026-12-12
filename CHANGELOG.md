@@ -30,6 +30,22 @@ On `dev`, since 0.5.0-beta.
 - **Mods' warbonds can sell Forge Credits.** An item `{ "forgeCredits": 100, "cost": 25 }` in
   `hellforge-warbonds.json` gives 50, 100 or 300 Forge Credits, bought once, as the game's own warbonds give Super
   Credits. The Warbond Example's Forge Armory sells 100 ([warbonds](docs/modding/warbonds.md#items)).
+- **More fields players asked for in the in-game editor (#638).**
+  - Every round and projectile page has its Caliber, which with the drag sets how fast the air slows it.
+  - Every explosion has Fire left behind: the G/40-K Melta Mine's flame pillar is its Small fire, and None puts it out.
+  - The impact grenades, the G/40-K Melta Mine, the TM-1 Lure Mine, the TED-63 Dynamite and the MS-11 Solo Silo's
+    missile have their Explosion delay, and the G/SH-39 Shield its Device duration.
+  - Every vehicle, the TD-220 Bastion and TD-110 Maelstrom too, has a Damage multiplier and a Damage over time
+    multiplier for its whole body and each damage zone: Critical, Normal, Reduced, Symbolic or None.
+  - The R-2 Amendment, R-2124 Constitution and SG-97 Sweeper have a Bayonet (when fitted) melee section: its hit
+    volume, which sets its reach, and its damage.
+- **Three more editor fields from the feature requests (#640).**
+  - The Helldiver page has Starting stims and Maximum stims, beside Stims from supply.
+  - Every flamethrower has a Spool-up time, how long the trigger is held before the flames come out. That includes
+    the TX-41 Sterilizer, the Flame Sentry, the Stoker's underbarrel, the guard dogs, the Lumberer, the FRV and the
+    G-142 Pyrotech.
+  - The Orbital Airburst Strike and Eagle Cluster Bomb have their Shrapnel count and Shrapnel cone. Every explosion
+    that shows a shrapnel count has its Shrapnel cone too.
 - **Search, filters, bulk actions and presets on the Mods page.** Search by name or id, and show only mods that are on,
   off or of one kind. Tick several mods, or Ctrl- and Shift-click rows, to enable, disable or remove them at once.
   Presets save which mods are on and their order under a name. Switching to one shows what changes first, and never
@@ -120,6 +136,11 @@ On `dev`, since 0.5.0-beta.
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
+- **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
+  at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
+  zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
+- **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
+  again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
 
 ### For mod makers
 
@@ -154,12 +175,20 @@ On `dev`, since 0.5.0-beta.
 - **First-person animations.** First person is a unit of its own with its own state machine, and
   `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
   sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **A premium entry can name alternatives.** `any:<entry>,<entry>` in a manifest's `premium` list is owned when any
+  listed entry is, such as `any:item:<token>,item:<token>` for a warbond's two tokens. Each listed entry counts toward
+  the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
+  doesn't name is never owned: it is owned once the synced inventory holds it
+  ([premium content](docs/modding/concepts.md#premium-content)) (#635).
 
 ### For launcher developers
 
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
+- **A mod's `premium` requirement in `mods` can be an `any:` list.** `requirement` may read
+  `any:item:<mixId>,item:<mixId>`, owned when one of them is; its `name` reads like "item 1 or item 2"
+  ([external launchers](docs/external-launchers.md)) (#635).
 - **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
   `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
   a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).

@@ -14,7 +14,7 @@ namespace HellForge.Launcher;
 public partial class MainWindow
 {
     readonly HashSet<string> modsSelected = new(StringComparer.Ordinal);
-    readonly Dictionary<string, (ModManifest Mod, Border Row, CheckBox Tick)> modRows = new(StringComparer.Ordinal); // the rows drawn so far
+    readonly Dictionary<string, (ModManifest Mod, Border Row, CheckBox Tick)> modTicks = new(StringComparer.Ordinal); // the rows drawn so far, with their ticks
     string? modsLastTicked; // where a Shift-click's range starts
     List<ModManifest>? bulkRemoveAsked; // the mods whose Remove... waits for its confirmation
     bool modsTicking; // the ticks being set from modsSelected, not clicked
@@ -71,7 +71,7 @@ public partial class MainWindow
     // Called by DrawMods before it draws the rows: the selection keeps only mods still installed.
     void ShowModTools()
     {
-        modRows.Clear();
+        modTicks.Clear();
         if (modsData is { Error: null } data) modsSelected.IntersectWith(data.Mods.Select(m => m.Id));
         if (bulkRemoveAsked != null && modsData != null)
             bulkRemoveAsked = [.. bulkRemoveAsked.Where(m => modsData.Mods.Any(d => d.Id == m.Id))];
@@ -98,7 +98,7 @@ public partial class MainWindow
             e.Handled = true;
             ClickSelect(mod, range: true);
         }, RoutingStrategies.Tunnel);
-        modRows[mod.Id] = (mod, row, tick);
+        modTicks[mod.Id] = (mod, row, tick);
         row.IsVisible = ModShown(mod);
         var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(tick);
@@ -131,7 +131,7 @@ public partial class MainWindow
 
     void FilterMods()
     {
-        foreach (var (mod, row, _) in modRows.Values) row.IsVisible = ModShown(mod);
+        foreach (var (mod, row, _) in modTicks.Values) row.IsVisible = ModShown(mod);
         ShowSelection();
     }
 
@@ -139,7 +139,7 @@ public partial class MainWindow
     void ShowSelection()
     {
         modsTicking = true;
-        foreach (var (id, (_, _, tick)) in modRows) tick.IsChecked = modsSelected.Contains(id);
+        foreach (var (id, (_, _, tick)) in modTicks) tick.IsChecked = modsSelected.Contains(id);
         modsTicking = false;
         var all = modsData is { Error: null } data ? data.Mods.Count : 0;
         var shown = ShownMods();

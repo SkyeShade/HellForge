@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "helldiver": { "Helldiver": { "helldiver.supply.starting_stims": 4, "helldiver.supply.max_stims": 6 } },
+  "weapons": { "FLAM-40 Flamethrower": { "windup.spool_up_time": 0.2 } },
+  "stratagems": { "Orbital Airburst Strike": { "explosion.shell_expiry.cone_angle": 10 } }
+}
