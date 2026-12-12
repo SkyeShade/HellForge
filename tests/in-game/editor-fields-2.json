@@ -1,0 +1,15 @@
+{
+  "about": "The editor's fields from the #feature-requests forum: the Helldiver's starting and maximum stims (InventoryComponent +0x30, +0x38), the FLAM-40's spool-up (SprayWeapon +0) and the Orbital Airburst shell's shrapnel cone (ExplosionSettings 379 +0x1C). The logs prove the edits land; what they do needs a look in the mission (tests/in-game/README.md).",
+  "mods": [
+    "editor-fields-2-probe"
+  ],
+  "only": true,
+  "mission": true,
+  "checks": [
+    {"name": "the Helldiver's starting stims go from 2 to 4", "log": "mod-hellforge.editor-fields-2-probe.log", "contains": "applied (00000002 -> 00000004)"},
+    {"name": "the Helldiver's maximum stims go from 4 to 6", "log": "mod-hellforge.editor-fields-2-probe.log", "contains": "applied (00000004 -> 00000006)"},
+    {"name": "the FLAM-40's spool-up goes from 0.7 to 0.2 s", "log": "mod-hellforge.editor-fields-2-probe.log", "contains": "applied (3f333333 -> 3e4ccccd)"},
+    {"name": "the Orbital Airburst shell's shrapnel cone goes from 35 to 10 degrees", "log": "mod-hellforge.editor-fields-2-probe.log", "contains": "applied (420c0000 -> 41200000)"},
+    {"name": "no edit is refused", "log": "mod-hellforge.editor-fields-2-probe.log", "absent": "refused"}
+  ]
+}

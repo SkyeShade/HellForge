@@ -14,7 +14,8 @@
             { "mixId": 1964594095, "cost": 2000 },
             { "mixId": 3295898003, "cost": 2500 },
             { "mixId": 2441344260, "cost": 20, "currency": "rare-samples" },
-            { "mixId": 4158531749, "cost": 500 }
+            { "mixId": 4158531749, "cost": 500 },
+            { "forgeCredits": 100, "cost": 1000 }
           ]
         },
         {

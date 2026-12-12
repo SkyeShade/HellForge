@@ -107,6 +107,7 @@ The example mods:
 | `blue-sentry` | a new sentry stratagem with a recoloured model |
 | `stratagem-compendium` | eleven stratagems, one file per family: Pelicans with turrets and a behaviour, a sentry, barrages, expendables, a silo with a countdown ability |
 | `stratagem-categories` | stratagem selection headings and their order ([how headings work](../stratagem-categories.md)) |
+| `booster-example` | two boosters in the loadout: one whose effect is the mod's code, one with its base's effect |
 | `alpha-scavenger` | a new enemy tied to no vanilla one: an entity, its roster row, its squads and a replacement rule |
 | `vehicle-variants` | two new vehicles, an exosuit and an FRV, each a copy of a vanilla one with a Pelican drop stratagem |
 | `hell-forge` | difficulty 11 |

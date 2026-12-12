@@ -8,7 +8,7 @@ item at a price in a currency you choose.
 After reading it you will be able to:
 
 - add a warbond to your mod with a `hellforge-warbonds.json` file, no code needed;
-- put vanilla items and your mod's own weapons and stratagems on its pages;
+- put vanilla items, your mod's own weapons and stratagems, and Forge Credits on its pages;
 - price its items in medals, requisition, samples or Forge Credits, and lock later pages behind what was spent.
 
 You should know [how mods run](concepts.md) first. To sell your own weapons and stratagems, you also need them registered
@@ -52,7 +52,8 @@ Put `hellforge-warbonds.json` beside your mod's manifest:
           "items": [
             { "weapon": "yourname/your_mod/gold_liberator", "cost": 5000, "position": [0, 0], "size": [1, 2] },
             { "stratagem": "yourname/your_mod/gold_strike", "cost": 8000 },
-            { "mixId": 1861407750, "cost": 1500 }
+            { "mixId": 1861407750, "cost": 1500 },
+            { "forgeCredits": 100, "cost": 2500 }
           ]
         },
         {
@@ -90,6 +91,7 @@ Each item names exactly one thing it sells:
 | `mixId` | an item of the game's catalogue, by its id |
 | `weapon` | a weapon a code mod registers: by its `unit` for `add_weapon`, by its `name` for `register_entity` and `add_entity` |
 | `stratagem` | a stratagem a code mod adds (`add_stratagem`), by its `name` |
+| `forgeCredits` | Forge Credits, paid into the player's wallet: `50`, `100` or `300` |
 | `mod` | with `weapon` or `stratagem`: the id of the mod that registers it, when it is not your own |
 
 An item also has:
@@ -100,8 +102,13 @@ An item also has:
 | `currency` | what it costs, when not the warbond's `currency`: one of the same names |
 | `position` | its top-left cell `[x, y]` on the 5 by 3 grid, from `[0, 0]`; without one it takes the first free cells, row by row |
 | `size` | the cells it covers `[width, height]`; `[1, 1]` by default |
-| `repeatable` | `true` to sell it again after each purchase: for an item the game's catalogue marks as a consumable (a stratagem permit, for one) only, never a `weapon` or `stratagem`; `false` by default |
+| `repeatable` | `true` to sell it again after each purchase: for an item the game's catalogue marks as a consumable (a stratagem permit, for one) only, never a `weapon`, `stratagem` or `forgeCredits`; `false` by default |
 | `key` | needed only when two items of a warbond sell the same thing: a name for each, 1 to 64 characters. An item's id comes from its `key`, or without one from what it sells, so adding a `key` later or renaming what it sells starts it unbought |
+
+A `forgeCredits` item shows as the game's own Super Credits item of that amount, with its name and icon: the game has
+one for 50, 100 and 300 only. A player buys it once, and it counts towards the pages like any item. HellForge
+refuses a `forgeCredits` item that is `repeatable` or costs `forge-credits`, its own or its warbond's `currency`. It is
+never shown claimed: Forge Credits add up.
 
 A weapon or stratagem of yours sold on a warbond is not in a player's armory until they buy it, unless their profile has
 everything unlocked. A weapon or stratagem no warbond sells stays as it was: in every player's armory.
@@ -110,8 +117,9 @@ An item is left out for the session, with a line in the backend's log, when the 
 
 - a `mixId` the game's catalogue does not have;
 - a `repeatable` item that is not a consumable;
-- Super Credits, or premium content (a premium warbond's item or token, a Superstore item, Steam DLC gear), owned or not:
-  only its own warbond sells it;
+- Super Credits by their `mixId`: a `forgeCredits` item gives Forge Credits;
+- premium content (a premium warbond's item or token, a Superstore item, Steam DLC gear), owned or not: only its own
+  warbond sells it;
 - a `weapon` or `stratagem` that is not registered this session, because its mod is not loaded, its premium content is
   not owned or the game's catalogue is full.
 
@@ -134,7 +142,8 @@ a session or shown claimed (see [Items](#items)), a page needs no more than the 
 
 A price is paid from the player's balance, so it cannot be above what a player can hold. Today that is 250 medals,
 50,000 requisition, and 500 common, 250 rare and 100 super samples. HellForge leaves such an item out of the session and
-says why.
+says why. A wallet holds at most 2,147,483,647 Forge Credits, and a `forgeCredits` item that would take it past that is
+not sold.
 
 ## The showcase
 
@@ -204,6 +213,8 @@ The name shows beside the card. The PNG may use any colour type; its transparenc
   that would go past that waits too.
 - 15 pages a warbond, 10 items a page, and a 5 by 3 grid. HellForge refuses a warbond over these limits, and the
   launcher says why.
+- A `forgeCredits` item gives 50, 100 or 300. The game names a page's Super Credits item by its id, never by what a
+  purchase pays, and it has an item for these three amounts only. For more, sell several.
 - An item has one price, in one currency. The page's balance at the top shows the warbond's `currency`; an item in
   another currency shows its own icon and is checked against what the player holds of it.
 - Warbonds are read when a session starts. A mod added while the game runs brings its warbonds at the next start.
@@ -213,8 +224,9 @@ the weapons and stratagems themselves.
 
 ## Where to go next
 
-- `examples/mods/warbond-example` (in `app/sdk/examples/mods` once installed): two warbonds with no code, one in
-  requisition with its own card and an item in samples, one with a premium look bought for Forge Credits and its own Helldiver.
+- `examples/mods/warbond-example` (in `app/sdk/examples/mods` once installed): two warbonds with no code. One is in
+  requisition, with its own card, an item in samples and 100 Forge Credits. The other has a premium look, is bought for
+  Forge Credits and has its own Helldiver.
   Each also sells a stratagem permit, a consumable, so a player who has the Helldivers Mobilize items it sells (shown
   claimed) still has something to buy.
 

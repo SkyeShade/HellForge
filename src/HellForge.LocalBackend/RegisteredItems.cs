@@ -32,11 +32,13 @@ namespace HellForge.LocalBackend;
 public sealed partial class RegisteredItems(string path)
 {
     // Name: the name its mod registered it by (a weapon's "unit", a stratagem's "name"), which a mod's warbond names it by.
-    public sealed record Item(uint MixId, uint CopyOf, uint Stable = 0, bool IsDifficulty = false, uint Level = 0, string Mod = "", string Name = "")
+    public sealed record Item(uint MixId, uint CopyOf, uint Stable = 0, bool IsDifficulty = false, uint Level = 0, string Mod = "", string Name = "",
+        bool IsBooster = false)
     {
         public bool IsStratagem => Stable != 0;
         // Weapons: the items with children, mastery packages and progress of their own.
-        public bool IsWeapon => !IsStratagem && !IsDifficulty;
+        public bool IsWeapon => !IsStratagem && !IsDifficulty && !IsBooster;
+        public string Kind => IsDifficulty ? "difficulty" : IsStratagem ? "stratagem" : IsBooster ? "booster" : "weapon";
     }
 
     // An attachment a mod added (native/mod-loader/attachments.c): a copy of a vanilla customization item (CopyOf) offered
@@ -138,6 +140,7 @@ public sealed partial class RegisteredItems(string path)
         public readonly Dictionary<uint, (uint MixId, uint? Parent)> Skins = []; // a unit skin (progressionCategory 4) by its id
         public readonly HashSet<uint> SkinParents = [];
         public readonly HashSet<uint> Ids = [];                       // every item's mixId
+        public readonly HashSet<uint> Boosters = [];                  // every booster's item (BoosterCategory)
         public readonly Dictionary<uint, List<uint>> ChildIds = [];   // parent -> its children's mixIds
         public readonly Dictionary<uint, List<uint>> ItemChildren = [];  // a child's itemId -> the children with it
 
@@ -160,6 +163,7 @@ public sealed partial class RegisteredItems(string path)
                 if (Field(entry, "parentId") is { } skinParent) SkinParents.Add(skinParent);
             }
             if (Field(entry, "mixId") is { } id) Ids.Add(id);
+            if (Field(entry, "progressionCategory") == BoosterCategory && Field(entry, "mixId") is { } booster) Boosters.Add(booster);
             if (Field(entry, "parentId") is not { } parent) return;
             if (Field(entry, "itemId") is { } item) (Offering.TryGetValue(item, out var on) ? on : Offering[item] = []).Add(parent);
             Children[parent] = Children.GetValueOrDefault(parent) + 1;
@@ -426,19 +430,21 @@ public sealed partial class RegisteredItems(string path)
     // Purchases and earning refuse what it leaves out.
     public bool IsLeftOut(Item item) => Locked(item, Current()) || Withheld?.Invoke().Contains(item.MixId) == true;
 
-    // One entry of the file: a weapon, a stratagem or a difficulty, or null for one that is malformed or waits (copyOf 0).
+    // One entry of the file: a weapon, a stratagem, a booster or a difficulty, or null for one that is malformed or waits (copyOf 0).
     static Item? Read(JsonElement item)
     {
         if (!item.TryGetProperty("mixId", out var id) || !id.TryGetUInt32(out var mixId) || mixId == 0 ||
             !item.TryGetProperty("copyOf", out var copy) || !copy.TryGetUInt32(out var copyOf))
             return null;
-        if (item.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "stratagem")
-            return copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
-                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        if (item.TryGetProperty("kind", out kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "difficulty")
-            return copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
-                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        return new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit"));
+        return NameOf(item, "kind") switch
+        {
+            "stratagem" => copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
+                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "booster" => copyOf != 0 ? new Item(mixId, copyOf, IsBooster: true, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "difficulty" => copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
+                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            _ => new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit")),
+        };
     }
 
     // The client's ids (HellForge.Core WeaponIds).
@@ -460,12 +466,12 @@ public sealed partial class RegisteredItems(string path)
         public static readonly Capacity Game = new(CatalogueCap, InventoryCap, PackageCap);
     }
 
-    // The order the items are added in: difficulties and stratagems (one or two catalogue items each) before weapons (the
+    // The order the items are added in: difficulties, stratagems and boosters (one or two catalogue items each) before weapons (the
     // base's item and every one of its children: 57 for the AR-23 Liberator), each kind in the order mods registered it.
     // Weapons register as mods load and stratagems only once the game has loaded its own, so in registration order a large
     // weapon pack pushed out every stratagem and level 11; in this order, only its last weapons.
     public static IReadOnlyList<Item> Prioritized(IReadOnlyList<Item> items) =>
-        [.. items.OrderBy(i => i.IsDifficulty ? 0 : i.IsStratagem ? 1 : 2)];
+        [.. items.OrderBy(i => i.IsDifficulty ? 0 : i.IsStratagem || i.IsBooster ? 1 : 2)];
 
     // Where a line goes when a registered item does not fit (the backend's log); each item is reported once.
     public Action<string> Log { get; set; } = line => Console.Error.WriteLine("[registered items] " + line);
@@ -496,15 +502,14 @@ public sealed partial class RegisteredItems(string path)
         return admitted;
     }
 
-    // The catalogue items an item adds: a stratagem's two, a weapon and its base's children.
-    static int Cost(Vanilla game, Item item) => item.IsStratagem ? 2 : 1 + game.Children.GetValueOrDefault(item.CopyOf);
+    // The catalogue items an item adds: a stratagem's two, a booster's one, a weapon and its base's children.
+    static int Cost(Vanilla game, Item item) => item.IsStratagem ? 2 : item.IsBooster ? 1 : 1 + game.Children.GetValueOrDefault(item.CopyOf);
 
     void Report(Item item, string why)
     {
         lock (reported)
-            if (!reported.Add(item.MixId ^ (item.IsDifficulty ? 0xD1F0u : item.IsStratagem ? 0x57A7u : 0))) return;
-        var kind = item.IsDifficulty ? "difficulty" : item.IsStratagem ? "stratagem" : "weapon";
-        Log($"{(item.Mod.Length > 0 ? item.Mod + "'s " : "")}{kind} {item.MixId} is left out: {why}.");
+            if (!reported.Add(item.MixId ^ (item.IsDifficulty ? 0xD1F0u : item.IsStratagem ? 0x57A7u : item.IsBooster ? 0xB005u : 0))) return;
+        Log($"{(item.Mod.Length > 0 ? item.Mod + "'s " : "")}{item.Kind} {item.MixId} is left out: {why}.");
     }
 
     // The response body for a startup path, with the registered items added where they belong.
@@ -566,6 +571,7 @@ public sealed partial class RegisteredItems(string path)
         var index = new CatalogueIndex(catalogue);
         foreach (var item in items.Where(i => !known.Contains(i.MixId)))
             if (item.IsStratagem) AddStratagem(catalogue, item, known, index.Stratagems, index.Parents);
+            else if (item.IsBooster) AddBooster(catalogue, item, known, index.Parents);
             else
             {
                 AddWeapon(catalogue, item, known, index);
@@ -649,6 +655,22 @@ public sealed partial class RegisteredItems(string path)
         known.Add(item.MixId);
         known.Add(WeaponChild(item.Stable, item.MixId));
     }
+
+    // A booster a mod adds (boosters.c, {"kind":"booster","mixId","copyOf"}): its base's item (progressionCategory 5, no
+    // parent or children) under the new id, which is its row's id (BoosterSettings +0): the client keeps a booster item
+    // only when a row has its id. Held as the base is when the player may hold the base.
+    static void AddBooster(JsonArray catalogue, Item item, HashSet<uint?> known, Dictionary<uint, JsonObject> parents)
+    {
+        if (!parents.TryGetValue(item.CopyOf, out var baseItem) || Id(baseItem, "progressionCategory") != BoosterCategory) return;
+        var copy = baseItem.DeepClone().AsObject();
+        copy["itemId"] = item.MixId;
+        copy["mixId"] = item.MixId;
+        catalogue.Add((JsonNode?)copy);
+        known.Add(item.MixId);
+    }
+
+    // The catalogue's category of boosters (progressionCategory).
+    public const int BoosterCategory = 5;
 
     void AddPackages(JsonArray packages, IReadOnlyList<Item> items)
     {

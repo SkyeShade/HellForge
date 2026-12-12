@@ -165,7 +165,8 @@ static uintptr_t StatsDeltaFind(const uint64_t* arrays, const StatsDeltaLayout* 
 }
 
 /* An entity delta's field ("<component>:<member>"), read through the table's own pointers: the loader may have moved
- * arrays 1 to 4. */
+ * arrays 1 to 4. Always the game's table: while the attachments' grown copy is swapped in, it follows the game's
+ * (attachments.c AttDeltasMirror, #582). */
 static uintptr_t StatsDeltaRow(const StatEdit* e, uintptr_t base)
 {
     const StatsDeltaLayout* d = &kStatsDelta;
@@ -220,9 +221,13 @@ static const uint32_t kBoosterIds[BOOSTER_ROWS] = {0xA3BD6B87u, 0x4233BB28u, 0x2
     0xFEB5A878u, 0x71BCCD81u, 0x3445BCA8u, 0xD0E0FCF2u, 0xA17C1852u, 0xE92E637Eu, 0xB8F17AF8u, 0x140A3C29u, 0x85763547u, 0xE21B9534u,
     0x2F7DE576u, 0x449FE15Au, 0x5F895979u, 0xD35B7855u, 0x485AAA8Au};
 static int g_boostersDone;
+/* boosters.c: the table once moved for mods' boosters (32 rows), and how many of its rows are in use */
+static uint8_t* g_boosterMoved;
+static uint32_t g_boosterRowsUsed;
 
 static uintptr_t BoosterTable(void)
 {
+    if (g_boosterMoved != NULL) return (uintptr_t)g_boosterMoved;
     size_t size = 0;
     uintptr_t game = ApiModuleBase("game.dll", &size);
     if (game == 0 || size != BOOSTER_IMAGE) return 0;
@@ -234,10 +239,11 @@ static uintptr_t BoosterTable(void)
     return game + BOOSTER_TABLE;
 }
 
-/* A booster's row by its value (1 to 20), or 0. */
+/* A booster's row by its value (1 to 20, and mods' from 22 once the table moved), or 0. */
 static uintptr_t BoosterRow(uint64_t value)
 {
-    uintptr_t table = value >= 1 && value < BOOSTER_ROWS ? BoosterTable() : 0;
+    int known = value >= 1 && (value < BOOSTER_ROWS || (value > BOOSTER_ROWS && value < g_boosterRowsUsed));
+    uintptr_t table = known ? BoosterTable() : 0;
     return table ? table + (uintptr_t)value * BOOSTER_ROW : 0;
 }
 

@@ -10,7 +10,11 @@ public static class SandboxFolders
     public const long MaxBytes = 4L << 30;
     public const int MaxFiles = 100_000;
 
-    public sealed record Copied(int Files, long Bytes, int Skipped);
+    public sealed record Copied(int Files, long Bytes, int Skipped)
+    {
+        // This in-memory receipt is only set after the Windows pipeline payload copied successfully.
+        internal (string Source, string Target)? PipelineLibrary { get; init; }
+    }
 
     // What a sandboxed session takes of the installation's user data root: the profile's folder, the shader cache and
     // the game's ImGui settings. Logs, dumps and crash data stay in the session's folder.
@@ -30,6 +34,8 @@ public static class SandboxFolders
         }
         int files = 0, skipped = 0;
         long bytes = 0;
+        var pipeline = WindowsPipelineCopyBackPath(fromRoot, fromSession);
+        (string Source, string Target)? pipelineLibrary = null;
         foreach (var part in parts)
         {
             var from = Path.Combine(fromRoot, part);
@@ -42,7 +48,7 @@ public static class SandboxFolders
             if (File.Exists(from)) Take(from, Path.Combine(toRoot, part));
             else if (Directory.Exists(from)) Walk(from, Path.Combine(toRoot, part));
         }
-        return new(files, bytes, skipped);
+        return new(files, bytes, skipped) { PipelineLibrary = pipelineLibrary };
 
         void Walk(string from, string to)
         {
@@ -62,10 +68,16 @@ public static class SandboxFolders
             if (files >= MaxFiles || bytes + length > maxBytes) { skipped++; return; }
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(from, to, overwrite: true);
+            if (pipeline != null && string.Equals(from, pipeline, StringComparison.OrdinalIgnoreCase))
+                pipelineLibrary = (from, to);
             files++;
             bytes += length;
         }
     }
+
+    static string? WindowsPipelineCopyBackPath(string fromRoot, bool fromSession) =>
+        fromSession && OperatingSystem.IsWindows()
+            ? Path.Combine(fromRoot, ShaderCache.Folder, SandboxShaderCache.FileName) : null;
 
     // The overlay's upper/work live in <run>/sandbox, outside gameOut and never bound into the view. After the copy-back,
     // stats and evidence copy they are dead state: remove them, including overlayfs's mode-000 work/work, then the empty

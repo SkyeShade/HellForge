@@ -208,11 +208,17 @@ HellForge does most of this for you.
   | `warbond:<id>` | any of that warbond's tokens (Helldivers Mobilize, `warbond:1929468580`, is everyone's) |
   | `dlc:super-citizen-edition`, `dlc:tr-117-alpha-commander`, `dlc:tr-40-gold-eagle` | any item that Steam DLC grants |
   | `item:<mixId>` | that item |
+  | `any:<entry>,<entry>` | any one of the listed entries, such as `any:item:<token>,item:<token>` for a warbond's two tokens |
 
   A warbond's id is its key under `seasonPassDetails` in HellForge's progression data (`app/progression-data.json` in an
   installation, `data/progression-data.json` in the repository). A premium warbond sold on Steam, such as Steeled
-  Veterans, is a `warbond:` entry. A malformed entry or an unknown DLC refuses the mod, and a warbond or item no game
-  data names is never owned, so a typo never unlocks anything.
+  Veterans, is a `warbond:` entry. An `item:` entry also gates content newer than HellForge's game data: it is owned
+  once the player's synced inventory holds that item. A `warbond:` entry needs a warbond the game data names, so
+  `warbond:` with a typo is never owned.
+
+  An `any:` entry lists two or more different entries and can't hold another `any:`. The list holds at most 32
+  entries, and each entry an `any:` lists counts as one. A malformed entry, an unknown DLC or a nested `any:` refuses
+  the mod.
 
   ```json
   {
