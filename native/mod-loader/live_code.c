@@ -277,7 +277,9 @@ static int (*g_liveOnGameThread)(void (*fn)(void*), void* arg) = LiveOnGameThrea
 
 /* ---- what a mod made through the API, taken away ------------------------------------------------------------------- */
 
-/* On the game thread: its game-thread callbacks, listeners, queued actions and shot rules. */
+static void AtForget(const HfMod* mod); /* menu_tabs.c */
+
+/* On the game thread: its game-thread callbacks, listeners, queued actions, shot rules and Armory tabs. */
 static void ForgetOnGameThread(void* arg)
 {
     const HfMod* mod = (const HfMod*)arg;
@@ -307,6 +309,7 @@ static void ForgetOnGameThread(void* arg)
     g_actRuleCount = rules;
     ReleaseSRWLockExclusive(&g_actRulesLock);
     RpcForget(mod);
+    AtForget(mod);
 }
 
 static void CallbacksForget(const HfMod* mod)

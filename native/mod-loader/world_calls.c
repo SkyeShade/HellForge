@@ -489,3 +489,5 @@ static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
     if (state != HF_MENU_CUSTOMIZE || !EvpPtr(object + WC_MENU_SCREEN, &screen)) return 0;
     return EvpU32(screen + WC_SCREEN_WEAPON, 0);
 }
+
+#include "menu_tabs.c" /* SDK 23: after this file (its menu reads and pins) */

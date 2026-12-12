@@ -14,5 +14,6 @@ static void ApiInit(void)
         ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose,
         ApiAddBooster, ApiBoosterActive,
         ApiProviderRegister, ApiProviderGroup, ApiProviderField, ApiProviderSubmit, ApiProviderPoll, ApiProviderReport, ApiProviderEnumChoice,
-        ApiPlayEffect, ApiStopEffect, ApiFindEntities, ApiArmoryWeapon};
+        ApiPlayEffect, ApiStopEffect, ApiFindEntities, ApiArmoryWeapon,
+        ApiAddText, ApiSetText, ApiAddMenuTab, ApiPlaceStratagem, ApiSetStratagemIcon, ApiItemPick, ApiSetItemPick};
 }

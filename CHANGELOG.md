@@ -211,6 +211,16 @@ On `dev`, since 0.5.0-beta.
 - **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
   paint item, base, name and swatch, so a mod can offer them in a picker of its own
   ([finding content](docs/modding/content.md)) (#599).
+- **SDK 23: texts, menu tabs, stratagems placed and item picks.** `add_text` gives a mod's string a text id and
+  `set_text` answers one of the game's own ids ([texts](docs/modding/ui.md#texts-for-the-games-own-widgets)).
+  `add_menu_tab` puts a mod's label on the game's own tab bars: the Armory's four, the Loadout, the Space Station, the
+  customize screen and the Info Terminal ([tabs](docs/modding/ui.md#tabs-on-the-games-tab-bars)). `place_stratagem`
+  lists a vanilla or another mod's stratagem under a mod's selection heading, and `set_stratagem_icon` gives a vanilla
+  one a mod's icon ([headings](docs/modding/selection-headings.md#vanilla-stratagems-under-your-headings)). `item_pick` and
+  `set_item_pick` read and set a weapon's, pack's or emplacement's customization picks, as the customize screen does
+  ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
+- **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
+  the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
 
 ### For launcher developers
 

@@ -46,6 +46,7 @@ The modding guide, in reading order:
    [The asset kit](modding/assets.md): sharing patch files made from the game's resources without Arrowhead's bytes.
 6. [Content](modding/content.md): changing and adding weapons, projectiles, stratagems, entities, behaviours, abilities
    and difficulties.
+   [Selection headings](modding/selection-headings.md): mods' and vanilla stratagems under headings of a mod's own.
    [Projectiles and damage](modding/projectiles.md): projectiles, damage types, explosions, beams, arcs and sprays of a
    mod's own.
    [New enemies](modding/enemies.md): enemies with roster rows and squads of their own, and replacement rules.
@@ -91,6 +92,8 @@ Reference and related pages:
   weapon's customize screen holds more than 64 cards.
 - [How the world calls work](internals-world.md): what the SDK 22 effect, enemy and armory calls read and call in
   the engine, and how a shared effect reaches the other machines.
+- [How attachment values and item picks work](internals-customization.md): how an attachment's own values join its
+  copied deltas, and how `set_item_pick` goes through the game's own customization call.
 - [Performance fixes in the engine](performance.md): what the mod loader changes so the game and HellForge do less
   work, and how to turn a fix off.
 - [Performance fixes in level generation](performance-loading.md): the fixes that make the game's level generation
