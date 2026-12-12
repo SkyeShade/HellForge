@@ -2,13 +2,13 @@
 
 <!-- diataxis: explanation -->
 
-This page is for people working on HellForge itself. It explains what the SDK 21 calls read and call in the engine.
+This page is for people working on HellForge itself. It explains what the SDK 22 calls read and call in the engine.
 The mod's side is in [modding/world.md](modding/world.md), and the rest of the mod machinery in
 [internals.md](internals.md).
 
 ## What each call uses
 
-The SDK 21 calls (`world_calls.c`) call the engine's own C API, the table at game.dll+0x3326308, as the game's Lua
+The SDK 22 calls (`world_calls.c`) call the engine's own C API, the table at game.dll+0x3326308, as the game's Lua
 bindings do. Each slot and the first bytes of its function are checked before the first call.
 
 | Call | Reads or calls |
@@ -31,7 +31,7 @@ bindings do. Each slot and the first bytes of its function are checked before th
 
 ## The game's tab bars
 
-`add_menu_tab` (SDK 22, `menu_tabs.c`) shares a screen's tab bar with the game. Every bar is the same widget, inside
+`add_menu_tab` (SDK 23, `menu_tabs.c`) shares a screen's tab bar with the game. Every bar is the same widget, inside
 the screen that the menu object (game.dll+0x347CE38) keeps for its state:
 
 | Bar | Menu state | Screen (menu object +) | Bar (screen +) | Vanilla lists (game.dll+) |

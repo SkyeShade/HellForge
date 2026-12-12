@@ -180,7 +180,7 @@ static void StratagemCategoriesFixture(void)
     puts("PASS stratagem categories: namespaces, sharing, conflicts, late/invalid registration, old ABI, grouping, selection order, flags, counts, empty picker, limits, pin refusal, executable call thunks");
 }
 
-/* SDK 22: vanilla stratagems under custom headings (place_stratagem) and with a mod's icon (set_stratagem_icon), in a
+/* SDK 23: vanilla stratagems under custom headings (place_stratagem) and with a mod's icon (set_stratagem_icon), in a
  * session that adds no stratagems of its own, so the game's list is not moved. */
 static void VanillaStratagemPlacementFixture(void)
 {
@@ -269,7 +269,7 @@ static void VanillaStratagemPlacementFixture(void)
     puts("PASS vanilla stratagem placement: headings, order, conflicts, late/invalid calls, hidden vanilla section, counts, icons, copies keep the game's icon, icon after a reload");
 }
 
-/* SDK 22: another mod's stratagem placed by its name (place_stratagem's name), only where its own mod left selection_category 0. */
+/* SDK 23: another mod's stratagem placed by its name (place_stratagem's name), only where its own mod left selection_category 0. */
 static void NamedStratagemPlacementFixture(void)
 {
     int oldTextCount = g_textCount;

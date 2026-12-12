@@ -1,4 +1,4 @@
-/* HellForge mod SDK 21: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
+/* HellForge mod SDK 22: effects on entities (play_effect, stop_effect), entities near a point (find_entities) and the
  * weapon the armory shows (armory_weapon); docs/modding/world.md. It also holds the spawn director's enemy constants
  * (SDK 17, add_enemy) and the beam and arc types (SDK 17, add_beam and add_arc). Included by hellforge_mod.h. */
 #pragma once
@@ -104,7 +104,7 @@ typedef struct HfFoundEntity
 #define HF_MENU_ARMORY 2u     /* the Armory: its weapon tabs' grids, with CUSTOMIZE and EQUIP */
 #define HF_MENU_CUSTOMIZE 33u /* the armory's customize screen of one weapon */
 
-/* add_menu_tab's bars (SDK 22). Each bar holds 8 labels; the Armory's one bar shows one of its four lists at a time. */
+/* add_menu_tab's bars (SDK 23). Each bar holds 8 labels; the Armory's one bar shows one of its four lists at a time. */
 #define HF_MENU_TABS_ARMORY_CATEGORIES 0u /* the Armory's overview categories (5 vanilla labels): weapons first */
 #define HF_MENU_TABS_ARMORY_WEAPONS 1u    /* the Armory's weapons page: PRIMARY, SECONDARY, THROWABLE */
 #define HF_MENU_TABS_ARMORY_ARMOUR 2u     /* the Armory's second category's page (3 vanilla labels): helmet, armour, cape */

@@ -44,7 +44,7 @@ friends compare in co-op.
 | change an existing weapon or stratagem in code | [Content: changing existing content](content.md#changing-existing-content) |
 | add a new stratagem, weapon or entity | [Content](content.md), after [your first mod](first-mod.md) |
 | give a weapon its own projectile, damage, explosion, beam, arc or spray | [Projectiles and damage](projectiles.md) |
-| put your stratagems under a heading of their own | [Content: selection headings](content.md#selection-headings) |
+| put your stratagems under a heading of their own | [Selection headings](selection-headings.md) |
 | make the game spawn an enemy of your own beside the vanilla ones | [New enemies](enemies.md) |
 | add a pattern for weapons, vehicles, the hellpod or the Pelican | [Patterns](patterns.md) |
 | sell items on a warbond of your own, in a currency you choose | [Warbonds](warbonds.md) |
@@ -108,6 +108,7 @@ The example mods:
 | `blue-sentry` | a new sentry stratagem with a recoloured model |
 | `stratagem-compendium` | eleven stratagems, one file per family: Pelicans with turrets and a behaviour, a sentry, barrages, expendables, a silo with a countdown ability |
 | `stratagem-categories` | stratagem selection headings and their order ([how headings work](../stratagem-categories.md)) |
+| `booster-example` | two boosters in the loadout: one whose effect is the mod's code, one with its base's effect |
 | `alpha-scavenger` | a new enemy tied to no vanilla one: an entity, its roster row, its squads and a replacement rule |
 | `vehicle-variants` | two new vehicles, an exosuit and an FRV, each a copy of a vanilla one with a Pelican drop stratagem |
 | `hell-forge` | difficulty 11 |

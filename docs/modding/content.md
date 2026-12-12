@@ -4,12 +4,12 @@
 
 This chapter is for code mod authors who want to change the game's weapons, stratagems and other entities, or add new
 ones. New content can be entities, weapons, projectiles and damage types, stratagems and their selection headings,
-behaviours, abilities and a difficulty level. Putting an entity in the spawn rosters is in [new enemies](enemies.md).
+boosters, behaviours, abilities and a difficulty level. Putting an entity in the spawn rosters is in [new enemies](enemies.md).
 
 After reading it you will be able to:
 
 - change any field of an existing entity by name, with checks that refuse a mistake instead of crashing;
-- add a new entity, weapon, projectile, damage type, stratagem, behaviour or ability as a copy of a vanilla one;
+- add a new entity, weapon, projectile, damage type, stratagem, booster, behaviour or ability as a copy of a vanilla one;
 - add difficulty level 11;
 - find vanilla content and other mods' content by name.
 
@@ -27,6 +27,7 @@ sounds are game data, built by a data spec: see [data mods](data.md) (this chapt
 - [Projectiles and damage](#projectiles-and-damage)
 - [Stratagems](#stratagems)
 - [Selection headings](#selection-headings)
+- [Boosters](#boosters)
 - [Behaviours](#behaviours)
 - [Abilities](#abilities)
 - [A difficulty](#a-difficulty)
@@ -67,6 +68,7 @@ constant is in the [SDK reference](../sdk-reference.md). The calls on this page,
 | `add_attachment` | 17 | an attachment on your weapons | its item id, or 0 | 1,024 |
 | `add_stratagem` | 4 | a stratagem | its type (150 and up), or 0 | 48 |
 | `add_stratagem_category` | 8 | a heading in the selection screen | a handle, or 0 | 28 |
+| `add_booster` | 21 | a booster | its value (22 to 31), or 0 | 10 |
 | `add_behaviour` | 4 | a behaviour | its id (694 and up), or 0 | 8 |
 | `add_ability` | 7 | an ability | its id (2868 and up), or 0 | 8 |
 | `add_difficulty` | 5 | difficulty level 11 | 11, or 0 | one mod |
@@ -312,6 +314,9 @@ its model, its text and the components it owns. `own_components` lists up to 8 c
 (`{"WeaponMagazineComponentData", NULL}`); after `HF_EVENT_ENTITIES_READY`,
 `hf_record(mod, hf->weapon_entity(id), HfWeaponMagazine)` is the weapon's own record.
 
+Its loadout entry is always its own. `hf_set(mod, entity, LoadoutEntry, traits_1, HF_U32(<trait id>))` changes the
+armory's trait labels of this weapon only, and `hf_record` reads them.
+
 `own_all = 1` gives the weapon its own copy of every record its base has, as it does for an entity
 ([what a copy shares](#what-a-copy-shares)). An edit of the base never changes the weapon, and the weapon's edits never
 change the base. Older HellForge versions ignore it. The weapon's log names any component HellForge couldn't copy,
@@ -374,7 +379,7 @@ drum.weapon_count = 1;
 | `unit` | a magazine's, muzzle's or optic's model from your mod's data, drawn at the weapon's `attach_` joint; 0 keeps the base's |
 | `name_text`, `description` | its text in the armory; NULL keeps the base's |
 | `weapons`, `weapon_count` | the weapons offering it: 1 to 16 ids `add_weapon` returned |
-| `set` (SDK 22) | values of its own: `HfSet` entries ended by `{{0}}`, up to 16 (`HF_ATTACHMENT_SETS`); NULL keeps the base's |
+| `set` (SDK 23) | values of its own: `HfSet` entries ended by `{{0}}`, up to 16 (`HF_ATTACHMENT_SETS`); NULL keeps the base's |
 
 - The player holds it on each of its weapons from the start; it has no level or price.
 - Its deltas are the base's: the same magazine size, recoil or zoom. `set` changes them: a value the base's deltas
@@ -391,7 +396,7 @@ drum.weapon_count = 1;
 
 The game has an ammunition slot (6) that the Armory never shows. Its items set the projectile a weapon fires, and
 vanilla weapons carry one as a default (the Liberator's is 5,5x50mm Full Metal Jacket). A mod can make ammunition
-types of its own from them and let players pick one in its own screen (SDK 22):
+types of its own from them and let players pick one in its own screen (SDK 23):
 
 1. Copy a vanilla ammunition item with `add_attachment`, its `set` naming your projectile:
 
@@ -579,71 +584,65 @@ Peers exchange stratagem types as numbers, so every player needs the same mods (
 
 ## Selection headings
 
-Stratagems can sit under headings of their own in the selection screen (SDK 8). A heading changes only where a
-stratagem is listed: `category` still sets its HUD and ping colours. `examples/mods/stratagem-categories` registers two
-headings and puts three stratagems under them:
+Stratagems, a mod's own or vanilla ones, can sit under headings of their own in the selection screen (SDK 8, and SDK 23
+for vanilla ones): see [selection headings](selection-headings.md).
+
+## Boosters
+
+`add_booster` (SDK 21) adds a booster: a row of its own in the game's booster table, with its own name, description and
+icon. Players own it and pick it in the loadout like a vanilla booster. It returns the booster's value (22 to 31), or 0.
+
+`examples/mods/booster-example` adds two:
 
 ```c
-HfStratagemCategory category = {sizeof category, .name = "experimental", .title = "Experimental", .sort_order = 10};
-uint32_t experimental = hf->add_stratagem_category(mod, &category);
-category.name = "fire_support"; category.title = "Fire Support"; category.sort_order = 20;
-uint32_t fireSupport = hf->add_stratagem_category(mod, &category);
-if (!experimental || !fireSupport) return 1;
-
-/* A blue support weapon and a green defensive sentry share one menu heading without changing their colours.
- * selection_order puts the sentry first although it is added second (equal orders keep call order). */
-HfStratagem mg = {sizeof mg, .base = HF_STRATAGEM_MG43_MACHINE_GUN, .name = "experimental_mg",
-    .title = "Experimental Machine Gun", .selection_category = experimental, .selection_order = 2};
-HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .name = "experimental_sentry",
-    .title = "Experimental Gatling Sentry", .selection_category = experimental, .selection_order = 1};
+HfBooster surgeon = {sizeof surgeon};
+surgeon.base = HF_BOOSTER_VITALITY_ENHANCEMENT;
+surgeon.name = "field_surgeon";
+surgeon.title = "Field Surgeon";
+surgeon.description = "Every 20 seconds, one injured limb of each Helldiver is mended.";
+surgeon.icon = 0xE91AC7A0F72AC1FDull; /* the B-1 Supply Pack's sprite */
+uint32_t booster = hf->add_booster(mod, &surgeon);
 ```
 
-- Register a heading before the stratagems that use it.
-- Headings follow the vanilla sections, lowest `sort_order` first (equal ones by name). Inside one heading,
-  `selection_order` decides, lowest first; equal ones follow the order of their stratagem types, which follow the
-  mods' set-up order (by mod id) and each mod's `add_stratagem` calls. Empty headings are hidden.
-- A short name becomes `<mod id>:<name>`, so two mods' `"air_support"` are two headings. Mods share one heading by
-  registering the same fully qualified name with an identical definition; a conflicting title or order is refused.
-- A heading's `title` is required, UTF-8, under 192 bytes.
-- There is room for 28 headings across all mods. `selection_category = 0` keeps the vanilla section.
-- Handles are for the session only; never save them.
+Call it from `hellforge_mod_init`. `name` is the booster's identity: its catalogue item, which saved loadouts keep, is
+the name's 32-bit id.
 
-### Vanilla stratagems under your headings
+### Its effect
 
-`place_stratagem` (SDK 22) lists a vanilla stratagem under one of the headings. A mod can sort the whole selection
-screen its own way, such as Eagles, Orbitals, Sentries and Support Weapons in place of Offensive, Supply and
-Defensive. `set_stratagem_icon` gives a vanilla stratagem an icon of the mod's:
+A booster has one of two effects:
 
-```c
-HfStratagemCategory heading = {sizeof heading, .name = "eagles", .title = "Eagles", .sort_order = 10};
-uint32_t eagles = hf->add_stratagem_category(mod, &heading);
-if (hf->size < offsetof(HfApi, set_stratagem_icon) + sizeof hf->set_stratagem_icon || !eagles) return 1;
-hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_STRAFING_RUN, NULL, eagles, 1);
-hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, NULL, eagles, 2);
-hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/icons/eagle_airstrike");
-```
+- **Your code.** Ask `booster_active(mod, booster)` on the game thread, for example every few seconds in
+  `on_game_thread`. It answers 1 while the mission has the booster, on every player's machine.
+- **Its base's.** With `flags = HF_BOOSTER_BASE_EFFECT`, the game treats the base as active while your booster is. The
+  numbers are the base's, and the base's granted stratagem and package come with it.
 
-- Both are experimental. Still to be checked in the game: an emptied vanilla heading being hidden, controller
-  navigation across the headings, and the icon on the HUD and the beacon.
-- Both are for `hellforge_mod_init`, and for the game's own types (1 to 149); a mod's own stratagems take
-  `selection_category` and `icon` in `HfStratagem`.
-- A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and
-  Defensive leaves only your headings, in their `sort_order`.
-- Under a heading, `selection_order` decides; equal orders go by type, so vanilla stratagems come before mods' ones.
-- Only the listing changes. The HUD, beacon and ping keep the stratagem's colour (its `category`), and saved loadouts
-  keep their stratagems.
-- One mod per vanilla stratagem: a second mod placing it under another heading, or giving it another icon, is refused
-  with a line in its log. The same placement or icon again is fine.
-- The icon is a data spec `icon` entry ([Icon](#icon)), red where it takes the category's colour. The HUD shows it too.
-  Mod stratagems copying that vanilla one keep the game's icon unless they name their own. An icon named but not built
-  crashes the game.
-- A stratagem players cannot pick is not listed, wherever it is placed; the mod's log says so.
+Without the flag, the booster does nothing of the game's: no stratagem, no package.
 
-The same call places another mod's stratagem, by the name its `add_stratagem` gave it and type 0, such as
-`hf->place_stratagem(mod, 0, "giblett/amw20_apex/apex", eagles, 3)` (the adding mod's log names each one). It applies only where that mod leaves
-`selection_category` at 0, so a mod's own heading always wins. A name no installed mod adds changes nothing.
+A booster is the squad's, as the game's are. One player brings it, and every player has it. Your code runs on each
+machine, so act on that machine's own Helldiver. Two players cannot bring the same booster, but one can bring your copy
+and another its base; the base's effect then applies once.
 
-More on headings: [stratagem-categories.md](../stratagem-categories.md).
+### Text and icon
+
+`title` and `description` are optional (`NULL`: the base's). A description of your own shows no number; the base's
+shows the base's.
+
+`icon` is a sprite of the game's texture atlases (0: the base's). [mappings/hud-icons.json](../../mappings/hud-icons.json)
+lists the boosters', stratagems' and weapons' sprites. A picture of your own is not possible yet.
+
+### Owning it
+
+The local backend gives the booster to the player for the session, as a copy of its base's catalogue item. A player
+who may not hold the base does not get the copy. Nothing is saved to the profile. A saved loadout naming a removed
+booster gets the default.
+
+### Limits and co-op
+
+- All mods share 10 boosters: the game sends a player's booster to the others in 5 bits.
+- Every player needs the same mods (the modlist code checks), since a booster travels as its value. A host without
+  them refuses the pick.
+- `find(HF_KIND_BOOSTER, name)` finds a mod's booster by its identity, and `content` lists it (`HF_KIND_BOOSTER`).
+- The booster's row is `BoosterSettings` (`get_live`, `set_live`), by its value.
 
 ## Behaviours
 

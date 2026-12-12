@@ -1,4 +1,4 @@
-/* HfAttachment.set (SDK 22, attachments.c): an attachment's own values, checked as the named fields of deferred edits.
+/* HfAttachment.set (SDK 23, attachments.c): an attachment's own values, checked as the named fields of deferred edits.
  * Included by fields.c. */
 
 /* An attachment's own values (attachments.c, HfAttachment.set) as delta writes: 0 with *count of them, 1 refused

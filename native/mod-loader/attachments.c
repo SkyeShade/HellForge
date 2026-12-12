@@ -86,6 +86,13 @@ static uint8_t* g_attGrownFrom;   /* the game's delta storage the grown one copi
 static uint8_t* g_attGrown;       /* HellForge's, swapped in */
 static uint8_t* g_attSeen;        /* the game's storage last made from (AttDeltasTick), grown or not */
 static int g_attProven;           /* AttProven: 0 not checked yet, 1 the lookups as reviewed, -1 not */
+/* The game's data the grown storage copied: {from, to, size} bytes of each data array (AttDeltasMirror). The first is
+ * every byte at its own offset; the others an attachment's with added members, copied after (attachment_extras.c). */
+#define ATT_SPANS 1024
+typedef struct AttSpan { uint32_t from, to, size; } AttSpan;
+static AttSpan g_attSpans[ATT_SPANS];
+static uint32_t g_attSpanCount;
+static ULONGLONG g_attMirrorAt;   /* AttDeltasMirror's next compare */
 
 static uint32_t Thin(const char* text) { return (uint32_t)(Murmur64A(text, strlen(text)) >> 32); }
 
@@ -346,6 +353,20 @@ static void AttHeader(uint8_t* g, const uint8_t* s, void* const* pointers, uint3
         if (*(const uint32_t*)(s + 0x10 * p + 8) == before[p - 1]) memcpy(g + 0x10 * p + 8, &after[p - 1], 4);
 }
 
+/* A span of the game's data copied to `to` (g_attSpans), joined to the last when it follows on from it. */
+static void AttSpanAdd(uint32_t from, uint32_t to, uint32_t size)
+{
+    AttSpan* last = g_attSpanCount ? &g_attSpans[g_attSpanCount - 1] : NULL;
+    if (last != NULL && last->from + last->size == from && last->to + last->size == to) { last->size += size; return; }
+    static int full; /* logged once */
+    if (g_attSpanCount == ATT_SPANS)
+    {
+        if (!full++) Note("attachments: more than %d copied delta spans; edits of the rest reach the game only from the next storage made", ATT_SPANS);
+        return;
+    }
+    g_attSpans[g_attSpanCount++] = (AttSpan){from, to, size};
+}
+
 static AttSizes AttExtrasSize(const uint8_t* s); /* attachment_extras.c */
 static void AttExtrasCopy(const uint8_t* s, const AttArrays* to, AttSizes* z);
 
@@ -368,6 +389,8 @@ static uint8_t* AttGrow(const uint8_t* s, DeltaCopy* const* list, int n)
     memcpy(pointers[2], *(uint8_t* const*)(s + 0x20), 12u * old.comps);
     memcpy(pointers[3], *(uint8_t* const*)(s + 0x30), 12u * old.deltas);
     memcpy(pointers[4], *(uint8_t* const*)(s + 0x40), old.data);
+    g_attSpanCount = 0;
+    AttSpanAdd(0, 0, old.data);
     const uint8_t* keys = *(uint8_t* const*)s;
     for (uint32_t i = 0; i < *(const uint32_t*)(s + 8); i++)
         if (*(const uint64_t*)(keys + 16u * i)) AttPut(pointers[0], slots, *(const uint64_t*)(keys + 16u * i), *(const uint32_t*)(keys + 16u * i + 8));
@@ -529,6 +552,31 @@ static int AttDeltasSettled(uintptr_t table)
     return table != 0 && ((uint8_t*)table == g_attGrown || (uint8_t*)table == g_attSeen);
 }
 
+/* The game's deltas edited after the grown storage copied them, copied again (#582). Edits of an entity delta (the stats
+ * pass, set_stat, the editor: stats-tables.c StatsDeltaRow) write the game's storage: every reader of the field keeps its
+ * address there, and a storage made again copies them. But the game reads the grown one, so each span it copied is
+ * compared with the game's 4 times a second (the first is the whole data) and copied where an edit changed it; a weapon
+ * takes its deltas when it is next built. The grown data is found through its pointer each time: the level's countdown
+ * (difficulty_countdown.c) moves it to a read-only copy, at the same offsets. On the game thread, with the grown storage
+ * swapped in. */
+static void AttDeltasMirror(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (now < g_attMirrorAt) return;
+    g_attMirrorAt = now + 250;
+    const uint8_t* from = *(uint8_t* const*)(g_attGrownFrom + 0x40);
+    uint8_t* to = *(uint8_t* const*)(g_attGrown + 0x40);
+    for (uint32_t i = 0; i < g_attSpanCount; i++)
+    {
+        const AttSpan* p = &g_attSpans[i];
+        for (uint32_t at = 0; at < p->size; at += 64)
+        {
+            uint32_t n = p->size - at < 64 ? p->size - at : 64;
+            if (memcmp(from + p->from + at, to + p->to + at, n)) ApiWrite((uintptr_t)(to + p->to + at), from + p->from + at, n);
+        }
+    }
+}
+
 /* HellForge's item block appended to g_settings when it is not there (the first time, or after the game's reload). */
 static void AttItemsTick(uintptr_t game, uint32_t count)
 {
@@ -555,6 +603,7 @@ static void AttachmentsTick(void)
     uint32_t count = *(volatile uint32_t*)(game + ATT_COUNT);
     if (s == NULL || count == 0 || count >= ATT_SLOTS) return;
     AttDeltasTick(game, state, s);
+    if (g_attGrown != NULL && StatePointer(state, ATT_DELTAS) == g_attGrown) AttDeltasMirror();
     AttExtrasLive();
     AttItemsTick(game, count);
     PatternsTick(game);
@@ -681,5 +730,5 @@ static int AttachmentItems(char* text, int n, int size)
 }
 
 #include "attachment_extras.c" /* members added to vanilla attachments' deltas (stats edits) */
-#include "item_picks.c" /* SDK 22: an item's customization picks, set through the game's own call */
+#include "item_picks.c" /* SDK 23: an item's customization picks, set through the game's own call */
 #include "patterns.c" /* mods' patterns: weapon paints (as attachments) and unit skins */

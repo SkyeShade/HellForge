@@ -2,7 +2,7 @@
  * Build 25480438: candidate records in 0x18D8710 are {key, section, type, order, enabled, blocked, pad}.
  * Only the sort call in that builder and the stratagem heading call in the list's realize pass are redirected.
  * StratagemInfo +0xB8 stays a vanilla HUD category. See docs/stratagem-categories.md for the reviewed path.
- * SDK 22: place_stratagem lists vanilla stratagems (types 1..149) under the headings too, or another mod's stratagem
+ * SDK 23: place_stratagem lists vanilla stratagems (types 1..149) under the headings too, or another mod's stratagem
  * by its name where that mod left it in a vanilla section; set_stratagem_icon gives a vanilla one a mod's icon (row
  * +0xB0, also what the HUD shows).
  */
@@ -21,7 +21,7 @@ static StratagemCategory g_stratagemCategories[STR_CATEGORY_MAX];
 static uint32_t g_stratagemCategoryCount;
 static int g_stratagemCategoriesActive;
 
-/* SDK 22: vanilla stratagems placed under a heading, or given an icon, by a mod. Index: the StratagemType. */
+/* SDK 23: vanilla stratagems placed under a heading, or given an icon, by a mod. Index: the StratagemType. */
 typedef struct VanillaPlacement
 {
     HfMod* mod;               /* the mod that placed it, or NULL */
@@ -33,7 +33,7 @@ typedef struct VanillaPlacement
 } VanillaPlacement;
 static VanillaPlacement g_vanillaPlacements[STR_VANILLA];
 static uint32_t g_vanillaPlaced, g_vanillaIcons;
-/* SDK 22: other mods' stratagems placed by their name, applied where the owner left selection_category 0. */
+/* SDK 23: other mods' stratagems placed by their name, applied where the owner left selection_category 0. */
 #define STR_NAMED_MAX 128u
 typedef struct NamedPlacement { HfMod* mod; char name[192]; uint32_t handle; int32_t order; } NamedPlacement;
 static NamedPlacement g_namedPlacements[STR_NAMED_MAX];
@@ -88,7 +88,7 @@ static uint32_t ApiAddStratagemCategory(HfMod* mod, const HfStratagemCategory* d
     return g_stratagemCategoryCount;
 }
 
-/* Both SDK 22 calls: from hellforge_mod_init only (a live set-up cannot change the rows the game has already drawn), and
+/* Both SDK 23 calls: from hellforge_mod_init only (a live set-up cannot change the rows the game has already drawn), and
  * for a vanilla type. The rows are checked once the game has loaded them (ApplyVanillaStratagems). */
 static int VanillaStratagemCall(HfMod* mod, const char* call, uint32_t type)
 {
@@ -156,7 +156,7 @@ static int PlaceNamedStratagem(HfMod* mod, const char* name, uint32_t selectionC
     return 0;
 }
 
-/* SDK 22, place_stratagem: a vanilla stratagem by its type, or (type 0) another mod's by its name, under a heading. */
+/* SDK 23, place_stratagem: a vanilla stratagem by its type, or (type 0) another mod's by its name, under a heading. */
 static int ApiPlaceStratagem(HfMod* mod, uint32_t type, const char* name, uint32_t selectionCategory, int32_t selectionOrder)
 {
     if (mod == NULL) return 1;

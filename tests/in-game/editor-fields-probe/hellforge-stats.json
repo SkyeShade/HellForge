@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "projectiles": { "276": { "caliber": 7 } },
+  "throwables": { "G/40-K Melta Mine": { "throwable.explosion_delay": 1, "explosion.fire_template": 3 } },
+  "vehicles": { "TD-220 Bastion MK XVI": { "entity.damage_multiplier": 3 } },
+  "weapons": { "R-2124 Constitution": { "bayonet:melee.volume_z": 1.5, "bayonet:damage.standard_damage": 300 } }
+}

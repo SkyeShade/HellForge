@@ -105,7 +105,8 @@ typedef struct HfWeapon
     /* Components the weapon gets records of its own in, NULL-terminated ({"WeaponMagazineComponentData", NULL}), each a
      * copy of the base's: after HF_EVENT_ENTITIES_READY, component_record(name, weapon_entity(id), ...) finds them, and
      * changing them changes this weapon only. Any other component's record stays shared with the base (component_record
-     * refuses shared records, so the base can't be changed by mistake). NULL: none. */
+     * refuses shared records, so the base can't be changed by mistake). Its LoadoutEntryComponentData record (the
+     * armory traits) is always its own. NULL: none. */
     const char* const* own_components;
     /* SDK 3: the projectile it fires (a vanilla type, or one add_projectile returned; 0: its base's). Its own
      * ProjectileWeapon record names it and its default ammunition is removed, so it fires it like any vanilla weapon
@@ -131,7 +132,7 @@ typedef struct HfWeapon
      * spray (a flamethrower, the Sterilizer: a SprayWeaponComponentData record): a spray has no shared settings row,
      * so the weapon gets that record of its own with the damage in it (docs/modding/content.md "Sprays"). */
     uint32_t spray_damage;
-    /* SDK 22: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
+    /* SDK 23: its ammunition, a customization item of the ammunition slot (6): a vanilla one or an add_attachment copy
      * of one (its id, the thin hash of its name). It becomes the weapon's default in that slot and the slot becomes one
      * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
      * none (a weapon with a projectile of its own then has no ammunition). */
@@ -253,11 +254,11 @@ typedef struct HfExplosion
     uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
 } HfExplosion;
 
-#include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
+#include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
-#include "hellforge_world.h"         /* SDK 21: effects on entities, entities near a point, the armory's weapon; HfBeam, HfArc */
-#include "hellforge_lists.h"         /* SDK 23: the game's item lists (HfListRow, HfListState) */
-#include "hellforge_preview.h"       /* SDK 23: HfPreviewFit, an item's fit in the Armory's 3D preview */
+#include "hellforge_world.h"         /* SDK 22: effects on entities, entities near a point, the armory's weapon; HfAbility, HfBeam, HfArc */
+#include "hellforge_lists.h"         /* SDK 24: the game's item lists (HfListRow, HfListState) */
+#include "hellforge_preview.h"       /* SDK 24: HfPreviewFit, an item's fit in the Armory's 3D preview */
 
 /* A new enemy in the spawn director's rosters (SDK 17, add_enemy): a row of its own, tied to no vanilla enemy. The
  * director spawns by group: a squad asks for some of a group's enemies, and the group's rows share the draw by their
@@ -709,8 +710,9 @@ typedef struct HfContent
     uint32_t size;          /* sizeof(HfContent): set by the caller */
     /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
      * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, once they are installed, or (HellForge 2026-11-20) HF_KIND_WEAPON_PATTERN: a weapon pattern of
-     * add_pattern, id its paint item, base the paint it copies, title its name_text */
+     * HF_KIND_ARC, or (SDK 21) HF_KIND_BOOSTER (its Booster value), once they are installed, or (HellForge 2026-11-20)
+     * HF_KIND_WEAPON_PATTERN: a weapon pattern of add_pattern, id its paint item, base the paint it copies, title its
+     * name_text */
     uint32_t kind;
     uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
     uint64_t base;          /* the vanilla one of its kind it copies */
@@ -728,16 +730,12 @@ typedef struct HfContent
     uint64_t entity;
     uint64_t base_entity;
     /* SDK 17, a weapon: the beam and arc it fires of a mod's (0: its base's) */
-    uint32_t beam;
-    uint32_t arc;
+    uint32_t beam, arc;
     /* SDK 20, a weapon: the damage its spray deals of a mod's (0: its base's) */
     uint32_t spray_damage;
     /* HellForge 2026-11-20, a weapon pattern: its swatch (HfPattern.colours, linear RGB), or NULL */
     const float (*colours)[3]; uint32_t colour_count;
 } HfContent;
-/* content() only, not find(): well past the catalogue's kinds (1 to 15, hellforge_content.h), so new ones there keep
- * their numbers. */
-#define HF_KIND_WEAPON_PATTERN 64u
 
 typedef struct HfEventInfo
 {
@@ -1387,7 +1385,7 @@ typedef struct HfApi
     /* Loads a package (by its resource name hash, as mappings/references.json lists them, or since SDK 17 a data spec's
      * own "package" of any mod of the session) and holds it for the session, through the game's own package system on
      * the game thread: HF_PACKAGE_RESIDENT once the engine has all of it, HF_PACKAGE_LOADING until then (call it again
-     * to see), 0 refused or failed (neither kind, HellForge's 64 held already, or not loaded within 90 seconds; the
+     * to see), 0 refused or failed (neither kind, HellForge's 256 held already, or not loaded within 90 seconds; the
      * mod's log says why). Loading is per client: other players
      * load their own. A reference set_live or a stats file writes (a donor projectile, an explosion) loads its packages
      * itself. */
@@ -1669,7 +1667,14 @@ typedef struct HfApi
     /* Closes one of the mod's screens; a menu closes as the game closes its own. 0 queued, 1 refused (logged). */
     int (*ui_close)(HfMod* mod, int screen);
 
-    /* ---- SDK 21: effects, entities and the armory (hellforge_world.h, docs/modding/world.md; check hf->size) ------- */
+    /* ---- SDK 21: boosters (check hf->size before calling) ---------------------------------------------------------- */
+    /* Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the
+     * mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits. */
+    uint32_t (*add_booster)(HfMod* mod, const HfBooster* booster);
+    /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
+     * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
+    int (*booster_active)(HfMod* mod, uint32_t booster);
+    /* ---- SDK 22: effects, entities and the armory (hellforge_world.h, docs/modding/world.md; check hf->size) ------- */
     /* Plays a particle effect (see HfEffect) on this machine, and with HF_EFFECT_SHARED on every machine of the lobby,
      * each on its copy of the entity. Game thread only. Its handle (1 and up), or 0 refused (the mod's log says why: the
      * particles are not loaded, no such entity or node, a shared entity with no network id). */
@@ -1685,7 +1690,7 @@ typedef struct HfApi
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
      * (may be NULL) gets the menu state on top (HF_MENU_ARMORY, HF_MENU_CUSTOMIZE, 0 when none reads). Any thread. */
     uint32_t (*armory_weapon)(HfMod* mod, uint32_t* menu);
-    /* ---- SDK 22: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
+    /* ---- SDK 23: texts, menu tabs, stratagems placed, item picks (docs/modding/ui.md, content.md; check hf->size) */
     /* A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a
      * tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new
      * text for it takes the old one's place. A mod has room for 128 keys. Any thread. */
