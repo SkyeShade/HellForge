@@ -233,6 +233,9 @@ On `dev`, since 0.5.0-beta.
 - **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
   `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
   a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
+- **Animation events as a game event.** `hf_on_animation` tells a mod each event the game sends an entity's animation
+  state machine: the entity, the event's name hash and whether it also goes to the other machines
+  ([Logic at run time](docs/modding/runtime.md#game-events)) (#573).
 
 ## 0.5.0-beta (2026-11-18)
 
