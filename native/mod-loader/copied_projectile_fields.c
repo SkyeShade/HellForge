@@ -14,7 +14,7 @@ static uintptr_t TypedRowOf(uintptr_t game, int projectile, int damage, uint64_t
 static const SdkComponent kCopyDamage = {"ProjectileDamage", "ProjectileDamage", 25480438u, DMG_ROW,
     kSdkFieldsDamageInfo + 1, (int)(sizeof kSdkFieldsDamageInfo / sizeof *kSdkFieldsDamageInfo) - 1, 1, -1};
 static const SdkComponent kCopyLink = {"CopiedProjectileLink", "CopiedProjectileLink", 25480438u, PRJ_ROW,
-    kSdkFieldsProjectileSettings + 8, 1, 1, -1};
+    kSdkFieldsProjectileSettings + 9, 1, 1, -1};
 
 static Projectile* EditedProjectile(uint64_t id)
 {
