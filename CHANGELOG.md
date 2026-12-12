@@ -198,6 +198,11 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **SDK 22: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+  an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
+  living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
+  type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
+  ([world calls](docs/modding/world.md)) (#600).
 - **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
   them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
   weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
