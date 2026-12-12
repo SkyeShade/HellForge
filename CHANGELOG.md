@@ -20,6 +20,8 @@ On `dev`, since 0.5.0-beta.
 
 - **Edit copied projectile stats in F8 (#618).** The changes stay on the copy, and Local Stats replays them
   even if the copy's numeric ID changes.
+- **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
+  other items' settings.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any

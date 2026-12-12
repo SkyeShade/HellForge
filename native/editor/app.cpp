@@ -181,6 +181,7 @@ static void Draw()
     DrawStatus(g_panelH - FOOTER_H - STATUS_H, STATUS_H);
     DrawFooter(g_panelH - FOOTER_H, FOOTER_H);
     if (Locked()) g_cv.Rect(0, bodyY, PANEL_W, g_panelH - bodyY, C(40, 42, 48, 150), 7); /* read-only: greyed, still browsable */
+    DrawItemPresetPopup();
     DrawPicker();
     DrawProviderEnumPicker();
     DrawErrors();
@@ -951,6 +952,7 @@ void Closed()
     g_lobbies.joining.clear();
     ForgetKeys();
     g_picker.on = false;
+    CloseItemPresetPopup();
     sounds::Report("the editor closes");
     sounds::EditorOpen(false);
     Sound(sounds::HIDE);

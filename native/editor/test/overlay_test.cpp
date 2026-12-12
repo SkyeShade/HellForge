@@ -374,6 +374,7 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
 }
 
 #include "overlay_provider_probe.h"
+#include "overlay_item_presets.h"
 
 int main(int argc, char** argv)
 {
@@ -871,6 +872,7 @@ int main(int argc, char** argv)
             gone ? "no longer holds it (the mod is gone)" : "still holds it");
         if (staged != 0 || g_resets < 1) { puts("FAIL the reset was not staged, then applied"); failures++; }
         if (!gone) { puts("FAIL Local Stats still holds the reset field"); failures++; }
+        failures += CheckOverlayItemPresets(window, width, height, frames);
         /* the projectile swap (two rows up): its picker, filtered, a donor staged (the weapon's own rows locked), applied */
         Key(window, VK_UP); frames(4);
         Key(window, VK_UP); frames(4);
