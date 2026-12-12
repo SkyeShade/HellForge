@@ -28964,6 +28964,190 @@
        "record": 55109376
       }
      ]
+    },
+    {
+     "key": "bayonet",
+     "label": "Bayonet (when fitted)",
+     "rva": 55096976,
+     "consumers": 3,
+     "fields": [
+      {
+       "id": "damage.ap_direct",
+       "label": "AP (direct)",
+       "offset": 12,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_extreme",
+       "label": "AP (extreme angle)",
+       "offset": 24,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_large",
+       "label": "AP (large angle)",
+       "offset": 20,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_slight",
+       "label": "AP (slight angle)",
+       "offset": 16,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.demolition",
+       "label": "Demolition force",
+       "offset": 28,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.durable_damage",
+       "label": "Durable damage",
+       "offset": 8,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.push_force",
+       "label": "Push force",
+       "offset": 36,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.stagger",
+       "label": "Stagger force",
+       "offset": 32,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.standard_damage",
+       "label": "Standard damage",
+       "offset": 4,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "melee.offset_x",
+       "label": "Hit volume local offset X",
+       "offset": 56,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_y",
+       "label": "Hit volume local offset Y",
+       "offset": 60,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_z",
+       "label": "Hit volume local offset Z",
+       "offset": 64,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.repeat_hit_interval",
+       "label": "Repeat-hit interval (0 once per attack)",
+       "offset": 172,
+       "storage": "f32",
+       "min": 0,
+       "max": 60,
+       "unit": "seconds",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_x",
+       "label": "Hit volume X",
+       "offset": 40,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_y",
+       "label": "Hit volume Y",
+       "offset": 44,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_z",
+       "label": "Hit volume Z",
+       "offset": 48,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      }
+     ]
     }
    ],
    "tuning": []
@@ -29336,6 +29520,190 @@
        "unit": "meters",
        "kind": "MeleeHitVolume",
        "record": 55109376
+      }
+     ]
+    },
+    {
+     "key": "bayonet",
+     "label": "Bayonet (when fitted)",
+     "rva": 55096976,
+     "consumers": 3,
+     "fields": [
+      {
+       "id": "damage.ap_direct",
+       "label": "AP (direct)",
+       "offset": 12,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_extreme",
+       "label": "AP (extreme angle)",
+       "offset": 24,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_large",
+       "label": "AP (large angle)",
+       "offset": 20,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_slight",
+       "label": "AP (slight angle)",
+       "offset": 16,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.demolition",
+       "label": "Demolition force",
+       "offset": 28,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.durable_damage",
+       "label": "Durable damage",
+       "offset": 8,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.push_force",
+       "label": "Push force",
+       "offset": 36,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.stagger",
+       "label": "Stagger force",
+       "offset": 32,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.standard_damage",
+       "label": "Standard damage",
+       "offset": 4,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "melee.offset_x",
+       "label": "Hit volume local offset X",
+       "offset": 56,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_y",
+       "label": "Hit volume local offset Y",
+       "offset": 60,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_z",
+       "label": "Hit volume local offset Z",
+       "offset": 64,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.repeat_hit_interval",
+       "label": "Repeat-hit interval (0 once per attack)",
+       "offset": 172,
+       "storage": "f32",
+       "min": 0,
+       "max": 60,
+       "unit": "seconds",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_x",
+       "label": "Hit volume X",
+       "offset": 40,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_y",
+       "label": "Hit volume Y",
+       "offset": 44,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_z",
+       "label": "Hit volume Z",
+       "offset": 48,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
       }
      ]
     }
@@ -37190,6 +37558,190 @@
        "unit": "meters",
        "kind": "MeleeHitVolume",
        "record": 55109376
+      }
+     ]
+    },
+    {
+     "key": "bayonet",
+     "label": "Bayonet (when fitted)",
+     "rva": 55096976,
+     "consumers": 3,
+     "fields": [
+      {
+       "id": "damage.ap_direct",
+       "label": "AP (direct)",
+       "offset": 12,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_extreme",
+       "label": "AP (extreme angle)",
+       "offset": 24,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_large",
+       "label": "AP (large angle)",
+       "offset": 20,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.ap_slight",
+       "label": "AP (slight angle)",
+       "offset": 16,
+       "storage": "u32",
+       "min": 0,
+       "max": 10,
+       "unit": "armor_class",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.demolition",
+       "label": "Demolition force",
+       "offset": 28,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.durable_damage",
+       "label": "Durable damage",
+       "offset": 8,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.push_force",
+       "label": "Push force",
+       "offset": 36,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.stagger",
+       "label": "Stagger force",
+       "offset": 32,
+       "storage": "u32",
+       "min": 0,
+       "max": 200,
+       "unit": "force",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "damage.standard_damage",
+       "label": "Standard damage",
+       "offset": 4,
+       "storage": "i32",
+       "min": 0,
+       "max": 20000,
+       "unit": "damage",
+       "kind": "DamageInfo",
+       "record": 556
+      },
+      {
+       "id": "melee.offset_x",
+       "label": "Hit volume local offset X",
+       "offset": 56,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_y",
+       "label": "Hit volume local offset Y",
+       "offset": 60,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.offset_z",
+       "label": "Hit volume local offset Z",
+       "offset": 64,
+       "storage": "f32",
+       "min": -20,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.repeat_hit_interval",
+       "label": "Repeat-hit interval (0 once per attack)",
+       "offset": 172,
+       "storage": "f32",
+       "min": 0,
+       "max": 60,
+       "unit": "seconds",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_x",
+       "label": "Hit volume X",
+       "offset": 40,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_y",
+       "label": "Hit volume Y",
+       "offset": 44,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
+      },
+      {
+       "id": "melee.volume_z",
+       "label": "Hit volume Z",
+       "offset": 48,
+       "storage": "f32",
+       "min": 0.001,
+       "max": 20,
+       "unit": "meters",
+       "kind": "MeleeHitVolume",
+       "record": 55096976
       }
      ]
     }
