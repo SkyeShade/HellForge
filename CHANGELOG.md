@@ -203,6 +203,29 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **SDK 22: effects on entities, entities near a point and the armory's weapon.** `play_effect` hangs particles on
+  an entity's node, and with `HF_EFFECT_SHARED` every machine of the lobby plays them too. `find_entities` lists the
+  living enemies, allies or neutral entities within a radius, nearest first, with health, faction and side, filtered by
+  type or faction if asked. `armory_weapon` gives the weapon selected in the Armory or shown on the customize screen
+  ([world calls](docs/modding/world.md)) (#600).
+- **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
+  them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
+  weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
+  primaries only and lists no support weapons, so a mod opens the game's customize screen for them
+  ([how it works](docs/internals-arrays.md#paints-on-secondaries)) (#599).
+- **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
+  paint item, base, name and swatch, so a mod can offer them in a picker of its own
+  ([finding content](docs/modding/content.md)) (#599).
+- **SDK 23: texts, menu tabs, stratagems placed and item picks.** `add_text` gives a mod's string a text id and
+  `set_text` answers one of the game's own ids ([texts](docs/modding/ui.md#texts-for-the-games-own-widgets)).
+  `add_menu_tab` puts a mod's label on the game's own tab bars: the Armory's four, the Loadout, the Space Station, the
+  customize screen and the Info Terminal ([tabs](docs/modding/ui.md#tabs-on-the-games-tab-bars)). `place_stratagem`
+  lists a vanilla or another mod's stratagem under a mod's selection heading, and `set_stratagem_icon` gives a vanilla
+  one a mod's icon ([headings](docs/modding/selection-headings.md#vanilla-stratagems-under-your-headings)). `item_pick` and
+  `set_item_pick` read and set a weapon's, pack's or emplacement's customization picks, as the customize screen does
+  ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
+- **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
+  the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
 
 ### For launcher developers
 
