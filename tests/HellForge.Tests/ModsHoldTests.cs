@@ -139,6 +139,30 @@ static class ModsHoldTests
             Directory.Delete(junction);
         });
 
+        test("Sandboxed sessions: a read-only or held file in the installation doesn't stop the rest of the copy back (#649)", () =>
+        {
+            if (!OperatingSystem.IsWindows()) { Console.WriteLine("  (skipped: Windows copy back)"); return; }
+            var install = Directory.CreateDirectory(Path.Combine(root, "sandbox-held", "userdata")).FullName;
+            var session = Path.Combine(root, "sandbox-held", "run", "game", "userdata");
+            foreach (var (folder, text) in new[] { (session, "new"), (install, "old") })
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "profiles", "default"));
+                Directory.CreateDirectory(Path.Combine(folder, "shader_cache"));
+                File.WriteAllText(Path.Combine(folder, "profiles", "default", "a_loadout.dat"), text);
+                File.WriteAllText(Path.Combine(folder, "profiles", "default", "b_settings.config"), text);
+                File.WriteAllText(Path.Combine(folder, "shader_cache", "cache.bin"), text);
+            }
+            var settings = Path.Combine(install, "profiles", "default", "b_settings.config");
+            File.SetAttributes(settings, FileAttributes.ReadOnly);
+            SandboxFolders.Copied back;
+            using (new FileStream(Path.Combine(install, "profiles", "default", "a_loadout.dat"), FileMode.Open, FileAccess.Read, FileShare.None))
+                back = SandboxFolders.Copy(session, install, SandboxFolders.UserDataParts("default"), fromSession: true);
+            check(back.Failed.Count == 1 && back.Failed[0].Contains("a_loadout.dat") && back.Files == 2,
+                "The held file is named and the others still come back: " + string.Join("; ", back.Failed) + " " + back);
+            check(File.ReadAllText(settings) == "new" && File.ReadAllText(Path.Combine(install, "shader_cache", "cache.bin")) == "new",
+                "A read-only file is replaced, and the part after the failure is copied too.");
+        });
+
         test("Shader cache: a new installation starts from the normal game's, one it has is kept, and its facts are read", () =>
         {
             var userData = Directory.CreateDirectory(Path.Combine(root, "shader-seed", "userdata")).FullName;

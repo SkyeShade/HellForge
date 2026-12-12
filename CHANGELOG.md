@@ -73,6 +73,10 @@ On `dev`, since 0.5.0-beta.
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
+- **Sandboxed sessions keep the loadout and settings when one file can't be written back (#649).** One file in the
+  installation that was read-only or held by another program (a sync client, an antivirus scan) stopped the whole copy
+  back after a sandboxed session. The next launch then started from an empty profile. Read-only files are
+  now replaced, a held file is tried again, and one that still fails no longer stops the rest. `session.log` names it.
 - **Windows Sandbox leaves less data after a normal quit (#586, #587).** Finished sessions no longer keep a second
   copy of the verified shader cache. The next launch still reuses the saved copy.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
