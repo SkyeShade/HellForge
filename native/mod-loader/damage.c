@@ -21,6 +21,8 @@ typedef struct DamageSite { uint32_t rva; uint8_t dispAt, size, rip; uint16_t sl
 #define DMG_TABLE 0x37C60C0u
 #define DMG_VANILLA 650u
 #define DMG_MAX_NEW 512u /* a damage type for each of 512 weapons: the list is HellForge's own once moved */
+#define DMG_COPIES 1024u /* one private damage row per registered projectile, beyond mod damage IDs */
+#define DMG_POINTERS (DMG_VANILLA + DMG_MAX_NEW + DMG_COPIES)
 #define DMG_ROW 76u
 #define DMG_CLEAR 0x11F8E72u /* 41 B8 50 14 00 00: mov r8d, 0x1450 (650 slots) */
 
@@ -262,19 +264,19 @@ static void DamageInstalledLog(void)
 
 /* Polled with the projectile list (InstallProjectiles) until it returns 1: moves the list and adds the rows once the
  * game has loaded its damage settings. pinsReady: the caller's grace period for code still being decoded is over. */
-static int InstallDamage(uintptr_t game, int pinsReady)
+static int InstallDamage(uintptr_t game, int pinsReady, int copies)
 {
     if (g_damageState != 0) return 1;
-    if (g_damageCount == 0) { g_damageState = 1; return 1; }
+    if (g_damageCount == 0 && !copies) { g_damageState = 1; return 1; }
     uint64_t first = 0;
     if (SafeRead(game + DMG_TABLE + 8, &first, 8) || first == 0) return 0; /* not loaded yet */
     const char* why = DamageSitesFailed(game);
     if (why != NULL) return pinsReady ? RefuseDamage(why) : 0;
-    size_t bytes = (size_t)(DMG_VANILLA + DMG_MAX_NEW) * 8 + (size_t)g_damageCount * DMG_ROW;
+    size_t bytes = (size_t)DMG_POINTERS * 8 + (size_t)g_damageCount * DMG_ROW;
     uint8_t* table = AllocateNearGame(game, bytes);
     if (table == NULL) return RefuseDamage("no memory within 2 GB of game.dll for the moved list");
     if (SafeRead(game + DMG_TABLE, table, DMG_VANILLA * 8)) return RefuseDamage("the damage list is unreadable");
-    uint8_t* rows = table + (DMG_VANILLA + DMG_MAX_NEW) * 8;
+    uint8_t* rows = table + DMG_POINTERS * 8;
     for (uint32_t i = 0; i < g_damageCount; i++)
         if ((why = DamageRow(&g_damages[i], rows + (size_t)i * DMG_ROW, game)) != NULL) return RefuseDamage(why);
     if ((why = DamageMove(game, table, ApiWrite)) != NULL) return RefuseDamage(why);

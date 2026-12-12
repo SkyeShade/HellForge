@@ -40,6 +40,8 @@ STUBS = r"""
 #include <unistd.h>
 #define HF_MOD_LOADER
 #include "hellforge_mod.h"
+#include "copied_projectile_damage.h"
+#define PRJ_DAMAGE_AT 60u
 enum { LC_PROJECTILE, LC_STRATAGEM, LC_DAMAGE, LC_WEAPON };
 enum { DMG_VANILLA = 650, EXP_VANILLA = 423 };
 struct HfMod { const char* id; const char* folder; };
@@ -169,6 +171,6 @@ with tempfile.TemporaryDirectory() as dirname:
     source.write_text(STUBS + loader_functions() + TESTS, encoding="utf-8")
     output = tmp / "titles"
     subprocess.run([os.environ.get("CC", "cc"), "-D_DEFAULT_SOURCE", "-std=c11", "-Werror",
-                    "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(LOADER.parent / "mod-sdk"),
+                    "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(LOADER.parent / "mod-sdk"), "-I", str(LOADER),
                     str(source), "-o", str(output)], check=True)
     subprocess.run([str(output)], check=True)
