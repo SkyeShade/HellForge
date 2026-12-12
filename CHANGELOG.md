@@ -198,6 +198,14 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **Paints on secondaries and support weapons.** Every secondary and support weapon, the game's and mods' copies of
+  them (an `add_entity` copy with `own_all`), gets the game's 12 paints and takes mods' weapon patterns, held with the
+  weapon or its stratagem ([patterns](docs/modding/patterns.md#where-it-shows)). The Armory still shows CUSTOMIZE on
+  primaries only and lists no support weapons, so a mod opens the game's customize screen for them
+  ([how it works](docs/internals-arrays.md#paints-on-secondaries)) (#599).
+- **`content()` lists weapon patterns.** Mods' `add_pattern` paints come last as `HF_KIND_WEAPON_PATTERN`, with their
+  paint item, base, name and swatch, so a mod can offer them in a picker of its own
+  ([finding content](docs/modding/content.md)) (#599).
 
 ### For launcher developers
 

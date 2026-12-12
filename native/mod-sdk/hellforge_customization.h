@@ -32,6 +32,9 @@ typedef struct HfTextureSwap
 
 #define HF_PATTERN_SWAPS 16
 #define HF_PATTERN_COLOURS 8
+/* HfContent.kind of a weapon pattern (content() only, not find()): well past the catalogue's kinds (1 to 15,
+ * hellforge_content.h), so new ones there keep their numbers. */
+#define HF_KIND_WEAPON_PATTERN 64u
 
 /* A new pattern (SDK 18, add_pattern; docs/modding/patterns.md): a copy of a vanilla pattern under an id of its own, with
  * the base's look until its textures are swapped. The base says where it goes: a weapon paint (the armory's pattern slot)
