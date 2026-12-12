@@ -20,6 +20,7 @@ uint32_t damage = api->add_damage(mod, &heavy);
 HfProjectile bolt = {sizeof bolt};
 bolt.base = HF_PROJECTILE_LAS58_TALON;
 bolt.name = "bolt";
+bolt.title = "Training Bolt";
 bolt.damage = damage;
 bolt.spawn_effect = api->resource_hash("skyeshade/talon_liberator/assault_rifle_talon/bolt_blue");
 bolt.flight_effect = api->resource_hash("skyeshade/talon_liberator/assault_rifle_talon/bolt_flight_blue");
@@ -40,6 +41,8 @@ uint32_t weapon = api->add_weapon(mod, &rifle);
   650 and up.
 - A projectile's `damage` is any damage id (0 keeps the base's). `visual_from` takes another projectile type's look,
   such as `HF_PROJECTILE_AR23_LIBERATOR`. New projectile types are 351 and up.
+- A projectile's optional `title` is a display label for tools (UTF-8, up to 127 bytes). It comes back as
+  `HfContent.title`. The `name` remains its unique identity; tools get no title when it is missing, invalid or the session runs out of room for new titles.
 - A weapon's `projectile` is any projectile type, vanilla or added.
 - Add damage before the projectiles that deal it, and projectiles before the weapons that fire them.
 

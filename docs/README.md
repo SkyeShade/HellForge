@@ -64,6 +64,7 @@ Reference and related pages:
 - [The game's RPCs](rpcs.md): every network message of the game with its arguments (generated from the mappings).
 - [Launchers of your own](external-launchers.md): for authors of mod managers and launchers; `HellForge.Cli.exe` and the
   files it reads and writes.
+- [Editor provider layouts](modding/editor-provider-layouts.md): put custom settings beside existing native controls.
 - [Mods that change while the game runs](modding/live.md): for code mod authors; what HellForge does when a mod is
   switched on or off during a session, and how a mod takes part.
 - [Screens in the game's own UI](modding/ui.md): for code mod authors; SDK 19 menus and overlays in XAML with the

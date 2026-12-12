@@ -7,7 +7,7 @@
 # its saving into the Local Stats mod.
 # Usage: scripts/Build-Editor.ps1 [-Install <installation>] [-Test [-SkipOverlayTest]]   (with -Install, the folder is copied into
 # its mods, with the game icons extracted from that installation's game copy; -SkipOverlayTest leaves out overlay_test, which
-# needs a GPU and a desktop to draw on, as on CI's hosted runners)
+# needs a GPU and a desktop to draw on, as on CI's hosted runners).
 param([string]$Install,[switch]$Test,[switch]$SkipOverlayTest)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -58,7 +58,7 @@ foreach($source in $sources){
     if($LASTEXITCODE){throw ('Dear ImGui did not compile: '+$source)}
     $built+=$object
 }
-$editorSources=@('editor.cpp','app.cpp','app_values.cpp','app_staging.cpp','app_widgets.cpp','app_page.cpp','app_presets.cpp','app_mods_logs.cpp','app_sync.cpp','app_lobbies.cpp','app_keys.cpp','app_browse.cpp','app_views.cpp','canvas.cpp','catalog.cpp','icons.cpp','json.cpp','local_stats.cpp','sounds.cpp','translate.cpp')|ForEach-Object{Join-Path $project ('native/editor/'+$_)}
+$editorSources=@('editor.cpp','app.cpp','app_values.cpp','app_staging.cpp','app_widgets.cpp','app_page.cpp','app_presets.cpp','app_mods_logs.cpp','app_provider.cpp','app_sync.cpp','app_lobbies.cpp','app_keys.cpp','app_browse.cpp','app_views.cpp','canvas.cpp','catalog.cpp','icons.cpp','json.cpp','local_stats.cpp','sounds.cpp','translate.cpp')|ForEach-Object{Join-Path $project ('native/editor/'+$_)}
 & $zig c++ @common -shared -Wall -Werror -Wno-unused-parameter -s @editorSources @built `
     -ld3d11 -ld3d12 -ldxgi -ld3dcompiler_47 -ldwmapi -lgdi32 -lole32 -luser32 -o (Join-Path $out 'hellforge_editor.dll')
 if($LASTEXITCODE){throw 'The editor did not compile.'}
@@ -96,6 +96,13 @@ if($Test -and -not $SkipOverlayTest){
     & $zig c++ -target x86_64-windows-gnu -O1 -std=c++17 -Wall -Werror -Wno-unused-parameter -I (Join-Path $project 'native/mod-sdk') -I (Join-Path $minHook 'include') `
         (Join-Path $project 'native/editor/test/overlay_test.cpp') @hookObjects -ld3d11 -ld3d12 -ldxgi -lgdi32 -o (Join-Path $testOut 'overlay_test.exe')
     if($LASTEXITCODE){throw 'The overlay test did not compile.'}
+    # Test-only DLL with the loader's module name and provider exports. It is never installed or shipped.
+    $providerOut=Join-Path $testOut 'provider-fixture'
+    New-Item -ItemType Directory $providerOut -Force|Out-Null
+    $providerDll=Join-Path $providerOut 'hellforge_modloader.dll'
+    & $zig cc -target x86_64-windows-gnu -O1 -std=c11 -shared -Wall -Werror -I (Join-Path $project 'native/mod-sdk') `
+        (Join-Path $project 'native/editor/test/overlay_provider_loader.c') -o $providerDll
+    if($LASTEXITCODE){throw 'The overlay provider fixture did not compile.'}
     # a big HD2R Editor preset, where there is one (artifacts/presets; never committed): the editor must stay fast with it
     $big=Join-Path $project 'artifacts/presets/Black-Wolfs-balance.hd2rpreset.json'
     $env:HF_TEST_BIG_PRESET=if(Test-Path -LiteralPath $big){$big}else{''}
@@ -106,6 +113,12 @@ if($Test -and -not $SkipOverlayTest){
     try { & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen11.bmp') $out }
     finally { Remove-Item Env:HELLFORGE_EDITOR_TEST_D3D11 }
     if($LASTEXITCODE){throw 'The overlay test failed on Direct3D 11.'}
+    & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen-provider.bmp') $out $providerDll
+    if($LASTEXITCODE){throw 'The provider overlay test failed.'}
+    $env:HELLFORGE_EDITOR_TEST_D3D11='1'
+    try { & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen11-provider.bmp') $out $providerDll }
+    finally { Remove-Item Env:HELLFORGE_EDITOR_TEST_D3D11 }
+    if($LASTEXITCODE){throw 'The provider overlay test failed on Direct3D 11.'}
     # HDR, forced (an SDR desktop shows the values as they are): HDR10 on Direct3D 12, whose colours the test checks are
     # PQ-encoded at 200 nits, and scRGB on Direct3D 11 (the other renderer and shader compile and draw)
     $env:HELLFORGE_EDITOR_HDR='pq:200'
@@ -120,6 +133,11 @@ if($Test -and -not $SkipOverlayTest){
 if($Test){
     $testOut=Join-Path $project 'artifacts/editor/test'
     New-Item -ItemType Directory $testOut -Force|Out-Null
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/mod_projectiles_test.cpp') `
+        (Join-Path $project 'native/editor/catalog.cpp') (Join-Path $project 'native/editor/json.cpp') -o (Join-Path $testOut 'mod_projectiles_test.exe')
+    if($LASTEXITCODE){throw 'The copied projectile catalogue test did not compile.'}
+    & (Join-Path $testOut 'mod_projectiles_test.exe')
+    if($LASTEXITCODE){throw 'The copied projectile catalogue test failed.'}
     & $zig c++ -target x86_64-windows-gnu -O1 -std=c++17 -Wall -Werror (Join-Path $project 'native/editor/test/local_stats_test.cpp') `
         (Join-Path $project 'native/editor/local_stats.cpp') (Join-Path $project 'native/editor/json.cpp') -o (Join-Path $testOut 'local_stats_test.exe')
     if($LASTEXITCODE){throw 'The Local Stats test did not compile.'}
@@ -135,6 +153,13 @@ if($Test){
     if($LASTEXITCODE){throw 'The range test did not compile.'}
     & (Join-Path $testOut 'range_test.exe')
     if($LASTEXITCODE){throw 'The range test failed.'}
+    foreach($fixtureName in @('provider_values','provider_panel','provider_sdk','provider_placement','provider_apply_scope')){
+        $testExe=Join-Path $testOut ($fixtureName+'_test.exe')
+        & $zig c++ @common -Wall -Wextra -Werror (Join-Path $project ('native/editor/test/'+$fixtureName+'.cpp')) -o $testExe
+        if($LASTEXITCODE){throw ($fixtureName+' did not compile.')}
+        & $testExe
+        if($LASTEXITCODE){throw ($fixtureName+' failed.')}
+    }
 }
 if($Install){
     $target=Join-Path $Install 'mods/hellforge-editor'

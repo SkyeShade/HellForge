@@ -7,8 +7,12 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
+
+struct HfContent;
 
 namespace catalog
 {
@@ -94,6 +98,7 @@ struct Object
     std::string sprite, detail;               /* its icon by another name (an armor perk's passive); what it is */
     std::vector<Category> page;
     std::vector<Row*> rows;
+    bool visible = true;                      /* a registered copy may be removed while the editor is open */
 };
 
 /* levels: its objects filter by the difficulty they spawn at too (Spawn Rosters and Compositions), from their live values */
@@ -124,6 +129,10 @@ struct Catalog
     std::map<double, std::string> outputOf, explosionOf, statusOf;
     std::string hd2rEditor, hd2rRuntime;
     std::map<std::string, Row*> bySetting;                 /* a settings row's field: component \t ref \t offset (the first) */
+    /* Keep copied projectile pages and the stock picker reference list in sync. */
+    std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
+    std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
+    void SyncModProjectiles(const std::vector<HfContent>& installed);
     const Row::Option* Reference(const std::string& pick, double value) const;
     /* The page's rows of a settings row (a mod's explosion, beam or arc, or its damage) under a part of category: copies of
      * base's rows, wherever a vanilla page has them, pointed at ref. role keeps their Local Stats keys apart. False when the
