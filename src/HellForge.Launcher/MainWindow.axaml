@@ -624,6 +624,9 @@
                 <CheckBox x:Name="LiveChangesBox" Content="Change mods without restarting" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="Takes effect from the next session. Stats mods, data mods and code mods that declare they can change live switch while the game runs, on the Mods page and when you join a friend with other mods. Everything else still restarts, and a mod that adds weapons often will. Off: every change waits for a restart." />
+                <CheckBox x:Name="SkipIncompatibleLuaBox" Content="Skip incompatible Lua mods" Margin="0,6,0,0" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="Skip Lua mods known not to work with the game build or runtime HellForge uses. Your enabled mods stay enabled. Turn this off to try them anyway. Applies to the next session." />
               </StackPanel>
             </Border>
 

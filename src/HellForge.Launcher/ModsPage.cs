@@ -470,6 +470,11 @@ public partial class MainWindow
         if (modStatuses.TryGetValue(mod.Id, out var status))
             text.Children.Add(new TextBlock { Text = (runner.IsRunning ? "In game: " : "Last session: ") + status, FontSize = 12, Foreground = Light,
                 TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        if (luaCompatibilitySkips.TryGetValue(mod.Id, out var skipped))
+        {
+            text.Children.Add(new TextBlock { Text = "Skipped last launch", FontSize = 12, Foreground = Orange });
+            text.Children.Add(Translation.Kept(new TextBlock { Text = skipped.Reason, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Light }));
+        }
         text.Tapped += (_, _) =>
         {
             if (modDragged) { modDragged = false; return; } // the end of a drag, not a click
