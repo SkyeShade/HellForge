@@ -673,6 +673,8 @@ packs, and the launcher says when a newer HellForge is out.
 - **The game offers only the voices in the game copy.** Steam answered the game for the player's own install, so a voice
   whose pack the copy lacked was offered and crashed the game. HellForge now answers from the copy
   ([Steam Cloud](docs/steam-cloud.md#the-stand-in), #493).
+- **Linux setup now adds HellForge to the app menu automatically, and also gives it an icon**. (#623) It writes to
+  `~/.local/share/applications/hellforge.desktop` and `~/.local/share/icons/hicolor/512x512/apps/hellforge.png`.
 
 ### Fixed
 

@@ -59,6 +59,11 @@ if($LASTEXITCODE){throw 'Publishing capture failed.'}
 Write-Output 'Publishing launcher-linux'
 dotnet publish (Join-Path $project 'src/HellForge.Launcher/HellForge.Launcher.csproj') -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:DebugSymbols=false --nologo -v q -o (Join-Path $staging 'launcher-linux')
 if($LASTEXITCODE){throw 'Publishing launcher-linux failed.'}
+# The Linux app-menu icon: setup copies this into the home's hicolor theme. Fail the publish when the source is absent
+# rather than ship an installation whose menu entry has no icon.
+$linuxIcon=Join-Path $project 'native/editor/assets/hellforge-icon.png'
+if(-not(Test-Path -LiteralPath $linuxIcon)){throw ('The Linux app-menu icon is missing: '+$linuxIcon)}
+Copy-Item -LiteralPath $linuxIcon -Destination (Join-Path $staging 'launcher-linux/hellforge-icon.png')
 # app/capture-linux: the same capture logic as a native Linux program. It runs unprivileged; the installed
 # linux/capture-helper.sh owns /etc/hosts and runs the installed root-owned capture-relay for the 127.0.0.1:443 relay, and
 # the supervisor uses Wine's reg.exe only for the game prefix's Root store.
