@@ -7,7 +7,8 @@ namespace HellForge.Launcher;
 
 // The Mods page's place across a redraw (DrawMods empties the list for every switch, move, removal or update): the rows
 // in view stay where they were, and the control that had the focus in a row has it again. Keeping the list's height
-// alone left the view wherever the layout put it, and the focus went with the old row.
+// alone left the view wherever the layout put it, and the focus went with the old row. Rows the search and filters hide
+// (ModsPage.Select.cs) have no place in the view and are left out.
 public partial class MainWindow
 {
     readonly Dictionary<string, Border> modRows = []; // each drawn row by its mod's id
@@ -22,7 +23,7 @@ public partial class MainWindow
         var ids = modRows.ToDictionary(r => r.Value, r => r.Key);
         var inView = new List<(string, double, string?)>();
         foreach (var (id, row) in modRows)
-            if (row.TranslatePoint(default, ModsList) is { } at && at.Y + row.Bounds.Height > offset && at.Y < offset + ModsScroll.Viewport.Height)
+            if (row.IsVisible && row.TranslatePoint(default, ModsList) is { } at && at.Y + row.Bounds.Height > offset && at.Y < offset + ModsScroll.Viewport.Height)
                 inView.Add((id, at.Y, NextRow(row, ids)));
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as InputElement;
         var holder = focused == null ? null : modRows.FirstOrDefault(r => r.Value.IsLogicalAncestorOf(focused)).Key;
@@ -40,7 +41,7 @@ public partial class MainWindow
         var ids = modRows.ToDictionary(r => r.Value, r => r.Key);
         var shift = 0.0;
         foreach (var (mod, top, next) in place.InView.OrderBy(r => r.Top))
-            if (modRows.TryGetValue(mod, out var row) && NextRow(row, ids) == next && row.TranslatePoint(default, ModsList) is { } at)
+            if (modRows.TryGetValue(mod, out var row) && row.IsVisible && NextRow(row, ids) == next && row.TranslatePoint(default, ModsList) is { } at)
             {
                 shift = at.Y - top;
                 break;
