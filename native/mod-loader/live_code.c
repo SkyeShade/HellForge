@@ -353,48 +353,114 @@ static int FieldBottom(const FieldEdit* field, uint8_t* out)
     return 0;
 }
 
-/* A field's deferred edits applied again, in order, over `bottom` (NULL: what is under them now, the first one's
- * before): after one went in among them (a live set-up, fields.c QueueEdit) or came out. A live edit above keeps the
- * field: its original (what a reset puts back) takes the result. g_fieldsLock held. */
-static void FieldRestack(const FieldEdit* field, const uint8_t* bottom)
+/* Its lowest live edit carries the base; its highest copied edit supplies the value to publish. */
+static FieldEdit* RestackLive(const FieldEdit* field, int copied, FieldEdit** winner)
 {
-    uint32_t size = field->field->size;
-    uint8_t under[FIELD_BEFORE], top[FIELD_BEFORE], result[FIELD_BEFORE];
-    if (size > FIELD_BEFORE) return;
-    if (bottom == NULL && FieldBottom(field, under)) bottom = under;
-    int waiting = 0;
-    uint8_t* record = EditRecord(field, field->entity, 0, &waiting);
-    if (record == NULL) return;
-    uintptr_t at = (uintptr_t)record + field->field->offset;
     FieldEdit* live = NULL;
-    for (int i = 0; i < g_editCount && live == NULL; i++)
-        if (g_edits[i].live && !g_edits[i].failed && g_edits[i].hasOriginal && SameField(&g_edits[i], field)) live = &g_edits[i];
-    if (live != NULL && SafeRead(at, top, size)) return;
-    if (bottom != NULL) ApiWrite(at, bottom, size);
+    for (int i = 0; i < g_editCount; i++)
+    {
+        FieldEdit* e = &g_edits[i];
+        if (!e->live || e->failed || (copied && e->waiting) || !e->hasOriginal || !SameField(e, field)) continue;
+        if (!copied) return e;
+        if (!live) live = e;
+        *winner = e;
+    }
+    return live;
+}
+
+static int RestackDeferred(const FieldEdit* field, uint8_t* record, int batched)
+{
+    int applied = 0;
     for (int i = 0; i < g_editCount; i++)
     {
         FieldEdit* e = &g_edits[i];
         if (e->live || !SameField(e, field)) continue;
         e->hasBefore = 0;
-        ApplyEdit(e);
+        if (batched) { e->waiting = 0; applied |= ApplyEditRecord(e, record, 1); }
+        else ApplyEdit(e);
     }
-    if (live == NULL || SafeRead(at, result, size)) return;
-    if (size <= sizeof live->original) memcpy(live->original, result, size);
-    ApiWrite(at, top, size);
+    return applied;
 }
 
-/* Its deferred edits (each field's others applied again over what was under it) and its live edits (reset). */
+static int RestackOriginal(FieldEdit* live, uintptr_t at, uint32_t size)
+{
+    uint8_t result[FIELD_BEFORE];
+    if (!live) return 1;
+    if (SafeRead(at, result, size)) return 0;
+    if (size <= sizeof live->original) memcpy(live->original, result, size);
+    return 1;
+}
+
+static void RestackBottom(uint8_t* at, const uint8_t* bottom, uint32_t size, int copied)
+{
+    if (!bottom) return;
+    if (copied) memcpy(at, bottom, size);
+    else ApiWrite((uintptr_t)at, bottom, size);
+}
+
+static const uint8_t* RestackBase(const FieldEdit* field, const uint8_t* bottom, uint8_t* under)
+{
+    if (bottom) return bottom;
+    return FieldBottom(field, under) ? under : NULL;
+}
+
+/* Replay the deferred layers, then expose only the final copied value, never the layers under it. */
+static int FieldRestackBefore(const FieldEdit* field, const uint8_t* bottom, const uint8_t* donorBefore)
+{
+    uint32_t size = field->field->size;
+    uint8_t under[FIELD_BEFORE], top[FIELD_BEFORE], before[FIELD_BEFORE];
+    if (size > FIELD_BEFORE) return 0;
+    int copied = CopyField(field), donor = CopyDonorField(field), waiting = 0;
+    bottom = RestackBase(field, bottom, under);
+    uint8_t* record = EditRecord(field, field->entity, 0, &waiting);
+    if (!record) return 0;
+    uint8_t* at = record + field->field->offset;
+    if (donor && !donorBefore && !SafeRead((uintptr_t)at, before, size)) donorBefore = before;
+    FieldEdit* winner = NULL;
+    FieldEdit* live = RestackLive(field, copied, &winner);
+    if (live && !copied && SafeRead((uintptr_t)at, top, size)) return 0;
+    RestackBottom(at, bottom, size, copied);
+    int applied = RestackDeferred(field, record, copied || donor);
+    if (!RestackOriginal(live, (uintptr_t)at, size)) return 0;
+    if (copied) return CopyFieldChanged(field, winner ? winner->value : at, !winner && !applied);
+    if (live) ApiWrite((uintptr_t)at, top, size);
+    CopyDonorAfter(field, donorBefore ? record : NULL, donorBefore);
+    return 1;
+}
+
+static int FieldRestack(const FieldEdit* field, const uint8_t* bottom)
+{
+    return FieldRestackBefore(field, bottom, NULL);
+}
+
+/* A mod can own several layers of the same field. Remove them all before changing the private copy. */
+static void ForgetCopyLayers(HfMod* mod, const FieldEdit* field, int* index, const uint8_t* bottom)
+{
+    uint8_t before[FIELD_BEFORE];
+    uint8_t* donor = CopyDonorBefore(field, before);
+    for (int i = *index; i >= 0; i--)
+    {
+        if (g_edits[i].mod != mod || !SameField(&g_edits[i], field)) continue;
+        if (g_edits[i].live) LiveLeave(i);
+        RemoveEdit(i);
+        if (i < *index) (*index)--;
+    }
+    FieldRestackBefore(field, bottom, donor ? before : NULL);
+}
+
+/* Its deferred edits (their surviving layers applied again) and its live edits (reset). */
 static void EditsForget(HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_fieldsLock);
     for (int i = g_editCount - 1; i >= 0; i--)
     {
-        FieldEdit* e = &g_edits[i];
-        if (e->mod != mod) continue;
-        if (e->live) { LiveLeave(i); RemoveEdit(i); continue; }
-        FieldEdit field = *e;
+        FieldEdit field = g_edits[i];
+        if (field.mod != mod) continue;
+        int copied = CopyField(&field) || CopyDonorField(&field);
+        if (field.live && !copied) { LiveLeave(i); RemoveEdit(i); continue; }
         uint8_t bottom[FIELD_BEFORE];
         int known = field.field->size <= FIELD_BEFORE && FieldBottom(&field, bottom);
+        if (copied) { ForgetCopyLayers(mod, &field, &i, known ? bottom : NULL); continue; }
         RemoveEdit(i);
         if (known) FieldRestack(&field, bottom);
     }

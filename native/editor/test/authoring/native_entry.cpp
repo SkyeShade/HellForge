@@ -171,13 +171,15 @@ struct HostStub { static void saveSoon(unsigned) {} } g_host;
 static bool IsApLabel(const Row*) { return false; }
 static const Row* ApSlot(const Row*, double) { assert(false); return nullptr; }
 static bool Same(const Row*, double a, double b) { return a == b; }
-static void DropOwnRound(const Row*, double) { assert(false); }
+[[maybe_unused]] static void DropOwnRound(const Row*, double) { assert(false); }
+[[maybe_unused]] static std::string RefLabel(const Row*, double) { assert(false); return {}; }
+[[maybe_unused]] static void ItemPresetsApplied() {}
 static void ResetRow(const Row*) { assert(false); }
 static void ApplyRow(const Row* row, double) { lastStock = row; ++stockSaves; }
 static std::string BindRates(const std::vector<std::pair<const Row*, Pend>>&) { return {}; }
 static void ToastApplied(int, const std::string&) {}
 static ProviderRow currentFocus, paintedProvider;
-static ProviderRow FocusedProvider() { return currentFocus; }
+namespace editorapp { ProviderRow FocusedProvider() { return currentFocus; } }
 namespace editorapp { void Stage(const Row*, double); void Apply(); }
 #else
 static void Stage(const Row* row, double) { lastStock = row; stockStages++; }
@@ -576,7 +578,7 @@ static int CheckOwnership()
     const auto owned = ModsFor("test.owner");
     assert(owned.size() == 1 && !owned.front().stock && owned.front().provider.object == &item);
     assert(owned.front().provider.field == link && owned.front().provider.label == std::string("Page-local tuning") + SEP + "Author limit");
-    assert(ModSummary(*SelectedMod()) == "1 custom field in BROWSE");
+    assert(ModSummary(*SelectedMod()) == "1 custom field");
     currentObject = &neighbor;
     g_modRow = 0;
     PressEnter(ModsKeys);
@@ -869,8 +871,49 @@ static int CheckRelocationNavigation()
     return 0;
 }
 
+static int CheckSharedControls()
+{
+    BindPages();
+    Object page;
+    page.category = "primary";
+    page.id = "weapons/Control fixture";
+    g_catalog.objects = {&page};
+    assert(FixtureRegisterPage(page.category.c_str(), page.id.c_str(), 0));
+    panel.Watch(EditorPage(&page)); panel.Tick();
+    auto* group = panel.FieldGroup("test.owner", "page");
+    assert(group);
+    const ProviderRow link{"test.owner", "page", "limit", group->Read()->id.generation};
+    auto snapshot = *group->Read();
+    snapshot.fields[0].effective = uint64_t(1500);
+    assert(group->Observe(std::move(snapshot)));
+    const auto face = ProviderDisplay(link);
+    assert(face && face->value == "1500" && face->detail.find("Configured: 42") != std::string::npos);
+    assert(group->Stage(link.field, uint64_t(12)));
+    StartProviderEdit(link);
+    buffer = "-"; replaceOnType = false;
+    ApplyProvider(link);
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 0 && "invalid active input must not send the older valid draft");
+    buffer = "34";
+    StartProviderEdit(link);
+    assert(buffer == "34" && "reselecting an active field must preserve typed input");
+    ApplyProvider(link);
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 1 && FixtureValue(0) == 34);
+    assert(group->LastTiming() == Timing::NextUse && ProviderDisplay(link)->state == "CONFIGURED");
+    StartProviderEdit(link);
+    buffer = "0"; replaceOnType = false;
+    paintedProvider = currentFocus = link;
+    ApplyFocusedShortcut();
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 2 && FixtureValue(0) == 0);
+    std::cout << "Observed and configured controls, invalid text, latest active Apply, exact zero: PASS\n";
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "controls")) return CheckSharedControls();
     if (argc > 1 && !strcmp(argv[1], "catalog-targets")) return CheckExactPages();
     if (argc > 1 && !strcmp(argv[1], "ownership")) return CheckOwnership();
     if (argc > 1 && !strcmp(argv[1], "section-keys")) return CheckSectionKeys();

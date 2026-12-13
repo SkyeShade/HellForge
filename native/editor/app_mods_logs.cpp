@@ -1,6 +1,7 @@
 /* The editor's window (app_internal.h): the MODS view (the session's mods and the values each holds) and the LOGS
  * view. */
 #include <algorithm>
+#include <string_view>
 #include "app_internal.h"
 
 namespace editorapp
@@ -134,6 +135,14 @@ std::string ModsProviderOwner()
     return m ? m->id : std::string{};
 }
 
+ProviderRow FocusedModsProvider()
+{
+    const auto& rows = ModRows();
+    if (g_modRow < 0 || g_modRow >= (int)rows.size()) return {};
+    const auto& row = rows[g_modRow];
+    return row.Target() ? ProviderRow{} : row.provider.field;
+}
+
 void RevealModRow(int index)
 {
     const auto& rows = ModRows();
@@ -224,6 +233,12 @@ static void AddProviderRows(std::vector<ModInfo>& list, const std::map<std::stri
 }
 
 /* Stock overrides use the holder index. Authored controls have a provider owner, not a stock holder. */
+static std::string_view TargetName(const ModRow& row)
+{
+    const auto* target = row.Target();
+    return target ? std::string_view(target->name) : "Mod settings";
+}
+
 static void AddHeldRows(std::vector<ModInfo>& list)
 {
     std::map<std::string, size_t> byId;
@@ -242,7 +257,7 @@ static void AddHeldRows(std::vector<ModInfo>& list)
     }
     AddProviderRows(list, byId);
     for (ModInfo& m : list)
-        std::stable_sort(m.rows.begin(), m.rows.end(), [](const ModRow& a, const ModRow& b) { return a.Target()->name < b.Target()->name; });
+        std::stable_sort(m.rows.begin(), m.rows.end(), [](const ModRow& a, const ModRow& b) { return TargetName(a) < TargetName(b); });
 }
 
 /* The entry of the mod selected before (it stays selected), else the first mod's; -1 none. */
@@ -296,7 +311,7 @@ static std::string ModSummary(const ModInfo& mod)
     if (stock) summary = Translated(std::to_string(stock) + (stock == 1 ? " value it holds" : " values it holds") +
         "; reset in BROWSE goes back to the mod's value");
     if (added) summary += (summary.empty() ? "" : SEP) + Translated(std::to_string(added) +
-        (added == 1 ? " custom field in BROWSE" : " custom fields in BROWSE"));
+        (added == 1 ? " custom field" : " custom fields"));
     return summary;
 }
 
@@ -309,7 +324,9 @@ static void DrawModValues(const ModRow& item, const Area& at, ImU32 tone)
     if (!row)
     {
         g_cv.Text(entry.base, at.x + at.w - 170, cy, T(SZ_LABEL, tone, ui::BODY, ui::RIGHT, 150));
-        g_cv.Text(entry.now, at.x + at.w - 24, cy, T(SZ_LABEL, DIM, ui::BODY, ui::RIGHT, 130));
+        const auto face = entry.object ? std::nullopt : ProviderDisplay(entry.field);
+        const ImU32 ink = face && face->staged ? PENDING : DIM;
+        g_cv.Text(face ? face->value : entry.now, at.x + at.w - 24, cy, Raw(T(SZ_LABEL, ink, ui::BODY, ui::RIGHT, 130)));
         return;
     }
     const LiveState& live = Live(row);
@@ -382,8 +399,8 @@ void DrawMods(float y0, float h)
         if (selected) { g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, SELECT, 2); g_cv.Rect(x + 8, y + 2, 3, rh - 4, tone, 3); }
         else if (hovered) g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, HOVER, 2);
         float cy = y + rh / 2;
-        DrawIcon(row.Target(), x + 18, y + 4, rh - 8);
-        g_cv.Text(row.Target()->name, x + 18 + rh, cy, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 260 - rh));
+        if (const auto* target = row.Target()) DrawIcon(target, x + 18, y + 4, rh - 8);
+        g_cv.Text(std::string(TargetName(row)), x + 18 + rh, cy, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 260 - rh));
         DrawModValues(row, {x, y, lw, rh}, tone);
     };
     List(r);

@@ -23,8 +23,9 @@ struct Placement
 {
     uint64_t resource;
     std::string section, category, id;
-    Placement(uint64_t resource = 0, std::string section = {}, std::string category = {}, std::string id = {})
-        : resource(resource), section(std::move(section)), category(std::move(category)), id(std::move(id)) {}
+    bool untargeted;
+    Placement(uint64_t resource = 0, std::string section = {}, std::string category = {}, std::string id = {}, bool untargeted = false)
+        : resource(resource), section(std::move(section)), category(std::move(category)), id(std::move(id)), untargeted(untargeted) {}
 };
 
 inline bool TargetMatches(const Placement& placement, const PageTarget& page)

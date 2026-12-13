@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -73,18 +74,28 @@ inline std::string Text(const Definition& def, const Value& value)
     return choice ? choice->label : Text(value);
 }
 
-inline int ChoiceCount(const Definition& def) { return (int)def.choices.size() + (def.automatic ? 1 : 0); }
+inline int ChoiceCount(const Definition& def)
+{
+    if (def.type != Type::Bool && (def.type != Type::Enum || def.choices.empty())) return 0;
+    return (def.type == Type::Bool ? 2 : (int)def.choices.size()) + (def.automatic ? 1 : 0);
+}
+
 inline std::optional<Value> ChoiceAt(const Definition& def, int index)
 {
-    if (def.type != Type::Enum || def.choices.empty() || index < 0 || index >= ChoiceCount(def)) return {};
+    if (index < 0 || index >= ChoiceCount(def)) return {};
     if (def.automatic && index-- == 0) return Value(Automatic{});
+    if (def.type == Type::Bool) return Value(index != 0);
     return Value(def.choices[index].value);
 }
 
 inline int ChoiceIndex(const Definition& def, const Value& value)
 {
-    if (const auto* choice = ChoiceOf(def, value)) return (int)(choice - def.choices.data()) + (def.automatic ? 1 : 0);
-    return 0;
+    const int first = def.automatic ? 1 : 0;
+    if (def.type == Type::Bool)
+        if (const auto* selected = std::get_if<bool>(&value)) return first + (*selected ? 1 : 0);
+    if (def.type == Type::Enum)
+        if (const auto* choice = ChoiceOf(def, value)) return first + (int)(choice - def.choices.data());
+    return -1;
 }
 
 /* A reported value can be absent without making a valid configured edit disappear. */
@@ -95,6 +106,18 @@ struct Field
     std::string source, inactive;
     bool editable = true;
 };
+inline bool IsConcrete(const Value& value)
+{
+    return !std::holds_alternative<Automatic>(value) && !std::holds_alternative<Unavailable>(value);
+}
+
+inline const Value& ControlValue(const Field& field, const Value* draft = nullptr)
+{
+    if (draft && IsConcrete(*draft)) return *draft;
+    if (IsConcrete(field.effective)) return field.effective;
+    return IsConcrete(field.configured) ? field.configured : field.effective;
+}
+
 struct Snapshot { Identity id; std::vector<Field> fields; std::string title = {}; Placement placement = {}; };
 using Draft = std::map<std::string, Value>;
 struct Request { uint64_t ticket; Identity expected; Draft edits; };
@@ -127,6 +150,27 @@ inline bool Accepts(const Definition& def, const Value& value, bool allowAuto)
             return false;
     }
     return false;
+}
+
+inline bool WithinEditLimits(const Definition& def, const Value& value)
+{
+    if (!def.min && !def.max) return true;
+    if (std::holds_alternative<Automatic>(value)) return true;
+    return std::visit([&](const auto& number) {
+        using T = std::decay_t<decltype(number)>;
+        if constexpr (std::is_arithmetic_v<T>)
+        {
+            const auto* lower = def.min ? std::get_if<T>(&*def.min) : nullptr;
+            const auto* upper = def.max ? std::get_if<T>(&*def.max) : nullptr;
+            return (!def.min || (lower && number >= *lower)) && (!def.max || (upper && number <= *upper));
+        }
+        return false;
+    }, value);
+}
+
+inline bool AcceptsEdit(const Definition& def, const Value& value)
+{
+    return Accepts(def, value, true) && WithinEditLimits(def, value);
 }
 
 class Group
@@ -167,7 +211,7 @@ public:
     bool Stage(const std::string& key, Value value)
     {
         const Field* field = Get(key);
-        if (pending || !field || !field->editable || !Accepts(field->definition, value, true)) return false;
+        if (pending || !field || !field->editable || !AcceptsEdit(field->definition, value)) return false;
         drafts.insert_or_assign(key, std::move(value));
         if (outcome == Outcome::Refused) { outcome = Outcome::Idle; timing = Timing::Unknown; reason.clear(); }
         return true;
@@ -181,7 +225,7 @@ public:
         for (const auto& [key, value] : drafts)
         {
             const Field* field = Get(key);
-            if (!field || !field->editable || !Accepts(field->definition, value, true)) return {};
+            if (!field || !field->editable || !AcceptsEdit(field->definition, value)) return {};
         }
         pending = Request{++lastTicket, current->id, drafts};
         reason.clear();

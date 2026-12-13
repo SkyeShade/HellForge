@@ -1,4 +1,5 @@
 #include "../catalog.h"
+#include "../provider_authoring.h"
 #include "hellforge_mod.h"
 #include <cstdio>
 
@@ -27,8 +28,8 @@ static catalog::Object* AddStock(catalog::Catalog& catalog, const char* category
     auto object = std::make_unique<catalog::Object>();
     object->category = category;
     object->id = std::string(category) + "/" + std::to_string(id);
-    object->page.push_back({"Stock group", object->id + "|group", "", false, false, {}});
-    object->page.front().parts.push_back({"Stock part", object->id + "|part", "", false, {}});
+    object->page.push_back({"Stock group", object->id + "|c|general", "", false, false, {}});
+    object->page.front().parts.push_back({"Stock part", object->id + "|c|general|part", "", false, {}});
     for (const auto& [key, offset] : fields)
     {
         catalog.rows.emplace_back();
@@ -82,9 +83,25 @@ static bool ProjectileFields()
     if (!Check(pages.size() == 3 && pages[1]->rows.size() == donor->rows.size() + damage->rows.size() && pages[2]->rows.size() == pages[1]->rows.size(),
         "Each copied projectile gets all the donor's stock projectile controls")) return false;
 
+    using namespace editorapp::provider;
+    const auto* copied = pages[1];
+    const PageTarget page{0, copied->category, copied->id};
+    const Snapshot flight{{"test.settings", "flight", 3, 1}, {}, "Flight", {0, "projectile:general", page.category, page.id}};
+    const Snapshot impacts{{"test.settings", "impacts", 4, 1}, {}, "Impacts", {0, "damage:general", page.category, page.id}};
+    const auto* flightSection = AuthorPage::Section(flight, *copied, page);
+    const auto* damageSection = AuthorPage::Section(impacts, *copied, page);
+    bool ok = Check(flightSection == &copied->page.at(0) && damageSection == &copied->page.at(1),
+        "Exact copied projectile and damage section keys must resolve separately even with the same donor section key");
+    ok &= Check(!AuthorPage::Section(flight, *pages[2], {0, pages[2]->category, pages[2]->id}) &&
+        !AuthorPage::Section(impacts, *copied, {0, "damage", copied->id}),
+        "A copied subsection must not attach to a different copy or a different page type");
+    ok &= Check(copied->page.at(0).key == copied->id + "|projectile|" + donor->page.front().key &&
+        copied->page.at(1).key == copied->id + "|damage|" + damage->page.front().key,
+        "Stable author keys must not replace the existing per-page expansion keys");
+
     auto* first = pages[1]->rows.front();
     auto* second = pages[2]->rows.front();
-    bool ok = Check(first->ref == a.id && second->ref == b.id && donor->rows.front()->ref == 14,
+    ok &= Check(first->ref == a.id && second->ref == b.id && donor->rows.front()->ref == 14,
         "Each control targets only the item to which it belongs");
     ok &= Check(c.Siblings(first).size() == 1 && c.Siblings(second).size() == 1 && first->target != second->target,
         "A copied row must not alias the donor or the other copy, even with duplicate titles");
@@ -133,11 +150,11 @@ static bool StableDamageSource()
     auto own = Projectile(351, 14, "mod.alpha", "mod.alpha:cobalt", "Sky Spark");
     auto donor = Projectile(650, 4, "mod.donor", "mod.donor:corrosive", nullptr);
     donor.kind = HF_KIND_DAMAGE;
-    c.SyncModDamage({donor});
+    c.SyncModSources({donor});
     c.SyncModProjectiles({own});
     const auto* row = c.Setting("CopiedProjectileLink", 351, 60);
     if (!row) return false;
-    std::string key = c.CopiedDamageSaveKey(*row, 650);
+    std::string key = c.CopiedSourceSaveKey(*row, 650);
     bool ok = Check(!key.empty() && key != row->key && key.find("650") == std::string::npos,
         "The saved key names a declaration, not its runtime ID");
     double value = 0;
@@ -145,18 +162,60 @@ static bool StableDamageSource()
     other.mod = "mod.other";
     other.name = "mod.other:corrosive";
     donor.id = 651;
-    c.SyncModDamage({other, donor});
+    c.SyncModSources({other, donor});
     ok &= Check(c.SavedEntry(row->category, row->target, key) == row &&
-        c.CopiedDamageValue(*row, key, 1, &value) && value == 651,
+        c.CopiedSourceValue(*row, key, 1, &value) && value == 651,
         "A persisted custom source follows the original declaration after ID reuse");
-    c.SyncModDamage({other});
-    ok &= Check(!c.CopiedDamageValue(*row, key, 1, &value) && c.SavedEntry(row->category, row->target, key) == row,
+    c.SyncModSources({other});
+    ok &= Check(!c.CopiedSourceValue(*row, key, 1, &value) && c.SavedEntry(row->category, row->target, key) == row,
         "An absent declaration is never retargeted and its edit can still be reset");
-    ok &= Check(!c.CopiedDamageValue(*row, row->key, 650, &value) &&
-        c.CopiedDamageValue(*row, row->key, 4, &value) && value == 4 &&
-        c.CopiedDamageSaveKey(*row, 4) == row->key,
+    ok &= Check(!c.CopiedSourceValue(*row, row->key, 650, &value) &&
+        c.CopiedSourceValue(*row, row->key, 4, &value) && value == 4 &&
+        c.CopiedSourceSaveKey(*row, 4) == row->key,
         "Only globally fixed stock IDs are persisted and replayed numerically");
-    ok &= Check(c.CopiedDamageSaveKey(*row, 999).empty(), "A bare unknown custom ID is not a persistent identity");
+    ok &= Check(c.CopiedSourceSaveKey(*row, 999).empty(), "A bare unknown custom ID is not a persistent identity");
+    return ok;
+}
+
+static bool StableExplosionSources()
+{
+    catalog::Catalog c;
+    AddStock(c, "projectiles", 14, "ProjectileSettings",
+        {{"terminal.impact.explosion", 144}, {"terminal.expiry.explosion", 156}});
+    auto own = Projectile(351, 14, "mod.alpha", "mod.alpha:cobalt", "Sky Spark");
+    c.SyncModProjectiles({own});
+    const auto* impact = c.Setting("ProjectileSettings", 351, 144);
+    const auto* expiry = c.Setting("ProjectileSettings", 351, 156);
+    if (!impact || !expiry) return false;
+    constexpr auto impactKey = "terminal.impact.explosion.source/9:mod.donormod.donor:blast";
+    constexpr auto expiryKey = "terminal.expiry.explosion.source/9:mod.donormod.donor:blast";
+    double value = -1;
+    bool ok = Check(c.SavedEntry(impact->category, impact->target, impactKey) == impact &&
+        c.SavedEntry(expiry->category, expiry->target, expiryKey) == expiry,
+        "A named impact or expiry save resolves to its own field, even when the declaration is absent");
+    ok &= Check(!c.CopiedSourceValue(*impact, impactKey, 1, &value) &&
+        !c.CopiedSourceValue(*impact, impact->key, 423, &value) &&
+        !c.CopiedSourceValue(*expiry, expiry->key, 423, &value),
+        "An absent named or older numeric mod explosion is never replayed");
+    ok &= Check(c.CopiedSourceValue(*impact, impact->key, 422, &value) && value == 422 &&
+        c.CopiedSourceValue(*expiry, expiry->key, 0, &value) && value == 0,
+        "Stock explosion IDs and explicit None keep their numeric meaning");
+    auto blast = Projectile(423, 82, "mod.donor", "mod.donor:blast", nullptr);
+    auto decoy = Projectile(423, 82, "mod.other", "mod.other:blast", nullptr);
+    blast.kind = decoy.kind = HF_KIND_EXPLOSION;
+    c.SyncModSources({blast});
+    ok &= Check(c.CopiedSourceSaveKey(*impact, 423) == impactKey &&
+        c.CopiedSourceSaveKey(*expiry, 423) == expiryKey, "Impact and expiry save stable, independent keys");
+    blast.id = 424;
+    c.SyncModSources({decoy, blast});
+    ok &= Check(c.CopiedSourceValue(*impact, impactKey, 1, &value) && value == 424 &&
+        c.CopiedSourceValue(*expiry, expiryKey, 1, &value) && value == 424 &&
+        !c.CopiedSourceValue(*expiry, impactKey, 1, &value),
+        "Both fields resolve the original explosion after its slot changes, never to the reused ID");
+    c.SyncModSources({decoy});
+    ok &= Check(!c.CopiedSourceValue(*impact, impactKey, 1, &value) &&
+        c.SavedEntry(impact->category, impact->target, impactKey) == impact,
+        "Uninstalling the named explosion keeps its save resettable without targeting the replacement");
     return ok;
 }
 
@@ -208,5 +267,5 @@ int main()
                 "No stale lookup or visible page after owner is removed");
     ok &= Check(c.references.at("projectile").size() == 1 && c.Reference("projectile", 14)->label == "Vanilla donor",
                 "Retiring a mod clears only its ordinary picker entries");
-    return StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
+    return StableExplosionSources() && StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
 }

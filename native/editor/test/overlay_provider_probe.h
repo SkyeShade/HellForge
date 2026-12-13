@@ -9,6 +9,8 @@ struct OverlayProviderProbe
     using Start = const HfApi* (*)(const HfApi*, HfMod**);
     using Step = void (*)(void);
     using Read = void (*)(unsigned*, unsigned*, unsigned*);
+    using ReadAmount = void (*)(unsigned*, unsigned*, uint64_t*);
+    ReadAmount readAmount = nullptr;
     Start start = nullptr;
     Step tick = nullptr, retire = nullptr;
     Read read = nullptr;
@@ -21,7 +23,8 @@ struct OverlayProviderProbe
         tick = (Step)(void*)GetProcAddress(fixture, "hf_overlay_provider_tick");
         retire = (Step)(void*)GetProcAddress(fixture, "hf_overlay_provider_retire");
         read = (Read)(void*)GetProcAddress(fixture, "hf_overlay_provider_read");
-        return start && tick && retire && read;
+        readAmount = (ReadAmount)(void*)GetProcAddress(fixture, "hf_overlay_provider_read_amount");
+        return start && tick && retire && read && readAmount;
     }
 };
 
@@ -73,6 +76,22 @@ static int CheckProviderOverlay(const OverlayProviderProbe& probe, HWND window, 
         return calls == expectedCalls && bad == 0 && value == expectedValue;
     };
 
+    auto readAmount = [&](unsigned expected, unsigned expectedFlags, uint64_t expectedValue) {
+        unsigned calls = 0, flags = 0;
+        uint64_t value = 0;
+        probe.readAmount(&calls, &flags, &value);
+        return calls == expected && flags == expectedFlags && value == expectedValue;
+    };
+    auto footer = [&](float x) {
+        const float unit = (float)height / 1080.0f;
+        const float left = floorf(((float)width / unit - 1260) / 2 + 0.5f);
+        const float y = (1080 - 930) / 2.0f + 930 - 28;
+        LPARAM at = MAKELPARAM((int)((left + x) * unit), (int)(y * unit));
+        SendMessageW(window, WM_MOUSEMOVE, 0, at); frames(3);
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, at); frames(2);
+        SendMessageW(window, WM_LBUTTONUP, 0, at); frames(4);
+    };
+
     check(g_drawing > 0, "the real editor did not render");
     settle();
     key(VK_TAB); key(VK_TAB); /* categories -> objects -> fields, ordinary stock row */
@@ -85,6 +104,20 @@ static int CheckProviderOverlay(const OverlayProviderProbe& probe, HWND window, 
     Screenshot(screenshot, width, height);
     key(VK_F9); settle();
     check(g_lives == writes && read(1, 1), "authored Apply did not send exactly the toggle without the staged stock value");
+    key(VK_DOWN); key(VK_RETURN); Type(window, "12"); frames(4); key(VK_RETURN);
+    key(VK_RETURN); Type(window, "9007199254740994"); frames(4);
+    footer(1150); settle();
+    check(readAmount(0, 0, 0), "invalid active text submitted the previous draft");
+    key(VK_ESCAPE); key(VK_RETURN); Type(window, "9007199254740993"); frames(4);
+    footer(1150); settle();
+    check(readAmount(1, HF_PROVIDER_PRESENT, 9007199254740993ULL), "mouse Apply sent a stale or rounded numeric draft");
+    key(VK_RETURN); Type(window, "0"); frames(4); key(VK_F9); settle();
+    check(readAmount(2, HF_PROVIDER_PRESENT, 0), "F9 did not submit the explicit typed zero");
+    key(VK_RETURN); key(VK_BACK); key(VK_F9); settle();
+    check(readAmount(2, HF_PROVIDER_PRESENT, 0), "erasing the input applied a value or a reset");
+    key(VK_ESCAPE); footer(850); key(VK_F9); settle();
+    check(readAmount(3, HF_PROVIDER_AUTO, 0), "explicit reset did not retain the loader's reset protocol");
+    key(VK_UP);
     key(VK_UP); key(VK_UP); key(VK_F9); settle();
     check(g_lives == writes + 1 && g_lastLive == 650 && read(1, 1), "native Apply did not save only the staged native value");
 

@@ -939,10 +939,9 @@ static const char* ViewHint()
 
 static bool ProviderStatus(float cy, float width)
 {
-    if (g_view != BROWSE || g_focus != FIELDS) return false;
-    const auto& items = Items(Current());
-    if (g_field < 0 || g_field >= (int)items.size() || !items[g_field].provider) return false;
-    const auto face = ProviderDisplay(items[g_field].provider);
+    const auto row = FocusedProvider();
+    if (!row) return false;
+    const auto face = ProviderDisplay(row);
     if (!face) return false;
     g_cv.Text(face->detail, 18, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, width)));
     return true;

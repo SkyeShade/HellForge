@@ -31,7 +31,7 @@ timeout 12 "$out/registered-native"
 timeout 12 "$out/registered-native" conflict
 timeout 12 "$out/registered-native" catalog-targets
 failed=0
-for scenario in ownership section-keys nonflat relocation-navigation; do
+for scenario in controls ownership section-keys nonflat relocation-navigation; do
     timeout 12 "$out/registered-native" "$scenario" || failed=1
 done
 exit "$failed"

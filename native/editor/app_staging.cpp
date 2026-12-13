@@ -107,11 +107,21 @@ static void InvalidateCopiedDamage(const Row* row)
     for (const Row* field : row->object->rows) if (field->component == "ProjectileDamage") g_live.erase(field);
 }
 
-static void ForgetCopiedDamage(const Row* row)
+static void ForgetCopiedSource(const Row* row)
 {
-    for (const auto& e : localstats::EntriesWithPrefix(row->category, row->target, catalog::COPIED_DAMAGE_SOURCE))
-        localstats::Remove(e.category, e.target, e.key);
+    if (auto prefix = catalog::CopiedSourcePrefix(*row); !prefix.empty())
+        for (const auto& e : localstats::EntriesWithPrefix(row->category, row->target, prefix.c_str()))
+            localstats::Remove(e.category, e.target, e.key);
     localstats::Remove(row->category, row->target, row->key);
+}
+
+static int SendLiveValue(const Row* row, const HfValue* value, uint32_t flags)
+{
+    HfField field = FieldOf(row);
+    const int timing = g_host.api->set_live(g_host.mod, row->ref, &field, value, flags);
+    if (timing == 0) SetError(row, Refusal(value ? "HellForge refused it" : "HellForge refused the reset"));
+    else ClearError(row);
+    return timing;
 }
 
 /* Back to the base: out of Local Stats (the row and every row on its bytes), and the base back in the game. */
@@ -138,9 +148,14 @@ static void ResetRow(const Row* row)
     for (const Row* s : g_catalog.Siblings(row))
     {
         double v;
-        if (s->component == "CopiedProjectileLink") ForgetCopiedDamage(s);
+        if (catalog::IsCopiedProjectile(*s))
+        {
+            if (!SendLiveValue(s, nullptr, HF_LIVE_BASE)) continue;
+            NoteCopiedLive(s, false);
+            ForgetCopiedSource(s);
+        }
         else if (localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
-        if (s->Live())
+        if (s->Live() && !catalog::IsCopiedProjectile(*s))
         {
             HfField field = FieldOf(s);
             g_host.api->set_live(g_host.mod, s->ref, &field, nullptr, HF_LIVE_BASE);
@@ -172,11 +187,8 @@ static void SendValue(const Row* row, double value)
 {
     if (row->Live())
     {
-        HfField field = FieldOf(row);
         HfValue v{row->type, value, 0};
-        int applies = g_host.api->set_live(g_host.mod, row->ref, &field, &v, row->shared ? HF_LIVE_SHARED : 0);
-        if (applies == 0) SetError(row, Refusal("HellForge refused it"));
-        else ClearError(row);
+        SendLiveValue(row, &v, row->shared ? HF_LIVE_SHARED : 0);
     }
     else if (LiveStat(row))
     {
@@ -187,17 +199,11 @@ static void SendValue(const Row* row, double value)
     }
 }
 
-static bool SaveAppliedRow(const Row* row, double value)
+static void SaveAppliedRow(const Row* row, const std::string& key, double value)
 {
-    if (row->component == "CopiedProjectileLink")
-    {
-        std::string key = g_catalog.CopiedDamageSaveKey(*row, value);
-        if (key.empty()) { SetError(row, "No loaded damage declaration has this ID."); return false; }
-        ForgetCopiedDamage(row);
-        localstats::Set(row->category, row->target, key, key == row->key ? value : 1, true);
-    }
-    else localstats::Set(row->category, row->target, row->key, row->unlimited && value == 4294967295.0 ? -1 : value, row->Whole());
-    return true;
+    if (!catalog::CopiedSourcePrefix(*row).empty()) ForgetCopiedSource(row);
+    const double stored = key != row->key ? 1 : row->unlimited && value == 4294967295.0 ? -1 : value;
+    localstats::Set(row->category, row->target, key, stored, row->Whole());
 }
 
 static void ApplyRow(const Row* row, double value)
@@ -212,19 +218,22 @@ static void ApplyRow(const Row* row, double value)
     }
     LiveState& live = Live(row, true);
     if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row); return; }
-    /* An unknown damage source is refused before the siblings' saved values go, so a refusal keeps them. */
-    if (row->component == "CopiedProjectileLink" && g_catalog.CopiedDamageSaveKey(*row, value).empty())
+    const auto key = g_catalog.CopiedSourceSaveKey(*row, value);
+    if (key.empty()) { SetError(row, "No loaded declaration has this ID."); return; }
+    const bool copied = catalog::IsCopiedProjectile(*row);
+    if (copied)
     {
-        SetError(row, "No loaded damage declaration has this ID.");
-        return;
+        HfValue v{row->type, value, 0};
+        if (!SendLiveValue(row, &v, 0)) return;
+        NoteCopiedLive(row, true);
     }
     for (const Row* s : g_catalog.Siblings(row))
     {
         double v;
         if (s != row && localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
     }
-    if (!SaveAppliedRow(row, value)) return;
-    SendValue(row, value);
+    SaveAppliedRow(row, key, value);
+    if (!copied) SendValue(row, value);
     InvalidateCopiedDamage(row);
     for (const Row* s : g_catalog.Siblings(row)) g_live[s].at = 0;
 }
@@ -341,6 +350,9 @@ std::string ApplyPendingBatch()
     std::stable_sort(pending.begin(), pending.end(), [&](auto& a, auto& b) { return rank(a) < rank(b); });
     for (const auto& p : pending) if (p.first->component != "CopiedProjectileLink") apply(p);
     std::string rates = BindRates(pending);
+    if (rates.empty() && std::any_of(pending.begin(), pending.end(),
+            [](const auto& change) { return catalog::IsCopiedProjectile(*change.first); }))
+        rates = std::to_string(pending.size()) + (pending.size() == 1 ? " change accepted" : " changes accepted") + "; queued for saving";
     g_markVersion++;
     g_host.saveSoon(800);
     Sound(sounds::APPLY);

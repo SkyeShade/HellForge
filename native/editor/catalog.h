@@ -96,7 +96,14 @@ inline int CopiedProjectileOrder(const Row& row, double value)
 }
 
 struct Part { std::string title, key, prefix; bool fold = false; std::vector<Row*> rows; };
-struct Category { std::string title, key, prefix; bool flat = false, plain = false; std::vector<Part> parts; int Count() const; };
+struct Category
+{
+    std::string title, key, prefix;
+    bool flat = false, plain = false;
+    std::vector<Part> parts;
+    std::string providerSection = {};
+    int Count() const;
+};
 
 struct Object
 {
@@ -123,6 +130,9 @@ struct CopyNames { std::string id, name, category, target, nav; };
 struct OwnPart { std::string category, title, role, component; uint64_t base, ref; };
 
 constexpr const char* COPIED_DAMAGE_SOURCE = "damage.source/";
+constexpr uint32_t FIRST_MOD_EXPLOSION = 423;
+bool IsCopiedProjectile(const Row& row);
+std::string CopiedSourcePrefix(const Row& row);
 
 struct Catalog
 {
@@ -144,11 +154,12 @@ struct Catalog
     std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
     std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
     std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
-    std::map<uint64_t, std::string> modDamageKeys;
-    std::map<std::string, uint64_t> modDamageIds;
-    void SyncModDamage(const std::vector<HfContent>& installed);
-    std::string CopiedDamageSaveKey(const Row& row, double value) const;
-    bool CopiedDamageValue(const Row& row, const std::string& key, double stored, double* value) const;
+    std::map<std::pair<uint32_t, uint32_t>, std::string> modSourceKeys;
+    std::map<std::pair<uint32_t, std::string>, uint32_t> modSourceIds;
+    void SyncModSources(const std::vector<HfContent>& installed);
+    bool CopiedSourceSlotsChanged(const Row& row, const decltype(modSourceKeys)& before) const;
+    std::string CopiedSourceSaveKey(const Row& row, double value) const;
+    bool CopiedSourceValue(const Row& row, const std::string& key, double stored, double* value) const;
     Row* SavedEntry(const std::string& category, const std::string& target, const std::string& key) const;
     void SyncModProjectiles(const std::vector<HfContent>& installed);
     const Row::Option* Reference(const std::string& pick, double value) const;

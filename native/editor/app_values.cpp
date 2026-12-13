@@ -318,14 +318,14 @@ std::string Format(const Row* row, double v)
     return text;
 }
 
-static bool SavedCopiedDamage(const Row* row, double* value)
+static bool SavedCopiedSource(const Row* row, const std::string& prefix, double* value)
 {
-    auto entries = localstats::EntriesWithPrefix(row->category, row->target, catalog::COPIED_DAMAGE_SOURCE);
+    auto entries = localstats::EntriesWithPrefix(row->category, row->target, prefix.c_str());
     for (const auto& e : entries)
-        if (g_catalog.CopiedDamageValue(*row, e.key, e.value, value)) return true;
+        if (g_catalog.CopiedSourceValue(*row, e.key, e.value, value)) return true;
     double stored;
     bool numeric = localstats::Get(row->category, row->target, row->key, &stored);
-    if (numeric && g_catalog.CopiedDamageValue(*row, row->key, stored, value)) return true;
+    if (numeric && g_catalog.CopiedSourceValue(*row, row->key, stored, value)) return true;
     if (entries.empty() && !numeric) return false;
     /* Keep the unavailable choice resettable without ever showing its old runtime ID. */
     const LiveState& live = Live(row);
@@ -339,7 +339,7 @@ bool Saved(const Row* row, double* value, const Row** holder)
     if (IsApLabel(row)) return false;
     if (!row->choice.empty()) { *value = ChoiceGet(row); if (holder) *holder = row; return ChoiceSaved(row); }
     auto get = [&](const Row* r) {
-        if (r->component == "CopiedProjectileLink") return SavedCopiedDamage(r, value);
+        if (auto prefix = catalog::CopiedSourcePrefix(*r); !prefix.empty()) return SavedCopiedSource(r, prefix, value);
         if (!localstats::Get(r->category, r->target, r->key, value)) return false;
         if (r->unlimited && *value == -1) *value = 4294967295.0;
         return true;
@@ -408,7 +408,7 @@ static RowView HeldView(const Row* row)
         v.has = true; v.hasBase = true; v.base = live.base; v.holder = live.mod;
         v.value = !row->Live() && isSaved ? saved : live.now; /* applied at boot: the saved value is the one it will have */
     }
-    else if (isSaved) { v.has = true; v.value = saved; }
+    else if (isSaved && !catalog::IsCopiedProjectile(*row)) { v.has = true; v.value = saved; }
     if (!live.read && row->hasBase) { v.hasBase = true; v.base = row->base; if (!isSaved) { v.has = true; v.value = row->base; } }
     v.source = isSaved ? EDITED : !v.holder.empty() ? MODDED : GAME;
     return v;

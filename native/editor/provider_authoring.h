@@ -57,9 +57,25 @@ public:
     static const catalog::Category* Section(const Snapshot& snapshot,
         const catalog::Object& page, const PageTarget& selected)
     {
+        if (!TargetMatches(snapshot.placement, selected) || snapshot.placement.section.empty()) return nullptr;
+        const catalog::Category* match = nullptr;
         for (const auto& category : page.page)
-            if (!category.plain && Attached(snapshot.placement, selected, page.id, category.key)) return &category;
-        return nullptr;
+        {
+            if (category.plain) continue;
+            const bool fits = category.providerSection.empty() ? Attached(snapshot.placement, selected, page.id, category.key) :
+                snapshot.placement.section == category.providerSection;
+            if (!fits) continue;
+            if (match) return nullptr;
+            match = &category;
+        }
+        return match;
+    }
+
+    static AuthorLayout RegisteredLayout(const Snapshot& snapshot)
+    {
+        AuthorLayout layout{snapshot.id, snapshot.title, 0, {}};
+        for (const auto& field : snapshot.fields) layout.fields.emplace_back(field.definition.key, std::nullopt);
+        return layout;
     }
 
     static bool LayoutFits(const AuthorLayout& layout, const Snapshot& snapshot)

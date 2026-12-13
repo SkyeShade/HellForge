@@ -194,9 +194,10 @@ static const char* LastLog(HfMod*) { return "set_live: test: magazine capacities
 static const char* LogsFolder(HfMod*) { return g_logsFolder; }
 static double g_modCooldown = -2; /* the mod stratagem's cooldown as the editor last set it (-1: its edit undone) */
 static bool g_copiedReplay;
-static int g_replayLink, g_replayDamage, g_replayUnexpected;
+static int g_replayLink, g_replayDamage, g_replayImpact, g_replayExpiry, g_replayUnexpected;
 static uintptr_t ProjectileRow(uint32_t id) { return id == 400 || id == 401 ? 1 : 0; }
 static uintptr_t DamageRow(uint32_t id) { return id == 700 || id == 701 ? 1 : 0; }
+static uintptr_t ExplosionRow(uint32_t id) { return id == 423 || id == 424 ? 1 : 0; }
 static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* value, uint32_t flags)
 {
     if (g_copiedReplay && field && (!strcmp(field->component, "CopiedProjectileLink") ||
@@ -207,6 +208,10 @@ static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* va
             value->number == 701 && !(flags & HF_LIVE_SHARED)) g_replayLink++;
         else if (target == 401 && value && !strcmp(field->component, "ProjectileDamage") && field->offset == 4 &&
             value->number == 234 && g_replayLink == 1 && !(flags & HF_LIVE_SHARED)) g_replayDamage++;
+        else if (target == 401 && value && !strcmp(field->component, "ProjectileSettings") && !(flags & HF_LIVE_SHARED) &&
+            field->offset == 144 && value->number == 424) g_replayImpact++;
+        else if (target == 401 && value && !strcmp(field->component, "ProjectileSettings") && !(flags & HF_LIVE_SHARED) &&
+            field->offset == 156 && value->number == 0) g_replayExpiry++;
         else g_replayUnexpected++;
     }
     if (g_refuseCapacity && value && field && field->offset == 136) return 0;
@@ -294,6 +299,8 @@ static int Content(HfMod*, uint32_t index, HfContent* out)
         else if (index == 1) { c.id = 401; c.name = "round"; }
         else if (index == 2) { c.kind = HF_KIND_DAMAGE; c.id = 700; c.name = "new-damage"; }
         else if (index == 3) { c.kind = HF_KIND_DAMAGE; c.id = 701; c.name = "old-damage"; }
+        else if (index == 4) { c.kind = HF_KIND_EXPLOSION; c.id = 423; c.name = "new-blast"; }
+        else if (index == 5) { c.kind = HF_KIND_EXPLOSION; c.id = 424; c.name = "old-blast"; }
         else return 0;
         *out = c;
         return 1;
@@ -395,6 +402,7 @@ int main(int argc, char** argv)
         if (argc < 4 || providerFixture) { puts("FAIL copied replay needs the editor catalogue, without a provider fixture"); return 1; }
         g_api.projectile_row = ProjectileRow;
         g_api.damage_row = DamageRow;
+        g_api.explosion_row = ExplosionRow;
     }
     g_api.component_record = ComponentRecord;
     g_extraWeapons = getenv("HELLFORGE_EDITOR_TEST_WEAPONS") ? (uint32_t)atoi(getenv("HELLFORGE_EDITOR_TEST_WEAPONS")) : 0;
@@ -468,7 +476,9 @@ int main(int argc, char** argv)
         if (FILE* file = fopen(path, "wb"))
         {
             if (g_copiedReplay) fputs("{\"format\":1,\"mod:copied-projectile\":{\"mod/projectile/test.mod/round\":"
-                                    "{\"damage.source/8:test.modold-damage\":1,\"damage.standard_damage\":234}}}", file);
+                                    "{\"damage.source/8:test.modold-damage\":1,\"damage.standard_damage\":234,"
+                                    "\"terminal.impact.explosion.source/8:test.modold-blast\":1,\"terminal.expiry.explosion\":0},"
+                                    "\"mod/projectile/test.mod/sibling\":{\"terminal.expiry.explosion\":423}}}", file);
             else fputs("{\"format\":1,\"mod:test/mod/hmg\":{\"test/mod/hmg\":{\"stratagem.cooldown\":150}}}", file);
             fclose(file);
         }
@@ -533,9 +543,10 @@ int main(int argc, char** argv)
     g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
     if (g_copiedReplay)
     {
-        const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayUnexpected == 0;
-        printf("%s copied projectile replay: relocated link %d, private damage %d, unexpected writes %d\n",
-            ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayUnexpected);
+        const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayImpact == 1 &&
+            g_replayExpiry == 1 && g_replayUnexpected == 0;
+        printf("%s copied projectile replay: relocated link %d, private damage %d, impact %d, expiry %d, unexpected writes %d\n",
+            ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayImpact, g_replayExpiry, g_replayUnexpected);
         return ok ? 0 : 1;
     }
     if (catalogued && !providerFixture)

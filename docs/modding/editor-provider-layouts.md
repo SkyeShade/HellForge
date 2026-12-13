@@ -12,7 +12,12 @@ A removed page, unknown ID or duplicated exact category and ID does not receive 
 Leave `target_section` empty for a group on the page itself, including when there are no native rows. To place it
 inside an existing section with a category header, supply the section key without the `c|` prefix. The original
 `HF_KIND_ENTITY` target with a numeric entity and section still works for the same stock primary and secondary
-weapon pages. Older loaders may reject an exact-page declaration; retry with an untargeted provider if needed.
+weapon pages. On a copied projectile, prefix the stock section key with `projectile:` or `damage:`. For example,
+`projectile:projectile` selects its projectile section, and `damage:damage` selects its linked damage section.
+
+For mod settings with no Browse target, leave the target fields empty. In F8, open **Mods**, choose the mod, and
+open its **Mod settings** row to edit it. Apply uses the provider's normal group. Unknown or removed Browse targets
+do not appear as untargeted settings.
 
 Supply `layout` to control member order, or omit it for the registered field order on an exact-page target.
 The provider's `title` is the group heading. Lower `order` appears first among authored groups on the page or in the

@@ -31,6 +31,7 @@ void InitProviderSettings(const Host& host);
 void ProviderSettingsTick(uint64_t now);
 void CloseProviderSettings();
 bool ProviderSettingsKeys(const std::vector<std::string>& chars, bool ctrl);
+ProviderRow FocusedProvider();
 void ApplyFocusedShortcut();
 void RememberProviderApplyFocus();
 bool ProviderDraftsPending();

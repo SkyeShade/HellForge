@@ -41,24 +41,37 @@ else:
 part_projection = [name for name in ["MovedNativeRows", "EmptiedNativeParts", "TrimMovedPart"]
                    if re.search(r"^static [^\n]*\b" + name + r"\(", provider_source, re.M)]
 
+value_projection = ["DraftOf", "ActiveInput"] if "static const Value* DraftOf(" in provider_source else ["DraftValue"]
+edit_commit = ["CloseProviderSettings", "StageProviderValue"] if "static bool CommitProviderInput(" in provider_source else []
+apply_input = ["CommitProviderInput"] if edit_commit else []
+
 staging = ["StartScalarInput", "BeginProviderScalar", "BeginEdit", "CodeDirection", "ParseCode", "Parse", "StorageError", "RangeOf", "Valid", "CommitEdit"]
-provider = ["AuthorGroupKey", "AuthorLink", "AuthorItem", "HasProviderFields", "AppendAuthored", "OwnedGroup", "CountAuthored", "ReplacedByAuthor", "SetAuthorHeaders", "ApplyProviderAuthorLayout", "DraftValue", "ProviderNativeValue", "StageProviderNative", "Numeric", "CanSet", "StartProviderEdit", "ApplyProvider"]
+provider = ["AuthorGroupKey", "AuthorLink", "AuthorItem", "HasProviderFields", "AppendAuthored", "OwnedGroup", "CountAuthored", "ReplacedByAuthor", "SetAuthorHeaders", "ApplyProviderAuthorLayout", *value_projection, "ProviderNativeValue", "StageProviderNative", "Numeric", "CanSet", *edit_commit, "StartProviderEdit", *apply_input, "ApplyProvider"]
 provider[provider.index("ApplyProviderAuthorLayout"):provider.index("ApplyProviderAuthorLayout")] = part_projection
 page = []
 markers = []
 mods = []
 keys = []
 if len(sys.argv) > 3:
+    for name in ["ClearSupersededPending", "ApplyPendingBatch"]:
+        if re.search(r"^[^\n]*\b" + name + r"\([^;]*?\)\s*\{", (src / "app_staging.cpp").read_text(), re.M):
+            staging.append(name)
     staging.extend(["Stage", "Apply"])
     provider = ["Weapon", "EditorPage", "AddProviderGroup", "WeaponProviderItems", "AuthorGroups"] + provider + [
         "ProviderEntries", "ProviderEntryVersion", "PublishedGroup", "AppendProviderEntries", "BuildProviderEntries",
         "RefreshProviderEntries", "RevealProviderEntry", "ResolveProviderReveal", "ProviderSettingsTick", "ProviderAuthorHeader",
         "ApplyFocusedShortcut", "Detail", "ProviderDisplay"]
+    if "static bool ConfirmPaintedProvider(" in provider_source:
+        provider.insert(provider.index("RevealProviderEntry"), "ConfirmPaintedProvider")
+    if "static std::optional<AuthoredGroup> ProviderOnlyGroup(" in provider_source:
+        provider.insert(provider.index("PublishedGroup"), "ProviderOnlyGroup")
     if "static PendingNativeReveal nativeReveal;" in provider_source:
         index = provider.index("ProviderSettingsTick")
         provider[index:index] = ["RememberNativeReveal", "ResolveNativeReveal"]
     mods = ["ModEntries", "SelectedMod", "ModRows", "ModsProviderOwner", "AddProviderRows", "AddHeldRows", "EntryOf",
             "ScanMods", "ModSummary", "RevealModRow"]
+    if "static std::string_view TargetName(" in (src / "app_mods_logs.cpp").read_text():
+        mods.insert(mods.index("AddHeldRows"), "TargetName")
     out.with_name("native-mods-types.extracted.h").write_text(
         "\n\n".join(struct("app_internal.h", name) for name in ["ModRow", "ModInfo", "ModEntry"]))
     out.with_name("native-item-type.extracted.h").write_text(struct("app_internal.h", "Item"))
@@ -67,7 +80,10 @@ if len(sys.argv) > 3:
     if "static PendingNativeReveal nativeReveal;" in provider_source:
         page.insert(page.index("Reveal"), "FocusNativeRow")
     keys = ["ChangesKeys", "NextModEntry", "ModsKeys"]
-    out.with_name("native-catalog.extracted.h").write_text(find("catalog.cpp", "Category::Count"))
+    catalog = ["Category::Count"]
+    if "bool IsCopiedProjectile(" in (src / "catalog.cpp").read_text():
+        catalog.append("IsCopiedProjectile")
+    out.with_name("native-catalog.extracted.h").write_text("\n\n".join(find("catalog.cpp", name) for name in catalog))
 out.write_text("\n\n".join([find("app_provider.cpp", name) for name in provider] +
                          [find("app_staging.cpp", name) for name in staging] +
                          [find("app_page.cpp", name) for name in page] +

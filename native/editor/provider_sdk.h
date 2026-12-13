@@ -40,12 +40,7 @@ public:
         {
             if (!group || !TargetMatches(group->placement, target)) continue;
             if (auto layout = Layout(*group)) out.push_back(std::move(*layout));
-            else if (!group->placement.id.empty())
-            {
-                AuthorLayout fallback{group->id, group->title, 0, {}};
-                for (const auto& field : group->fields) fallback.fields.emplace_back(field.definition.key, std::nullopt);
-                out.push_back(std::move(fallback));
-            }
+            else if (!group->placement.id.empty()) out.push_back(AuthorPage::RegisteredLayout(*group));
         }
 #else
         (void)target; (void)snapshots;
@@ -58,7 +53,8 @@ public:
         std::set<uint64_t> live;
         for (const auto& group : List())
         {
-            if (Target(group).id.empty()) continue; /* only exact Browse entries */
+            const auto placement = Target(group);
+            if (placement.id.empty() && !placement.untargeted) continue;
             const auto found = browse.find(group.generation);
             if (found == browse.end() || found->second.id.revision != group.revision || found->second.id.owner == valuesFor)
             {
@@ -148,7 +144,7 @@ private:
     static bool Encode(const Value& value, const HfProviderField& field, const Definition& def, HfProviderValue& out)
     {
         if (!(field.flags & HF_PROVIDER_EDITABLE) || field.type < HF_PROVIDER_BOOL ||
-            (field.type > HF_PROVIDER_F64 && (def.type != Type::Enum || def.choices.empty())) || !Accepts(def, value, true)) return false;
+            (field.type > HF_PROVIDER_F64 && (def.type != Type::Enum || def.choices.empty())) || !AcceptsEdit(def, value)) return false;
         if (std::holds_alternative<Automatic>(value))
         {
             out.type = field.type;
@@ -194,10 +190,13 @@ private:
         if (group.size < offsetof(HfProviderGroup, target_section) + sizeof group.target_section ||
             group.target_reserved) return {};
 #ifdef HF_PROVIDER_TARGET_EDITOR_PAGE
-        if (group.target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE && !group.target &&
-            group.size >= offsetof(HfProviderGroup, target_page) + sizeof group.target_page)
+        const bool hasPage = group.size >= offsetof(HfProviderGroup, target_page) + sizeof group.target_page;
+        if (group.target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE && !group.target && hasPage)
             return {0, String(group.target_section), String(group.target_category), String(group.target_page)};
+        if (hasPage && (group.target_category[0] || group.target_page[0])) return {};
 #endif
+        if (!group.target_kind && !group.target && !group.target_section[0])
+            return {0, {}, {}, {}, true};
         if (group.target_kind != HF_KIND_ENTITY) return {};
         return {group.target, String(group.target_section)};
     }

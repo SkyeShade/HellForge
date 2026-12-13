@@ -134,6 +134,8 @@ resource ID. An optional `target_section` names a section by key. This does not 
   callback; earlier provider loaders do not have it. The chosen ID may be zero.
 - Set `HF_PROVIDER_AUTO` to use the mod's default policy. An explicit zero uses `HF_PROVIDER_PRESENT` instead.
   Leave the flags at zero when a default, configuration or observed value is unavailable.
+  F8 shows the observed value when available. A configuration without readback is labelled as configured, not current.
+  Reset stages the default policy explicitly; clearing the input does not reset it.
 - In `HfProviderApply`, validate every edit together before changing anything. Publish the entire configuration as
   one change and return 1, or leave it unchanged and return 0. The callback runs on the game thread; keep it short.
   Do not keep pointers to the batch after returning.
