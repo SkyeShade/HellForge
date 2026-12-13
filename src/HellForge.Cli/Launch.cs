@@ -322,6 +322,7 @@ static partial class Launch
         var gameplay = active.Count(ModCatalog.Counted);
         var sdk = mods.Any(m => m.HasSource) ? ModSdk.Find(install.Root) : null;
         var toolsReady = sdk != null && ModKit.ToolsReady(sdk);
+        var needs = ModDependencies.Check(mods);
         return new
         {
             mods = mods.Select(m => new
@@ -338,6 +339,8 @@ static partial class Launch
                 tags = Tags(m),
                 m.Folder, archive = m.Archive != null ? Path.Combine(install.Mods, m.Archive) : null,
                 removable = ModBatch.Removable(m),
+                // its manifest's unmet requires, loadAfter and loadBefore (ModDependencies): warnings, never a refusal
+                dependencyProblems = needs.Where(p => p.Mod == m.Id).Select(p => p.Json()),
                 // a cosmetic pack's options as its picker shows them (hellforge-mods.json "packs": "off" and the "sub" picks)
                 options = m.Pack?.Options.Select(o => new
                 {

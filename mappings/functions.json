@@ -57,6 +57,32 @@
       "meaning": "Activates a stratagem's beacon once it lands, once per beacon, on the thrower's machine. HF_ON_STRATAGEM comes from it",
       "source": "HD2Runtime 0.40.1 research event-actions; HellForge's HF_ON_STRATAGEM hook (event_sources.c)"
     },
+    "SetStratagemBallStratagem": {
+      "rva": "0x6A3560",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 20 48 8B 3D ?? ?? ??",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read (its caller leaves whatever the register holds)"},
+        {"name": "ball", "type": "uint32_t", "meaning": "the ball's entity, one hf_global_StratagemBallManager holds (not checked: another entity writes outside its arrays)"},
+        {"name": "stratagem", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, its row in the player's in-mission stratagem list, and the player's entity"}
+      ],
+      "hook": false,
+      "meaning": "Sets the stratagem a stratagem ball holds. The ball's stratagems record (76 bytes) gets the three values as given, and its records entry (40 bytes) the type at +8, the row at +0x18 and at +0x10 the peer id the engine gives for the player entity's network id (0 when it has none)",
+      "source": "game.dll: its code and its one caller (0xA8F372), read in IDA (build 25480438)"
+    },
+    "ListRowHasStratagemBall": {
+      "rva": "0x69FC60",
+      "code": "48 8B 05 ?? ?? ?? ?? 45 33 C9 44 8B 50 1C 45 85 D2 74 2F 4C 8B 58 60 66 0F 1F 84 00 00 00 00 00 4B 8D 0C 89",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read (its caller passes the player's in-mission stratagem list)"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (the list's +0x9E8)"},
+        {"name": "row", "type": "uint32_t", "meaning": "the row in the player's in-mission stratagem list"}
+      ],
+      "hook": false,
+      "meaning": "Whether a stratagem ball holds that row of that player's list: 1 if one of hf_global_StratagemBallManager's records below its +0x1C has that peer id at +0x10 and that row at +0x18, with its +1 clear. The HUD's stratagem row update (0x1836510) asks it about its row",
+      "source": "game.dll: its code and its one caller, the HUD's stratagem row (0x1836C15), read in IDA (build 25480438)"
+    },
     "SpawnEntity": {
       "rva": "0xFDC140",
       "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 4C 8B A1 20 F8 F3 00 48 8B F1 48 8B 05 79 A2 34 02 49",
@@ -1202,6 +1228,64 @@
       "hook": false,
       "meaning": "Lays out a UI element for its kind now. A text element measures its text and takes that as its size, which its pivot then uses",
       "source": "a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code"
+    },
+    "InitOutlineElement": {
+      "rva": "0x17909F0",
+      "code": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 28 0F 28 05 ?? ?? ??",
+      "returns": "void",
+      "params": [
+        {"name": "outline", "type": "void*", "meaning": "zeroed memory for the outline (2456 bytes), which the caller keeps. It becomes a box element (InitElement's kind 1) with six images: two lines across at +0x110 and +0x268 and four half sides at +0x3C0, +0x518, +0x670 and +0x7C8. Its line thickness at +0x980 (float, 3) and the gap in the middle of its left and right sides at +0x984 (float, 16)"},
+        {"name": "layer", "type": "uint16_t", "meaning": "the layer its images are drawn in (a loadout slot's outline is 15)"}
+      ],
+      "hook": false,
+      "meaning": "Sets up a rectangular outline: a box whose six images draw its sides. Give it a size with SetElementSize, then LayoutOutlineElement; SetElementColour on the outline colours it. A loadout slot's outline is one (InitLoadoutSlot)",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "LayoutOutlineElement": {
+      "rva": "0x1791380",
+      "code": "48 89 5C 24 18 55 56 57 48 83 EC 20 F3 0F 10 91 80 09 00 00 48 8B E9 48 8B 41 0C 0F 28 CA F3 0F 58 CA 48 89",
+      "returns": "void",
+      "params": [
+        {"name": "outline", "type": "void*", "meaning": "the outline (InitOutlineElement's)"}
+      ],
+      "hook": false,
+      "meaning": "Sizes and places an outline's six images for its size, its line thickness (+0x980) and its side gap (+0x984). Call it after changing any of them",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "InputActionIndex": {
+      "rva": "0x585B80",
+      "code": "83 F9 0C 77 1D 4C 8D 05 ?? ?? ?? ?? 8B C1 41 8B 94 80 A8 5B 58 00 49 03 D0 FF E2 48 C1 E9 20 8B C1 C3 B8 FF",
+      "returns": "uint32_t",
+      "params": [
+        {"name": "action", "type": "uint64_t", "meaning": "the input action: a class (0 to 12) in the low 32 bits and a number in the high 32. The loadout card's select is 0xA00000000, its directions 0x100000000 to 0x800000000"}
+      ],
+      "hook": false,
+      "meaning": "An input action's index into the input state's actions (32 bytes each from +0x328, whose first byte the loadout card tests): the action's high 32 bits, or 0xFFFFFFFF when its class is above 12",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "InputNavDirection": {
+      "rva": "0x178E020",
+      "code": "40 53 48 83 EC 20 48 8B D9 48 B9 00 00 00 00 04 00 00 00 E8 ?? ?? ?? ?? 44 8B C8 49 C1 E1 05 41 80 BC 19 28",
+      "returns": "uint32_t",
+      "params": [
+        {"name": "input", "type": "uint8_t*", "meaning": "the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)"}
+      ],
+      "hook": false,
+      "meaning": "Which way the menu input goes now: 0 none, 3 left, 4 right, 1 and 2 the vertical ones (on the loadout card 1 goes from the stratagems to the equipment row and 2 back). From the input state's actions 1 to 4, or 5 to 8 through a second test",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "CursorOverElement": {
+      "rva": "0x178F970",
+      "code": "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 0D ?? ?? ?? ?? 48 8B D9 48 8B 89 00 02 00 00 48 8B F2 49",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "cursor", "type": "void*", "meaning": "the cursor element: hf_global_MenuStack + 0x5F0, as the game passes it"},
+        {"name": "element", "type": "void*", "meaning": "the UI element to test"},
+        {"name": "where", "type": "float*", "meaning": "NULL, or two floats that receive where in the element the cursor is, x then y, each 0 to 1"}
+      ],
+      "hook": false,
+      "meaning": "Whether the menu cursor is over a UI element's rect: 1 if so, 0 if not",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
     },
     "SetPickerHeading": {
       "rva": "0x18CEC00",
@@ -2580,6 +2664,188 @@
       "hook": true,
       "meaning": "Closes the open stratagem selection on the loadout screen: what Back on a focused stratagem slot calls",
       "source": "HD2Runtime 0.40.1 runtime/windows_write.lua native_selector_close; domains/stratagem_selector selectorClose"
+    },
+    "BuildLoadoutPanel": {
+      "rva": "0x1893F30",
+      "code": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC B0 00 00 00 0F",
+      "returns": "void",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the panel's memory (lobby card + 0x5B78), which it sets up. Its box at +0, the expanded part at +0x110 with the 7 equipment slot widgets from +0x858, the booster box at +0x8AF8 and the 4 stratagem slot widgets from +0x8EC0 (0x12A8 bytes each, InitLoadoutSlot's). Then the record shown at +0xD960 (u64), the hovered slot at +0xD968 and the focused one at +0xD96C (u32: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none), the focus before at +0xD970 (u32) and whether it is expanded at +0xD978 (u8)"}
+      ],
+      "hook": true,
+      "meaning": "Builds a lobby card's loadout panel once: the stratagem slots 85 px apart from (30, 30), the booster box at (-35, 30) and the equipment row of the expanded part. It shows nothing until RefreshLoadoutPanel",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "RefreshLoadoutPanel": {
+      "rva": "0x1895A20",
+      "code": "40 55 56 41 54 41 55 48 8D AC 24 78 F0 FF FF B8 88 10 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48",
+      "returns": "void",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)"},
+        {"name": "record", "type": "uint8_t*", "meaning": "the loadout record to show, or NULL to empty the four stratagem slots. Its stratagem entries from +0x188, 0x30 bytes each with the StratagemType at +0 (32 at most), their count at +0x788 (u32), the booster at +0x130 (u32) and the player's peer id at +0x9E8 (u64)"},
+        {"name": "expanded", "type": "uint8_t", "meaning": "nonzero: the expanded panel, 113 px taller, which also shows the equipment row"},
+        {"name": "force", "type": "uint8_t", "meaning": "nonzero: refresh even when the panel already shows this record this way"}
+      ],
+      "hook": true,
+      "meaning": "Shows a loadout record on a lobby card's loadout panel: its stratagems in the four slot widgets in order (a type without flag 2 at its info row's +0x80 is skipped, and the Health Pack Racks while a galactic war effect of type 52 is on, which 0x11DF110 checks), its booster and, expanded, the equipment row. The panel remembers the record at +0xD960",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "CommitLoadoutPanel": {
+      "rva": "0x18966A0",
+      "code": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 50 0A 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)"},
+        {"name": "record", "type": "uint8_t*", "meaning": "the loadout record to write: its stratagem entries (+0x188, 0x30 bytes each) are cleared, then each slot holding a stratagem gives one in order, its StratagemType at +0 and at +4 a count worked out from its info row's +0x50; their count at +0x788 (u32). It reads the player's peer id at +0x9E8 (u64)"}
+      ],
+      "hook": true,
+      "meaning": "Writes a lobby card's four stratagem slots into a loadout record, empty slots left out. CommitLobbyCard calls it for the card's record and for the copy it sends. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "InitLoadoutSlot": {
+      "rva": "0x1892DB0",
+      "code": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8B EC 48 83 EC 70 0F 29 74 24 60 0F 29 7C 24",
+      "returns": "void",
+      "params": [
+        {"name": "widget", "type": "uint8_t*", "meaning": "zeroed memory for the widget (0x12A8 bytes), which it sets up. Its box at +0, a filled rectangle at +0x110 (10 px smaller, at (5, 5), layer 12), images at +0x228 (layer 13) and +0x380 (the stratagem's icon, layer 14), an element at +0x4D8 (layer 15), its outline at +0x798 (InitOutlineElement's, layer 15, the widget's size), an image at +0x1130 (layer 16), its state bits at +0x1288 (u16: 1 hovered, 2 focused, 4 unavailable, which the navigation skips, 8 while the stratagem selection is open) and its StratagemType at +0x128C (u32)"},
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "small", "type": "uint8_t", "meaning": "nonzero: 55 x 55 px (the equipment row's), 0: 80 x 80 (the stratagems')"}
+      ],
+      "hook": false,
+      "meaning": "Sets up a loadout card's slot widget: the box that shows a stratagem or an item with its background, icon and outline. Add it to a parent with AddChildElement; SetLoadoutSlotType gives it a stratagem",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "SetLoadoutSlotType": {
+      "rva": "0x1893600",
+      "code": "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8D 99 80 03 00 00 89 B9 8C 12 00 00 48 8B CB 85 D2 75 12 0F 57 C9 48",
+      "returns": "void",
+      "params": [
+        {"name": "widget", "type": "uint8_t*", "meaning": "the slot widget (InitLoadoutSlot's)"},
+        {"name": "type", "type": "uint32_t", "meaning": "the StratagemType to show, or 0 for none"}
+      ],
+      "hook": false,
+      "meaning": "Sets the stratagem a slot widget shows: the type at +0x128C and the icon (+0x380) from the type's info row. It does not change the loadout",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "ApplyLoadoutSlotState": {
+      "rva": "0x18932F0",
+      "code": "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 0F B6 81 88 12 00",
+      "returns": "void",
+      "params": [
+        {"name": "widget", "type": "uint8_t*", "meaning": "the slot widget (InitLoadoutSlot's)"}
+      ],
+      "hook": false,
+      "meaning": "Redraws a slot widget from its state bits (+0x1288). Its outline is 3 px and white when hovered, 3 px and yellow when focused and not hovered, else 2 px and 0.4 grey, and it lays the outline out again (LayoutOutlineElement). Call it after changing the bits",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "UpdateLoadoutSlotHover": {
+      "rva": "0x1893550",
+      "code": "40 53 48 83 EC 20 48 8B D9 0F B7 89 88 12 00 00 0F B6 C1 C0 E8 02 A8 01 74 24 F6 C1 01 74 28 B8 FE FF 00 00",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "widget", "type": "uint8_t*", "meaning": "the slot widget (InitLoadoutSlot's)"}
+      ],
+      "hook": false,
+      "meaning": "Tests whether the menu cursor is over a slot widget (CursorOverElement) and sets its hover bit to match, redrawing it on a change. An unavailable widget (state bit 4) loses its hover, and one waiting for its layout is skipped. Returns the hover bit",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "UpdateLoadoutPanelHover": {
+      "rva": "0x1894BC0",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 41 0F B6 E8 48 8D 99 F8 1A 00 00 48 8B F1 BF 07",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)"},
+        {"name": "unused", "type": "uint64_t", "meaning": "not read: the game's caller leaves whatever the register holds"},
+        {"name": "no_cursor", "type": "uint8_t", "meaning": "nonzero: clear every slot's hover instead of testing the cursor"}
+      ],
+      "hook": true,
+      "meaning": "As a lobby card updates: works out which of its loadout panel's slots the menu cursor is over (+0xD968: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none) and sets the slots' hover bits. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "HandleLoadoutPanelNav": {
+      "rva": "0x18950B0",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B EA 48 8B F9 45 84 C9 0F 84 2B 02 00 00 48",
+      "returns": "uint32_t",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)"},
+        {"name": "input", "type": "uint8_t*", "meaning": "the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)"},
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "nav", "type": "uint8_t", "meaning": "nonzero: take the directions; 0: only select"}
+      ],
+      "hook": true,
+      "meaning": "A loadout panel's input: moves its focus with the directions (InputNavDirection) and takes select on a stratagem slot or the booster. Returns 0 nothing, 1 select on the focused slot, 2 a click on the hovered slot (the focus moves to it), 3 the focus moved, 4 the focus left past the first slot, 5 past the booster. A 1 or 2 opens the selection (OpenStratagemSelector)",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "SetLoadoutPanelFocus": {
+      "rva": "0x1895770",
+      "code": "48 89 5C 24 08 57 48 83 EC 20 8B 81 6C D9 00 00 48 8B F9 8B DA 3B C2 0F 84 2F 01 00 00 89 99 6C D9 00 00 83",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "panel", "type": "uint8_t*", "meaning": "the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)"},
+        {"name": "index", "type": "uint32_t", "meaning": "the slot to focus: 0-3 stratagems, 4 the booster, 5-11 the equipment row, -1 none"}
+      ],
+      "hook": true,
+      "meaning": "Moves a loadout panel's focus (+0xD96C), keeping the one before at +0xD970, and sets the focus bit of both slots. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "StratagemTypeFromStableId": {
+      "rva": "0x11F2490",
+      "code": "85 C9 74 65 BA 01 00 00 00 4C 8D 0D ?? ?? ?? ?? 44 8B C2 4D 8B D1 66 66 0F 1F 84 00 00 00 00 00 49 8B 02 39",
+      "returns": "uint32_t",
+      "params": [
+        {"name": "stable", "type": "uint32_t", "meaning": "the stratagem's stable id (its info row's +4)"}
+      ],
+      "hook": false,
+      "meaning": "The StratagemType whose info row has this stable id, from type 1 up, or else through the player's catalogue, an item of that id that stands for another stratagem; 0 when there is none",
+      "source": "a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "SetLobbyCardStratagem": {
+      "rva": "0x189D050",
+      "code": "83 FA 04 0F 83 BC 00 00 00 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B D8 8B F2 48 8D B9 78 5B 00 00",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "card", "type": "uint8_t*", "meaning": "the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout panel at +0x5B78, its loadout record at +0x1EDF0 (u64)"},
+        {"name": "slot", "type": "uint32_t", "meaning": "the stratagem slot, 0-3; 4 or more does nothing"},
+        {"name": "stable", "type": "uint32_t", "meaning": "the stratagem's stable id (StratagemTypeFromStableId gives its type)"}
+      ],
+      "hook": true,
+      "meaning": "Puts a stratagem in one of a lobby card's four slot widgets by its stable id; on an expanded card it also sends rpc_loadout_set_stratagem_in_slot (to targets -2 and -4). The loadout record changes with CommitLobbyCard, which the stratagem selection calls next. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "CommitLobbyCard": {
+      "rva": "0x189D120",
+      "code": "40 55 53 57 41 56 48 8D AC 24 08 F3 FF FF 48 81 EC F8 0D 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 E0 0C",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "card", "type": "uint8_t*", "meaning": "the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout panel at +0x5B78, its loadout record at +0x1EDF0 (u64)"},
+        {"name": "target", "type": "int64_t", "meaning": "-1, as the stratagem selection passes: the loadout is applied on this machine first and sent to targets -2 and -4. Any other value is the one target it is sent to"}
+      ],
+      "hook": true,
+      "meaning": "Commits a lobby card's stratagem slots (CommitLoadoutPanel) into its loadout record (+0x1EDF0) and into a copy it sends as rpc_sync_stratagem_changes, with each stratagem's uses and cooldown. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks and calls by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "OpenStratagemSelector": {
+      "rva": "0x146E9D0",
+      "code": "40 57 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 70 80 B9 08 28 00 00 00 48 8B F9 0F 85",
+      "returns": "void",
+      "params": [
+        {"name": "ui", "type": "uint8_t*", "meaning": "the loadout UI (CloseStratagemSelector's): its selection's mode at +0x2818 (u32: 10 stratagems, 5 boosters, 0 none) and slot at +0x281C (u32), its lobby cards from +0x53A78 (0x1EE18 bytes each, this machine's first)"}
+      ],
+      "hook": true,
+      "meaning": "Opens the selection for the focused slot of this machine's lobby card on the loadout screen: a stratagem slot (focus 0-3) the stratagem selection for that slot, the booster (4) the boosters'. Other modes serve the card's other view (its +0x1B818 = 1). CloseStratagemSelector closes it",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
+    },
+    "StratagemSelectorInput": {
+      "rva": "0x146E0A0",
+      "code": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 55 41 56 41 57 48 83 EC 50 48 8B F9 48 8B EA 48 81 C1 50 28 0D 00 E8",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "ui", "type": "uint8_t*", "meaning": "the loadout UI (CloseStratagemSelector's)"},
+        {"name": "input", "type": "uint8_t*", "meaning": "the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)"}
+      ],
+      "hook": true,
+      "meaning": "The loadout screen's input while a selection is open. A pick in the stratagem selection (mode 10) goes in its slot, or in the slot of a stratagem sharing one of the info row's +0x104 flags 0x100000, 0x200000 and 0x400000 with it (SetLobbyCardStratagem), is committed (CommitLobbyCard, -1), saves the loadout and moves the focus to the first empty slot, or closes the selection when the four are full. Back (action 0x900000000) closes it. Returns 1 when it took the input",
+      "source": "a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code"
     },
     "SetStratagemCardEnabled": {
       "rva": "0x18D1440",
@@ -4393,6 +4659,179 @@
       "hook": false,
       "meaning": "A per-update pass of the players' loadouts: releases each shared stratagem (PlayerHistory + 0x45410, 64 entries of 0x6C) no world object uses",
       "source": "HellForge's loadout scrub (loadout_scrub.c)"
+    },
+    "AppendGameStratagems": {
+      "rva": "0xB4EEC0",
+      "code": "48 89 5C 24 18 55 56 41 56 48 81 EC 60 06 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 50 06 00 00 48 8B",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "record", "type": "uint8_t*", "meaning": "a loadout record (0x9F0 bytes): its stratagem entries from +0x188, 0x30 bytes each, their count at +0x788 (u32). The record holds 32, and the appends don't check it"}
+      ],
+      "hook": true,
+      "meaning": "Appends the game's own stratagems to a loadout record after the player's picks: each of the game's systems of kinds 15, 94, 143, 246 and 260 (the system list at [game.dll+0x3326E68] + 0x8C8) adds its entries and raises the count. Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "ResetPlayerStratagems": {
+      "rva": "0x66EFD0",
+      "code": "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 48 83 EC 20 3B 15 ?? ?? ?? ?? 41 0F B6 F0 4C 8B 2D ?? ??",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8). It must be a player of the session: an unknown one is read out of range"},
+        {"name": "preset", "type": "uint8_t", "meaning": "nonzero: fill the list from the preset group afterwards"},
+        {"name": "group", "type": "uint32_t", "meaning": "the preset group: 6 StratagemTypes (u32) at game.dll+0x213F550 + 24 group, 0 for none. Each one goes in with its full uses"}
+      ],
+      "hook": true,
+      "meaning": "Empties a player's in-mission stratagem list in hf_global_PlayerHistory (its count to 0) and, with preset, fills it from a preset group. Then it syncs the list (game.dll 0x66FBF0)",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "LoadPlayerLoadout": {
+      "rva": "0x1364C00",
+      "code": "40 55 56 41 57 48 83 EC 30 48 8B F1 4C 89 4C 24 28 45 84 C0 4C 89 74 24 60 48 8D 0D ?? ?? ?? ?? 49 8B E9 45",
+      "returns": "void",
+      "params": [
+        {"name": "record", "type": "uint8_t*", "meaning": "a player's record in hf_global_PlayerHistory (0x1690 bytes): the peer id at +0, the loadout at +0x38 and its loaded copy at +0xA28, the type it is loaded at +0xA1C (u32)"},
+        {"name": "type", "type": "uint32_t", "meaning": "the load type, as the game logs it. 2 in a mission: each list entry's packages are requested (StratagemPackages, hf_global_PackageSystem)"},
+        {"name": "ack", "type": "uint8_t", "meaning": "nonzero: the loading is to be acknowledged (kept at +0x1688)"},
+        {"name": "ack_peer", "type": "uint64_t", "meaning": "the peer id that asked for the acknowledgement (kept at +0x1680), or 0"},
+        {"name": "request", "type": "uint32_t", "meaning": "kept at +0x168C with the acknowledgement (0xFFFFFFFF from a caller that asks none); not reviewed further: pass it on"}
+      ],
+      "hook": true,
+      "meaning": "Loads a player's loadout for a load type. Unless the loadout is already loaded at that type, it releases the loaded copy (+0xA28), loads the loadout (+0x38) for the type and copies it to +0xA28, which the release walks later",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "UseListStratagem": {
+      "rva": "0x66E6D0",
+      "code": "40 55 53 41 54 41 55 41 56 48 8D 6C 24 D1 48 81 EC D0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 FF 4C",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory). Nothing happens without a record"},
+        {"name": "use", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, the row (the entry in the player's list that is used) and the player's entity"},
+        {"name": "where", "type": "const float*", "meaning": "where it is used (3 floats), which the use and its message carry"},
+        {"name": "flag", "type": "uint8_t", "meaning": "the game's callers pass 1, one a variable. For type 124 it counts a second stat when nonzero"}
+      ],
+      "hook": true,
+      "meaning": "Uses an entry of a player's in-mission stratagem list as its beacon activates: the entry's uses go down and its cooldown starts on every PlayerHistory (game.dll 0xB9AAB0, through StartStratagemCooldown), and the use goes to the other machines. After a type whose info row's +0x3C is 0, when the player can use Eagle Rearm (49) and AllEagleUsesSpent gives 1, it uses the list's Eagle Rearm entries too",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "SetHudStratagemListOpen": {
+      "rva": "0x1835630",
+      "code": "48 8B C4 56 57 48 83 EC 68 0F B6 F2 48 8B F9 38 91 10 77 03 00 0F 84 5F 02 00 00 48 89 58 08 48 89 68 10 4C",
+      "returns": "void",
+      "params": [
+        {"name": "list", "type": "uint8_t*", "meaning": "the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8)"},
+        {"name": "open", "type": "uint8_t", "meaning": "nonzero to open it, 0 to close it"}
+      ],
+      "hook": true,
+      "meaning": "Opens or closes the HUD's in-mission stratagem list. Nothing changes when it already is so. Closing resets the colour and alpha of each row's elements",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "UpdateHudStratagemList": {
+      "rva": "0x1834A10",
+      "code": "40 53 55 56 57 41 56 48 81 EC C0 00 00 00 44 3B 05 ?? ?? ?? ?? 41 8B D8 0F 29 BC 24 A0 00 00 00 48 8B F1 44",
+      "returns": "void",
+      "params": [
+        {"name": "list", "type": "uint8_t*", "meaning": "the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710 (u8)"},
+        {"name": "step", "type": "float", "meaning": "the frame's time step in seconds, which the HUD's update passes on"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): whose list it shows"},
+        {"name": "fade", "type": "float", "meaning": "how far the list has faded in, 0 to 1 (list + 0x3772C, which the HUD moves by ten times the time step each frame)"}
+      ],
+      "hook": true,
+      "meaning": "Updates the HUD's in-mission stratagem list each frame for a player: it finds their record in hf_global_PlayerHistory and updates the 16 rows from their list, or hides the list (SetWidgetVisible) when there is no record",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "CopyPlayerLoadout": {
+      "rva": "0x1361F40",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 66 0F 6F 05 ?? ?? ?? ?? 48 8D",
+      "returns": "uint8_t*",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "out", "type": "uint8_t*", "meaning": "receives the copy (0x9F8 bytes): +0 whether the player was found (u8), +8 their loadout record (0x9F0 bytes: stratagem entries from +0x188, 0x30 each, their count at +0x788), cleared when not found"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory)"}
+      ],
+      "hook": true,
+      "meaning": "Copies a player's loadout (their record's +0x38) out of hf_global_PlayerHistory by peer id. Returns out",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "StartStratagemCooldown": {
+      "rva": "0x135C2C0",
+      "code": "40 53 41 54 41 57 48 83 EC 40 48 8B D9 45 8B E0 33 C9 4C 8B FA 44 8B 93 00 D2 02 00 45 85 D2 0F 84 D4 02 00",
+      "returns": "void",
+      "params": [
+        {"name": "history", "type": "void*", "meaning": "a PlayerHistory (hf_global_PlayerHistory's, or another the game runs): records of 0x1690 bytes from +0, their count at +0x2D200 (u32)"},
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0)"},
+        {"name": "slot", "type": "uint32_t", "meaning": "the entry in the player's list (record + 0x1C0 + 0x30 slot): when its cooldown started at +0x10, when it ends at +0x18 and the time the end counts from at +0x20 (u64 each, microseconds on hf_global_Clock)"},
+        {"name": "stamp", "type": "uint8_t", "meaning": "nonzero: the start (+0x10) becomes now"},
+        {"name": "cooldown", "type": "float", "meaning": "seconds; 0 or less for the game's own for the player and type"}
+      ],
+      "hook": true,
+      "meaning": "Starts a list entry's cooldown: its end becomes +0x20 plus the cooldown. An Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) gives the list's other Eagles the same end, and Eagle Rearm also refills their uses. A type whose info row's +0x94 is set gets the same cooldown in every player's list. HellForge's rearms after uses hooks it",
+      "source": "HellForge's rearms after uses (stratagem_rearm.c) and a mod's hook by address (build 25480438); its arguments read from its code"
+    },
+    "StartStratagemCooldownAll": {
+      "rva": "0xB9A6D0",
+      "code": "48 8B C4 44 88 40 18 89 50 10 56 41 54 41 55 48 81 EC C0 00 00 00 48 8B 35 ?? ?? ?? ?? 45 33 ED 0F 29 70 B8",
+      "returns": "uint64_t",
+      "params": [
+        {"name": "peer", "type": "uint64_t", "meaning": "the player's peer id (a record's +0 in hf_global_PlayerHistory)"},
+        {"name": "slot", "type": "uint32_t", "meaning": "the entry in the player's list, as StartStratagemCooldown's"},
+        {"name": "stamp", "type": "uint8_t", "meaning": "nonzero: the start (+0x10) becomes now"},
+        {"name": "cooldown", "type": "float", "meaning": "seconds; 0 or less for the game's own for the player and type"}
+      ],
+      "hook": true,
+      "meaning": "StartStratagemCooldown's work for one player on every PlayerHistory the game runs (the systems of kind 277 in its system list at [game.dll+0x3326E68] + 0x6F68). Its return value is incidental (what its last call left): a detour passes it on",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "AllEagleUsesSpent": {
+      "rva": "0x66E580",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 3B 15 ?? ?? ?? ?? 4C 8B D1 74",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "stratagems", "type": "const void*", "meaning": "the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8)"}
+      ],
+      "hook": true,
+      "meaning": "1 when no Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the player's in-mission list has uses left, and when the player or their list isn't found; 0 when one has. UseListStratagem then uses Eagle Rearm itself",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "AnyEagleUseSpent": {
+      "rva": "0x66D650",
+      "code": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 33 DB 48 8B F2 39 9A 88 07 00 00 76 60 4C 8D",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "list", "type": "const uint8_t*", "meaning": "a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)"}
+      ],
+      "hook": true,
+      "meaning": "1 when an Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) in the list has fewer uses left than its full count for the player, 0 when none has. ListStratagemUsable lets Eagle Rearm be used only then",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "StratagemBeaconEnded": {
+      "rva": "0x66EE10",
+      "code": "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B F0 4C 8B 15 ?? ?? ?? ?? 0F 84 8C 01 00 00 45 8B 4A 60 45 8B 5A 68",
+      "returns": "void",
+      "params": [
+        {"name": "unused", "type": "uint64_t", "meaning": "not read"},
+        {"name": "player", "type": "uint32_t", "meaning": "the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): the thrower"},
+        {"name": "beacon", "type": "const uint32_t*", "meaning": "three u32: the StratagemType, the row (the entry in the player's list) and the player's entity. Only the row is read"}
+      ],
+      "hook": true,
+      "meaning": "A thrown stratagem's beacon goes without activating (the beacon's other end, beside UseListStratagem): it plays a sound, stamps now on the entry's +0x28 on every PlayerHistory and sends the row to the other machines",
+      "source": "a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
+    },
+    "ListStratagemUsable": {
+      "rva": "0x66C920",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "stratagems", "type": "const void*", "meaning": "the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by entity. While its +0x14 is set, the types at +0x90 (u32 each, their count at +0xB8) can't be used"},
+        {"name": "list", "type": "const uint8_t*", "meaning": "a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)"},
+        {"name": "row", "type": "uint32_t", "meaning": "the entry, below the list's count"}
+      ],
+      "hook": false,
+      "meaning": "Whether an entry of a player's in-mission stratagem list can be used now: 1 if so. The HUD's rows and the stratagem input ask it. Among its tests: Eagle Rearm (49) only while AnyEagleUseSpent gives 1, and no type the first argument blocks. A different question from StratagemAvailable",
+      "source": "a mod's calls by address on the in-mission stratagem list (build 25480438); its arguments read from its code"
     },
     "LoadStratagemSettings": {
       "rva": "0x11F2080",

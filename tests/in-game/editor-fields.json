@@ -1,0 +1,17 @@
+{
+  "about": "The editor's fields from the Discord missing-fields list: the AR-23 Liberator round's caliber (ProjectileSettings +0x18), the G/40-K Melta Mine's explosion delay (ExplosiveComponent +0xC) and fire (ExplosionSettings +0x60), the TD-220 Bastion's damage multiplier (Health +260), the R-2124 Constitution's bayonet hit volume and damage (MeleeHitVolume 0x348B690, DamageInfo 556). The logs prove the edits land; what they do needs a look in the mission (tests/in-game/README.md).",
+  "mods": [
+    "editor-fields-probe"
+  ],
+  "only": true,
+  "mission": true,
+  "checks": [
+    {"name": "the Liberator round's caliber goes from 5.5 to 7 mm", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (40b00000 -> 40e00000)"},
+    {"name": "the Melta Mine's explosion delay goes from 2.9 to 1 s", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (4039999a -> 3f800000)"},
+    {"name": "the Melta Mine's fire goes from Small to Large", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (00000001 -> 00000003)"},
+    {"name": "the Bastion's damage multiplier goes from Normal to Reduced", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (00000002 -> 00000003)"},
+    {"name": "the bayonet's hit volume grows from 0.85 to 1.5 m", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (3f59999a -> 3fc00000)"},
+    {"name": "the bayonet's damage goes from 165 to 300", "log": "mod-hellforge.editor-fields-probe.log", "contains": "applied (000000a5 -> 0000012c)"},
+    {"name": "no edit is refused", "log": "mod-hellforge.editor-fields-probe.log", "absent": "refused"}
+  ]
+}

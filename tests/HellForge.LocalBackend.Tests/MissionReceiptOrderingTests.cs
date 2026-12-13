@@ -15,7 +15,7 @@ static class MissionReceiptOrderingTests
         MissionRoleSnapshotFixture.Publish(authority);
         var receipt = Path.Combine(stats, "mission-timer-deployment.txt");
         var rules = Path.Combine(dir, "rules.json");
-        File.WriteAllText(rules, """{"format":1,"mod:mission-stats":{"3:1722699279:2":{"xp":123,"extraction_seconds":20}}}""");
+        File.WriteAllText(rules, """{"format":1,"mod:mission-stats":{"3:1722699279:2":{"extraction_seconds":20}},"mod:mission-objective-xp":{"1503771133:2":{"primary":123}}}""");
         using var profile = ProfileStore.Open(null);
         await using var app = LocalBackend.Create(new BackendSettings(0, dir, LoginMode.LocalSession)
         {

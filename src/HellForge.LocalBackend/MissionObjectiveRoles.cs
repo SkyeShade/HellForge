@@ -15,26 +15,31 @@ sealed class MissionObjectiveRoles(bool loadedHeaders)
         if (!stockContextVerified || string.IsNullOrWhiteSpace(expectedBuild) || runningBuild != expectedBuild) return null;
         var roles = new MissionObjectiveRoles(loadedHeaders);
         foreach (var line in lines)
-        {
-            var parts = line.Split(' ');
-            if (!ReadHeader(parts, out var key, out var high, out var ambiguous)) return null;
-            Dictionary<uint, int>? classes = null;
-            if (!loadedHeaders || parts[6] != "-")
-            {
-                if (!ReadClasses(parts[6], out var parsed, ref ambiguous)) return null;
-                classes = parsed;
-            }
-            for (var difficulty = key.Difficulty; difficulty <= Math.Min(high, 11); difficulty++)
-            {
-                var identity = (key.Definition, key.Faction, difficulty);
-                if (roles.loadedTitles is { } titles &&
-                    !titles.TryAdd(identity, key.Title) && titles[identity] != key.Title) titles[identity] = 0;
-                if (difficulty > 10) continue;
-                var level = key with { Difficulty = difficulty };
-                if (!roles.rows.TryAdd(level, ambiguous ? null : classes)) roles.rows[level] = null;
-            }
-        }
+            if (!roles.ReadRow(line)) return null;
         return roles.rows.Count != 0 || roles.loadedTitles is { Count: > 0 } ? roles : null;
+    }
+
+    bool ReadRow(string line)
+    {
+        var parts = line.Split(' ');
+        if (!ReadHeader(parts, out var key, out var high, out var ambiguous)) return false;
+        Dictionary<uint, int>? classes = null;
+        if (loadedTitles == null || parts[6] != "-")
+        {
+            if (!ReadClasses(parts[6], out var parsed, ref ambiguous)) return false;
+            classes = parsed;
+        }
+        for (var difficulty = key.Difficulty; difficulty <= Math.Min(high, 11); difficulty++)
+            RecordLevel(key with { Difficulty = difficulty }, ambiguous ? null : classes);
+        return true;
+    }
+
+    void RecordLevel(Key key, Dictionary<uint, int>? classes)
+    {
+        var identity = (key.Definition, key.Faction, key.Difficulty);
+        if (loadedTitles is { } titles &&
+            !titles.TryAdd(identity, key.Title) && titles[identity] != key.Title) titles[identity] = 0;
+        if (key.Difficulty <= 10 && !rows.TryAdd(key, classes)) rows[key] = null;
     }
 
     // null means no loaded table is available. Zero means this scope is missing or ambiguous in a loaded table.

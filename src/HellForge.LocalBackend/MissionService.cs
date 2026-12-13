@@ -214,7 +214,7 @@ public sealed class MissionService
         var scope = ValidatedScope(mission);
         var row = scope is { Title: not 0 } resolved ? rules.Mission(resolved.Faction, resolved.Title, resolved.Difficulty) : default;
         var objectiveRow = scope is { } exact ? rules.ObjectiveExperience(exact.Definition, exact.Difficulty) : default;
-        var objectiveXp = success ? MissionRewardRules.Number(objectiveRow, "primary") ?? MissionRewardRules.Number(row, "xp") : null;
+        var objectiveXp = success ? MissionRewardRules.Number(objectiveRow, "primary") : null;
         var succeeded = CountSucceededObjectives(body);
         var classes = scope is { } selected ? ResolveObjectiveRoles?.Invoke(selected) : null;
         var objectiveRoles = ObjectiveClassification(scope, classes);
@@ -254,19 +254,19 @@ public sealed class MissionService
             looted.Clear();
             rewards.Clear();
         }
-        Trace?.Reward(new(RewardReason(paid, success, mission != null, scope is { Title: not 0 }, row.ValueKind, objectiveXp, (primary, succeeded)),
+        Trace?.Reward(new(RewardReason(paid, success, mission != null, scope is { Title: not 0 }, objectiveRow.ValueKind, objectiveXp, (primary, succeeded)),
             difficulty, succeeded, primary, objectiveXp, Rewards.Experience(difficulty, success, succeeded), operationExperience, experience), MissionObjectiveReport.Describe(FindAll(body, "objectives"), objectiveRoles));
         return EndReply(body, missionId, experience, Items(looted), Items(rewards), updates);
     }
 
-    static string RewardReason(bool paid, bool success, bool receipt, bool scoped, JsonValueKind row, uint? configured,
+    static string RewardReason(bool paid, bool success, bool receipt, bool scoped, JsonValueKind objectiveRow, uint? configured,
         (int? Primary, int Succeeded) objectives)
     {
         if (!paid) return "not-paid";
         if (!success) return "mission-failed";
         if (!receipt) return "no-receipt";
         if (!scoped) return "no-verified-scope";
-        if (row == JsonValueKind.Undefined) return "no-preset-row";
+        if (objectiveRow == JsonValueKind.Undefined) return "no-preset-row";
         if (configured == null) return "no-configured-xp";
         if (objectives.Primary == null) return "primary-unverified";
         return objectives.Primary > 0 && objectives.Primary <= objectives.Succeeded ? "primary-applied" : "no-succeeded-primary";

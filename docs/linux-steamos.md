@@ -15,9 +15,9 @@ Do not install HellForge's programs system-wide on SteamOS. `sudo steamos-readon
 only until the next update, which drops the packages again and can leave an unsupported image.
 
 `/` is a small read-only A/B system image. `/home` is a separate writable file system, and `/var` and `/run` are the
-other writable places. A normal native installation, its prefix, game copy, logs, desktop shortcut and Steam's shader
-cache all live under `/home` or a Steam library (a microSD card on a Deck). So a normal setup and session do not need to
-write the system image.
+other writable places. A normal native installation, its prefix, game copy, logs, desktop and app-menu shortcuts, the
+app-menu icon and Steam's shader cache all live under `/home` or a Steam library (a microSD card on a Deck). So a normal
+setup and session do not need to write the system image.
 
 The only system changes in this tree are the optional `allow-namespace.sh` and the Account Sync helper.
 `allow-namespace.sh` is for Ubuntu's user-namespace restriction, which SteamOS is not expected to have. The helper is

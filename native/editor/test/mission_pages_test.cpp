@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include "../mission_time_limit.h"
 #include "../mission_timer_receipt.h"
+#include <algorithm>
 #include <assert.h>
 #include <stdio.h>
 #include <cstring>
@@ -65,16 +66,15 @@ static void ScopePages()
     assert(bot->object->SupportsDifficulty(9) && !bot->object->SupportsDifficulty(7));
     assert(catalogue.Siblings(bot).size() == 1 && catalogue.Siblings(bot).front() == bot);
     assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:7", "forge_credits"));
-    assert(Field(catalogue, "mod:mission-stats", "3:2400000001:9", "xp")->target == "3:2400000001:9");
+    assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:9", "xp"));
     assert(!catalogue.Entry("mod:mission-stats", "4:251:11", "xp"));
     assert(Field(catalogue, "mod:mission-stats", "4:251:11", "medals")->target == "4:251:11");
     assert(Field(catalogue, "mod:operation-stats", "4:11", "xp")->label == "XP");
-    const auto* objectiveXp = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "xp");
-    assert(objectiveXp->label == "Primary objective XP" && objectiveXp->note.find("Base mission XP is unchanged") != std::string::npos);
+    assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:5", "xp"));
     assert(Field(catalogue, "mod:operation-stats", "3:5", "xp")->label == "XP");
     assert(Field(catalogue, "mod:operation-stats", "3:5", "forge_credits")->object->name == "Operation completion");
     assert(!catalogue.Entry("mod:operation-stats", "3:2400000001:5", "forge_credits"));
-    for (const auto* key : {"xp", "medals", "requisition", "forge_credits", "common_samples", "rare_samples", "super_samples"})
+    for (const auto* key : {"medals", "requisition", "forge_credits", "common_samples", "rare_samples", "super_samples"})
     {
         const auto* row = Field(catalogue, "mod:mission-stats", "3:2400000001:5", key);
         const auto* op = Field(catalogue, "mod:operation-stats", "3:5", key);
@@ -82,8 +82,8 @@ static void ScopePages()
         assert(op->object->name == "Operation completion" && row->link != op->link);
     }
     assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:5", "duration"));
-    const auto* icbm = Field(catalogue, "mod:mission-stats", "3:251:10", "xp");
-    const auto* bunkers = Field(catalogue, "mod:mission-stats", "3:252:10", "xp");
+    const auto* icbm = Field(catalogue, "mod:mission-stats", "3:251:10", "medals");
+    const auto* bunkers = Field(catalogue, "mod:mission-stats", "3:252:10", "medals");
     assert(icbm->object != bunkers->object && icbm->link != bunkers->link);
     assert(icbm->object->name == "Launch ICBM" && bunkers->object->name == "Destroy Command Bunkers");
     assert(!catalogue.Entry("mod:mission-stats", "3:253:10", "xp"));
@@ -99,6 +99,24 @@ static void ScopePages()
     missionpages::Add(provedCatalogue, scopes, names, true, true);
     const auto* time = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", missionlimit::Key);
     const auto* extraction = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", "extraction_seconds");
+    const auto* medal = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", "medals");
+    bool sawTiming = false, sawReward = false;
+    for (const auto& group : time->object->page)
+        for (const auto& part : group.parts)
+            for (const auto* row : part.rows)
+            {
+                if (row == time || row == extraction)
+                {
+                    assert(group.title == "Difficulty 5: Mission timers" && part.rows.size() == 2);
+                    sawTiming = true;
+                }
+                if (row == medal)
+                {
+                    assert(group.title == "Difficulty 5: Mission rewards");
+                    sawReward = true;
+                }
+            }
+    assert(sawTiming && sawReward);
     assert(time->label == "Mission Time Limit (s)" && !time->hasBase && !time->Live() && !time->Whole());
     assert(time->hasMin && time->min == 60 && time->hasMax && time->max == 2500 && time->link != extraction->link);
     assert(extraction->min == 0 && extraction->max == 300 && catalogue.Siblings(bot).size() == 1);
@@ -121,7 +139,8 @@ static void ExactObjectivePages()
 {
     using namespace missionpages;
     catalog::Catalog catalogue;
-    const std::vector<Scope> scopes{{3, 2400000001u, 4, 11}};
+    const std::vector<Scope> scopes{
+        {3, 2400000001u, 4, 11, 1011}, {3, 2400000001u, 4, 4, 1012}, {3, 2400000001u, 4, 4, 1013}};
     const Titles names{{2400000001u, "Shared title"}};
     const Titles labels{{111, "TERMINATE ILLEGAL BROADCAST"}};
     const RoleSnapshot roles{true, {
@@ -135,8 +154,10 @@ static void ExactObjectivePages()
     assert(!catalogue.Entry(MISSION, "3:2400000001:4", "xp"));
     const auto* major = Field(catalogue, "mod:mission-objective-xp", "1011:4", "111");
     assert(major->label == "TERMINATE ILLEGAL BROADCAST");
-    const auto& difficulty = major->object->page.front();
-    assert(!difficulty.flat && difficulty.parts.size() == 6);
+    const auto& difficulty = major->object->page[2];
+    assert(!difficulty.flat && difficulty.parts.size() == 3);
+    assert(difficulty.title == "Difficulty 4: Map layout unverified, variant 1");
+    assert(major->object->page[3].title == "Difficulty 4: Map layout unverified, variant 2");
     for (const auto& part : difficulty.parts) assert(!part.fold);
     assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "112")->label == "Objective 0x00000070");
     assert(Field(catalogue, "mod:mission-objective-xp", "1012:4", "112")->target == "1012:4");
@@ -146,6 +167,91 @@ static void ExactObjectivePages()
     assert(!catalogue.Entry("mod:mission-objective-xp", "1013:4", "113"));
     assert(Field(catalogue, MISSION, "3:2400000001:4", missionlimit::Key));
     assert(Field(catalogue, MISSION, "3:2400000001:4", "extraction_seconds"));
+}
+
+static void MissionVariantHeadings()
+{
+    using namespace missionpages;
+    constexpr uintptr_t game = 0x1000000, table = game + 0x3773420;
+    constexpr uint32_t title = 144546756, regular = 291963777, city = 3333494768;
+    const auto read = [&](uintptr_t at, void* out, size_t bytes) {
+        if (at == game + 0x100 || at == game + 0x120)
+        {
+            const uint8_t layouts[2] = {uint8_t(at == game + 0x100 ? 1 : 3), 2};
+            std::memcpy(out, layouts, bytes);
+            return true;
+        }
+        assert(at >= table);
+        const auto row = (at - table) / 0x380;
+        const auto field = (at - table) % 0x380;
+        std::memset(out, 0, bytes);
+        if (row > 1) return true;
+        auto* dst = static_cast<uint8_t*>(out);
+        const auto u32 = [&](size_t pos, uint32_t value) { std::memcpy(dst + pos, &value, 4); };
+        if (field == 0x368)
+        {
+            const uintptr_t ptr = game + (row ? 0x120 : 0x100);
+            std::memcpy(dst, &ptr, 8);
+            u32(8, row ? 1 : 2);
+            return true;
+        }
+        assert(field == 0);
+        u32(0, row ? city : regular);
+        dst[4] = 1;
+        u32(8, 2);
+        u32(0xC, 4);
+        u32(0x10, 4);
+        u32(0x40, 100);
+        u32(0x340, title);
+        return true;
+    };
+    RoleSnapshot roles;
+    const auto scopes = Read(game, 0x3773420 + 162 * 0x380, read, &roles);
+    catalog::Catalog catalog;
+    Add(catalog, scopes, {{title, "Emergency Evacuation"}}, true, false, &roles);
+    const auto category = [](const catalog::Object* o, const char* name) -> const catalog::Category& {
+        const auto it = std::find_if(o->page.begin(), o->page.end(), [=](const auto& c) { return c.title == name; });
+        assert(it != o->page.end());
+        return *it;
+    };
+    const auto* a = Field(catalog, "mod:mission-objective-xp", "291963777:4", "primary");
+    const auto* b = Field(catalog, "mod:mission-objective-xp", "3333494768:4", "primary");
+    assert(a->object == b->object && a->object->name == "Emergency Evacuation");
+    const auto& regularGroup = category(a->object, "Difficulty 4: Non-city");
+    const auto& cityGroup = category(b->object, "Difficulty 4: City");
+    assert(regularGroup.key != cityGroup.key && a->link != b->link);
+    assert(regularGroup.parts.front().title == "Primary" && cityGroup.parts.front().title == "Primary");
+    assert(regularGroup.parts.front().rows.front() == a && cityGroup.parts.front().rows.front() == b);
+    assert(regularGroup.note == "Mission definition ID: 291963777");
+    Titles fallback;
+    AddMissionTitleFallbacks(fallback, roles, {{100, "Evacuate civilians"}});
+    assert(fallback.at(title) == "Evacuate civilians (objective label)");
+    fallback.clear();
+    AddMissionTitleFallbacks(fallback, roles, {});
+    assert(fallback.at(title) == "Mission title unavailable");
+    for (auto& role : roles.rows) role.nativeKind = 5;
+    fallback.clear();
+    AddMissionTitleFallbacks(fallback, roles, {{100, "Raise Flag"}});
+    assert(fallback.at(title) == "Tutorial: Raise Flag (objective label)");
+}
+
+static void UnlocalizedMissionLabels()
+{
+    using namespace missionpages;
+    constexpr uint32_t title = 0xC25D1132u;
+    RoleSnapshot roles{true, {
+        {{0x8D997B78u, 1, 2, 1, 10, title}, false, {{0x99D78B2Au, 0}, {0x4AA93FA9u, 1}}, 1}
+    }};
+    Titles titles;
+    AddMissionTitleFallbacks(titles, roles, {});
+    assert(titles.at(title) == "TFS / Battery Towers (objective label)");
+    roles.rows.front().pairs.back().nativeClass = 3;
+    titles.clear();
+    AddMissionTitleFallbacks(titles, roles, {});
+    assert(titles.at(title) == "Mission title unavailable");
+    titles[title] = "Official title";
+    AddMissionTitleFallbacks(titles, roles, {{0x99D78B2Au, "Other objective"}});
+    assert(titles.at(title) == "Official title");
 }
 
 static void DecodeRange()
@@ -175,6 +281,7 @@ static void ReadSupportedRows()
     constexpr size_t stride = 0x380, rows = 162, image = rva + rows * stride;
     unsigned readCount = 0;
     const auto read = [&](uintptr_t at, void* out, size_t bytes) {
+        if ((at - game - rva) % stride == 0x368) return false;
         assert(bytes == 0x344 && at == game + rva + readCount * stride);
         std::memset(out, 0, bytes);
         auto* header = (uint8_t*)out;
@@ -447,6 +554,8 @@ int main()
     ReadIndexedTitles();
     ScopePages();
     ExactObjectivePages();
+    MissionVariantHeadings();
+    UnlocalizedMissionLabels();
     DecodeRange();
     ReadSupportedRows();
     puts("mission pages: faction, mission title, difficulty, operation bonuses and stock fallback passed");

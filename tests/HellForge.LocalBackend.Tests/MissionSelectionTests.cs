@@ -34,6 +34,11 @@ static class MissionSelectionTests
                 "3:2840909738:11":{"extraction_seconds":17,"medals":18,"xp":333},
                 "3:1719143516:11":{"extraction_seconds":16,"medals":29},
                 "3:158061641:3":{"xp":123}
+            },"mod:mission-objective-xp":{
+                "1845989448:3":{"primary":123},"1845989448:10":{"primary":101},
+                "1093106790:3":{"primary":0},"4231930002:5":{"primary":123},
+                "1503771133:1":{"primary":123},"1503771133:2":{"primary":0},
+                "29770413:1":{"primary":123},"2301501270:3":{"primary":123}
             },"mod:operation-stats":{
                 "3:3":{"xp":25,"requisition":70,"medals":3,"forge_credits":7,"common_samples":4,"rare_samples":0,"super_samples":2}
             }}
@@ -436,7 +441,7 @@ static class MissionSelectionTests
         {
             var dir = Directory.CreateDirectory(Path.Combine(root, "mission-build-" + name)).FullName;
             var rules = Path.Combine(dir, "rules.json");
-            File.WriteAllText(rules, """{"format":1,"mod:mission-stats":{"3:1722699279:2":{"xp":123,"requisition":17}}}""");
+            File.WriteAllText(rules, """{"format":1,"mod:mission-stats":{"3:1722699279:2":{"requisition":17}},"mod:mission-objective-xp":{"1503771133:2":{"primary":123}}}""");
             var sandbox = Path.Combine(dir, "sandbox-stats");
             var authority = MissionRoleSnapshotFixture.Create(sandbox);
             using var profile = ProfileStore.Open(null);

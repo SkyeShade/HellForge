@@ -181,12 +181,13 @@ static class MissionStatsTests
     static void CheckDefinitionObjectiveExperience(string dir, Action<bool, string> check)
     {
         var saved = Path.Combine(dir, "definition-xp.json");
+        var changes = Path.Combine(dir, "definition-xp-changes.json");
         File.WriteAllText(saved, """
             {"format":1,"mod:mission-stats":{"3:4000000060:4":{"xp":91}},
              "mod:mission-objective-xp":{
                "1011:4":{"primary":123,"111":250,"112":0,"113":999,"114":999,"115":999},
                "1011:5":{"111":70},
-               "1012:4":{"111":999,"112":56}}}
+               "1012:4":{"primary":91,"111":999,"112":56}}}
             """);
         var roles = MissionObjectiveRoles.ParseStock("25480438", "25480438", true,
             ["1011 4000000060 3 4 5 0 0000006F:2,00000070:3,00000071:1,00000072:0,00000073:4",
@@ -195,11 +196,11 @@ static class MissionStatsTests
         int scopeCalls = 0;
         var service = new MissionService(profile)
         {
-            MissionStatsPath = saved,
+            MissionStatsPath = saved, MissionStatsChangesPath = changes,
             ResolveMissionScope = (_, op, _) =>
             {
                 scopeCalls++;
-                return new(op == 202 ? 1012u : 1011u, 4000000060, 3, op == 205 ? 11 : op == 203 ? 5 : 4);
+                return new(op is 202 or 209 ? 1012u : 1011u, 4000000060, 3, op == 205 ? 11 : op == 203 ? 5 : 4);
             },
             ResolveObjectiveRoles = scope => scope.Difficulty <= 10 ? roles : null
         };
@@ -213,7 +214,9 @@ static class MissionStatsTests
         }
 
         check(Run(201) == 823, "Exact definition XP must pay main 123, major 250, optional zero and stock main step.");
-        check(Run(202) == 647, "Equal display title must not share exact edits; an objective classified as a step keeps stock.");
+        check(Run(209) == 647, "A saved exact primary must apply before clearing it.");
+        File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-objective-xp","target":"1012:4","key":"primary","remove":true}]}""");
+        check(Run(202) == 606, "Clearing exact primary must ignore old title-based XP while retaining stock step XP.");
         check(Run(203, difficulty: 5) == 720, "Another difficulty must use its own major value and stock main/optional/step.");
         check(Run(204, """[{"id":111,"succeeded":false},{"id":112,"succeeded":false},{"id":114,"succeeded":true}]""") == 523,
             "Failed side entries must not pay a configured amount.");
@@ -223,7 +226,7 @@ static class MissionStatsTests
         check(Run(207, rows: """[{"id":115,"succeeded":true},{"id":112,"succeeded":true}]""") == 450,
             "Class 4 must keep stock while an unambiguous completed optional objective uses configured zero.");
         check(Run(208, win: false) == 550, "A completed side override must replace its own stock award on a lost mission only.");
-        check(scopeCalls == 8, "Resolving exact objective XP should reuse the same deployment lookup as other mission rewards.");
+        check(scopeCalls == 9, "Resolving exact objective XP should reuse the same deployment lookup as other mission rewards.");
     }
 
     static void CheckOperationReceipts(string dir, Action<bool, string> check)

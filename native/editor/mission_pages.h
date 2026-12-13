@@ -12,17 +12,24 @@ namespace catalog { struct Catalog; }
 namespace missionpages
 {
 constexpr const char* MISSION = "mod:mission-stats";
+constexpr const char* OBJECTIVE = "mod:mission-objective-xp";
 constexpr const char* OPERATION = "mod:operation-stats";
 
 using RawScope = HfMissionRawScope;
-struct Scope { uint32_t faction, type, low, high; };
+enum class Layout : uint8_t { Unknown, NonCity, City, Factory, Any, Mixed };
+struct Scope
+{
+    uint32_t faction, type, low, high, definition = 0;
+    Layout layout = Layout::Unknown;
+};
 
 struct RolePair { uint32_t id, nativeClass; };
-struct RoleRow { RawScope scope; bool ambiguous = false; std::vector<RolePair> pairs; };
+struct RoleRow { RawScope scope; bool ambiguous = false; std::vector<RolePair> pairs; uint8_t nativeKind = 0; };
 struct RoleSnapshot { bool complete = false; std::vector<RoleRow> rows; };
 
 std::string EncodeRoleSnapshot(const RoleSnapshot& snapshot, std::string_view session);
 using Titles = std::map<uint32_t, std::string>;
+void AddMissionTitleFallbacks(Titles& titles, const RoleSnapshot& snapshot, const Titles& objectiveTitles);
 using ObjectiveTitleKeys = std::map<uint32_t, uint32_t>;
 ObjectiveTitleKeys ReadObjectiveTitleKeys(uintptr_t game, size_t size, const std::function<bool(uintptr_t, void*, size_t)>& read);
 

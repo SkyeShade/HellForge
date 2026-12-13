@@ -624,6 +624,19 @@
       },
       "source": "HellForge's loadout scrub (loadout_scrub.c)"
     },
+    "InputState": {
+      "rva": "0x347CF18",
+      "witnesses": [
+        {"rva": "0x145CBB8", "code": "48 8B 05 59 03 02 02 80 B8 D4 1A 0E"},
+        {"rva": "0x17AA97A", "code": "48 8B 05 97 25 CD 01 80 B8 D4 1A 0E"}
+      ],
+      "meaning": "The game's input: its devices, their bindings and the actions they fire. The first of the systems 0x13F2930 lays out in one block, up to +0xE1AF8 where the next begins (MenuStack, LocalUser and PlayerHistory point further into the same block). Its actions are 32 bytes each from +0x328 (0x585B80 gives an action's index); when each input device was last used at +0xA7C20 + 8 i (u64, larger is later)",
+      "fields": {
+        "mouse_in_use": {"offset": "0xE1AD4", "type": "u8", "meaning": "1 when the input device used last is a mouse (the game's device kinds 4 and 9, its devices with cursor and mouse axes)"},
+        "gamepad_in_use": {"offset": "0xE1AD5", "type": "u8", "meaning": "1 when the input device used last is a gamepad (device kinds 1 and 2, which the game gives its PlayStation and Xbox controllers); both 0 for the keyboard"}
+      },
+      "source": "game.dll: the block's constructor 0x13F2930 stores it here; the input updates 0x12F8820 and 0x12F9EA0 set the two flags from the device used last, by the kinds the device setup 0x1743E30 gives (2 xbox_controller, 1 ds_pad, 3 the keyboard, 4 the mouse); HellForge's example mods read it as the input owner (vanilla-plus-megapack)"
+    },
     "Armory": {
       "rva": "0x33269E8",
       "witnesses": [
@@ -1174,6 +1187,34 @@
         "map": {"offset": "0x18", "type": "ptr", "meaning": "the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it"}
       },
       "source": "game.dll: StratagemBlockerComponent's growth function 0x9E30F0 names it and its add helpers load this cell; the world's constructor (0x568230) stores component world +0x1E60 here"
+    },
+    "StratagemBallManager": {
+      "rva": "0x3326D98",
+      "witnesses": [
+        {"rva": "0x542DBA", "code": "48 8B 1D D7 3F DE 02 48 8B F9 44 8B"},
+        {"rva": "0x542E5F", "code": "48 8B 1D 32 3F DE 02 48 8B FA 48 8B"}
+      ],
+      "meaning": "The StratagemBallComponent manager (component world +0xEB5110): stratagem balls, each holding a stratagem from a player's in-mission list (SetStratagemBallStratagem). Per index i: a pointer at [+0x48] + 8 i (its +8 the entity, u32), 32 bytes at [+0x58] + 32 i, and the two records below; the arrays' capacity (u32) at +0x10. Indexes below +0x1C (u32) come first, and the game's list checks walk only those. At +0x30 a map of entities to indexes",
+      "fields": {
+        "count": {"offset": "0x18", "type": "u32", "meaning": "the balls it holds"},
+        "map": {"offset": "0x30", "type": "ptr", "meaning": "the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it"},
+        "stratagems": {"offset": "0x50", "type": "ptr", "meaning": "76 bytes per index: +0 the StratagemType, +4 its row in the player's in-mission stratagem list, +8 the player's entity (u32 each)"},
+        "records": {"offset": "0x60", "type": "ptr", "meaning": "40 bytes per index: +1 a byte the list checks need clear (u8), +8 the StratagemType (u32), +0x10 the player's peer id (u64), +0x18 the row in the player's in-mission stratagem list (u32). ListRowHasStratagemBall and the stratagem input's check (0x66D200) compare a list row with them"}
+      },
+      "source": "game.dll: StratagemBallComponent's growth function 0x6A4ED0 names it and its add helpers (0x542DB0, 0x542E50) load this cell; the world's constructor (0x568230) stores component world +0xEB5110 here, and the world's capacity report (0x56A920) prints \"stratagem_ball\" with its +0x14. The records' fields from SetStratagemBallStratagem (0x6A3560), which writes them with the network field types stratagem type (0xC2EB5C15) and peer_id (0xFE9AEE41)"
+    },
+    "ShipInventoryManager": {
+      "rva": "0x33266D0",
+      "witnesses": [
+        {"rva": "0x5432BA", "code": "48 8B 1D 0F 34 DE 02 48 8B F9 8B 43"},
+        {"rva": "0x543369", "code": "48 8B 1D 60 33 DE 02 48 8D 4B 58 E8"}
+      ],
+      "meaning": "The ShipInventoryComponent manager (component world +0xEB5178), for at most 4 entities. Per index i: a pointer at +0x70 + 8 i (its +8 the entity, u32) and a block of 0x34 bytes at +0x90 + 0x34 i holding StratagemTypes (u32 each from +0, their count at +0x28). Indexes below +0x10 (u32) come first, and the first +0x14 (u32) of those are the ones whose pointer has bit 0 of its +0x14 set. While +0x14 is not 0, the in-mission stratagem list's check (0x66C920, which takes this object first) refuses the types in index 0's block (+0x90, their count at +0xB8). At +0x58 a map of entities to indexes",
+      "fields": {
+        "count": {"offset": "0xC", "type": "u32", "meaning": "the entities it holds (at most 4)"},
+        "map": {"offset": "0x58", "type": "ptr", "meaning": "the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it"}
+      },
+      "source": "game.dll: the world's capacity report (0x56A920) prints \"ship_inventory\" (capacity 4) with its +0x8, the most it has held, which its add helper 0x5432B0 keeps; its add helpers (0x543230, 0x5432B0) load this cell; the world's constructor (0x568230) stores component world +0xEB5178 here; ShipInventoryComponent's rpc_sync_stratagems handler (0x670530) logs under that name"
     },
     "OrbitalAbilityManager": {
       "rva": "0x33267F0",

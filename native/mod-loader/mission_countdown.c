@@ -128,40 +128,55 @@ static ScopedDelta g_scopedNew[HF_MISSION_COUNTDOWN_SCOPES];
 static float g_scopedSeconds[HF_MISSION_COUNTDOWN_SCOPES];
 
 /* Check an existing immutable duration (e.g. after the attachment table is copied); reject a foreign hash collision. */
-static int ScopedOwnDelta(const DeltaTable* t, uint64_t index, float expected)
+static uint64_t ScopedExistingDelta(const DeltaTable* t, uint64_t hash, uint64_t index, float expected)
 {
     float seconds;
     const uint8_t* data = CountdownSeconds(t, index);
-    return data && !SafeRead((uintptr_t)data, &seconds, sizeof seconds) && seconds == expected;
+    return data && !SafeRead((uintptr_t)data, &seconds, sizeof seconds) && seconds == expected ? hash : 0;
+}
+
+static uint32_t ScopedReservedIndex(uint32_t slot, uint32_t added)
+{
+    uint32_t prior = 0;
+    while (prior < added && g_scopedNew[prior].slot != slot) prior++;
+    return prior;
+}
+
+static uint64_t ScopedReservedHash(uint32_t prior, float seconds)
+{
+    return g_scopedSeconds[prior] == seconds ? g_scopedNew[prior].hash : 0;
+}
+
+static uint64_t ScopedDurationHash(float seconds)
+{
+    uint32_t bits;
+    memcpy(&bits, &seconds, sizeof bits);
+    char name[48];
+    int length = snprintf(name, sizeof name, "hellforge/mission/countdown/%08x", (unsigned)bits);
+    return Murmur64A(name, (size_t)length);
 }
 
 /* Reserve free slots across a batch without publishing any name before its complete arrays exist. Reuse the same
  * duration hash across scopes and launches; earlier launches can still read their immutable entries. */
 static uint64_t ScopedStageDelta(const DeltaTable* t, float seconds, uint32_t* added)
 {
-    uint32_t bits;
-    memcpy(&bits, &seconds, sizeof bits);
-    char name[48];
-    int length = snprintf(name, sizeof name, "hellforge/mission/countdown/%08x", (unsigned)bits);
-    uint64_t hash = Murmur64A(name, (size_t)length);
+    uint64_t hash = ScopedDurationHash(seconds);
     if (!hash) return 0;
     uint32_t slot = (uint32_t)(hash % t->slots);
     for (uint32_t n = 0; n < t->slots; n++, slot = slot + 1 == t->slots ? 0 : slot + 1)
     {
         uint64_t pair[2];
         if (SafeRead(t->arrays[0] + (uintptr_t)slot * 16, pair, sizeof pair)) return 0;
-        if (pair[0] == hash) return ScopedOwnDelta(t, pair[1], seconds) ? hash : 0;
+        if (pair[0] == hash) return ScopedExistingDelta(t, hash, pair[1], seconds);
         if (pair[0]) continue;
-        uint32_t prior = 0;
-        while (prior < *added && g_scopedNew[prior].slot != slot) prior++;
-        if (prior < *added)
+        uint32_t prior = ScopedReservedIndex(slot, *added);
+        if (prior == *added)
         {
-            if (g_scopedNew[prior].hash == hash) return g_scopedSeconds[prior] == seconds ? hash : 0;
-            continue;
+            g_scopedNew[*added] = (ScopedDelta){hash, slot};
+            g_scopedSeconds[(*added)++] = seconds;
+            return hash;
         }
-        g_scopedNew[*added] = (ScopedDelta){hash, slot};
-        g_scopedSeconds[(*added)++] = seconds;
-        return hash;
+        if (g_scopedNew[prior].hash == hash) return ScopedReservedHash(prior, seconds);
     }
     return 0;
 }
@@ -206,6 +221,18 @@ static ScopedEditorRead ScopedReader(void)
     return NULL;
 }
 
+static int ScopedPrepareDeltas(DeltaTable* t)
+{
+    uint32_t added = 0;
+    for (uint32_t i = 0; i < g_scopedWanted; i++)
+    {
+        HfMissionCountdownValue value = g_scopedValues[i];
+        uint64_t hash = HfMissionCountdownSeconds(value.seconds) ? ScopedStageDelta(t, value.seconds, &added) : 0;
+        g_scopedResolved[i] = (HfMissionCountdown){value, hash};
+    }
+    return ScopedPublishDeltas(t, added);
+}
+
 static void ScopedCountdownTick(uintptr_t game)
 {
     ULONGLONG now = GetTickCount64();
@@ -231,14 +258,7 @@ static void ScopedCountdownTick(uintptr_t game)
 
     DeltaTable t = {0};
     if (!ScopedReadTable(table, &t) || !ScopedInstall(game)) return;
-    uint32_t added = 0;
-    for (uint32_t i = 0; i < g_scopedWanted; i++)
-    {
-        HfMissionCountdownValue value = g_scopedValues[i];
-        uint64_t hash = HfMissionCountdownSeconds(value.seconds) ? ScopedStageDelta(&t, value.seconds, &added) : 0;
-        g_scopedResolved[i] = (HfMissionCountdown){value, hash};
-    }
-    if (ScopedPublishDeltas(&t, added)) ScopedPublish(reader, &t, g_scopedWanted);
+    if (ScopedPrepareDeltas(&t)) ScopedPublish(reader, &t, g_scopedWanted);
     else
     {
         ScopedPublish(reader, NULL, 0);

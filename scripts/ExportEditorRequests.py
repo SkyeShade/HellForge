@@ -1,11 +1,12 @@
 """Export the fields players asked the editor for that sit on records the exported catalogues never reach (the Discord
-list "Missing stuff from the HellForge's editor"). Metadata only: field ids, labels, record ids, offsets, ranges and row
+list "Missing stuff from the HellForge's editor" and the #feature-requests forum). Metadata only: field ids, labels, record ids, offsets, ranges and row
 ids; no game values.
 
 Usage: py scripts/ExportEditorRequests.py <HD2Runtime-0.40.1> mappings/editor-requests.json
 
-Reads src/HellForge.Core/stats-schema.json and the pinned build's datalibrary through HD2Runtime 0.40.1's
-scripts/migration/build_view (which component records an entity owns, an explosion row's shrapnel projectile). Adds:
+Reads src/HellForge.Core/stats-schema.json, mappings/references.json (the explosions' ids) and the pinned build's
+datalibrary through HD2Runtime 0.40.1's scripts/migration/build_view (which component records an entity owns, an
+explosion row's shrapnel and cone). Adds:
   lock-on      a weapon's or seeker grenade's own SensorEye range (+0): how far the FAF-14 Spear, the W.A.S.P., the
                Commando, the Warrant and the Missile Pistol lock on, and how far each one's missile looks for targets
   c4           the B/MD C4 Pack's backpack (rack slot 1): its DepositComponent, the charges it holds, starts with and
@@ -16,6 +17,12 @@ scripts/migration/build_view (which component records an entity owns, an explosi
   payloads     the FAF-14 Spear's impact payload (its ProjectileWeapon +0 round, the missile's hit row) and the Solo
                Silo missile's detonation and impact payloads (its ExplosiveComponent +0x24 / +0x28)
   shrapnel     each explosion's shrapnel projectile (ExplosionSettings +0x54), for the bomblet fields of its page
+  delay        the explosion delay (ExplosiveComponent +0xC) HD2Runtime leaves out where it is not the wiki's fuse (the
+               impact grenades, the mines, the TED-63 Dynamite, the G/SH-39 Shield), and the Solo Silo missile's
+  stims        the Helldiver's starting and maximum stims (InventoryComponent +0x30, +0x38), beside its stims from supply
+  spool        a flamethrower's spool-up (SprayWeapon +0): every page owning a spray record that deals damage itself
+  cone         a stratagem's shrapnel explosions (references.json ids "stratagem/<name>/..."): their shrapnel count and
+               the cone it flies in (ExplosionSettings +0x50, +0x1C), as the Orbital Airburst Strike's shell has them
 """
 import json
 import struct
@@ -30,7 +37,15 @@ BATTLEMENT_KEYS = ['weapon.sway', 'weapon.horizontal_spread', 'weapon.vertical_s
                    'weapon.recoil_drift_vertical', 'weapon.recoil_climb_horizontal', 'weapon.recoil_climb_vertical', 'weapon.fire_rate',
                    'weapon.capacity', 'magazine.starting_magazines', 'magazine.magazines_from_supply', 'magazine.spare_magazines',
                    'reload.duration']
-EXTRA = ('AbilityWeaponComponentData', 'LaserDesignatorComponentData')
+EXTRA = ('AbilityWeaponComponentData', 'LaserDesignatorComponentData', 'InventoryComponentData')
+# ExplosiveMode (+0): 0 timed, 2 set off from outside (a hit), 3 a device that ends, 4 a mine's trigger
+DELAY_NOTES = {0: ('Explosion delay', 'Seconds from the throw to the blast.'),
+               2: ('Explosion delay', 'Seconds from the hit to the blast. 0 goes off at once.'),
+               3: ('Device duration', 'Seconds the deployed device lasts before it ends.'),
+               4: ('Explosion delay', 'Seconds from an enemy setting it off to the blast.')}
+CONE_NOTE = ("Degrees off the round's flight its shrapnel flies within: small is a narrow spray along the path, 180 all around. "
+             '0 has no direction (all around too).')
+DELAY_EXTRA = {'TED-63 Dynamite': ' Its first fuse setting only: the other settings keep theirs.'}
 
 
 def view_of(runtime):
@@ -143,6 +158,55 @@ def main(runtime, out):
                                             note='The explosion the missile sets off at its target.'))
     add('weapons', 'MS-11 Solo Silo', field('fired.impact_payload', 'Impact payload', 'ExplosiveComponentData', missile, ex, 40, 'u32',
                                             note='The explosion where the missile hits something on its way.'))
+
+    # delay: the game hands ExplosiveComponent +0xC to its explode-after-delay RPC when the explosive goes off (game.dll
+    # 0x8CE4B0, 0x11CBD80). What starts it is the record's ExplosiveMode (+0).
+    for name, t in targets['throwables'].items():
+        if 'throwable.explosion_delay' in t['blocked'] and 'throwable.arming_delay' in t['fields']:
+            arm = t['fields']['throwable.arming_delay']
+            resource = int(arm['resource'], 16)
+            label, note = DELAY_NOTES[u32(view.record('ExplosiveComponentData', resource)['bytes'], 0)]
+            add('throwables', name, field('throwable.explosion_delay', label, 'ExplosiveComponentData', resource, arm['record'], 12, 'f32', 'seconds',
+                                          0, 600, note + DELAY_EXTRA.get(name, '')))
+    label, note = DELAY_NOTES[u32(view.record('ExplosiveComponentData', missile)['bytes'], 0)]
+    add('weapons', 'MS-11 Solo Silo', field('fired.explosion_delay', label, 'ExplosiveComponentData', missile, ex, 12, 'f32', 'seconds', 0, 600, note))
+
+    # stims: the spawn set-up (game.dll 0x9B0570) gives +0x30, capped at +0x38 (0x9ADF00), which caps refills too
+    hd = targets['helldiver']['Helldiver']['fields']['helldiver.supply.stims_from_supply']
+    inventory = int(hd['resource'], 16)
+    for key, label, offset, note in (('starting_stims', 'Starting stims', 48, 'Stims a Helldiver drops in with, up to the maximum. '
+                                      'Hellpod Space Optimization fills them to the maximum instead.'),
+                                     ('max_stims', 'Maximum stims', 56, 'Stims a Helldiver can carry; armor that adds stims adds to it.')):
+        add('helldiver', 'Helldiver', field('helldiver.supply.' + key, label, 'InventoryComponentData', inventory, hd['record'], offset, 'u32', 'stims',
+                                            0, 100, note))
+
+    # spool: a spray's start phase (game.dll 0x67EED0 copies +0 into its timer; 0x67F3D0 starts the spray when it runs
+    # out, if the trigger is still held). Enemy sprays throw a projectile and deal no damage of their own.
+    for category in ('weapons', 'stratagems', 'throwables'):
+        for name, t in targets[category].items():
+            for res in sorted({int(f['resource'], 16) for f in t['fields'].values() if f['kind'] == 'component' and f['resource'] != '0x0'}):
+                spray = view.record('SprayWeaponComponentData', res) if 'SprayWeaponComponentData' in (comps.get(res) or []) else None
+                if spray is not None and u32(spray['bytes'], 200) and not u32(spray['bytes'], 196):
+                    add(category, name, field('windup.spool_up_time', 'Spool-up time', 'SprayWeaponComponentData', res, spray['recordIndex'], 0, 'f32',
+                                              'seconds', 0, 30, 'Seconds from pulling the trigger to the flames coming out and burning. '
+                                              'Letting go sooner fires nothing.'))
+
+    # cone: a round's explosion goes off along its flight when the cone is above 0 (game.dll 0x13B06C0), its shrapnel
+    # within that many degrees of it (ProcessExplosion 0x13C0D10)
+    references = json.loads((ROOT / 'mappings/references.json').read_text(encoding='utf-8'))
+    rows = {kind: raw for _, kind, raw in view.settings_table('explosion').rows}
+    for x in references['explosions']:
+        parts = x['id'].split('/')
+        name = x['label'].split(' (')[0]
+        raw = rows.get(x['type'])
+        if parts[0] != 'stratagem' or name not in targets['stratagems'] or raw is None or not u32(raw, 80) or struct.unpack_from('<f', raw, 28)[0] <= 0:
+            continue
+        phase = '_'.join(parts[2:])
+        prefix = 'explosion.%s.' % phase
+        add('stratagems', name, field(prefix + 'shrapnel_count', 'Shrapnel count', '', 0, x['type'], 80, 'u32', 'projectiles', 0, 512,
+                                      'How many shrapnel projectiles it throws.', kind='ExplosionSettings'))
+        add('stratagems', name, field(prefix + 'cone_angle', 'Shrapnel cone', '', 0, x['type'], 28, 'f32', 'degrees', 0, 180, CONE_NOTE,
+                                      kind='ExplosionSettings'))
 
     # shrapnel: each explosion's shrapnel projectile
     shrapnel = {}

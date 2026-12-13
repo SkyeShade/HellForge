@@ -158,6 +158,7 @@ typedef struct Weapon
     uint32_t soundFrom;                    /* HfWeapon.sound_from */
     uint32_t beam, arc;                    /* HfWeapon.beam, HfWeapon.arc */
     uint32_t sprayDamage;                  /* HfWeapon.spray_damage */
+    uint32_t ammunition;                   /* HfWeapon.ammunition */
     uint8_t* projectileRecord;             /* its own ProjectileWeapon record, when it has a projectile */
     int ownCount;
     uint32_t own[REG_MAX_OWN], ownStride[REG_MAX_OWN]; /* components it owns records of (HfWeapon.own_components) */
@@ -191,6 +192,15 @@ static int g_textCount;
  * freed: the engine and ApiContent's callers may keep its pointer, as they keep the game's own. */
 static volatile LONG g_textsServed;
 static int g_textsHeld;
+/* add_text's texts, in a table of their own: REG_TEXT_CEILING counts no room for them, they come from any thread, and
+ * a live change's rollback of g_texts must not drop one a mod already holds the id of. Entries are only added (under
+ * g_apiTextLock) and a text only replaced whole, so TextDetour reads the first g_apiTextCount without the lock. */
+#define REG_API_TEXTS 1024
+#define REG_API_TEXTS_A_MOD 128
+typedef struct ApiText { uint32_t id; const HfMod* mod; char* text; } ApiText;
+static ApiText g_apiTexts[REG_API_TEXTS];
+static volatile LONG g_apiTextCount;
+static SRWLOCK g_apiTextLock = SRWLOCK_INIT;
 static int g_textHooked;
 static volatile LONG g_networkTypesAdded; /* 0, 1 being added, 2 done */
 /* The network types RegisterNetworkTypes added, as the configuration numbered them, with the vanilla type each copies
@@ -448,6 +458,7 @@ static const char* JsonText(const char* text, char* out, size_t size)
 /* registered-items.json's text into text (size bytes); its length. Complete only when it is below size - REG_ITEM_ROOM. */
 static int AttachmentItems(char* text, int n, int size); /* attachments.c */
 static int PatternItems(char* text, int n, int size);    /* patterns.c */
+static int PaintItems(char* text, int n, int size);      /* registry_paints.c */
 static int CustomizeCards(void);                         /* customize_list.c */
 static int RegisteredItemsText(char* text, int size)
 {
@@ -466,6 +477,7 @@ static int RegisteredItemsText(char* text, int size)
     n = DifficultyItems(text, n, size, listed == 0 && n == before);
     n = BoosterItems(text, n, size, listed == 0 && n == before);
     n += snprintf(text + n, size - n, "]");
+    n = PaintItems(text, n, size);
     n = AttachmentItems(text, n, size);
     n = PatternItems(text, n, size);
     return n + snprintf(text + n, size - n, "}\n");
@@ -612,6 +624,14 @@ static int WeaponSpray(HfMod* mod, const char* unit, const HfWeapon* def, Weapon
     return 0;
 }
 
+/* The members a mod built with an older SDK may not have: its sounds, own_all and ammunition. */
+static void WeaponOptions(const HfWeapon* def, Weapon* w)
+{
+    if (def->size >= offsetof(HfWeapon, sound_from) + sizeof def->sound_from) w->soundFrom = def->sound_from;
+    if (def->size >= offsetof(HfWeapon, own_all) + sizeof def->own_all) w->ownAll = def->own_all != 0;
+    if (def->size >= offsetof(HfWeapon, ammunition) + sizeof def->ammunition) w->ammunition = def->ammunition;
+}
+
 /* Its own text ids (HfWeapon.name and the rest), when the mod names it. */
 static void WeaponText(const HfWeapon* def, const char* unit, Weapon* w)
 {
@@ -664,8 +684,7 @@ static uint32_t ApiAddWeapon(HfMod* mod, const HfWeapon* def)
     snprintf(w.name, sizeof w.name, "%s", unit);
     if (OwnComponents(mod, "add_weapon", unit, def->own_components, &w) || WeaponProjectile(mod, unit, def, &w) || WeaponBeamArc(mod, unit, def, &w) ||
         WeaponSpray(mod, unit, def, &w)) return 0;
-    if (def->size >= offsetof(HfWeapon, sound_from) + sizeof def->sound_from) w.soundFrom = def->sound_from;
-    if (def->size >= offsetof(HfWeapon, own_all) + sizeof def->own_all) w.ownAll = def->own_all != 0;
+    WeaponOptions(def, &w);
     WeaponText(def, unit, &w);
     w.state = live ? 2 : 0;
     g_weapons[g_weaponCount] = w;
@@ -1056,17 +1075,18 @@ static uint8_t* OwnRecord(uint8_t* state, uint32_t c, uint32_t stride, uint64_t 
     uint8_t* baseRow = baseEntity != 0 ? FindRow(owned->index, slots, 16, baseEntity) : NULL; /* key 0 is a free row */
     uint8_t* row = FindRow(owned->index, slots, 16, entity);
     if (baseRow == NULL || row == NULL || owned->stride != stride) return NULL;
-    uint32_t mine;
+    uint32_t mine, baseRecord;
     memcpy(&mine, row + 8, 4);
-    if (baseEntity != entity && mine >= owned->first && mine < owned->next) return records + (size_t)mine * stride; /* its own already */
+    memcpy(&baseRecord, baseRow + 8, 4);
+    /* a copy's row names its base's record, which is past the vanilla ones when the base has its own (PaintWeapons) */
+    if (baseEntity != entity && mine != baseRecord && mine >= owned->first && mine < owned->next) return records + (size_t)mine * stride;
     if (owned->next >= owned->end) return NULL;
     /* its pages committed before the record is written or named (the copy reserves the room, OwnedCopy), and a record's
      * worth after it: the game reads past a record into the next one, which every record of its own tables has (Health,
      * component 224: SyncedHealthComponent's spawn at game.dll 0x6B1A8D reads 0x6848 bytes of a 0x5650-byte record, so a
      * called-in vehicle whose record was the last one committed ran into reserved memory) */
     if (VirtualAlloc(records + (size_t)owned->next * stride, 2 * (size_t)stride, MEM_COMMIT, PAGE_READWRITE) == NULL) return NULL;
-    uint32_t baseRecord, record = owned->next++;
-    memcpy(&baseRecord, baseRow + 8, 4);
+    uint32_t record = owned->next++;
     memcpy(records + (size_t)record * stride, records + (size_t)baseRecord * stride, stride);
     memcpy(row + 8, &record, 4);
     return records + (size_t)record * stride;
@@ -1087,6 +1107,7 @@ static const char* ModTextOf(uint32_t id)
 static const char* TextDetour(uint32_t id, void* a, void* b, void* c)
 {
     for (int i = (int)g_textsServed - 1; i >= 0; i--) if (g_texts[i].id == id) return g_texts[i].text; /* the newest: a live change's new version */
+    for (LONG i = 0, count = g_apiTextCount; i < count; i++) if (g_apiTexts[i].id == id) return g_apiTexts[i].text;
     return g_engineText != NULL ? g_engineText(id, a, b, c) : "";
 }
 
@@ -1101,7 +1122,7 @@ static void TextsPublish(void)
 /* Points the engine API's text slot at TextDetour once the API is set up (retried until then). */
 static void HookText(void)
 {
-    if (g_textHooked || g_textCount == 0 || g_game == 0) return;
+    if (g_textHooked || (g_textCount == 0 && g_apiTextCount == 0) || g_game == 0) return;
     uintptr_t api = 0, table = 0, current = 0;
     if (SafeRead(g_game + REG_ENGINE_API, &api, 8) || api == 0 || SafeRead(api + 0x10, &table, 8) || table == 0 ||
         SafeRead(table + 1000, &current, 8) || current == 0) return;
@@ -1132,4 +1153,61 @@ static uint32_t AddText(const char* text, const char* key, uint32_t salt)
     g_textCount++;
     if (!g_textsHeld) TextsPublish();
     return id;
+}
+
+/* The key's text into its entry, or a new entry; NULL, or why not. Under g_apiTextLock. */
+static const char* ApiTextSet(const HfMod* mod, uint32_t id, const char* text)
+{
+    LONG count = g_apiTextCount, at = 0, own = 0;
+    while (at < count && g_apiTexts[at].id != id) own += g_apiTexts[at++].mod == mod;
+    if (at < count && !strcmp(g_apiTexts[at].text, text)) return NULL;
+    if (at == count && count == REG_API_TEXTS) return "no room for more mod texts";
+    if (at == count && own == REG_API_TEXTS_A_MOD) return "the mod has as many texts as one mod may add";
+    char* copy = (char*)malloc(strlen(text) + 1);
+    if (copy == NULL) return "out of memory";
+    strcpy(copy, text);
+    MemoryBarrier(); /* whole before TextDetour can read it */
+    /* the key's text again: replaced in its entry, so a mod that refreshes a label takes no more room. The old string
+     * is not freed: the engine may still hold it, as it holds the game's own. */
+    if (at < count) { g_apiTexts[at].text = copy; g_apiTexts[at].mod = mod; return NULL; }
+    g_apiTexts[at] = (ApiText){id, mod, copy};
+    MemoryBarrier();
+    InterlockedExchange(&g_apiTextCount, count + 1);
+    return NULL;
+}
+
+/* SDK 23, add_text: a mod's own text under its key, for the game's UI where it takes a text id (a tab bar's labels). */
+static uint32_t ApiAddText(HfMod* mod, const char* key, const char* text)
+{
+    if (mod == NULL || key == NULL || key[0] == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "add_text: it needs a key and a text"); return 0; }
+    char full[256];
+    if (snprintf(full, sizeof full, "%s/text/%s", mod->id, key) >= (int)sizeof full) { ApiLog(mod, "add_text(%s): the key is too long", key); return 0; }
+    uint32_t id = (uint32_t)(Murmur64A(full, strlen(full)) >> 32) ^ 0x31;
+    if (id == 0) id = 0x31;
+    AcquireSRWLockExclusive(&g_apiTextLock);
+    const char* why = ApiTextSet(mod, id, text);
+    ReleaseSRWLockExclusive(&g_apiTextLock);
+    if (why) { ApiLog(mod, "add_text(%s): refused: %s", key, why); return 0; }
+    return id;
+}
+
+/* SDK 23, set_text: the game's own text id answered with the mod's text from now on, in every language (a label, a
+ * tip, a description the game already shows). The same table as add_text's, so the same room. 0 done, 1 refused. */
+static int ApiSetText(HfMod* mod, uint32_t id, const char* text)
+{
+    if (mod == NULL || id == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "set_text: it needs a text id and a text"); return 1; }
+    AcquireSRWLockExclusive(&g_apiTextLock);
+    const char* why = ApiTextSet(mod, id, text);
+    ReleaseSRWLockExclusive(&g_apiTextLock);
+    if (why) { ApiLog(mod, "set_text(%08x): refused: %s", id, why); return 1; }
+    return 0;
+}
+
+/* add_text's texts need the engine's text slot too, also in a session where no weapon, stratagem, warbond or
+ * difficulty placed it. From the watch thread once the game is loaded, until the slot is placed. */
+static void ApiTextsInstall(void)
+{
+    if (g_textHooked || g_apiTextCount == 0) return;
+    if (g_game == 0) g_game = ApiModuleBase("game.dll", NULL);
+    HookText();
 }

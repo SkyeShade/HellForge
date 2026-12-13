@@ -29,7 +29,7 @@ static class MissionLobbyEvidenceTests
         var broadcast = FullSeed[..52] + "59a1b9fd" + FullSeed[60..];
         var values = Path.Combine(dir, "values.json");
         File.WriteAllText(values, """
-            {"format":1,"mod:mission-stats":{"3:1722699279:2":{"xp":123}},"mod:operation-stats":{"3:2":{"xp":11}}}
+            {"format":1,"mod:mission-objective-xp":{"1503771133:2":{"primary":123}},"mod:operation-stats":{"3:2":{"xp":11}}}
             """);
         var deployment = Path.Combine(dir, "mission-deployment");
         var authority = MissionRoleSnapshotFixture.Create(deployment);

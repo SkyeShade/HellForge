@@ -184,7 +184,9 @@ static void Draw()
     DrawStatus(g_panelH - FOOTER_H - STATUS_H, STATUS_H);
     DrawFooter(g_panelH - FOOTER_H, FOOTER_H);
     if (Locked()) g_cv.Rect(0, bodyY, PANEL_W, g_panelH - bodyY, C(40, 42, 48, 150), 7); /* read-only: greyed, still browsable */
+    DrawItemPresetPopup();
     DrawPicker();
+    DrawProviderEnumPicker();
     DrawErrors();
     DrawLobbies();
     DrawSync();
@@ -228,6 +230,17 @@ static std::vector<localstats::Entry> ModEntriesOf(const hfjson::Value& document
     return out;
 }
 
+static bool ReplayValue(const Row* row, const localstats::Entry& entry, double* value)
+{
+    if (g_catalog.CopiedDamageValue(*row, entry.key, entry.value, value))
+    {
+        if (row->component == "CopiedProjectileLink") ClearError(row);
+        return true;
+    }
+    SetError(row, "The saved damage source is unavailable; the projectile keeps its original source.");
+    return false;
+}
+
 /* The mod content rows these entries set, and their values (-1: unlimited). */
 static std::map<const Row*, double> WantedValues(const std::vector<localstats::Entry>& entries)
 {
@@ -235,8 +248,10 @@ static std::map<const Row*, double> WantedValues(const std::vector<localstats::E
     for (const localstats::Entry& e : entries)
     {
         if (!localstats::IsMod(e.category)) continue;
-        const Row* row = g_catalog.Entry(e.category, e.target, e.key);
-        if (row != nullptr && row->Live()) want[row] = row->unlimited && e.value == -1 ? 4294967295.0 : e.value;
+        const Row* row = g_catalog.SavedEntry(e.category, e.target, e.key);
+        if (!row || !row->Live()) continue;
+        double value;
+        if (ReplayValue(row, e, &value)) want[row] = row->unlimited && value == -1 ? 4294967295.0 : value;
     }
     return want;
 }
@@ -247,7 +262,7 @@ static std::set<const Row*> HeldRows()
     std::set<const Row*> undo;
     for (auto& held : g_modLive) undo.insert(held.first);
     for (const localstats::Entry& e : localstats::OwnEntries())
-        if (const Row* row = localstats::IsMod(e.category) ? g_catalog.Entry(e.category, e.target, e.key) : nullptr; row != nullptr && row->Live()) undo.insert(row);
+        if (const Row* row = localstats::IsMod(e.category) ? g_catalog.SavedEntry(e.category, e.target, e.key) : nullptr; row != nullptr && row->Live()) undo.insert(row);
     return undo;
 }
 
@@ -268,7 +283,11 @@ static int UndoValues(const std::set<const Row*>& undo, const std::map<const Row
 static int SetValues(const std::map<const Row*, double>& want, const char* refused)
 {
     int applied = 0;
-    for (auto& [row, value] : want)
+    std::vector<std::pair<const Row*, double>> ordered(want.begin(), want.end());
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return catalog::CopiedProjectileOrder(*a.first, a.second) < catalog::CopiedProjectileOrder(*b.first, b.second);
+    });
+    for (const auto& [row, value] : ordered)
     {
         HfField field = FieldOf(row);
         HfValue v{row->type, value, 0};
@@ -387,26 +406,6 @@ static void BuildCategoryList()
     g_cat = g_cats.size() > 1 ? 1 : 0;
 }
 
-static missionpages::Titles MissionTitles()
-{
-    hfjson::Value file;
-    std::string text;
-    missionpages::Titles titles;
-    if (!hfjson::ReadFile(hfjson::Wide(g_host.modFolder) + L"\\mission-titles.json", &text) ||
-        !hfjson::Parse(text, &file, nullptr) || file.GetNumber("format") != 1 || file.GetString("build") != g_catalog.build)
-        return titles;
-    const hfjson::Value* labels = file.Find("titles", hfjson::Value::Object);
-    if (!labels) return titles;
-    for (const auto& [key, value] : labels->members)
-    {
-        char* end;
-        auto id = strtoull(key.c_str(), &end, 10);
-        if (!id || id > UINT32_MAX || *end || value.kind != hfjson::Value::String || value.text.empty()) continue;
-        titles.emplace((uint32_t)id, value.text);
-    }
-    return titles;
-}
-
 static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages::Scope>& scopes,
     const missionpages::ObjectiveTitleKeys& objectiveKeys, missionpages::Titles& objectiveTitles)
 {
@@ -471,17 +470,18 @@ void AddMissionPages()
     missionpages::RoleSnapshot roles;
     const auto session = MissionRoleSession();
     const auto read = [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; };
-    auto scopes = missionpages::Read(game, size, read, session.empty() ? nullptr : &roles);
+    auto scopes = missionpages::Read(game, size, read, &roles);
     if (!session.empty()) PublishMissionRoles(roles, session);
-    auto titles = MissionTitles();
+    missionpages::Titles titles;
     missionpages::Titles objectiveTitles;
     if (!scopes.empty())
     {
         const auto keys = roles.complete ? missionpages::ReadObjectiveTitleKeys(game, size, read) : missionpages::ObjectiveTitleKeys{};
-        titles.merge(IndexedMissionTitles(scopes, keys, objectiveTitles));
+        titles = IndexedMissionTitles(scopes, keys, objectiveTitles);
+        missionpages::AddMissionTitleFallbacks(titles, roles, objectiveTitles);
     }
     size_t before = g_catalog.navs.size();
-    missionpages::Add(g_catalog, scopes, titles, true, false, roles.complete ? &roles : nullptr, objectiveTitles);
+    missionpages::Add(g_catalog, scopes, titles, true, false, !session.empty() && roles.complete ? &roles : nullptr, objectiveTitles);
     if (g_catalog.navs.size() != before) BuildCategoryList();
     if (!scopes.empty() && titles.empty()) g_host.api->log(g_host.mod, "editor: mission titles unavailable; only operation bonuses shown");
 }
@@ -499,6 +499,7 @@ static std::wstring IconFile(const std::string& folder, const std::string& resou
 void Init(const Host& host)
 {
     g_host = host;
+    InitProviderSettings(host);
     LoadSettings();
     ApplyLanguage();
     ui::SetFontFolder(host.modFolder);
@@ -825,15 +826,75 @@ static bool AddWeaponPage(const HfContent& w, const std::vector<HfContent>& all)
     return true;
 }
 
-/* mods' explosions and projectiles, in the pickers and by name where a row shows one */
-static void AddModPicks(const std::vector<HfContent>& all)
+/* Mods' explosions use the original reference list. Projectile pages and their picker entries refresh together. */
+static void AddModExplosions(const std::vector<HfContent>& all)
 {
     for (const HfContent& c : all)
+        if (c.kind == HF_KIND_EXPLOSION && g_contentPages.insert(std::string("explosion:") + c.name).second)
+            g_catalog.references["explosion"].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+}
+
+static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfContent>& all)
+{
+    const HfApi* api = g_host.api;
+    std::vector<HfContent> installed;
+    if (api->size < offsetof(HfApi, projectile_row) + sizeof api->projectile_row || !api->projectile_row) return installed;
+    for (const HfContent& content : all)
+        if (content.kind == HF_KIND_PROJECTILE && content.id && content.id <= UINT32_MAX && api->projectile_row((uint32_t)content.id))
+            installed.push_back(content);
+    return installed;
+}
+
+static void RetireProjectileRows(const std::vector<const Row*>& prior)
+{
+    for (const Row* row : prior)
     {
-        const char* pick = c.kind == HF_KIND_EXPLOSION ? "explosion" : c.kind == HF_KIND_PROJECTILE ? "projectile" : nullptr;
-        if (pick != nullptr && g_contentPages.insert(std::string(pick) + ":" + c.name).second)
-            g_catalog.references[pick].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+        g_holders.erase(row);
+        if (row->ref != 0) continue;
+        g_modLive.erase(row);
+        g_pending.erase(row);
+        ClearError(row);
+        if (g_edit.row == row) g_edit = {};
+        if (g_picker.row == row) g_picker = {};
     }
+}
+
+static void SyncModDamage(const std::vector<HfContent>& all)
+{
+    const HfApi* api = g_host.api;
+    std::vector<HfContent> damage;
+    if (api->size >= offsetof(HfApi, damage_row) + sizeof api->damage_row && api->damage_row)
+        for (const HfContent& item : all)
+            if (item.kind == HF_KIND_DAMAGE && item.id <= UINT32_MAX && api->damage_row((uint32_t)item.id)) damage.push_back(item);
+    g_catalog.SyncModDamage(damage);
+}
+
+static void AddModProjectiles(const std::vector<HfContent>& all)
+{
+    const catalog::Nav* nav = NavOf(g_cat);
+    bool browsingCopies = nav && nav->id == "projectiles";
+    const Object* selected = browsingCopies ? Current() : nullptr;
+    std::vector<const Row*> prior;
+    for (const auto& page : g_catalog.modProjectilePages)
+        if (page.second->visible) prior.insert(prior.end(), page.second->rows.begin(), page.second->rows.end());
+    g_catalog.SyncModProjectiles(InstalledModProjectiles(all));
+    RetireProjectileRows(prior);
+    if (browsingCopies)
+    {
+        auto objects = Objects();
+        auto found = std::find(objects.begin(), objects.end(), selected);
+        if (found != objects.end()) g_obj = (int)(found - objects.begin());
+        else if (selected) { g_obj = -1; SelectObject(0); }
+        g_seen.erase("obj");
+    }
+    if (g_picker.on && g_picker.row && g_picker.row->pick == "projectile")
+    {
+        PickerFill();
+        PickerSelect(ViewOf(g_picker.row).value);
+        g_scroll["picker"] = std::max(0, g_picker.index - 4);
+        g_seen.erase("picker");
+    }
+    g_markVersion++;
 }
 
 void AddModContent()
@@ -844,7 +905,9 @@ void AddModContent()
     LONGLONG started = QpcNow();
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
-    AddModPicks(all);
+    AddModExplosions(all);
+    SyncModDamage(all);
+    AddModProjectiles(all);
     for (const HfContent& s : all)
     {
         if (s.kind == HF_KIND_STRATAGEM && g_contentPages.insert(s.name).second && AddStratagemPage(s, all)) pages++;
@@ -940,6 +1003,7 @@ void Tick()
     ReadLobbies();
     static ULONGLONG next, nextNotice;
     ULONGLONG now = GetTickCount64();
+    ProviderSettingsTick(now);
     if (now >= nextNotice) { nextNotice = now + 250; ReadNotice(); }
     if (!g_catalogOk || g_modRole == -1) return;
     if (now >= next) { next = now + 250; ReadSession(); }
@@ -989,6 +1053,7 @@ void Frame(ImDrawList* list, float width, float height, float dt)
     if (g_catalogOk || g_sync.on || g_lobbies.on) HandleKeys();
     else if (ImGui::IsKeyPressed(ImGuiKey_Escape)) g_host.close();
     Draw();
+    RememberProviderApplyFocus();
     DrawNotice();
     if (g_cv.Clicked()) Sound(sounds::CLICK);
     g_cv.End();
@@ -1042,6 +1107,8 @@ void Opened()
 void Closed()
 {
     g_windowShown = false;
+    RememberProviderApplyFocus();
+    CloseProviderSettings();
     WaitForKey(false);
     /* the window closed on an offer: no, unless it is downloading (the dialog is back over the game when it is ready) */
     if (g_sync.on && !g_sync.sent && g_sync.state.state != HF_SYNC_DOWNLOADING) AnswerSync(HF_SYNC_DECLINE);
@@ -1050,6 +1117,7 @@ void Closed()
     g_lobbies.joining.clear();
     ForgetKeys();
     g_picker.on = false;
+    CloseItemPresetPopup();
     sounds::Report("the editor closes");
     sounds::EditorOpen(false);
     Sound(sounds::HIDE);

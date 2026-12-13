@@ -114,3 +114,33 @@ back at the bytes of the mods that stay, or the game's own.
 
 Switch your mod on and off on the Mods page while a solo session is on the ship. The console says what changed; the
 session's `backend/live-mods.log` and `modloader.log` say what the loader did, and why it refused a change.
+
+## Publish an editable settings group
+
+Use `HfProviderDef` during `hellforge_mod_init` to publish local mod settings for the editor. Look up
+`HF_PROVIDER_API_EXPORT` in the running mod loader. Check that it returns the `HfApi` table passed to the mod,
+and that the size covers each method used. A different development build may have appended other methods.
+
+The loader copies the group and its fields. Keep their keys stable; a generation identifies only this registration.
+To place these fields on an existing entity page, set `target_kind` to `HF_KIND_ENTITY` and `target` to its exact
+resource ID. An optional `target_section` names a section by key. This does not create a new page.
+
+- Mark Boolean, signed integer, unsigned integer and finite decimal fields with `HF_PROVIDER_EDITABLE` to accept
+  edits. `HF_PROVIDER_BOUNDED` checks the supplied bounds. Steps are display hints. Key and content-reference fields
+  are read-only in this interface.
+- For an editable enum, supply an `HfProviderEnumDef` under `HfProviderDef.enums` for the field. Declare 1–32 options
+  with distinct labels and exact unsigned IDs. An enum group may have up to 16 option lists. The loader copies them;
+  `provider_enum_choice` reads a list for one exact generation and revision. Check that `HfApi.size` covers that
+  callback; earlier provider loaders do not have it. The chosen ID may be zero.
+- Set `HF_PROVIDER_AUTO` to use the mod's default policy. An explicit zero uses `HF_PROVIDER_PRESENT` instead.
+  Leave the flags at zero when a default, configuration or observed value is unavailable.
+- In `HfProviderApply`, validate every edit together before changing anything. Publish the entire configuration as
+  one change and return 1, or leave it unchanged and return 0. The callback runs on the game thread; keep it short.
+  Do not keep pointers to the batch after returning.
+- Report when the consumer takes the change separately from whether it saved. Use unknown when either is unknown.
+  After a consumer reads the new configuration, call `provider_report` with its generation and committed revision.
+  The editor can then show the observed values. Reports from an older revision are refused.
+
+There is one pending edit batch per group and room for 128 registered groups across the session. Ticket receipts are
+kept for recent requests; once a finished ticket leaves the queue, polling it returns 0. No engine record is written
+or saved by the provider API itself. It does not change a weapon's firing mode or replicate settings to other players.

@@ -4,8 +4,10 @@
  * A row: +0x00 id (the catalogue item), +0x04 granted StratagemType, +0x08 tuning (read from vanilla rows by fixed
  * address), +0x0C enabled, +0x10 / +0x14 name text ids, +0x18 description text id, +0x20 icon sprite, +0x30 how the
  * description shows the tuning (0: not at all), +0x34 a package loaded while a player holds it. 21 is the game's
- * "no booster" and its host's refusal: its row stays empty. A pick travels as its value in 5 bits, and every machine
- * evaluates IsBoosterActive (0x856D40) on the replicated records, so all players need the same mods. */
+ * "no booster" and its host's refusal: its row stays empty. The loadout's pick clamps its value to that sentinel
+ * (0x146E6E2), so that move is a bound too: left at 21 it sent every new booster as "no booster" and the pick reverted
+ * (issue #651); at 32 a value past the rows still goes out refused (0x875110 checks the same bound). A pick travels as its value in 5 bits, and every machine evaluates IsBoosterActive (0x856D40) on the
+ * replicated records, so all players need the same mods. */
 
 typedef struct BoosterSite { uint32_t rva; uint8_t dispAt, size, rip; uint16_t offset; } BoosterSite;
 #include "booster_sites.h"
@@ -122,8 +124,9 @@ static const char* BoosterSitesFailed(uintptr_t game)
     }
     for (size_t i = 0; i < sizeof kBoosterBounds / sizeof kBoosterBounds[0]; i++)
     {
-        uint8_t bound;
-        if (kBoosterBounds[i].width != 1 || SafeRead(game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, &bound, 1) ||
+        uint32_t bound = 0; /* a compare's byte, or the pick clamp's 4 (booster_sites.h) */
+        if (kBoosterBounds[i].width > 4 ||
+            SafeRead(game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, &bound, kBoosterBounds[i].width) ||
             bound != kBoosterBounds[i].value)
             return "a bound of the booster table is not the reviewed one";
     }
@@ -183,8 +186,8 @@ static const char* BoosterSwitch(uintptr_t game, uint8_t* table)
     g_boosterMoved = table;
     for (size_t i = 0; i < sizeof kBoosterBounds / sizeof kBoosterBounds[0]; i++)
     {
-        uint8_t bound = (uint8_t)(kBoosterBounds[i].value + BST_ROWS - BOOSTER_ROWS);
-        if (ApiWrite(game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, &bound, 1)) return "could not raise the bounds";
+        uint32_t bound = kBoosterBounds[i].value + BST_ROWS - BOOSTER_ROWS;
+        if (ApiWrite(game + kBoosterBounds[i].rva + kBoosterBounds[i].immAt, &bound, kBoosterBounds[i].width)) return "could not raise the bounds";
     }
     int effects = 0;
     for (uint32_t i = 0; i < g_boosterCount; i++) effects |= (g_boosters[i].flags & HF_BOOSTER_BASE_EFFECT) != 0;

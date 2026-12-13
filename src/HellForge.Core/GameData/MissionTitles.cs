@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 
 namespace HellForge.Core.GameData;
 
@@ -10,7 +9,6 @@ namespace HellForge.Core.GameData;
 // not shipped; a missing or inconsistent translation does not become a new mission type.
 public static class MissionTitles
 {
-    public const string FileName = "mission-titles.json";
     public const string IndexFileName = "mission-title-index.bin";
     const int MaxIndexTitles = 250_000, MaxIndexBytes = 32 << 20;
     const long MaxSourceBytes = 256L << 20;
@@ -167,19 +165,5 @@ public static class MissionTitles
                 throw new InvalidDataException("A string resource exceeds the mission title input limit.");
             yield return game.Read(at with { StreamSize = 0, GpuSize = 0 }).Main;
         }
-    }
-
-    // Write an install-specific file for the editor, once the matching local title IDs are known.
-    public static int Write(GameDataReader game, IEnumerable<uint> titleIds, string folder)
-    {
-        var type = ResourceTypes.Hash("strings");
-        var tables = game.Every(type).SelectMany(entry => entry.Value).Select(at => game.Read(at).Main);
-        var titles = Resolve(titleIds, tables);
-        var document = new JsonObject { ["format"] = 1, ["build"] = SupportedBuild.Current.BuildId, ["titles"] = new JsonObject() };
-        foreach (var (id, title) in titles) document["titles"]![id.ToString(CultureInfo.InvariantCulture)] = title;
-        var file = Path.Combine(folder, FileName);
-        File.WriteAllText(file + ".partial", document.ToJsonString() + "\n");
-        File.Move(file + ".partial", file, overwrite: true);
-        return titles.Count;
     }
 }

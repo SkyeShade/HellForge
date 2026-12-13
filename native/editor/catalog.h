@@ -7,8 +7,12 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
+
+struct HfContent;
 
 namespace catalog
 {
@@ -82,8 +86,24 @@ struct Row
     bool Whole() const;
 };
 
+/* Apply a new damage source before its overrides; status types must be present before their strengths. */
+inline int CopiedProjectileOrder(const Row& row, double value)
+{
+    if (row.component == "CopiedProjectileLink") return -1;
+    if (row.component != "ProjectileDamage" || !row.slot) return 0;
+    if (row.pick != "status") return 10;
+    return value != 0 ? 1 + row.slot : 10 - row.slot;
+}
+
 struct Part { std::string title, key, prefix; bool fold = false; std::vector<Row*> rows; };
-struct Category { std::string title, key, prefix; bool flat = false, plain = false; std::vector<Part> parts; int Count() const; };
+struct Category
+{
+    std::string title, key, prefix;
+    bool flat = false, plain = false;
+    std::vector<Part> parts;
+    std::string note{};
+    int Count() const;
+};
 
 struct Object
 {
@@ -96,6 +116,7 @@ struct Object
     bool SupportsDifficulty(int level) const { return level > 0 && level < 16 && (authoredDifficulties & (1u << level)); }
     std::vector<Category> page;
     std::vector<Row*> rows;
+    bool visible = true;                      /* a registered copy may be removed while the editor is open */
 };
 
 /* levels: its objects filter by difficulty from authored availability or live spawn values. */
@@ -109,6 +130,8 @@ struct CopyNames { std::string id, name, category, target, nav; };
 /* A part Catalog::AddOwnPart adds: its category and title, the key its rows' Local Stats keys start with, and the settings
  * table with the row whose page rows it copies (base) and the row they point at (ref). */
 struct OwnPart { std::string category, title, role, component; uint64_t base, ref; };
+
+constexpr const char* COPIED_DAMAGE_SOURCE = "damage.source/";
 
 struct Catalog
 {
@@ -126,6 +149,17 @@ struct Catalog
     std::map<double, std::string> outputOf, explosionOf, statusOf;
     std::string hd2rEditor, hd2rRuntime;
     std::map<std::string, Row*> bySetting;                 /* a settings row's field: component \t ref \t offset (the first) */
+    /* Keep copied projectile pages and the stock picker reference list in sync. */
+    std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
+    std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
+    std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
+    std::map<uint64_t, std::string> modDamageKeys;
+    std::map<std::string, uint64_t> modDamageIds;
+    void SyncModDamage(const std::vector<HfContent>& installed);
+    std::string CopiedDamageSaveKey(const Row& row, double value) const;
+    bool CopiedDamageValue(const Row& row, const std::string& key, double stored, double* value) const;
+    Row* SavedEntry(const std::string& category, const std::string& target, const std::string& key) const;
+    void SyncModProjectiles(const std::vector<HfContent>& installed);
     const Row::Option* Reference(const std::string& pick, double value) const;
     /* The page's rows of a settings row (a mod's explosion, beam or arc, or its damage) under a part of category: copies of
      * base's rows, wherever a vanilla page has them, pointed at ref. role keeps their Local Stats keys apart. False when the

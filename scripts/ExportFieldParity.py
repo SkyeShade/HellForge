@@ -29,7 +29,7 @@ them:
   firing        the ability a hand-held weapon starts on every shot (WeaponData +940; +944 in fire mode 7, +948 with weapon
                 function 8 on): its firing motion, the bolt, pump or lever cycle and the Variable's stagger (firing_rows)
   durable       a vehicle's durable damage share, the default zone's (+268) and each zone's (+0xCC), as entity pages
-                show them
+                show them, and its damage multipliers (+0xC4, +0xC8), as the Helldiver page shows them
 """
 import json
 import struct
@@ -158,15 +158,26 @@ def firing_rows(weapons, owner_of, tables, add):
 
 
 DURABLE_NOTE = 'Share of durable damage taken (1 = full; 0 = none)'
+# A zone's DamageMultiplier and DamageMultiplierDPS (zone +0xC4, +0xC8): HD2Runtime's helldiver_fields.lua gives the
+# factors (None 0, Critical 1.5, Normal 1, Reduced 0.75, Symbolic 0.25); the DPS one's 0 inherits the first.
+MULTIPLIERS = [[1, 'Critical (x1.5)'], [2, 'Normal (x1)'], [3, 'Reduced (x0.75)'], [4, 'Symbolic (x0.25)']]
+MULTIPLIER_ROWS = (('damage_multiplier', 'Damage multiplier', 196, [[0, 'None (x0)']] + MULTIPLIERS,
+                    'Scales the damage this zone takes from hits (Reduced and Symbolic make it tougher, None immune)'),
+                   ('damage_multiplier_dps', 'Damage over time multiplier', 200, [[0, 'Inherit']] + MULTIPLIERS,
+                    'Scales the damage this zone takes from fire, gas and other damage over time; Inherit uses the damage multiplier'))
 
 
 def durable_rows(vehicles, tables, add):
-    """A vehicle's durable damage share: the default zone's and each zone's its page shows (entity pages' Durable resistance)."""
+    """A vehicle's durable damage share and damage multipliers: the default zone's and each zone's its page shows (entity
+    pages' Durable resistance; the Helldiver page's damage multipliers)."""
     for name, v in vehicles.items():
         health = next(f for f in v['fields'] if f['key'] == 'entity.health')
         common = {'kind': 'component', 'component': 'HealthComponentData', 'resource': health['resource'], 'record': health['record'],
                   'storage': 'f32', 'min': 0, 'max': 10, 'unit': 'ratio', 'shared': False, 'label': 'Durable resistance', 'note': DURABLE_NOTE}
         add('vehicles', name, dict(common, key='entity.durable_resistance', offset=268, section='Health & Armor'))
+        for key, label, offset, options, note in MULTIPLIER_ROWS:
+            add('vehicles', name, dict(common, key='entity.' + key, label=label, offset=DEFAULT_ZONE + offset, storage='u32', min=0, max=4, unit=None,
+                                       options=options, note=note + ' (the default zone: hits no zone of its own takes)', section='Health & Armor'))
         sections = {}
         for f in v['fields']:
             if f['key'].startswith('zone_'):
@@ -177,6 +188,9 @@ def durable_rows(vehicles, tables, add):
             if struct.unpack_from('<I', raw, base + 96)[0] == 0:
                 continue  # an unpopulated zone slot
             add('vehicles', name, dict(common, key=f'zone_{z}.durable_resistance', offset=base + 204, section=sections[z]))
+            for key, label, offset, options, note in MULTIPLIER_ROWS:
+                add('vehicles', name, dict(common, key=f'zone_{z}.{key}', label=label, offset=base + offset, storage='u32', min=0, max=4, unit=None,
+                                           options=options, note=note, section=sections[z]))
 
 
 def main(dev6, out):

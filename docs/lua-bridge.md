@@ -24,6 +24,24 @@ made for HD2Runtime runs unchanged.
    not a mod, and the Mods page says so if you add it.
 2. Add the Lua mods you want.
 
+Before staging a launch, HellForge orders declared Lua dependencies ahead of the mods that need them. It keeps your
+saved list and switches. Undeclared dependencies still use the Mods page's order. To put a loader first in that order,
+move it below its add-ons. If more than one provider is enabled, HellForge does not choose one on your behalf.
+
+In **Settings and about** → **Experimental**, the Lua compatibility check skips known-incompatible standalone Lua mods
+for the current launch. It reports the reason without turning off the saved switch. It does not infer compatibility from
+file names or skip ordinary Lua source.
+
+## Declare a Lua mod's requirements
+
+In a standalone Lua mod, put `hellforge-lua.json` next to the mod manifest. Set `format` to `1`. Under `requires`, put
+a `bingus` or `hd2runtime` object for each required provider. HellForge also reads existing declarations in
+`hd2runtime.json`.
+
+If a single Lua resource is the only content the mod stages, set `requiredChunk` to its full resource name, such as
+`mods/example/report`. On a game build with a verified Lua format, the launcher can skip this mod when its compiled
+chunk is for the other Lua runtime. Omit the field for optional chunks or when the mod stages other resources.
+
 HD2R Editor, HD2Runtime's own in-game editor, is not supported on HellForge: use HellForge's F8 editor, which edits the
 same fields and shows what each Lua mod changed. If you add HD2R Editor, the Mods page marks it UNSUPPORTED and keeps it
 switched off. It would take F8 too, build HD2Runtime's whole catalogue while the game loads, and replay its own saved
@@ -114,6 +132,7 @@ sources did, and keeps its own checks and answers for the actions (its `runtime/
 | `explosion` | `HF_ON_EXPLOSION` (the explosion request hooked: every request, none missed) |
 | `bughole_destroyed` | `HF_ON_BUGHOLE` (polled: the bug holes' destruction stage) |
 | (code mods) | `HF_ON_DAMAGE_PRE`: damage before it applies, its amount changed or cancelled by a listener |
+| (none) | `HF_ON_ANIMATION` (`TriggerAnimationEvent` hooked: every event the game's code sends an entity's state machine that way) |
 | `hd2.actions.heal`, `heal_limb`, `heal_limbs`, `injure`, `limbs` | `heal`, `heal_limb`, `injure`, `limb_state` |
 | `hd2.status.apply` | `apply_status` |
 | `hd2.actions.add_velocity`, `resupply_from_pack` | `add_velocity`, `resupply_from_pack` |
