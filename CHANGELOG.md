@@ -20,9 +20,9 @@ On `dev`, since 0.5.0-beta.
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
-- **Edit mod settings in F8 (#617).** Find them on the item page or under Mods for settings without a page.
+- **Edit mod settings in F8 (#617, #662).** Find them on the item page or under Mods for settings without a page.
   The field shows the value the mod reports, and Apply uses the number you entered. F8 shows when a number is out of range.
-- **Edit copied projectile stats in F8 (#618).** The changes stay on the copy. Local Stats follows copies and
+- **Edit copied projectile stats in F8 (#618, #662).** The changes stay on the copy. Local Stats follows copies and
   named damage or explosion choices even if their numeric IDs change. Refused live edits leave the previous save intact.
 - **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
   other items' settings.
