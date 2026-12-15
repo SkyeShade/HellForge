@@ -63,6 +63,8 @@ public static class SandboxItemPresets
         }
     }
 
+    static bool ItemUnavailable(Exception error) => error is IOException or UnauthorizedAccessException or InvalidDataException;
+
     public static Seeded Seed(string mods, string sandboxStats)
     {
         var source = InstalledItems(mods);
@@ -70,8 +72,10 @@ public static class SandboxItemPresets
         var seeded = new Dictionary<string, string>(StringComparer.Ordinal);
         var budget = new Budget();
         int refused = 0;
-        foreach (var group in Groups(LocalInstall.NoLinks(source, mods)))
-            foreach (var file in group.Where(file => !file.Deleted))
+        var groups = Groups(LocalInstall.NoLinks(source, mods), () => refused++);
+        foreach (var file in groups.SelectMany(group => group).Where(file => !file.Deleted))
+        {
+            try
             {
                 var content = Read(file.Path, mods, file.Item)?.Bytes();
                 if (content == null) { refused++; continue; }
@@ -81,13 +85,15 @@ public static class SandboxItemPresets
                 if (WriteNew(Path.Combine(directory, name), content)) seeded.Add(file.Key, Digest(content));
                 else refused++;
             }
+            catch (Exception error) when (ItemUnavailable(error)) { refused++; }
+        }
         return new(seeded, refused + budget.Refused);
     }
 
     public static Applied Apply(string sandboxStats, string mods, Seeded seeded)
     {
         var batch = new ApplyBatch(sandboxStats, mods, seeded);
-        foreach (var group in Groups(LocalInstall.NoLinks(SessionItems(sandboxStats), sandboxStats)))
+        foreach (var group in Groups(LocalInstall.NoLinks(SessionItems(sandboxStats), sandboxStats), batch.Refuse))
             batch.ApplyGroup(group);
         return batch.Result();
     }
@@ -97,6 +103,7 @@ public static class SandboxItemPresets
         readonly Budget budget = new();
         int saved, deleted, refused;
 
+        public void Refuse() => refused++;
         public Applied Result() => new(saved, deleted, refused + budget.Refused);
 
         public void ApplyGroup(List<PresetFile> group)
@@ -114,11 +121,15 @@ public static class SandboxItemPresets
                     if (snapshot == null) { refused++; continue; }
                     var content = snapshot.Bytes();
                     if (!budget.Take(content)) continue;
-                    writer ??= GroupWriter.TryOpen(mods, file);
-                    if (writer == null) { lockBusy = true; refused++; continue; }
-                    if (!writer.Apply(file, snapshot.Name, content, seeded.Files.GetValueOrDefault(file.Key))) refused++;
-                    else if (file.Deleted) deleted++;
-                    else saved++;
+                    try
+                    {
+                        writer ??= GroupWriter.TryOpen(mods, file);
+                        if (writer == null) { lockBusy = true; refused++; continue; }
+                        if (!writer.Apply(file, snapshot.Name, content, seeded.Files.GetValueOrDefault(file.Key))) refused++;
+                        else if (file.Deleted) deleted++;
+                        else saved++;
+                    }
+                    catch (Exception error) when (ItemUnavailable(error)) { refused++; }
                 }
             }
             finally { writer?.Dispose(); }
@@ -192,7 +203,7 @@ public static class SandboxItemPresets
     }
 
     // Only two fixed levels and the editor's encoded names. No arbitrary traversal or copy of files such as locks.
-    static IEnumerable<List<PresetFile>> Groups(string items)
+    static IEnumerable<List<PresetFile>> Groups(string items, Action refuse)
     {
         if (!Directory.Exists(items)) yield break;
         int remaining = SandboxFolders.MaxFiles;
@@ -201,7 +212,9 @@ public static class SandboxItemPresets
             var segment = Path.GetFileName(folder);
             var item = DecodeItem(segment);
             if (item == null) continue;
-            var files = FilesOf(folder, segment, item, ref remaining);
+            List<PresetFile> files;
+            try { files = FilesOf(folder, segment, item, ref remaining); }
+            catch (Exception error) when (ItemUnavailable(error)) { refuse(); continue; }
             if (files.Count > 0) yield return files;
             if (remaining <= 0) yield break;
         }

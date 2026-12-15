@@ -5,6 +5,7 @@
 #include "icons.h"
 #include "item_preset_navigation.h"
 #include "item_presets.h"
+#include "item_preset_store.h"
 
 namespace editorapp
 {
@@ -34,20 +35,13 @@ static const Object* ItemPresetObject()
     return item && item->id == g_itemPresets.item ? item : nullptr;
 }
 
-static std::string ItemPresetNameKey(const std::string& name)
-{
-    auto first = name.find_first_not_of(" \t");
-    if (first == std::string::npos) return {};
-    return Lower(name.substr(first, name.find_last_not_of(" \t") - first + 1));
-}
-
 static void FilterItemPresets()
 {
     auto& p = g_itemPresets;
-    const std::string query = ItemPresetNameKey(p.name);
+    const auto query = hfjson::Wide(itempresets::TrimName(p.name));
     p.visible.clear();
     for (const auto& entry : p.entries)
-        if (ItemPresetNameKey(entry.name).find(query) != std::string::npos) p.visible.push_back(entry);
+        if (itempresets::NameContains(entry.name, query)) p.visible.push_back(entry);
     p.selected = -1;
     p.lastClick.clear();
     g_seen.erase(ITEM_PRESET_LIST);
@@ -176,9 +170,9 @@ static void DrawItemPresetName(const Area& at)
 static bool NewItemPresetName()
 {
     const auto& p = g_itemPresets;
-    const std::string typed = ItemPresetNameKey(p.name);
+    const auto typed = itempresets::TrimName(p.name);
     return !typed.empty() && std::none_of(p.entries.begin(), p.entries.end(), [&](const ItemPresetEntry& e) {
-        return ItemPresetNameKey(e.name) == typed;
+        return itempresets::SameName(e.name, typed);
     });
 }
 
