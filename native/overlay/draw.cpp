@@ -3,6 +3,7 @@
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
+#include <set>
 #include <string>
 #include <vector>
 #include "host_internal.h"
@@ -30,6 +31,21 @@ struct Fonts
     bool told;
 };
 Fonts g_fonts;
+
+/* Chinese, Japanese and Korean: the game's faces lack them, so they come from a Windows font. Each character is baked
+ * once a screen draws it, at the sizes and faces it is drawn at, so the atlas stays small. A character's first frame
+ * shows '?'. */
+const size_t EXTRA_MAX = 6000;
+struct Extra
+{
+    std::set<ImWchar> seen;
+    bool used[2][SIZE_COUNT];
+    bool pending, looked, full;
+    std::string file;
+    int index;
+    std::vector<ImWchar> ranges;
+};
+Extra g_extra;
 
 ImDrawList* g_drawList;
 float g_s = 1; /* pixels per unit */
@@ -100,9 +116,88 @@ ImFont* BakeOne(int face, int size, float s)
     config.OversampleV = 1;
     config.PixelSnapH = true;
     config.SizePixels = pixels < 6 ? 6 : pixels;
-    if (!g_fonts.file[face].empty())
-        if (ImFont* font = io.Fonts->AddFontFromFileTTF(g_fonts.file[face].c_str(), config.SizePixels, &config, Ranges())) return font;
-    return io.Fonts->AddFontDefault(&config);
+    ImFont* font = NULL;
+    if (!g_fonts.file[face].empty()) font = io.Fonts->AddFontFromFileTTF(g_fonts.file[face].c_str(), config.SizePixels, &config, Ranges());
+    if (font == NULL) font = io.Fonts->AddFontDefault(&config);
+    if (font != NULL && g_extra.used[face][size] && !g_extra.file.empty() && g_extra.ranges.size() > 1)
+    {
+        ImFontConfig merge = config;
+        merge.MergeMode = true;
+        merge.FontNo = 0;
+        io.Fonts->AddFontFromFileTTF(g_extra.file.c_str(), config.SizePixels, &merge, g_extra.ranges.data());
+    }
+    return font;
+}
+
+bool IsExtra(uint32_t c)
+{
+    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF);
+}
+
+/* Traditional Chinese Windows gets JhengHei first, the rest YaHei; the others are for a Windows without them. */
+void FindExtraFont()
+{
+    g_extra.looked = true;
+    wchar_t dir[MAX_PATH];
+    UINT n = GetWindowsDirectoryW(dir, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return;
+    LANGID ui = GetUserDefaultUILanguage();
+    bool traditional = PRIMARYLANGID(ui) == LANG_CHINESE && SUBLANGID(ui) != SUBLANG_CHINESE_SIMPLIFIED && SUBLANGID(ui) != SUBLANG_CHINESE_SINGAPORE;
+    const wchar_t* files[] = {traditional ? L"msjh.ttc" : L"msyh.ttc", traditional ? L"msyh.ttc" : L"msjh.ttc", L"simsun.ttc", L"malgun.ttf"};
+    for (const wchar_t* name : files)
+    {
+        std::wstring path = std::wstring(dir) + L"\\Fonts\\" + name;
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        char utf8[MAX_PATH * 3];
+        if (WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8, sizeof utf8, NULL, NULL) <= 0) continue;
+        g_extra.file = utf8;
+        Log("overlay: Chinese, Japanese and Korean text from %s", utf8);
+        return;
+    }
+    Log("overlay: no Windows font for Chinese, Japanese or Korean text; it shows as '?'");
+}
+
+/* The next character of a UTF-8 text; *p moves past it. */
+uint32_t NextChar(const unsigned char** p)
+{
+    uint32_t c = *(*p)++;
+    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    c &= 0x7Fu >> (more ? more + 1 : 0);
+    for (int k = 0; k < more && (**p & 0xC0) == 0x80; k++) c = c << 6 | (*(*p)++ & 0x3F);
+    return c;
+}
+
+/* Adds a character to those to bake, up to EXTRA_MAX. */
+void Remember(uint32_t c)
+{
+    if (g_extra.seen.count((ImWchar)c)) return;
+    if (g_extra.seen.size() >= EXTRA_MAX)
+    {
+        if (!g_extra.full) Log("overlay: %u characters past the game's faces already; more show as '?'", (unsigned)EXTRA_MAX);
+        g_extra.full = true;
+        return;
+    }
+    g_extra.seen.insert((ImWchar)c);
+    g_extra.pending = true;
+}
+
+/* Notes the characters a text needs past the game's faces, and the face and size it needs them at. */
+void NoteExtra(const char* utf8, uint32_t face, int size)
+{
+    const unsigned char* p = (const unsigned char*)utf8;
+    bool any = false;
+    while (*p)
+    {
+        uint32_t c = NextChar(&p);
+        if (!IsExtra(c)) continue;
+        any = true;
+        Remember(c);
+    }
+    if (!any) return;
+    if (!g_extra.looked) FindExtraFont();
+    bool& used = g_extra.used[face > 1 ? 0 : face][size];
+    if (!used) g_extra.pending = true;
+    used = true;
 }
 
 int Nearest(float size)
@@ -192,6 +287,7 @@ ImFont* FontFor(float size, uint32_t face, float* pixels)
 float TextWidth(const char* utf8, float size, uint32_t face)
 {
     if (utf8 == NULL || size <= 0) return 0;
+    NoteExtra(utf8, face, Nearest(size));
     float pixels;
     ImFont* font = FontFor(size, face, &pixels);
     return font->CalcTextSizeA(pixels, FLT_MAX, 0, utf8).x / g_s;
@@ -257,15 +353,20 @@ void SetFontFiles(const char* body, const char* title)
 
 bool BakeFonts(float s)
 {
-    if (fabsf(g_fonts.scale - s) < 0.005f) return false;
+    if (fabsf(g_fonts.scale - s) < 0.005f && !g_extra.pending) return false;
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
     g_fonts.scale = s;
+    g_extra.pending = false;
+    g_extra.ranges.clear();
+    for (ImWchar c : g_extra.seen) { g_extra.ranges.push_back(c); g_extra.ranges.push_back(c); }
+    g_extra.ranges.push_back(0);
     for (int face = 0; face < 2; face++)
         for (int i = 0; i < SIZE_COUNT; i++) g_fonts.baked[face][i] = BakeOne(face, i, s);
     io.Fonts->Build();
     io.FontDefault = g_fonts.baked[0][3];
-    Log("overlay: fonts baked at %.3f pixels a unit (atlas %dx%d)", s, io.Fonts->TexWidth, io.Fonts->TexHeight);
+    Log("overlay: fonts baked at %.3f pixels a unit, %u more characters (atlas %dx%d)", s, (unsigned)g_extra.seen.size(), io.Fonts->TexWidth,
+        io.Fonts->TexHeight);
     return true;
 }
 

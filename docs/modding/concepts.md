@@ -53,8 +53,47 @@ the mod's kind, and one mod can be several kinds at once (code with a data spec,
 | `code.prebuilt`, `code.game` | for a mod that ships its DLL ([tools](tools.md#prebuilt-mods)) |
 | `native` | declarative engine edits ([data mods](data.md#native-edits-in-the-manifest)) |
 | `premium` | optional: Arrowhead's premium content the mod recreates or builds on, such as `["dlc:super-citizen-edition"]`. Players who do not own it get none of the mod's weapons and stratagems ([premium content](#premium-content)) |
+| `requires`, `loadAfter`, `loadBefore` | optional: other mods this one cannot work without, and where it must load next to them ([required mods and load order](#required-mods-and-load-order)) |
 
 A mod must change something: code, data, a data spec, stats or native edits. A manifest with none of them is refused.
+
+### Required mods and load order
+
+State only what your mod cannot work without. HellForge warns the player when a need is not met, and never blocks a
+session for it:
+
+```json
+{
+  "requires": {
+    "owner.base-mod": { "minVersion": "1.2.0" },
+    "owner.shared-lib": { "version": "2.0.0" },
+    "owner.old-api": { "maxVersion": "0.9.9" },
+    "owner.assets": {}
+  },
+  "loadAfter": ["owner.base-mod"],
+  "loadBefore": ["owner.final-patch"]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `requires` | an object: each key is a mod id, each value the versions that work. `{}` is any version, `version` one exact version, and `minVersion` and `maxVersion` bounds, both included. Give `version` alone, or one or both bounds |
+| `loadAfter` | mod ids this mod must load after: it sits above them on the Mods page, so its changes win |
+| `loadBefore` | mod ids this mod must load before: it sits below them |
+
+- Each list names at most 32 mods, never the mod itself, and no id in both `loadAfter` and `loadBefore`.
+- A field of the wrong shape, an unknown key in a requirement or a version HellForge cannot read refuses the mod, so a
+  typo cannot hide a need.
+- Versions are numbers separated by dots, with an optional `v`, `-beta.1` pre-release and `+build` tail, ordered as in
+  [semantic versioning](https://semver.org): `1.2` equals `1.2.0`, and `1.0.0-beta` comes before `1.0.0`. An
+  installed mod whose version is not of that form meets only `{}`.
+- `requires` says nothing about order, and `loadAfter` and `loadBefore` say nothing about presence: a missing or
+  switched-off mod in them is ignored. Add the mod to both when you need both.
+- The Mods page marks the mod with NEEDS MODS or LOAD ORDER and says what is wrong. For a broken order it offers Fix
+  order, which moves your mod. Two mods that each need to load after the other are both reported, with no fix.
+- A mod in another group of the page (gameplay, per player, client only) cannot move past the group's edge, so an
+  order across groups is reported without a fix.
+- The fields are not part of the modlist code and change nothing in mod sync.
 
 ## When your code runs
 

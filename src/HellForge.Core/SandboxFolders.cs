@@ -14,6 +14,10 @@ public static class SandboxFolders
     {
         // This in-memory receipt is only set after the Windows pipeline payload copied successfully.
         internal (string Source, string Target)? PipelineLibrary { get; init; }
+
+        // Files the copy back could not write ("relative path: reason"). One such file no longer stops the rest: the
+        // profile's saves and settings come back even when, say, the shader cache is held by another program (#649).
+        public IReadOnlyList<string> Failed { get; init; } = [];
     }
 
     // What a sandboxed session takes of the installation's user data root: the profile's folder, the shader cache and
@@ -34,6 +38,7 @@ public static class SandboxFolders
         }
         int files = 0, skipped = 0;
         long bytes = 0;
+        var failed = new List<string>();
         var pipeline = WindowsPipelineCopyBackPath(fromRoot, fromSession);
         (string Source, string Target)? pipelineLibrary = null;
         foreach (var part in parts)
@@ -48,7 +53,7 @@ public static class SandboxFolders
             if (File.Exists(from)) Take(from, Path.Combine(toRoot, part));
             else if (Directory.Exists(from)) Walk(from, Path.Combine(toRoot, part));
         }
-        return new(files, bytes, skipped) { PipelineLibrary = pipelineLibrary };
+        return new(files, bytes, skipped) { PipelineLibrary = pipelineLibrary, Failed = failed };
 
         void Walk(string from, string to)
         {
@@ -66,14 +71,50 @@ public static class SandboxFolders
         {
             var length = new FileInfo(from).Length;
             if (files >= MaxFiles || bytes + length > maxBytes) { skipped++; return; }
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Copy(from, to, overwrite: true);
+            if (fromSession && OperatingSystem.IsWindows())
+            {
+                try { CopyBack(from, to); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    failed.Add($"{Path.GetRelativePath(toRoot, to)}: {error.Message}");
+                    return;
+                }
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(from, to, overwrite: true);
+            }
             if (pipeline != null && string.Equals(from, pipeline, StringComparison.OrdinalIgnoreCase))
                 pipelineLibrary = (from, to);
             files++;
             bytes += length;
         }
     }
+
+    // One file of the copy back: a read-only copy in the installation (a restored backup, a synced Documents folder) is
+    // made writable, and a file another program holds for a moment (a sync client, an antivirus scan) is tried again.
+    static void CopyBack(string from, string to)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                if (File.Exists(to) && File.GetAttributes(to).HasFlag(FileAttributes.ReadOnly))
+                    File.SetAttributes(to, File.GetAttributes(to) & ~FileAttributes.ReadOnly);
+                File.Copy(from, to, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < CopyBackAttempts && File.Exists(from))
+            {
+                Thread.Sleep(CopyBackRetryDelay);
+            }
+        }
+    }
+
+    const int CopyBackAttempts = 5;
+    static readonly TimeSpan CopyBackRetryDelay = TimeSpan.FromMilliseconds(300);
 
     static string? WindowsPipelineCopyBackPath(string fromRoot, bool fromSession) =>
         fromSession && OperatingSystem.IsWindows()

@@ -90,6 +90,8 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     // Why HellForge never loads it (LuaRuntimes.EditorUnsupported: HD2R Editor), or null. Such a mod stays listed but off,
     // whatever the Mods page's switch says.
     public string? Unsupported { get; init; }
+    // The manifest's "requires", "loadAfter" and "loadBefore": warnings only (ModDependencies), outside the modlist code.
+    public ModNeeds Needs { get; init; } = ModNeeds.None;
 }
 
 public static partial class ModCatalog
@@ -292,7 +294,7 @@ public static partial class ModCatalog
         var url = root.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String ? WebAddress(urlElement.GetString()) : null;
         var manifest = new ModManifest(id, name, version, description, gameplay, Path.GetFullPath(folder), types, writes, data)
             { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
-              CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
+              CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), Needs = ModNeeds.Read(root, id), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
         return manifest with { Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes)) };
     }
 
@@ -1064,6 +1066,7 @@ public static partial class ModSettings
         public bool HostStats { get; set; }
         // Experimental: a session's mods may change while the game runs (LiveMods). Off, every change waits for a restart.
         public bool LiveChanges { get; set; }
+        public bool SkipIncompatibleLua { get; set; } = true;
         // The choice lives under "strangers" ("on"/"off"); a legacy "playWithStrangers" keeps its value (ReadStrangers).
         // Null: never chosen.
         public bool? PlayWithStrangers { get; set; }
@@ -1095,6 +1098,7 @@ public static partial class ModSettings
             AddTexts(root, "blocked", state.Blocked);
             ReadTrusted(root, state);
             ReadSwitches(root, state);
+            state.SkipIncompatibleLua = !root.TryGetProperty("skipIncompatibleLua", out var skipLua) || skipLua.ValueKind != JsonValueKind.False;
             ReadOrder(root, state);
             ReadPacks(root, state);
             state.ImportDone = root.TryGetProperty("importDone", out var imported) && imported.ValueKind == JsonValueKind.True;
@@ -1233,20 +1237,6 @@ public static partial class ModSettings
 
     // Hosting: whether this player's Public lobbies are listed on other HellForge players' Galactic Map.
     public static void SetListPublic(string modsFolder, bool list) => Change(modsFolder, state => state.ListPublic = list);
-    // Multiplayer: the player's explicit choice for strangers, or null when they never chose (the sandbox decides then).
-    public static void SetPlayWithStrangers(string modsFolder, bool? allow) => Change(modsFolder, state => state.PlayWithStrangers = allow);
-    public static bool? PlayWithStrangers(string modsFolder) => Read(modsFolder).PlayWithStrangers;
-    // Whether strangers may reach this machine now: the player's choice if they made one, else whether the game is
-    // sandboxed (the task's default: a sandboxed game takes strangers, an unsandboxed one does not).
-    public static bool StrangersEffective(bool? chosen, bool sandboxed) => chosen ?? sandboxed;
-    // The first session with strangers on by default showed the warning; later ones do not.
-    public static void SetStrangersWarned(string modsFolder) => Change(modsFolder, state => state.StrangersWarned = true);
-
-    // Experimental: whether the next session's mods may change while the game runs, on the Mods page and with a host's
-    // mods (APPLY AND JOIN). Read when a session starts.
-    public static void SetLiveChanges(string modsFolder, bool live) => Change(modsFolder, state => state.LiveChanges = live);
-    public static bool LiveChanges(string modsFolder) => Read(modsFolder).LiveChanges;
-
     // Hosting: whether friends play with this player's editor changes instead of their own.
     public static void SetHostStats(string modsFolder, bool host) => Change(modsFolder, state => state.HostStats = host);
 
@@ -1282,6 +1272,7 @@ public static partial class ModSettings
         // old playWithStrangers key is not written; a legacy value is migrated to "on"/"off" by the next save.
         if (state.PlayWithStrangers is { } chosen) root["strangers"] = chosen ? "on" : "off";
         if (state.LiveChanges) root["liveChanges"] = true;
+        if (!state.SkipIncompatibleLua) root["skipIncompatibleLua"] = false;
         if (state.StrangersWarned) root["strangersWarned"] = true;
         if (state.ForgeCreditChance is { } forgeCredits) root["forgeCreditChance"] = forgeCredits;
         if (state.ImportDone) root["importDone"] = true;

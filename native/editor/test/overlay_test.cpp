@@ -10,7 +10,8 @@
  * must get in front of it again and still draw, the overlay still called, and the shared method table left alone (with
  * a real RivaTuner in the process, RivaTuner is that overlay). Then the overlay takes its hook off, the code put back as
  * it was before the editor: the editor must put its own hook back.
- * Usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder: editor-catalog*.json, game-icons.bin>]]
+ * Usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder> [<provider fixture DLL>]]]
+ * HELLFORGE_EDITOR_TEST_COPIED_REPLAY=1: reload saved projectile edits with reassigned registration IDs, then exit.
  * HELLFORGE_EDITOR_TEST_D3D11=1: the window presents with Direct3D 11 instead, as the game does with --use-d3d11.
  * HELLFORGE_EDITOR_TEST_NO_OVERLAY_QUEUE=1: no overlay queue (a real overlay, RivaTuner say, tried on its own).
  * HELLFORGE_EDITOR_HDR=pq:200: the editor draws in HDR10 at 200 nits (the editor reads it), and its colours on screen must
@@ -192,8 +193,22 @@ static int g_refuseCapacity; /* the big preset's test: magazine capacities refus
 static const char* LastLog(HfMod*) { return "set_live: test: magazine capacities are refused here"; }
 static const char* LogsFolder(HfMod*) { return g_logsFolder; }
 static double g_modCooldown = -2; /* the mod stratagem's cooldown as the editor last set it (-1: its edit undone) */
+static bool g_copiedReplay;
+static int g_replayLink, g_replayDamage, g_replayUnexpected;
+static uintptr_t ProjectileRow(uint32_t id) { return id == 400 || id == 401 ? 1 : 0; }
+static uintptr_t DamageRow(uint32_t id) { return id == 700 || id == 701 ? 1 : 0; }
 static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* value, uint32_t flags)
 {
+    if (g_copiedReplay && field && (!strcmp(field->component, "CopiedProjectileLink") ||
+        !strcmp(field->component, "ProjectileDamage") || !strcmp(field->component, "ProjectileSettings") ||
+        !strcmp(field->component, "DamageInfo")))
+    {
+        if (target == 401 && value && !strcmp(field->component, "CopiedProjectileLink") && field->offset == 60 &&
+            value->number == 701 && !(flags & HF_LIVE_SHARED)) g_replayLink++;
+        else if (target == 401 && value && !strcmp(field->component, "ProjectileDamage") && field->offset == 4 &&
+            value->number == 234 && g_replayLink == 1 && !(flags & HF_LIVE_SHARED)) g_replayDamage++;
+        else g_replayUnexpected++;
+    }
     if (g_refuseCapacity && value && field && field->offset == 136) return 0;
     if (target == 150 && value && value->number == 150 && field && !strcmp(field->component, "StratagemDefinition")) g_modApplied++;
     if (target == 150 && field && !strcmp(field->component, "StratagemDefinition")) g_modCooldown = value ? value->number : -1;
@@ -269,6 +284,20 @@ static int Content(HfMod*, uint32_t index, HfContent* out)
     c.size = sizeof c;
     c.mod = "test.mod";
     c.folder = g_modDir;
+    if (g_copiedReplay)
+    {
+        // Type 400 now belongs to the sibling, and the old damage ID 700 belongs to a different declaration.
+        c.base = 148;
+        c.kind = HF_KIND_PROJECTILE;
+        c.title = "Identical display names";
+        if (index == 0) { c.id = 400; c.name = "sibling"; }
+        else if (index == 1) { c.id = 401; c.name = "round"; }
+        else if (index == 2) { c.kind = HF_KIND_DAMAGE; c.id = 700; c.name = "new-damage"; }
+        else if (index == 3) { c.kind = HF_KIND_DAMAGE; c.id = 701; c.name = "old-damage"; }
+        else return 0;
+        *out = c;
+        return 1;
+    }
     switch (index)
     {
     case 0: c.kind = HF_KIND_STRATAGEM; c.id = 150; c.base = 121; c.name = "test/mod/hmg"; c.title = "Heavy MG Sentry";
@@ -344,9 +373,15 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
     return size == sizeof weapon ? &weapon : NULL;
 }
 
+#include "overlay_provider_probe.h"
+#include "overlay_item_presets.h"
+
 int main(int argc, char** argv)
 {
-    if (argc < 2) { puts("usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder>]]"); return 2; }
+    if (argc < 2) { puts("usage: overlay_test.exe <hellforge_editor.dll> [<screenshot.bmp> [<editor folder> [<provider fixture DLL>]]]"); return 2; }
+    const bool providerFixture = argc > 4;
+    OverlayProviderProbe probe;
+    if (providerFixture && !probe.Load(argv[4])) { puts("FAIL the test-only provider loader did not load"); return 1; }
     SetProcessDPIAware(); /* the screenshot in real pixels, not a scaled copy */
     MH_Initialize();
     g_api.version = HF_MOD_SDK_VERSION; g_api.size = sizeof g_api;
@@ -354,6 +389,13 @@ int main(int argc, char** argv)
     g_api.get_live = GetLive;
     g_api.last_log = LastLog; g_api.logs_folder = LogsFolder; g_api.get_stat = GetStat; g_api.session = Session; g_api.stats_source = StatsSource;
     g_api.content = Content;
+    g_copiedReplay = getenv("HELLFORGE_EDITOR_TEST_COPIED_REPLAY") != NULL;
+    if (g_copiedReplay)
+    {
+        if (argc < 4 || providerFixture) { puts("FAIL copied replay needs the editor catalogue, without a provider fixture"); return 1; }
+        g_api.projectile_row = ProjectileRow;
+        g_api.damage_row = DamageRow;
+    }
     g_api.component_record = ComponentRecord;
     g_extraWeapons = getenv("HELLFORGE_EDITOR_TEST_WEAPONS") ? (uint32_t)atoi(getenv("HELLFORGE_EDITOR_TEST_WEAPONS")) : 0;
     if (g_extraWeapons > 512) g_extraWeapons = 512;
@@ -425,7 +467,9 @@ int main(int argc, char** argv)
         snprintf(path, sizeof path, "%s\\mod-stats.json", g_folder);
         if (FILE* file = fopen(path, "wb"))
         {
-            fputs("{\"format\":1,\"mod:test/mod/hmg\":{\"test/mod/hmg\":{\"stratagem.cooldown\":150}}}", file);
+            if (g_copiedReplay) fputs("{\"format\":1,\"mod:copied-projectile\":{\"mod/projectile/test.mod/round\":"
+                                    "{\"damage.source/8:test.modold-damage\":1,\"damage.standard_damage\":234}}}", file);
+            else fputs("{\"format\":1,\"mod:test/mod/hmg\":{\"test/mod/hmg\":{\"stratagem.cooldown\":150}}}", file);
             fclose(file);
         }
         /* the Patriot's left gun swapped to the Emancipator's (mounted weapon 2), its Mounted Weapons and left gun open */
@@ -444,6 +488,15 @@ int main(int argc, char** argv)
         }
     }
     g_mod.api = &g_api;
+    const HfApi* editorApi = &g_api;
+    HfMod* editorMod = &g_mod;
+    if (providerFixture)
+    {
+        if (!WriteProviderCatalogue(g_folder)) { puts("FAIL the standalone provider catalogue was not written"); return 1; }
+        g_api.content = EmptyOverlayContent;
+        editorApi = probe.start(&g_api, &editorMod);
+        if (!editorApi || !editorMod) { puts("FAIL fixture provider registration"); return 1; }
+    }
 
     WNDCLASSEXW type = {sizeof type, 0, DefWindowProcW, 0, 0, GetModuleHandleW(NULL), NULL, LoadCursor(NULL, IDC_ARROW), NULL, NULL, L"OverlayTest", NULL};
     RegisterClassExW(&type);
@@ -476,9 +529,16 @@ int main(int argc, char** argv)
     HMODULE editor = LoadLibraryA(argv[1]);
     typedef int (*Init)(const HfApi*, HfMod*);
     Init init = editor ? (Init)(void*)GetProcAddress(editor, "hellforge_mod_init") : NULL;
-    if (!init || init(&g_api, &g_mod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
-    g_ready(&g_mod, HF_EVENT_ENTITIES_READY, NULL);
-    if (catalogued)
+    if (!init || init(editorApi, editorMod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
+    g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
+    if (g_copiedReplay)
+    {
+        const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayUnexpected == 0;
+        printf("%s copied projectile replay: relocated link %d, private damage %d, unexpected writes %d\n",
+            ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayUnexpected);
+        return ok ? 0 : 1;
+    }
+    if (catalogued && !providerFixture)
     {
         printf("  mod stratagem: page %s, its saved cooldown sent to its own row %d time(s)\n", g_modPage ? "made" : "NOT made", g_modApplied);
         if (!g_modPage || g_modApplied != 1) { puts("FAIL a mod's stratagem got no page, or its saved value did not reach its own row"); return 1; }
@@ -589,19 +649,22 @@ int main(int argc, char** argv)
             printf("  brief notice: %d of %d pixels in the top right corner are not the clear colour\n", drawn, 360 * 40);
             if (drawn < 2000) { puts("FAIL the host's brief notice is not in the top right corner"); failures++; }
         }
-        /* to the objects, the next one back, to its fields, three rows down (past the category header, the projectile swap
-         * and the part header), 1200, F9 */
-        if (frame == 320 || frame == 330) Key(window, VK_TAB);
-        if (frame == 324) Key(window, VK_DOWN);
-        if (frame == 326) Key(window, VK_UP);
-        /* headers start closed: Right opens the category, Down past the projectile swap to the Flight header, Right opens
-         * it, Down to its first row */
-        if (frame == 332 || frame == 338) Key(window, VK_RIGHT);
-        if (frame == 334 || frame == 336 || frame == 340) Key(window, VK_DOWN);
-        if (frame == 342) Type(window, "1200");
-        if (frame == 350) Key(window, VK_RETURN);
-        if (frame == 356) Key(window, VK_F9);
-        if (g_modsView && (frame == 362 || frame == 366 || frame == 370)) Key(window, VK_F6); /* BROWSE, SEARCH, CHANGES, MODS */
+        if (!providerFixture)
+        {
+            /* to the objects, the next one back, to its fields, three rows down (past the category header, the projectile swap
+             * and the part header), 1200, F9 */
+            if (frame == 320 || frame == 330) Key(window, VK_TAB);
+            if (frame == 324) Key(window, VK_DOWN);
+            if (frame == 326) Key(window, VK_UP);
+            /* headers start closed: Right opens the category, Down past the projectile swap to the Flight header, Right opens
+             * it, Down to its first row */
+            if (frame == 332 || frame == 338) Key(window, VK_RIGHT);
+            if (frame == 334 || frame == 336 || frame == 340) Key(window, VK_DOWN);
+            if (frame == 342) Type(window, "1200");
+            if (frame == 350) Key(window, VK_RETURN);
+            if (frame == 356) Key(window, VK_F9);
+            if (g_modsView && (frame == 362 || frame == 366 || frame == 370)) Key(window, VK_F6); /* BROWSE, SEARCH, CHANGES, MODS */
+        }
         if (frame == 150 || frame == 200) /* the game resizes its swap chain */
         {
             if (!d3d11) { fence->SetEventOnCompletion(value, event); queue->Signal(fence, ++value); WaitForSingleObject(event, 2000); }
@@ -708,6 +771,20 @@ int main(int argc, char** argv)
             free(pixels); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(NULL, screen);
         }
     }
+    if (providerFixture)
+    {
+        const auto frames = [&](int n) {
+            for (int i = 0; i < n; i++)
+            {
+                MSG message;
+                while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+                if (FAILED(chain->Present(1, 0))) { puts("FAIL provider test Present"); failures++; }
+                probe.tick();
+            }
+        };
+        const int providerFailures = CheckProviderOverlay(probe, window, width, height, argv[2], frames);
+        return failures || providerFailures ? 1 : 0;
+    }
     /* HELLFORGE_EDITOR_TEST_VIEW=enemies, a screenshot only: an Illuminate enemy found in the SEARCH view (F6 from BROWSE)
      * and opened in its category, with the faction emblems on the category, the rows and the header; the run ends there */
     if (g_enemiesView && catalogued && argc > 2)
@@ -795,6 +872,7 @@ int main(int argc, char** argv)
             gone ? "no longer holds it (the mod is gone)" : "still holds it");
         if (staged != 0 || g_resets < 1) { puts("FAIL the reset was not staged, then applied"); failures++; }
         if (!gone) { puts("FAIL Local Stats still holds the reset field"); failures++; }
+        failures += CheckOverlayItemPresets(window, width, height, frames);
         /* the projectile swap (two rows up): its picker, filtered, a donor staged (the weapon's own rows locked), applied */
         Key(window, VK_UP); frames(4);
         Key(window, VK_UP); frames(4);

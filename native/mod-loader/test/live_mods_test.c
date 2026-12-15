@@ -361,6 +361,8 @@ static LONG LiveTestValue(HMODULE module, const char* name) { return *(volatile 
 static void LiveCodeFixture(void)
 {
     ApiInit(); /* the table a mod gets, as the loader builds it at its start */
+    assert(g_api.add_booster == ApiAddBooster && g_api.booster_active == ApiBoosterActive);
+    assert(g_api.provider_register == ApiProviderRegister && g_api.provider_enum_choice == ApiProviderEnumChoice);
     wchar_t self[MAX_PATH], v1[MAX_PATH], v2[MAX_PATH];
     GetModuleFileNameW(NULL, self, MAX_PATH);
     *wcsrchr(self, L'\\') = 0;

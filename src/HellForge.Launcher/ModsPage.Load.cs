@@ -20,7 +20,12 @@ public partial class MainWindow
     sealed record ModsPageData(List<ModManifest> Mods, List<string> Problems, string? Error, string Compared, ModSettings.State Settings,
         int Downloaded, long DownloadedBytes, Dictionary<string, string> Statuses, DateTime StatusesWritten, ModSdk? Sdk, bool ToolsReady,
         bool HasSourceMods, HashSet<string> Bundled, Dictionary<string, (string Text, IBrush Colour)?> Builds, PremiumContent? Premium,
-        bool PremiumAtSession, Dictionary<string, Bitmap?> Icons, string Fingerprint = "");
+        bool PremiumAtSession, Dictionary<string, Bitmap?> Icons, string Fingerprint = "")
+    {
+        // The PRESETS card's (ModsPage.Presets.cs): an unreadable presets file is PresetsError, never read as none.
+        public List<ModPresets.Preset> Presets { get; init; } = [];
+        public string? PresetsError { get; init; }
+    }
 
     ModsPageData? modsData;
     bool modsLoading, modsLoadAgain, modsLoadAgainDraws, modsDrawAfterDrag;
@@ -109,6 +114,8 @@ public partial class MainWindow
             HasSourceMods(request.ModsFolder), [.. mods.Where(m => BundledMods.ShippedFiles(m.Folder) != null).Select(m => m.Id)],
             mods.Where(m => m.HasSource).ToDictionary(m => m.Id, m => BuildStateOf(m, request.InstallRoot, sdk, toolsReady)),
             premium, atSession, Icons(mods));
+        try { data = data with { Presets = ModPresets.Read(request.ModsFolder) }; }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException) { data = data with { PresetsError = Privacy.Scrub(error.Message) }; }
         return data with { Fingerprint = Fingerprint(data, request.ModsFolder) };
     }
 
@@ -128,6 +135,8 @@ public partial class MainWindow
         text.Append('\n').AppendJoin('\n', data.Problems).Append('\n').Append(data.Compared).Append('|').Append(data.Downloaded)
             .Append('|').Append(data.DownloadedBytes).Append('|').Append(data.HasSourceMods).Append('|').Append(data.ToolsReady)
             .Append('|').Append(data.PremiumAtSession).Append('\n').AppendJoin(',', data.Statuses.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value));
+        foreach (var preset in data.Presets) text.Append('\n').Append(preset.Name).Append('=').AppendJoin(',', preset.Mods.Select(m => m.Id + (m.On ? "+" : "-")));
+        text.Append('\n').Append(data.PresetsError);
         return text.ToString();
     }
 

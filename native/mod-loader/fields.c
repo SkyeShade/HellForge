@@ -122,8 +122,12 @@ static const char* TypeName(uint32_t type)
     return type < sizeof names / sizeof names[0] ? names[type] : "?";
 }
 
+static const SdkComponent kCopyDamage, kCopyLink;
+
 static const SdkComponent* SdkComponentNamed(const char* component)
 {
+    if (component && !strcmp(component, "ProjectileDamage")) return &kCopyDamage;
+    if (component && !strcmp(component, "CopiedProjectileLink")) return &kCopyLink;
     for (size_t i = 0; component != NULL && i < sizeof kSdkComponents / sizeof kSdkComponents[0]; i++)
         if (!strcmp(kSdkComponents[i].component, component) || !strcmp(kSdkComponents[i].name, component)) return &kSdkComponents[i];
     return NULL;
@@ -221,7 +225,8 @@ static const SdkField* ResolveField(HfMod* mod, const char* what, const HfField*
         return NULL;
     }
     const SdkField* found = ReviewedField(c, f);
-    if (found == NULL && mod != NULL && mod->lua) found = RawFieldOf(c, f->offset, f->size, f->type);
+    if ((c == &kCopyDamage || c == &kCopyLink) && f->size != 4) found = NULL;
+    if (found == NULL && c != &kCopyDamage && c != &kCopyLink && mod != NULL && mod->lua) found = RawFieldOf(c, f->offset, f->size, f->type);
     if (found != NULL)
     {
         *component = c;
@@ -309,17 +314,7 @@ static uintptr_t TypedTable(uintptr_t game, int projectile, int damage, uint64_t
     return table;
 }
 
-/* A projectile, damage or stratagem row by its type (the row's first u32). */
-static uintptr_t TypedRowOf(uintptr_t game, int projectile, int damage, uint64_t id, int* ready)
-{
-    if (game == 0 || ((projectile || damage) ? !g_fired[HF_EVENT_PROJECTILES_READY] : g_stratagemState == 0)) { *ready = 0; return 0; }
-    uint64_t count = 0;
-    uintptr_t table = TypedTable(game, projectile, damage, &count);
-    uintptr_t row = 0;
-    uint32_t type = 0;
-    if (id == 0 || id >= count || SafeRead(table + id * 8, &row, 8) || row == 0 || SafeRead(row, &type, 4) || type != id) return 0;
-    return row;
-}
+#include "copied_projectile_fields.c"
 
 static uintptr_t BoosterRowOf(uint64_t id, int* ready)
 {
@@ -377,8 +372,7 @@ static uintptr_t TableRowOf(const char* component, uint64_t id, int* ready)
     if (!strcmp(component, "ArcSettings") && id >= ARC_VANILLA) return ApiArcRow((uint32_t)id);
     return ExtraRowOf(component, id, ready);
 }
-/* The table row lookup edits use; the native fixture replaces it. */
-static uintptr_t (*g_tableRow)(const char* component, uint64_t id, int* ready) = TableRowOf;
+static uintptr_t (*g_tableRow)(const char* component, uint64_t id, int* ready) = EditorTableRowOf;
 
 /* A stats mod's own copy of an entity's record ("own": true), which the entity now reads instead of the vanilla one. */
 static uintptr_t StatsOwnRecordOf(const char* component, uint64_t resource)
@@ -400,7 +394,7 @@ static Weapon* ModEntity(uint64_t entity)
 /* EditTarget for a settings table: 2 when HellForge reaches its rows, else -1 (logged). */
 static int TableTarget(HfMod* mod, const char* what, const SdkComponent* c)
 {
-    if (TableKnown(c->component)) return 2;
+    if (c == &kCopyLink || c == &kCopyDamage || TableKnown(c->component)) return 2;
     ApiLog(mod, "%s: HellForge cannot reach %s rows yet", what, c->component);
     return -1;
 }
@@ -760,6 +754,7 @@ static void ApplyEdit(FieldEdit* e)
     const char* refused = e->table ? DirectorRefuses(e->component->component, (uintptr_t)record, e->field->offset, bytes, e->field->size) : NULL;
     if (refused != NULL) { EditFailed(e, refused); return; }
     if (memcmp(bytes, at, e->field->size) != 0 && ApiWrite((uintptr_t)at, bytes, e->field->size)) { EditFailed(e, "its record could not be written"); return; }
+    CopyFieldChanged(e, bytes, 0);
     EditWritten(e, record, was, sizeof was, bytes);
     e->failed = 0;
 }
@@ -1122,7 +1117,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
     if ((at = ContentAt(LC_PROJECTILE, g_projectileCount, &index)) < g_projectileCount)
     {
         Projectile* p = &g_projectiles[at];
-        c = (HfContent){size, HF_KIND_PROJECTILE, p->type, p->base, p->damage, p->mod->id, p->mod->folder, p->name, NULL, NULL, 0, NULL};
+        c = (HfContent){size, HF_KIND_PROJECTILE, p->type, p->base, p->damage, p->mod->id, p->mod->folder, p->name, p->title, NULL, 0, NULL};
         return GIVE();
     }
     if ((at = ContentAt(LC_DAMAGE, g_damageCount, &index)) < g_damageCount)

@@ -1,10 +1,269 @@
 /* The editor's window (app_internal.h): the header, BROWSE's panes, the status bar and the footer. */
 #include <algorithm>
 #include "app_internal.h"
+#include "provider_apply_scope.h"
 #include "icons.h"
+#include "item_preset_navigation.h"
+#include "item_presets.h"
 
 namespace editorapp
 {
+/* Item presets are scoped to the selected Browse item. Highlighting is never a save or a stage. */
+static constexpr float ITEM_PRESET_W = 154, ITEM_PRESET_H = 20, ITEM_PRESET_Y = 34;
+static constexpr int ITEM_PRESET_Z = 8;
+static constexpr const char* ITEM_PRESET_LIST = "item-preset-list";
+static struct
+{
+    bool open = false, list = true, nameFocused = false;
+    std::string item, name, confirmId, confirmName, lastClick;
+    std::vector<ItemPresetEntry> entries, visible;
+    int selected = -1;
+} g_itemPresets;
+
+void CloseItemPresetPopup()
+{
+    g_itemPresets = {};
+    g_scroll.erase(ITEM_PRESET_LIST);
+    g_seen.erase(ITEM_PRESET_LIST);
+    if (g_drag.key == ITEM_PRESET_LIST) g_drag.key.clear();
+}
+
+static const Object* ItemPresetObject()
+{
+    const Object* item = g_view == BROWSE ? Current() : nullptr;
+    return item && item->id == g_itemPresets.item ? item : nullptr;
+}
+
+static std::string ItemPresetNameKey(const std::string& name)
+{
+    auto first = name.find_first_not_of(" \t");
+    if (first == std::string::npos) return {};
+    return Lower(name.substr(first, name.find_last_not_of(" \t") - first + 1));
+}
+
+static void FilterItemPresets()
+{
+    auto& p = g_itemPresets;
+    const std::string query = ItemPresetNameKey(p.name);
+    p.visible.clear();
+    for (const auto& entry : p.entries)
+        if (ItemPresetNameKey(entry.name).find(query) != std::string::npos) p.visible.push_back(entry);
+    p.selected = -1;
+    p.lastClick.clear();
+    g_seen.erase(ITEM_PRESET_LIST);
+    g_scroll.erase(ITEM_PRESET_LIST);
+}
+
+static void RefreshItemPresets(const Object* item)
+{
+    g_itemPresets.entries = ListItemPresets(item);
+    FilterItemPresets();
+}
+
+static void OpenItemPresetPopup(const Object* item)
+{
+    CloseItemPresetPopup();
+    g_itemPresets.open = true;
+    g_itemPresets.item = item->id;
+    g_search.active = false;
+    RefreshItemPresets(item);
+}
+
+static void ApplyHighlightedItemPreset(const Object* item)
+{
+    auto& p = g_itemPresets;
+    if (Locked() || p.selected < 0 || p.selected >= (int)p.visible.size()) return;
+    ApplyItemPreset(item, p.visible[p.selected].id);
+}
+
+static bool AppendItemPresetChars(std::string& name, const std::vector<std::string>& chars)
+{
+    bool edited = false;
+    for (const auto& c : chars)
+        if (name.size() + c.size() <= 64) { name += c; edited = true; }
+    return edited;
+}
+
+static void EditItemPresetName(const std::vector<std::string>& chars, bool ctrl)
+{
+    auto& p = g_itemPresets;
+    bool edited = !ctrl && AppendItemPresetChars(p.name, chars);
+    if (Pressed(ImGuiKey_Backspace) && !p.name.empty())
+    {
+        size_t n = p.name.size() - 1;
+        while (n > 0 && ((unsigned char)p.name[n] & 0xC0) == 0x80) --n;
+        p.name.resize(n);
+        edited = true;
+    }
+    if ((ctrl && Pressed(ImGuiKey_A)) || Pressed(ImGuiKey_Delete))
+    {
+        p.name.clear();
+        edited = true;
+    }
+    if (edited) { p.list = true; p.nameFocused = true; FilterItemPresets(); }
+}
+
+bool HandleItemPresetKeys(const std::vector<std::string>& chars, bool ctrl)
+{
+    auto& p = g_itemPresets;
+    if (!p.open) return false;
+    const Object* item = ItemPresetObject();
+    if (!item) { CloseItemPresetPopup(); return false; }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        if (!p.confirmId.empty()) p.confirmId.clear();
+        else CloseItemPresetPopup();
+        return true;
+    }
+    if (!p.confirmId.empty()) return true;
+    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) return false; /* use the ordinary Apply action */
+    EditItemPresetName(chars, ctrl);
+    if (Pressed(ImGuiKey_UpArrow)) { p.list = true; p.selected = StepItemPresetHighlight(p.selected, -1, (int)p.visible.size()); }
+    if (Pressed(ImGuiKey_DownArrow)) { p.list = true; p.selected = StepItemPresetHighlight(p.selected, 1, (int)p.visible.size()); }
+    if (p.list && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+        ApplyHighlightedItemPreset(item);
+    return true;
+}
+
+static void ItemPresetLabel(const Area& at, const std::string& text, float y, ImU32 colour, float size = SZ_LABEL)
+{
+    g_cv.Text(text, at.x + 16, at.y + y, T(size, colour, ui::BODY, ui::LEFT, at.w - 32, ITEM_PRESET_Z + 3));
+}
+
+static void DrawItemPresetConfirmation(const Object* item, const Area& at, const std::string& applied)
+{
+    auto& p = g_itemPresets;
+    const float x = at.x, y = at.y, w = at.w, right = x + w;
+    const int z = ITEM_PRESET_Z;
+    g_cv.Text(p.confirmName, x + 16, y + 94, Raw(T(SZ_LABEL, TEXT, ui::BODY, ui::LEFT, w - 32, z + 3)));
+    ItemPresetLabel(at, "The item's current values will stay unchanged.", 125, DIM, SZ_SMALL);
+    if (Button("CANCEL", {x + 16, y + 222, 130, 36}, NORMAL, ui::Id("item-preset-cancel"), z + 2)) p.confirmId.clear();
+    if (Button("DELETE PRESET", {right - 171, y + 222, 155, 36}, !Locked() && applied == p.confirmId ? DANGER : DISABLED,
+        ui::Id("item-preset-confirm"), z + 2) && !p.confirmId.empty() && applied == p.confirmId && DeleteItemPreset(item, p.confirmId))
+    {
+        p.confirmId.clear();
+        RefreshItemPresets(item);
+    }
+}
+
+static void DrawItemPresetName(const Area& at)
+{
+    auto& p = g_itemPresets;
+    const float x = at.x, y = at.y, w = at.w, right = x + w;
+    const int z = ITEM_PRESET_Z;
+    const float textX = x + 27, textW = w - 92;
+    if (g_cv.Hit(x + 16, y + 60, w - 71, 36, ui::Id("item-preset-name")))
+    {
+        p.list = true;
+        p.nameFocused = true;
+    }
+    if (g_cv.Hit(right - 55, y + 60, 39, 36, ui::Id("item-preset-toggle-list")))
+    {
+        p.list = !p.list;
+        p.nameFocused = false;
+    }
+    g_cv.Rect(x + 16, y + 60, w - 32, 36, BOX, z + 1);
+    g_cv.Frame(x + 16, y + 60, w - 32, 36, p.nameFocused ? BOX_FOCUS : LINE_STRONG, z + 2);
+    float drawn = 0;
+    if (!p.name.empty()) drawn = g_cv.Text(p.name, textX, y + 78, Raw(T(SZ_LABEL, TEXT, ui::BODY, ui::LEFT, textW, z + 3)));
+    else if (!p.nameFocused) g_cv.Text("Search or name a preset", textX, y + 78, T(SZ_LABEL, DIM, ui::BODY, ui::LEFT, textW, z + 3));
+    if (p.nameFocused)
+        g_cv.Rect(textX + drawn + 2, y + 69, 2, 18, GOLD, z + 4);
+    g_cv.Line(right - 55, y + 61, right - 55, y + 95, LINE_STRONG, z + 2);
+    g_cv.Chevron({right - 45, y + 75}, {right - 35, y + 81}, {right - 25, y + 75}, DIM, z + 3, 1.5f);
+}
+
+static bool NewItemPresetName()
+{
+    const auto& p = g_itemPresets;
+    const std::string typed = ItemPresetNameKey(p.name);
+    return !typed.empty() && std::none_of(p.entries.begin(), p.entries.end(), [&](const ItemPresetEntry& e) {
+        return ItemPresetNameKey(e.name) == typed;
+    });
+}
+
+static void DrawItemPresetList(const Object* item, const Area& at, bool newName, const std::string& applied)
+{
+    auto& p = g_itemPresets;
+    if (!p.list) return;
+    if (p.visible.empty())
+    {
+        ItemPresetLabel(at, newName ? "No matches. Save to create this preset." : "No saved presets.", 128, DIM, SZ_SMALL);
+        return;
+    }
+    const float x = at.x, y = at.y, w = at.w;
+    const int z = ITEM_PRESET_Z;
+    ListOpts list;
+    list.x = x + 16; list.y = y + 104; list.w = w - 32; list.h = 96; list.rowH = 32;
+    list.count = (int)p.visible.size(); list.selected = p.selected; list.key = ITEM_PRESET_LIST; list.focused = true; list.layer = z + 2;
+    list.click = [&](int i) {
+        const bool twice = ImGui::IsMouseDoubleClicked(0) && p.lastClick == p.visible[i].id;
+        p.lastClick = p.visible[i].id;
+        p.selected = i;
+        p.nameFocused = false;
+        if (twice) ApplyHighlightedItemPreset(item);
+    };
+    list.draw = [&](int i, float rx, float ry, float rw, float rh, bool hovered) {
+        const auto& entry = p.visible[i];
+        if (i == p.selected || hovered) g_cv.Rect(rx, ry, rw - 5, rh, i == p.selected ? SELECT : HOVER, z + 1);
+        if (i == p.selected) g_cv.Rect(rx, ry, 3, rh, GOLD, z + 2);
+        g_cv.Text(entry.name, rx + 23, ry + rh / 2, Raw(T(SZ_LABEL, TEXT, ui::BODY, ui::LEFT, rw - 96, z + 3)));
+        if (entry.id == applied)
+            g_cv.Text("APPLIED", rx + rw - 14, ry + rh / 2, T(SZ_SMALL, OK, ui::TITLE, ui::RIGHT, 0, z + 3));
+    };
+    List(list);
+}
+
+static void DrawItemPresetActions(const Object* item, const Area& at, bool newName, const std::string& applied)
+{
+    auto& p = g_itemPresets;
+    const float x = at.x, y = at.y, right = x + at.w;
+    const int z = ITEM_PRESET_Z;
+    if (Button("SAVE", {x + 16, y + 232, 148, 36}, newName && !Locked() ? PRIMARY : DISABLED, ui::Id("item-preset-save"), z + 2)
+        && SaveItemPreset(item, p.name))
+    {
+        p.name.clear();
+        RefreshItemPresets(item);
+    }
+    const auto target = std::find_if(p.entries.begin(), p.entries.end(), [&](const ItemPresetEntry& e) { return e.id == applied; });
+    if (Button("DELETE PRESET", {right - 174, y + 232, 158, 36}, !Locked() && target != p.entries.end() ? DANGER : DISABLED,
+        ui::Id("item-preset-delete"), z + 2) && target != p.entries.end())
+    {
+        p.confirmId = target->id;
+        p.confirmName = target->name;
+    }
+}
+
+void DrawItemPresetPopup()
+{
+    auto& p = g_itemPresets;
+    if (!p.open) return;
+    const Object* item = ItemPresetObject();
+    if (!item || g_picker.on || g_errorsPopup.on || g_lobbies.on || g_sync.on) { CloseItemPresetPopup(); return; }
+    const float w = 394, h = 288, right = PANEL_W - 14;
+    const float x = right - w, y = HEADER_H + ITEM_PRESET_Y + ITEM_PRESET_H + 2;
+    const int z = ITEM_PRESET_Z;
+    const Area at{x, y, w, h};
+    if (g_cv.Hit(-10000, -10000, 20000, 20000, ui::Id("item-preset-dismiss"))) { CloseItemPresetPopup(); return; }
+    g_cv.Hit(right - ITEM_PRESET_W, HEADER_H + ITEM_PRESET_Y, ITEM_PRESET_W, ITEM_PRESET_H, ui::Id("itempresets"));
+    g_cv.Hit(x, y, w, h, ui::Id("item-preset-panel"));
+    g_cv.Scroll(x, y, w, h, ui::Id("item-preset-panel-scroll")); /* no wheel leak through its surface */
+    g_cv.Rect(x - 2, y + 4, w + 4, h + 1, C(0, 0, 0, 120), z - 1);
+    g_cv.Rect(x, y, w, h, PANEL_ALT, z);
+    g_cv.Frame(x, y, w, h, LINE_STRONG, z + 1);
+    const std::string applied = AppliedItemPreset(item);
+    const bool confirm = !p.confirmId.empty();
+    g_cv.Text(confirm ? "Delete saved preset?" : "Item presets", x + 16, y + 20, T(18, GOLD, ui::TITLE, ui::LEFT, w - 32, z + 3));
+    g_cv.Text(item->name, x + 16, y + 42, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, w - 32, z + 3)));
+    if (confirm) { DrawItemPresetConfirmation(item, at, applied); return; }
+    DrawItemPresetName(at);
+    const bool newName = NewItemPresetName();
+    DrawItemPresetList(item, at, newName, applied);
+    ItemPresetLabel(at, "Up / Down to highlight. Enter or double-click to apply.", 216, DIM, SZ_SMALL);
+    g_cv.Line(x + 16, y + 229, right - 16, y + 229, LINE_STRONG, z + 2);
+    DrawItemPresetActions(item, at, newName, applied);
+}
+
 /* ---- the header ---- */
 /* A view's tab (CHANGES with how many there are); a click opens the view. Returns its width. */
 static float DrawTab(int v, float tx, float h)
@@ -324,7 +583,9 @@ static void DrawHeaderItem(const Item& item, const Area& at, bool selected, bool
     float indent = FX_LABEL + item.depth * INDENT;
     HeaderBackground(item, at, selected, focused, hovered);
     Arrow(x + indent, cy, item.open, GOLD);
-    float mx = DrawMarks(RowsMarks(item.rows), x + lw - 14, cy, 28);
+    Marks marks = RowsMarks(item.rows);
+    marks.mod |= item.providerFields;
+    float mx = DrawMarks(marks, x + lw - 14, cy, 28);
     float right = mx < x + lw - 14 ? mx - 8 : x + lw - 18, reserve = x + lw - right;
     if (item.depth == 0)
     {
@@ -413,6 +674,54 @@ static float DrawDifficultyBadge(const Row* row, float x, float lx, float cy, fl
     return lx + bw + 8;
 }
 
+/* Use the same default column, value box and tick glyph as an ordinary weapon field. */
+static void DrawProviderRow(const Item& item, const Area& at, float lx, bool selected)
+{
+    auto face = ProviderDisplay(item.provider);
+    if (!face) return;
+    const float cy = at.y + at.h / 2, bx = at.x + FX_BOX;
+    const std::string label = item.prefix.empty() ? face->label : item.prefix + " | " + face->label;
+    g_cv.Text(label, at.x + lx, cy, Raw(T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, FX_DEFAULT_RIGHT - 96 - lx)));
+    g_cv.Text(face->base, at.x + FX_DEFAULT_RIGHT, cy, Raw(T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 84)));
+    ImU32 edge = face->editing ? BOX_FOCUS : face->staged ? PENDING : BOX_EDGE;
+    ImU32 ink = face->staged ? PENDING : face->editable ? MOD : FAINT;
+    if (face->tick)
+    {
+        RowView toggle;
+        toggle.has = true;
+        toggle.value = *face->tick;
+        DrawToggle(toggle, at, edge, ink);
+    }
+    else
+    {
+        g_cv.Rect(bx, at.y + 4, FX_BOX_W, at.h - 8, BOX, 3);
+        g_cv.Frame(bx, at.y + 4, FX_BOX_W, at.h - 8, edge, 4);
+        g_cv.Text(face->value, bx + FX_BOX_W - 10, cy, Raw(T(SZ_LABEL, ink, ui::BODY, ui::RIGHT, FX_BOX_W - 16)));
+    }
+    if (!face->unit.empty()) g_cv.Text(face->unit, at.x + FX_UNIT, cy, Raw(T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, 56)));
+    Chip(face->state, at.x + at.w + FX_BADGE_RIGHT, cy, ink, LINE, true);
+}
+
+static bool DrawNonNativeItem(const Item& item, const Area& at, float lx, bool selected)
+{
+    if (item.row) return false;
+    if (item.provider) DrawProviderRow(item, at, lx, selected);
+    else g_cv.Text(item.note, at.x + lx, at.y + at.h / 2,
+        T(SZ_SMALL, item.detail ? FAINT : PENDING, ui::BODY, ui::LEFT, at.w - lx - 24));
+    return true;
+}
+
+static void ReadNativeProvider(const Item& item, RowView& value, bool& blocked)
+{
+    if (!item.provider || !item.row) return;
+    const auto scoped = ProviderNativeValue(item.row, item.provider);
+    const auto face = ProviderDisplay(item.provider);
+    value.has = scoped.has_value();
+    if (scoped) value.value = *scoped;
+    if (face) value.source = face->staged ? STAGED : MODDED;
+    blocked |= !face || !face->editable;
+}
+
 /* A field's row (or a note): its label, default, value box, unit and badge. */
 static void DrawRowItem(const Item& item, const Area& at, bool selected, bool focused, bool hovered)
 {
@@ -421,10 +730,11 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     if (selected) { g_cv.Rect(x + 6, y + 1, lw - 12, rowH - 2, focused ? SELECT : GOLD_WASH, 2); g_cv.Rect(x + 6, y + 1, 3, rowH - 2, focused ? GOLD : GOLD_DIM, 3); }
     else if (hovered) g_cv.Rect(x + 6, y + 1, lw - 12, rowH - 2, HOVER, 2);
     float lx = FX_LABEL + (item.depth > 0 ? (item.depth + 1) * INDENT : 0);
-    if (row == nullptr) { g_cv.Text(item.note, x + lx, cy, T(SZ_SMALL, item.detail ? FAINT : PENDING, ui::BODY, ui::LEFT, lw - lx - 24)); return; }
+    if (DrawNonNativeItem(item, at, lx, selected)) return;
     lx = DrawDifficultyBadge(row, x, lx, cy, rowH);
     bool locked = !LockOf(row).empty(), blocked = !SlotBlock(row).empty();
     RowView v = ViewOf(row);
+    ReadNativeProvider(item, v, blocked);
     std::string def = v.hasBase ? Format(row, v.base) : "\xE2\x80\x94";
     float dw = std::min(84.0f, g_cv.Measure(def, SZ_SMALL));
     float labelMax = FX_DEFAULT_RIGHT - std::max(dw, 24.0f) - 12 - lx;
@@ -436,6 +746,22 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     DrawRowBadge(row, v, x + lw + FX_BADGE_RIGHT, cy, error, locked, blocked);
 }
 
+static void DrawFieldActions(const Object* object, float y0, float presetX, float collapseX, float bw)
+{
+    bool anyOpen = PageOpen(object);
+    if (Button(anyOpen ? "COLLAPSE ALL" : "EXPAND ALL", {collapseX, y0 + ITEM_PRESET_Y, bw, ITEM_PRESET_H},
+        NORMAL, ui::Id("pageopen"))) SetPageOpen(object, !anyOpen);
+    bool changed = !ItemChanges(object).empty();
+    if (Button("RESET ITEM", {presetX, y0 + 11, ITEM_PRESET_W, ITEM_PRESET_H},
+        changed && !Locked() ? DANGER : DISABLED, ui::Id("resetitem")) && changed) ResetItem(object);
+    if (Button("ITEM PRESETS  v", {presetX, y0 + ITEM_PRESET_Y, ITEM_PRESET_W, ITEM_PRESET_H},
+        g_itemPresets.open ? PRIMARY : NORMAL, ui::Id("itempresets")))
+    {
+        if (g_itemPresets.open) CloseItemPresetPopup();
+        else OpenItemPresetPopup(object);
+    }
+}
+
 void DrawFields(float y0, float h)
 {
     float x0 = CAT_W + OBJ_W, w = PANEL_W - x0;
@@ -444,26 +770,23 @@ void DrawFields(float y0, float h)
     if (object == nullptr) { g_cv.Text("Select a category and an object", x0 + 24, y0 + 40, T(SZ_LABEL, FAINT)); return; }
     float hx = x0 + 20;
     if (DrawIcon(object, x0 + 20, y0 + 8, 48)) hx = x0 + 80;
-    bool anyOpen = PageOpen(object);
-    float bw = 142;
-    if (Button(anyOpen ? "COLLAPSE ALL" : "EXPAND ALL", {x0 + w - bw - 14, y0 + 12, bw, 28}, NORMAL, ui::Id("pageopen"))) SetPageOpen(object, !anyOpen);
-    float rw = 132;
-    bool changed = !ItemChanges(object).empty();
-    if (Button("RESET ITEM", {x0 + w - bw - rw - 24, y0 + 12, rw, 28}, changed && !Locked() ? DANGER : DISABLED, ui::Id("resetitem")) && changed) ResetItem(object);
-    g_cv.Text(object->name, hx, y0 + 24, T(20, TEXT, ui::TITLE, ui::LEFT, w - 70 - bw - rw - (hx - x0)));
+    const float bw = 142, right = x0 + w - 14, presetX = right - ITEM_PRESET_W, collapseX = presetX - 8 - bw;
+    DrawFieldActions(object, y0, presetX, collapseX, bw);
+    g_cv.Text(object->name, hx, y0 + 24, T(20, TEXT, ui::TITLE, ui::LEFT, presetX - hx - 12));
     int edited = 0;
     /* staged or saved (ViewOf's STAGED or EDITED), without its live value: an enemy's 300 fields every frame */
     for (const Row* row : object->rows) { double saved; if ((!Locked() && PendingOf(row)) || Saved(row, &saved)) edited++; }
-    std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(object->rows.size()) + " fields" +
+    int fieldCount;
+    auto items = Items(object, &fieldCount);
+    std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(fieldCount) + " fields" +
         (edited > 0 ? "   " + std::to_string(edited) + " edited" : "");
-    g_cv.Text(sub, hx, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, w - 40 - (hx - x0)));
-    float hy = y0 + 66;
+    g_cv.Text(sub, hx, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, collapseX - hx - 12));
+    float hy = y0 + 70;
     g_cv.Rect(x0, hy, w, 22, HEADER, 2);
     g_cv.Text("FIELD", x0 + FX_LABEL, hy + 11, T(SZ_TINY, FAINT, ui::TITLE));
     g_cv.Text("DEFAULT", x0 + FX_DEFAULT_RIGHT, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
     g_cv.Text("VALUE", x0 + FX_BOX + FX_BOX_W - 8, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
     g_cv.Text("SOURCE", x0 + w + FX_BADGE_RIGHT, hy + 11, T(SZ_TINY, FAINT, ui::TITLE, ui::RIGHT));
-    auto items = Items(object);
     g_field = std::clamp(g_field, 0, std::max(0, (int)items.size() - 1));
     bool focused = g_focus == FIELDS;
     float ly = hy + 24, rh = ROW_H;
@@ -473,12 +796,17 @@ void DrawFields(float y0, float h)
         g_field = i;
         g_focus = FIELDS;
         if (items[i].header) { Toggle(items[i].key); return; }
-        if (items[i].row == nullptr) return;
+        if (items[i].row == nullptr && !items[i].provider) return;
         float ux, uy;
         g_cv.ToUnits(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y, &ux, &uy);
-        if (ux >= x0 + FX_BOX && ux <= x0 + FX_BOX + FX_BOX_W) BeginEdit(items[i].row, "", true);
+        if (ux < x0 + FX_BOX || ux > x0 + FX_BOX + FX_BOX_W) return;
+        if (items[i].row) BeginEdit(items[i].row, "", true, items[i].provider);
+        else StartProviderEdit(items[i].provider);
     };
-    o.rightClick = [&](int i) { if (!items[i].header && items[i].row) Revert(items[i].row); };
+    o.rightClick = [&](int i) {
+        if (items[i].provider) DiscardProviderEdit(items[i].provider);
+        else if (!items[i].header && items[i].row) Revert(items[i].row);
+    };
     o.draw = [&](int i, float x, float y, float lw, float rowH, bool hovered) {
         const Item& item = items[i];
         if (item.header) DrawHeaderItem(item, {x, y, lw, rowH}, i == g_field, focused, hovered);
@@ -609,6 +937,17 @@ static const char* ViewHint()
         "Settings are saved with the editor and apply at once.";
 }
 
+static bool ProviderStatus(float cy, float width)
+{
+    if (g_view != BROWSE || g_focus != FIELDS) return false;
+    const auto& items = Items(Current());
+    if (g_field < 0 || g_field >= (int)items.size() || !items[g_field].provider) return false;
+    const auto face = ProviderDisplay(items[g_field].provider);
+    if (!face) return false;
+    g_cv.Text(face->detail, 18, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, width)));
+    return true;
+}
+
 void DrawStatus(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, HEADER, 1);
@@ -618,6 +957,7 @@ void DrawStatus(float y, float h)
     if (g_toast.on) g_cv.Text(g_toast.text, PANEL_W - 18, cy, T(SZ_SMALL, g_toast.colour, ui::BODY, ui::RIGHT, 520));
     float maxw = g_toast.on ? PANEL_W - 580 : PANEL_W - 40;
     if (!g_catalogOk) { g_cv.Text("The editor's catalogue could not be read: " + g_catalogError, 18, cy, T(SZ_SMALL, ERROR_, ui::BODY, ui::LEFT, maxw)); return; }
+    if (ProviderStatus(cy, maxw)) return;
     if (g_view == BROWSE) { StatusBrowse(cy, maxw); return; }
     g_cv.Text(ViewHint(), 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
 }
@@ -643,8 +983,11 @@ void DrawFooter(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, FOOTER, 1);
     g_cv.Rect(0, y, PANEL_W, 1, LINE_STRONG, 2);
+    if (DrawProviderFooter({0, y, PANEL_W, h})) return;
+    const bool modDrafts = ProviderDraftsPending();
     bool closes;
     const char* hint = FooterHint(&closes);
+    if (modDrafts && !g_edit.on && !g_search.active) hint = "F9 applies stock edits only. Mod group drafts stay staged.";
     TextOpts hintOpts = T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 560);
     if (closes) g_cv.Text(Named("{1} close", {KeyName(ToggleKey())}) + "   " + Translated(hint), 18, y + h / 2, Raw(hintOpts));
     else g_cv.Text(hint, 18, y + h / 2, hintOpts);
@@ -657,6 +1000,6 @@ void DrawFooter(float y, float h)
     bw = 110; bx -= bw + 10;
     if (Button("DISCARD", {bx, by, bw, bh}, pending > 0 && !Locked() ? NORMAL : DISABLED, ui::Id("discard"))) Discard();
     bw = 150; bx -= bw + 10;
-    if (Button(pending > 0 ? "APPLY  " + std::to_string(pending) : "APPLY", {bx, by, bw, bh}, pending > 0 && !Locked() ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
+    if (Button(provider::ApplyLabel(false, pending, modDrafts), {bx, by, bw, bh}, pending > 0 && !Locked() ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
 }
 } // namespace editorapp
