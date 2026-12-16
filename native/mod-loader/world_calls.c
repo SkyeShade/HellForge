@@ -491,3 +491,4 @@ static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
 }
 
 #include "menu_tabs.c" /* SDK 23: after this file (its menu reads and pins) */
+#include "list_filter.c" /* SDK 24: after menu_tabs.c (the SKINS page) and stratagems.c (its table) */
