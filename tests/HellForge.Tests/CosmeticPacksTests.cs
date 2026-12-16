@@ -420,7 +420,7 @@ static class CosmeticPacksTests
                 check(File.ReadAllBytes(settingsPath).SequenceEqual(settings) &&
                     File.ReadAllBytes(Path.Combine(runtime, "data", runtimePatch)).SequenceEqual(runtimeBytes),
                     "Staging leaves the saved switches, order and installed mod files untouched.");
-                if (hostIds.Count > 0) check(ModSet.Of(stagedMods).Digest == host.Digest,
+                if (hostIds.Count > 0) check(ModSet.Of(stagedMods).Digest == ModSet.Of([hostMod]).Digest,
                     "Lua staging must not change the agreed host digest.");
             }
 
@@ -433,6 +433,37 @@ static class CosmeticPacksTests
                     $"The accepted host and local runtime must resolve with sandboxed={sandboxed}: {problem}");
                 Stage(resolved!, session.Mods.Select(m => m.Id).ToHashSet(StringComparer.Ordinal), expectSkip: false);
             }
+            var agreedHostIds = new HashSet<string> { hostId };
+            var legacy = Path.Combine(hostAddon, "hd2runtime.json");
+            var standalone = Path.Combine(hostAddon, "hellforge-lua.json");
+            const string needsRuntime = """{"format":1,"requires":{"hd2runtime":{}}}""";
+            var padding = new string(' ', 4096);
+
+            File.WriteAllText(legacy, needsRuntime + padding);
+            var localRuntime = own.Single(mod => mod.Id == runtimeId);
+            check(LuaDependencyOrder.ForLaunch([hostMod, localRuntime], agreedHostIds).Ordered[0].Id == runtimeId,
+                "A valid long legacy declaration still moves a local provider ahead of the host add-on.");
+            check(LuaRuntimes.Problems([hostMod]).Any(problem => problem.Contains("needs HD2Runtime")),
+                "A valid long legacy declaration still reports missing HD2Runtime.");
+            Stage(own, agreedHostIds, expectSkip: false);
+
+            File.WriteAllText(legacy, """{"requires":{"hd2runtime":true}}""" + padding);
+            Stage(own, agreedHostIds, expectSkip: true);
+            File.WriteAllText(legacy, needsRuntime + "}" + padding);
+            Stage(own, agreedHostIds, expectSkip: true);
+            File.Delete(legacy);
+
+            File.WriteAllText(standalone, needsRuntime);
+            check(LuaRuntimes.Problems([hostMod]).Any(problem => problem.Contains("needs HD2Runtime")),
+                "A current-format required runtime that is absent must be reported.");
+            Stage(own, agreedHostIds, expectSkip: false);
+            File.WriteAllText(standalone, needsRuntime + padding);
+            Stage(own, agreedHostIds, expectSkip: true);
+
+            File.WriteAllText(standalone, """{"format":1,"optional":{"hd2runtime":{}}}""");
+            check(!LuaRuntimes.Problems([hostMod]).Any(problem => problem.Contains("needs HD2Runtime")),
+                "An optional runtime must not be reported as missing or protect a mismatched runtime.");
+            Stage(own, agreedHostIds, expectSkip: true);
             Stage(own, new HashSet<string>(), expectSkip: true);
             ModSettings.SetSkipIncompatibleLua(install.Mods, false);
             Stage(own, new HashSet<string>(), expectSkip: false);
