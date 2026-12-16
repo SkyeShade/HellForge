@@ -43,4 +43,10 @@ bool Pending();
 // Reads the file again (the launcher may have changed it), applies the queued changes, and writes it atomically under the
 // launcher's lock, making the mod if it is missing and removing it when nothing is left. Returns false with *error set.
 bool Save(const std::string& modsFolder, std::string* error);
+// The most edits the launcher and the mod loader take from every mod together (StatsData.MaxEdits, stats.c's MAX_STATS),
+// and how many the Local Stats file held after the last save (0 before one). A file past it is refused at the next start.
+constexpr int kMaxEdits = 32768;
+int SavedEdits();
+// What to tell the player when the last save left the file past kMaxEdits, else "".
+std::string OverLimit();
 }
