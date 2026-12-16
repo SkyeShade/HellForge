@@ -373,6 +373,94 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
     return size == sizeof weapon ? &weapon : NULL;
 }
 
+static constexpr uintptr_t MissionImage = 0x10000000, MissionTable = MissionImage + 0x3773420;
+static constexpr size_t MissionStride = 0x380, MissionRows = 162;
+static uintptr_t MissionModule(const char* name, size_t* size)
+{
+    if (strcmp(name, "game.dll")) return 0;
+    *size = MissionTable - MissionImage + MissionRows * MissionStride;
+    return MissionImage;
+}
+
+static int MissionHeader(uintptr_t address, void* out, size_t size)
+{
+    if (address < MissionTable || address >= MissionTable + MissionRows * MissionStride ||
+        (address - MissionTable) % MissionStride || size != 0x344) return 1;
+    const auto index = (address - MissionTable) / MissionStride;
+    memset(out, 0, size);
+    if (index > 2) return 0;
+    auto write = [&](size_t offset, uint32_t value) { memcpy((char*)out + offset, &value, sizeof value); };
+    write(0, 91 + (uint32_t)index); write(4, 1); write(8, index == 1 ? 3 : 2);
+    write(0xC, 5); write(0x10, 5); write(0x340, index == 2 ? 2400000002u : 2400000001u);
+    return 0;
+}
+
+static bool MissionFixture(const char* sandbox, size_t size, char* result)
+{
+    snprintf(result, size, "%s", sandbox);
+    char titles[MAX_PATH];
+    snprintf(titles, sizeof titles, "%s\\mission-title-index.bin", g_folder);
+    if (!CreateDirectoryA(sandbox, NULL) || !SetEnvironmentVariableA("HELLFORGE_SANDBOX_STATS", sandbox)) return false;
+    FILE* f = fopen(titles, "wb");
+    if (!f) return false;
+    const char name[] = "Fixture Moon Blitz";
+    const uint32_t header[] = {0x544D4648u, 0x00584449u, 1, 25480438, 1, 36, 2400000001u, 36, sizeof name - 1};
+    bool ok = fwrite(header, 1, sizeof header, f) == sizeof header && fwrite(name, 1, sizeof name - 1, f) == sizeof name - 1;
+    return fclose(f) == 0 && ok;
+}
+
+static int MissionOverlay(HWND window, IDXGISwapChain3* chain, const char* sandbox)
+{
+    auto frames = [&](int count) {
+        while (count--)
+        {
+            MSG msg;
+            while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+            if (FAILED(chain->Present(1, 0))) return false;
+        }
+        return true;
+    };
+    auto key = [&](WPARAM value) { Key(window, value); return frames(6); };
+    if (!frames(16) || !key(VK_F8) || !key(VK_F6)) { puts("FAIL opening mission fixture"); return 1; }
+    char request[MAX_PATH], changeFile[MAX_PATH];
+    snprintf(request, sizeof request, "%s\\mission-reward-arm.txt", sandbox);
+    snprintf(changeFile, sizeof changeFile, "%s\\changes.json", sandbox);
+    auto entry = [&](const char* scope, const char* expected) {
+        char buffer[4096] = {}, match[180];
+        snprintf(match, sizeof match, "\"target\": \"%s\",\n      \"key\": \"medals\",\n      %s", scope, expected);
+        for (int wait = 0; wait < 60; wait++)
+        {
+            if (FILE* f = fopen(changeFile, "rb"))
+            {
+                const auto n = fread(buffer, 1, sizeof buffer - 1, f);
+                fclose(f);
+                buffer[n] = 0;
+                if (strstr(buffer, match)) return true;
+            }
+            if (!frames(2)) return false;
+            Sleep(10);
+        }
+        return false;
+    };
+    auto choose = [&](const char* faction, const char* amount) {
+        Type(window, faction);
+        if (!frames(6) || !key(VK_RETURN) || !key(VK_TAB) || !key(VK_DOWN) || !key(VK_RIGHT) ||
+            !key(VK_DOWN)) return false;
+        Type(window, amount);
+        return frames(6) && key(VK_RETURN) && key(VK_F9);
+    };
+    if (!choose("fixture moon blitz automatons", "123") || !entry("3:2400000001:5", "\"value\": 123"))
+    { puts("FAIL Automaton reward was not saved"); return 1; }
+    if (!key(VK_F6) || !key(VK_DELETE) || !choose("fixture moon blitz terminids", "0") ||
+        !entry("2:2400000001:5", "\"value\": 0") || !entry("3:2400000001:5", "\"value\": 123"))
+    { puts("FAIL Terminid reward did not save independently"); return 1; }
+    if (!key(VK_RETURN) || !key(VK_BACK) || !key(VK_RETURN) || !key(VK_F9) || !entry("2:2400000001:5", "\"remove\": true") ||
+        !entry("3:2400000001:5", "\"value\": 123") ||
+        GetFileAttributesA(request) != INVALID_FILE_ATTRIBUTES || !g_drawing)
+    { puts("FAIL reset did not isolate the selected mission, or a reward command was written"); return 1; }
+    puts("PASS mission reward overlay: zero, empty edit reset, separate faction edits");
+    return 0;
+}
 #include "overlay_provider_probe.h"
 #include "overlay_item_presets.h"
 
@@ -487,6 +575,16 @@ int main(int argc, char** argv)
             fclose(file);
         }
     }
+    char missionSettings[MAX_PATH] = "";
+    if (getenv("HELLFORGE_EDITOR_TEST_MISSION_REWARDS"))
+    {
+        char sandbox[MAX_PATH];
+        snprintf(sandbox, sizeof sandbox, "%s\\sandbox-stats", mods);
+        if (!catalogued || !MissionFixture(sandbox, sizeof missionSettings, missionSettings) || !getenv("HELLFORGE_EDITOR_TEST_D3D11"))
+        { puts("FAIL mission fixture requires a catalogue and D3D11"); return 1; }
+        g_api.module_base = MissionModule;
+        g_api.read = MissionHeader;
+    }
     g_mod.api = &g_api;
     const HfApi* editorApi = &g_api;
     HfMod* editorMod = &g_mod;
@@ -531,6 +629,7 @@ int main(int argc, char** argv)
     Init init = editor ? (Init)(void*)GetProcAddress(editor, "hellforge_mod_init") : NULL;
     if (!init || init(editorApi, editorMod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
     g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
+    if (missionSettings[0]) return MissionOverlay(window, chain, missionSettings);
     if (g_copiedReplay)
     {
         const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayUnexpected == 0;

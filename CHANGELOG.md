@@ -21,6 +21,8 @@ On `dev`, since 0.5.0-beta.
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
+- **F8 mission rewards and timers (#620).** Set mission and operation rewards in F8, including primary- and
+  side-objective XP by mission and difficulty. Set the mission countdown and Pelican call-in delay under Mission Timers.
 - Mod authors can group their settings with existing fields on supported Browse item pages in the
   in-game editor (#617).
 - **Edit copied projectile stats in F8 (#618).** The changes stay on the copy, and Local Stats replays them

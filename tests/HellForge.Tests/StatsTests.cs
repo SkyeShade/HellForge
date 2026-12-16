@@ -19,6 +19,13 @@ static class StatsTests
             var uses = StatsData.Parse("""{"format":1,"stratagems":{"Orbital Precision Strike":{"uses":-1}}}""", profile).Single();
             check(uses.Kind == "StratagemDefinition" && uses.Offset == 80 && uses.Value == uint.MaxValue, "Unlimited uses sentinel is wrong.");
         });
+        test("A legacy global extraction value does not apply or move to mission preferences", () =>
+        {
+            const string input = """{"format":1,"extraction":{"Pelican Extraction":{"stratagem.call_in_time":20}}}""";
+            check(StatsData.Parse(input, profile).Count == 0, "The retired global delay still applied.");
+            check(!StatsCatalog.Build(StatsSchema.Current).Any(item => item.Id.StartsWith("extraction/", StringComparison.Ordinal)),
+                "The retired global extraction page still exists.");
+        });
         test("Stats reject unknown, blocked, duplicate and out-of-range fields", () =>
         {
             foreach (var json in new[]

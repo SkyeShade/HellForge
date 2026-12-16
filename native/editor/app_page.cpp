@@ -47,9 +47,10 @@ std::vector<Object*> Objects()
     return out;
 }
 
-/* A roster row's weight at the level, or a composition's tech levels (the budgeted reads drawing shares). */
+/* Mission availability is authored; spawning keeps its live weight and tech-level tests. */
 bool AtLevel(const Object* object, int level)
 {
+    if (object->authoredDifficulties) return object->SupportsDifficulty(level);
     char weight[32];
     snprintf(weight, sizeof weight, "spawn.weight_%d", level);
     const LiveState *low = nullptr, *high = nullptr;
@@ -236,6 +237,7 @@ static void AddCategory(std::vector<Item>& items, const catalog::Category& c, st
     for (auto& p : c.parts) h.rows.insert(h.rows.end(), p.rows.begin(), p.rows.end());
     items.push_back(h);
     if (!h.open) return;
+    if (!c.note.empty()) AddNote(items, c.note, 1);
     if (c.flat) for (const Row* r : c.parts[0].rows) AddRow(items, r, 1, "");
     else for (auto& p : c.parts) AddPart(items, p);
     for (auto& field : fields) items.push_back(std::move(field));

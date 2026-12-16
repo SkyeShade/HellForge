@@ -345,31 +345,7 @@ static int SwapPointer(uintptr_t at, void* value, void** old)
 
 /* ---- network field types ---------------------------------------------------------------------------------------- */
 
-static uint64_t Murmur64A(const void* key, size_t length)
-{
-    const uint64_t m = 0xC6A4A7935BD1E995ull;
-    uint64_t h = length * m;
-    const uint8_t* data = (const uint8_t*)key;
-    size_t whole = length / 8 * 8;
-    for (size_t i = 0; i < whole; i += 8)
-    {
-        uint64_t k;
-        memcpy(&k, data + i, 8);
-        k *= m;
-        k ^= k >> 47;
-        h = (h ^ (k * m)) * m;
-    }
-    if (whole != length)
-    {
-        uint64_t tail = 0;
-        for (size_t i = length; i > whole; i--) tail = (tail << 8) | data[i - 1];
-        h = (h ^ tail) * m;
-    }
-    h ^= h >> 47;
-    h *= m;
-    return h ^ (h >> 47);
-}
-
+#include "resource_hash.c"
 #include "nettypes.c" /* what mods ask of the field types: the plan's nettype lines, set_network_field_bits, live changes */
 
 /* ---- entity component records ----------------------------------------------------------------------------------- */
@@ -531,6 +507,7 @@ static void ChannelInstall(uintptr_t game);
 #include "difficulty_ui.c" /* the level on the war table and in the HUD */
 #include "difficulty_missions.c" /* its missions and objectives */
 #include "difficulty_countdown.c" /* its mission countdown */
+#include "mission_countdown.c" /* the bundled editor's per-mission launch settings */
 #include "difficulty_codes.c" /* a mixed mission's launch code */
 #include "difficulty_cities.c" /* its larger structured maps and cities */
 #include "difficulty_carvers.c" /* before difficulty_maps.c: NavRetile re-files the navmesh's carvers */
@@ -548,6 +525,13 @@ static void ChannelInstall(uintptr_t game);
 #include "behaviour_turret.c" /* right after behaviours.c: the turret behaviour (TurretUpdate) */
 #include "crash_notes.c" /* after behaviours.c: the crash and freeze notes (BHV_CLOCK) */
 #include "packages.c"
+
+/* Private capability queried by the bundled editor, not a new HfApi slot. */
+__declspec(dllexport) int hf_mission_countdown_supported(void)
+{
+    return g_tickState == 1 && ScopedPinned(ApiModuleBase("game.dll", NULL));
+}
+
 #include "loadout_preview.c"
 #include "armory_diag.c" /* the Armory thumbnails' stalls, from packages.c's game-thread update */
 #include "forge_credits.c"

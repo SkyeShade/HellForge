@@ -146,9 +146,11 @@ public sealed class ProfileStore : IDisposable
     // Called with gate held.
     JsonNode? Served(string section)
     {
-        if (section != "progression" || profile[section] is not JsonObject progression || !progression.ContainsKey(ModPackages.Section)) return profile[section];
+        if (section != "progression" || profile[section] is not JsonObject progression ||
+            !(progression.ContainsKey(ModPackages.Section) || progression.ContainsKey(MissionRewardOperations.Receipts))) return profile[section];
         var served = (JsonObject)progression.DeepClone();
         served.Remove(ModPackages.Section);
+        served.Remove(MissionRewardOperations.Receipts);
         return served;
     }
 
@@ -363,11 +365,19 @@ public sealed class ProfileStore : IDisposable
                 while (paid.Count > PaidMissionsKept) paid.RemoveAt(0);
                 progression["paidMissions"] = paid;
             }
-            progression["experience"] = Math.Min(uint.MaxValue, Integer(progression, "experience", "progression") + Math.Max(0, experience));
+            AddMissionExperience(progression, experience);
             foreach (var (mix, amount) in items) AddItem(inventory, mix, amount);
             also?.Invoke(progression, inventory);
             return true;
         });
+
+    internal static long AddMissionExperience(JsonObject progression, long amount)
+    {
+        var before = Integer(progression, "experience", "progression");
+        var after = Math.Min(uint.MaxValue, before + Math.Max(0, amount));
+        progression["experience"] = after;
+        return after - before;
+    }
 
     // A pickup (Mission/Activity, or a friend's backend's through multiplayer): the item added once per pile of a mission,
     // the receipt saved with it (progression.paidPiles, the last PaidPilesKept "mission/pile"), so a retried request or a
