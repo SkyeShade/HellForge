@@ -18,10 +18,9 @@
  * 1 back only over its own 0, in the same manager, owner, set and dimensions, rechecked right before the store.
  *
  * Timing (archive_loader.lua): a poll every 100 ms of game time (dt; a zero, negative or NaN dt adds nothing), the first
- * on the first frame. Between full checks a poll reads only the flag byte (patch.idle): the value the last full check saw
- * means nothing to do; any other value, or a failed read, runs the full check on that same poll, so a mission reset is
- * cleared within one poll. Every 10th poll is a full check anyway (the manager going blank, moved pointers, a layout
- * change are noticed at most 1 s late). Status lines are logged when the status changes, with the Lua's texts
+ * on the first frame. Between full checks a poll rechecks the live manager and owner slots before reading the flag.
+ * A changed slot or flag, or a failed read, runs a full check on the same poll. Every 10th poll is a full check
+ * regardless of the flag. Status lines are logged when the status changes, with the Lua's texts
  * ("waiting_for_mission", "avoidance_settings_ready", "avoidance_flag_set_by_another_writer"...).
  *
  * On HellForge:
@@ -31,10 +30,8 @@
  *   which vpm_writable does not check (it also accepts execute-read-write and image or mapped pages). The store is a plain
  *   one-byte store after that check, where the Lua used WriteProcessMemory: a write that fails after the check faults
  *   instead and the core's guard stops the component.
- * - The 100 ms flag poll is kept in every game state. HF_ON_STATE / HF_ON_MISSION_START do not replace it: the Lua polls
- *   no game state, it watches the flag itself, and the flag's change is not one of those events (a live join saw it 0.1 s
- *   before the state went to mission, KB hotjoin-hellpod-drop-research; a mission reset or another writer during a
- *   mission has no event at all), so an event-driven write would not be exactly equivalent.
+ * - The 100 ms flag poll is kept in every game state. HF_ON_STATE and HF_ON_MISSION_START do not report resets of the
+ *   manager's flag. The flag can change before a state event or during a mission without one.
  * - The tick runs at the start of game.dll's frame update, where the Lua global update ran. The Lua's poll ran after the
  *   updates below it in that chain, which is still before game.dll's update: the same point of the frame.
  * - Dropped: the Lua update guard's pause and resume after an error in an update below this mod, its 8-errors-in-a-burst
@@ -265,7 +262,7 @@ static Outcome Clear(const Manager* v)
     return (Outcome){1, "avoidance_settings_ready", 1};
 }
 
-/* The next REVALIDATE - 1 polls read only this manager's flag while it holds value. */
+/* Between full checks, watch the flag while the current manager and owner still match. */
 static void Arm(uintptr_t manager, uint8_t value)
 {
     s.watch = manager;
@@ -273,12 +270,15 @@ static void Arm(uintptr_t manager, uint8_t value)
     s.watchLeft = REVALIDATE - 1;
 }
 
-/* The idle gate (the Lua's patch.idle): 1 when the flag holds the value the last full check saw and no full check is
- * due (the poll is done: 1 read); 0 runs the full check now, and drops the watch. lint: per-frame */
+/* Check the live slots first so the watch cannot read a manager the game has moved away from. lint: per-frame */
 static int Idle(void)
 {
     if (s.watch == 0) return 0;
-    if (s.watchLeft <= 0) { s.watch = 0; return 0; }
+    if (s.watchLeft <= 0 || SlotPointer(MANAGER_RVA) != s.watch || SlotPointer(OWNER_RVA) != s.watch - OWNER_OFFSET)
+    {
+        s.watch = 0;
+        return 0;
+    }
     uint8_t flag = 0;
     if (!vpm_read_u8(s.watch + AT_FLAG, &flag) || flag != s.watchValue) { s.watch = 0; return 0; }
     s.watchLeft--;

@@ -324,6 +324,7 @@ int myc_lineup_request(MycLineup* l, MycRequest* out)
 
 void myc_lineup_finish(MycLineup* l, int ok, MycResult* result, const MycRequest* request, const char* why, uint32_t frame)
 {
+    if (l->watch == NULL || !myc_preview_current(l->watch->where)) return;
     MycCard* card = request->slot >= 0 && request->slot < SLOTS ? l->cards[request->slot] : NULL;
     if (card == NULL || strcmp(card->key, request->key) != 0) return;
     const char* who = strcmp(request->key, "squad") == 0 ? "of a squadmate" : request->key;

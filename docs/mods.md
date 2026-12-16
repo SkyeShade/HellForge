@@ -46,6 +46,10 @@ Some things to know:
   beside its unpacked copy would hold the pack twice.
 - Files that are not mods are listed under Mod notices with the reason, until the next Add mods.
 
+If you use Bingus Shared Loader and want its Lua mods to use the bundled Megapack's menus, select
+`<installation>/app/optional-mods/vanilla-plus-megapack-lua-menus.zip` in Add mods.... The native Megapack does not need
+the companion or Bingus Shared Loader.
+
 ### Where the mod may sit
 
 A download loads as it comes: the mod may be in folders inside the zip, beside a readme, or in a zip inside the zip. A

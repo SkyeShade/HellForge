@@ -5,8 +5,7 @@
  * dive time, drowning enabled and not drowned, the original prone offset) gets its Drownable runtime record's offset
  * (+8) set to the standing reference (-1.3) instead of prone's (-0.4), so the swim predicate cannot cancel the dive; a
  * first prone frame's submersion debt (+16, at most 0.05 s) is cleared once. Both are 4-byte stores into the record,
- * after one page check (VirtualQuery) of the record's pages, which is kept for later dives while the same manager,
- * table and avatar are in use. The reference is put back on landing, at the dive's end, on another stance or state,
+ * after a fresh page check for this lease. The reference is put back on landing, at the dive's end, on another stance or state,
  * disabled drowning, the 2 s native timeout and in deeper water; the current stance's own value, never stale prone
  * bytes, and only while the record still belongs to the same entity. */
 #include <string.h>
@@ -92,7 +91,7 @@ static uint32_t LeaseTarget(float base, uint32_t stance)
 }
 
 /* A failed startup-debt clear: the timer's own value back, when what is there is a torn copy of ours. */
-static int LeaseRestoreElapsed(int checked)
+static int LeaseRestoreElapsed(void)
 {
     SwdLease* p = &swd.pending;
     if (!p->elapsed.valid) return 1;
@@ -100,7 +99,7 @@ static int LeaseRestoreElapsed(int checked)
     int have = vpm_read_u32(p->elapsed.address, &current);
     if (have && LeasePartial(p->elapsed.before, p->elapsed.after, current) && current != p->elapsed.before)
     {
-        (void)LeaseStore(p->elapsed.address, p->elapsed.before, checked); /* the read-back decides, as in the Lua */
+        (void)LeaseStore(p->elapsed.address, p->elapsed.before, 0); /* the read-back decides, as in the Lua */
         if (!LeaseHolds(p->elapsed.address, p->elapsed.before)) return 0;
     }
     p->elapsed.valid = 0;
@@ -115,13 +114,12 @@ static int LeaseOurs(int have, uint32_t current)
            (p->recovery.valid && LeasePartial(p->recovery.before, p->recovery.after, current));
 }
 
-static int LeaseRestore(int reuse, const char** reason)
+static int LeaseRestore(const char** reason)
 {
     SwdLease* p = &swd.pending;
     if (!p->valid) { *reason = "nothing_to_restore"; return 1; }
     if (!swd_identities_match()) { *reason = "retired_identity"; return 1; }
-    int checked = reuse && p->checked;
-    if (!LeaseRestoreElapsed(checked)) { *reason = "startup_restore_failed"; return 0; }
+    if (!LeaseRestoreElapsed()) { *reason = "startup_restore_failed"; return 0; }
     uint32_t current = 0, stance = 0;
     int have = vpm_read_u32(p->address, &current);
     if (!LeaseOurs(have, current)) { *reason = "offset_changed_by_engine"; return 1; }
@@ -133,23 +131,23 @@ static int LeaseRestore(int reuse, const char** reason)
     p->recovery.valid = 1;
     p->recovery.before = current;
     p->recovery.after = target;
-    if (!LeaseStore(p->address, target, checked)) { *reason = "offset_not_writable"; return 0; }
+    if (!LeaseStore(p->address, target, 0)) { *reason = "offset_not_writable"; return 0; }
     *reason = "restored";
     return LeaseHolds(p->address, target);
 }
 
 /* The restore, with its answer kept for the detailed lines (swd.restore_why). */
-int swd_restore(int reuse, const char** reason)
+int swd_restore(const char** reason)
 {
-    int ok = LeaseRestore(reuse, reason);
+    int ok = LeaseRestore(reason);
     swd.restore_why = *reason;
     return ok;
 }
 
-static int LeaseRelease(const char* why, int reuse, const char** reason)
+static int LeaseRelease(const char* why, const char** reason)
 {
     const char* detail = NULL;
-    int ok = swd_restore(reuse, &detail);
+    int ok = swd_restore(&detail);
     if (ok)
     {
         swd.pending.valid = 0;
@@ -161,22 +159,17 @@ static int LeaseRelease(const char* why, int reuse, const char** reason)
 
 /* ---- the page check --------------------------------------------------------------------------------------------- */
 
-/* One page check covers both floats of the record (+8 .. +20): the pages it approved are kept while the same Drownable
- * manager, table and avatar are in use (the guards read the table pointer and the record's owner again right before
- * every write) and dropped on any wait, avatar change or failed write. A table seen at a new address while one was kept
- * counts as a move. */
+/* One fresh page check covers both floats written when taking a lease. Keep the prior table only for diagnostics. */
 static int LeaseWritable(const SwdSnapshot* s)
 {
     uintptr_t low = s->water_address + 8, high = s->water_address + 20;
     SwdWriteCheck* c = &swd.write_check;
-    if (c->valid && c->manager == s->manager && c->table == s->table && c->key == swd.key && c->low <= low && high <= c->high)
-        return 1;
     if (c->valid && (c->manager != s->manager || c->table != s->table)) swd.table_moves++;
     c->valid = 0;
     uintptr_t from = low & ~(uintptr_t)(PAGE - 1), to = (high + PAGE - 1) & ~(uintptr_t)(PAGE - 1);
     swd.queries++;
     if (!vpm_writable(from, to - from)) return 0;
-    *c = (SwdWriteCheck){1, s->manager, s->table, swd.key, from, to};
+    *c = (SwdWriteCheck){1, s->manager, s->table};
     return 1;
 }
 
@@ -190,7 +183,7 @@ static int LeaseWaiting(const char* waiting, const char** reason)
     swd.keyed = 0;
     swd.was_dive = 0;
     swd.retry_start = 0;
-    if (swd.pending.valid) return LeaseRelease(waiting, 0, reason);
+    if (swd.pending.valid) return LeaseRelease(waiting, reason);
     *reason = waiting;
     return 1;
 }
@@ -202,7 +195,7 @@ static int LeaseFollow(const SwdSnapshot* s, const char** reason)
     if (swd.pending.valid)
     {
         const char* detail = NULL;
-        if (!swd_restore(0, &detail)) { *reason = "restore_failed"; return 0; }
+        if (!swd_restore(&detail)) { *reason = "restore_failed"; return 0; }
         swd.pending.valid = 0;
     }
     swd.keyed = 1;
@@ -230,8 +223,8 @@ static int LeaseObserve(const SwdSnapshot* s)
 /* A held lease: given back on any reason, or when the engine replaced the offset (its own value stays). */
 static int LeaseHeld(const SwdSnapshot* s, const char* why, const char** reason, int* active)
 {
-    if (why != NULL) return LeaseRelease(why, 1, reason);
-    if (s->offset_bits != swd.pending.after) return LeaseRelease("offset_changed_by_engine", 0, reason);
+    if (why != NULL) return LeaseRelease(why, reason);
+    if (s->offset_bits != swd.pending.after) return LeaseRelease("offset_changed_by_engine", reason);
     *reason = "airborne_reference";
     *active = 1;
     return 1;
@@ -244,8 +237,8 @@ static int LeaseStartupDebt(const SwdSnapshot* s, const char** reason, int* acti
     if ((double)s->drown_elapsed > 0 && (double)s->drown_elapsed <= 0.05 && s->water_gate)
     {
         uintptr_t at = s->water_address + 16;
-        if (!swd_guards_match(1)) return LeaseRelease("identity_changed", 0, reason);
-        if (!LeaseHolds(at, s->elapsed_bits)) return LeaseRelease("water_changed", 0, reason);
+        if (!swd_guards_match(1)) return LeaseRelease("identity_changed", reason);
+        if (!LeaseHolds(at, s->elapsed_bits)) return LeaseRelease("water_changed", reason);
         if (!(LeaseStore(at, 0, 1) && LeaseHolds(at, 0)))
         {
             swd.write_check.valid = 0;
@@ -253,14 +246,14 @@ static int LeaseStartupDebt(const SwdSnapshot* s, const char** reason, int* acti
             swd.pending.elapsed.address = at;
             swd.pending.elapsed.before = s->elapsed_bits;
             swd.pending.elapsed.after = 0;
-            (void)LeaseRelease("startup_write_failed", 0, reason); /* the component stops either way */
+            (void)LeaseRelease("startup_write_failed", reason); /* the component stops either way */
             *reason = "startup_write_failed";
             return 0;
         }
         swd.startup_clears++;
     }
     else if ((double)s->drown_elapsed > 0)
-        return LeaseRelease("existing_submersion", 0, reason);
+        return LeaseRelease("existing_submersion", reason);
     swd.protected++;
     *reason = "airborne_reference";
     *active = 1;
@@ -287,14 +280,13 @@ static int LeaseTake(const SwdSnapshot* s, const char** reason, int* active)
     p->after = Bits(s->base);
     p->stance_address = s->stance_address;
     p->base = s->base;
-    p->checked = 1;
     swd_keep_identities();
     if (!(LeaseStore(address, p->after, 1) && LeaseHolds(address, p->after)))
     {
         const char* detail = NULL;
         swd.write_check.valid = 0;
         p->failed_write = 1;
-        if (swd_restore(0, &detail)) p->valid = 0;
+        if (swd_restore(&detail)) p->valid = 0;
         *reason = "reference_write_failed";
         return 0;
     }

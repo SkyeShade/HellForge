@@ -11,8 +11,8 @@
  *     the pod's opening animation, it waits up to 10 s for the pod to open.
  * The checks and log lines are the Lua's; its reads of game.dll's statics are plain loads here, and adjacent heap fields
  * the Lua read one by one come in one read (the presenter's state, the arcade component, the player manager, the Hellpod
- * manager's per-pod arrays, the seater component). The intro timer's expiry is a plain store into the loadout screen,
- * as the Lua's (no page check: a fault there is taken by the pack's crash guard). */
+ * manager's per-pod arrays, the seater component). The intro timer's expiry is a checked store into the current
+ * loadout screen. */
 #include <stdio.h>
 #include <string.h>
 #include "ship_station_hotkeys.h"
@@ -533,10 +533,12 @@ static void ServiceSeat(VpmComponent* self, float dt)
     uintptr_t screen = LoadoutScreen();
     uint32_t phase = 0;
     int seen = screen != 0 && vpm_read_u32(screen + INTRO_PHASE_OFFSET, &phase);
-    if (seen && phase == INTRO_WAITING && !n.seat_skipped)
+    uintptr_t timer = screen + INTRO_TIMER_OFFSET;
+    if (seen && phase == INTRO_WAITING && !n.seat_skipped && vpm_writable(timer, sizeof(float)) &&
+        LoadoutScreen() == screen && vpm_read_u32(screen + INTRO_PHASE_OFFSET, &phase) && phase == INTRO_WAITING)
     {
         const float expired = 0.0f;
-        memcpy((void*)(screen + INTRO_TIMER_OFFSET), &expired, sizeof expired);
+        memcpy((void*)timer, &expired, sizeof expired);
         n.seat_skipped = 1;
         vpm_log(self, "Briefing intro skipped.");
         return;

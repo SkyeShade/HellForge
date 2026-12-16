@@ -115,6 +115,7 @@ static struct
     uint8_t cooling[COOLING_SIZE]; /* the change at 0x8C: that rate, then 0 */
     int live[2];                 /* this session's live edits of 0x8C and 0x90 are in place */
     int wroteAbility;            /* this session wrote 0 at 0x248 */
+    float abilityRate;           /* the idle cooling rate when that raw write happened */
     uint32_t frames;             /* frames since the last look */
     uint32_t generation;         /* looks so far */
     uint32_t repairs;
@@ -187,13 +188,9 @@ static int ProtectedWrite(uintptr_t address, const void* data, size_t size, char
 
 /* ---- the heat record ------------------------------------------------------------------------------------------- */
 
-/* Reads the record and checks it as the Lua's inspect did: VANILLA (the change is to be written), PATCHED (it is
- * there), or 0 with *why. renewing: this session's live edits are in place, so a cooling range holding them counts as
- * vanilla (the game reloaded its entity data; HellForge renewed them; the ability is the game's again). One read. */
-static int Inspect(uintptr_t record, int renewing, char* why)
+static int ReadProfile(uintptr_t record, uint8_t* bytes, char* why)
 {
-    uint8_t bytes[INSPECT_SIZE];
-    if (!vpm_read(record, bytes, sizeof bytes)) return Why(why, "Laser Sentry heat record unreadable");
+    if (!vpm_read(record, bytes, INSPECT_SIZE)) return Why(why, "Laser Sentry heat record unreadable");
     for (size_t i = 0; i < sizeof kExpected / sizeof kExpected[0]; i++)
     {
         const Expected* e = &kExpected[i];
@@ -203,6 +200,16 @@ static int Inspect(uintptr_t record, int renewing, char* why)
             return 0;
         }
     }
+    return 1;
+}
+
+/* Reads the record and checks it as the Lua's inspect did: VANILLA (the change is to be written), PATCHED (it is
+ * there), or 0 with *why. renewing: this session's live edits are in place, so a cooling range holding them counts as
+ * vanilla (the game reloaded its entity data; HellForge renewed them; the ability is the game's again). One read. */
+static int Inspect(uintptr_t record, int renewing, char* why)
+{
+    uint8_t bytes[INSPECT_SIZE];
+    if (!ReadProfile(record, bytes, why)) return 0;
     float rate;
     memcpy(&rate, bytes + IDLE_COOLING_OFFSET, 4);
     if (!(rate > 0 && rate < 1000)) return Why(why, "unexpected Laser Sentry cooling rate");
@@ -234,35 +241,60 @@ static int SpanReadsBack(const uint8_t* cooling, const uint8_t* ability, char* w
     return 1;
 }
 
+static int CurrentAbilityProfile(float rate, uint8_t* bytes, char* why)
+{
+    uint32_t stride = 0;
+    uintptr_t record = vpm_hf()->component_record(COMPONENT, SENTRY, &stride);
+    if (!record || record != s.record || stride != RECORD_SIZE)
+        return Why(why, "Laser Sentry heat record changed");
+    if (!ReadProfile(record, bytes, why)) return 0;
+    if (memcmp(bytes + IDLE_COOLING_OFFSET, &rate, sizeof rate) != 0)
+        return Why(why, "Laser Sentry cooling profile changed");
+    return 1;
+}
+
 /* The change: the span's page checked (one VirtualQuery), the two mapped fields as live edits, the ability, one
  * read-back of the span. 1, or 0 with *why (what landed is flagged for Undo). */
 static int WriteChange(char* why)
 {
-    DWORD protection = PrivateProtection(s.record + COOLING_OFFSET, SPAN_SIZE, why);
-    if (protection == 0) return 0;
+    if (PrivateProtection(s.record + COOLING_OFFSET, SPAN_SIZE, why) == 0) return 0;
     const HfValue rate = HF_F32(s.rate), cleared = HF_U8(0);
     if (!LiveEdit(&kCoolingField, &rate, why)) return 0;
     s.live[0] = 1;
     if (!LiveEdit(&kReloadField, &cleared, why)) return 0;
     s.live[1] = 1;
+    uint8_t bytes[INSPECT_SIZE];
+    if (!CurrentAbilityProfile(s.rate, bytes, why)) return 0;
+    if (memcmp(bytes + ABILITY_OFFSET, kAbilityVanilla, ABILITY_SIZE) != 0)
+        return Why(why, "Laser Sentry ability changed before it could be cleared");
+    DWORD protection = PrivateProtection(s.record + ABILITY_OFFSET, ABILITY_SIZE, why);
+    if (protection == 0) return 0;
     if (!Store(s.record + ABILITY_OFFSET, kAbilityNone, ABILITY_SIZE, protection)) return Why(why, "write failed");
+    s.abilityRate = s.rate;
     s.wroteAbility = 1;
     return SpanReadsBack(s.cooling, kAbilityNone, why);
 }
 
-/* Puts back what this session changed (the live edits undone: HellForge writes their original back; the ability's
- * 2866), then one read-back of the span. One attempt, as the Lua's restore. 1, or 0 with *why. */
+static int RestoreAbility(char* why)
+{
+    uint8_t bytes[INSPECT_SIZE];
+    if (!CurrentAbilityProfile(s.abilityRate, bytes, why)) return 0;
+    if (memcmp(bytes + ABILITY_OFFSET, kAbilityVanilla, ABILITY_SIZE) == 0) return 1;
+    if (memcmp(bytes + ABILITY_OFFSET, kAbilityNone, ABILITY_SIZE) != 0)
+        return Why(why, "Laser Sentry ability changed since it was cleared");
+    return ProtectedWrite(s.record + ABILITY_OFFSET, kAbilityVanilla, ABILITY_SIZE, why);
+}
+
+/* Remove the SDK-owned edits by field. Restore the raw ability only on the verified record we changed. */
 static int Undo(char* why)
 {
     const int live[2] = {s.live[0], s.live[1]}, ability = s.wroteAbility;
     s.live[0] = s.live[1] = s.wroteAbility = 0;
-    if (!live[0] && !live[1] && !ability) return 1;
-    DWORD protection = PrivateProtection(s.record + COOLING_OFFSET, SPAN_SIZE, why);
-    if (protection == 0) return 0;
-    if (live[0] && !LiveEdit(&kCoolingField, NULL, why)) return 0;
-    if (live[1] && !LiveEdit(&kReloadField, NULL, why)) return 0;
-    if (ability && !Store(s.record + ABILITY_OFFSET, kAbilityVanilla, ABILITY_SIZE, protection)) return Why(why, "write failed");
-    return SpanReadsBack(kCoolingVanilla, kAbilityVanilla, why);
+    int restored = 1;
+    if (live[0] && !LiveEdit(&kCoolingField, NULL, why)) restored = 0;
+    if (live[1] && !LiveEdit(&kReloadField, NULL, why)) restored = 0;
+    if (ability && !RestoreAbility(why)) restored = 0;
+    return restored;
 }
 
 /* The core stopping the component (a fault, or a refusal): the vanilla record back. */

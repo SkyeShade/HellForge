@@ -96,7 +96,7 @@ static int ParticlesType(uint8_t* type, FdfReason* why)
     return 1;
 }
 
-int fdf_resolve_effect(uintptr_t* data, FdfReason* why)
+int fdf_resolve_effect(uintptr_t* data, uintptr_t* row, FdfReason* why)
 {
     uint8_t type[TYPE_ENTRY], name[NAME_ENTRY], record[0x20];
     if (!ParticlesType(type, why)) return 0;
@@ -107,7 +107,9 @@ int fdf_resolve_effect(uintptr_t* data, FdfReason* why)
     uint32_t value = U32(name + 8);
     if (value == NOT_LOADED || value > MAX_BUCKETS) return Fail(why, FDF_EFFECT_PENDING);
     uintptr_t records = Ptr(type + 0x10);
-    if (records == 0 || !vpm_read(records + (uintptr_t)value * RECORD, record, sizeof record)) return Fail(why, FDF_EFFECT_RECORD);
+    if (records == 0) return Fail(why, FDF_EFFECT_RECORD);
+    *row = records + (uintptr_t)value * RECORD;
+    if (!vpm_read(*row, record, sizeof record)) return Fail(why, FDF_EFFECT_RECORD);
     *data = Ptr(record);
     if (*data == 0 || U32(record + 0x18) != FDF_EFFECT_SIZE) return Fail(why, FDF_EFFECT_RECORD);
     return 1;
@@ -141,7 +143,7 @@ static int VerifyEffect(uintptr_t data, FdfReason* why)
     return 1;
 }
 
-int fdf_apply_effect(uintptr_t data, int* writes, FdfReason* why)
+int fdf_apply_effect(uintptr_t data, uint32_t* owned, int* writes, FdfReason* why)
 {
     int pending = 0;
     *writes = 0;
@@ -152,23 +154,25 @@ int fdf_apply_effect(uintptr_t data, int* writes, FdfReason* why)
     for (int i = 0; i < FDF_PATCH_COUNT; i++)
     {
         if (U32(g_effect + fdf_patches[i].offset) == fdf_patches[i].fixed) continue;
+        *owned |= 1u << i;
         fdf_store(data + fdf_patches[i].offset, fdf_patches[i].fixed);
         (*writes)++;
     }
     return VerifyEffect(data, why);
 }
 
-int fdf_unapply_effect(uintptr_t data, int* writes, FdfReason* why)
+int fdf_unapply_effect(uintptr_t data, uint32_t owned, int* writes, FdfReason* why)
 {
     int pending = 0;
     *writes = 0;
+    if (!owned) return 1;
     if (!CheckEffect(data, &pending, why)) return 0;
     if (pending == FDF_PATCH_COUNT) return 1; /* every word holds the shipped value already */
     FDF_COUNT(writable);
     if (!vpm_writable(data, FDF_EFFECT_SIZE)) return Fail(why, FDF_EFFECT_WRITABLE);
     for (int i = 0; i < FDF_PATCH_COUNT; i++)
     {
-        if (U32(g_effect + fdf_patches[i].offset) != fdf_patches[i].fixed) continue;
+        if (!(owned & (1u << i)) || U32(g_effect + fdf_patches[i].offset) != fdf_patches[i].fixed) continue;
         fdf_store(data + fdf_patches[i].offset, fdf_patches[i].shipped);
         (*writes)++;
     }

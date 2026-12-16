@@ -64,7 +64,6 @@ typedef struct SwdLease
     uint32_t before, after;      /* its bits before the lease, and the standing reference written */
     uintptr_t stance_address;
     float base;
-    int checked;                 /* the page check made for the write still covers the record */
     int failed_write;            /* the write's read-back did not hold: a torn value is still ours */
     struct { int valid; uint32_t before, after; } recovery;                      /* a restore's own write */
     struct { int valid; uintptr_t address; uint32_t before, after; } elapsed;    /* a failed startup-debt clear */
@@ -73,8 +72,7 @@ typedef struct SwdLease
 typedef struct SwdWriteCheck
 {
     int valid;
-    uintptr_t manager, table, key; /* what the check was made for */
-    uintptr_t low, high;           /* the pages it approved */
+    uintptr_t manager, table;     /* last checked table, for move diagnostics */
 } SwdWriteCheck;
 
 /* The Lua's state table (ShallowWaterDive): the session's counters and what the last check found. */
@@ -107,8 +105,7 @@ const char* swd_reason(const SwdSnapshot* s);
 /* The full check: 1 accepted (*reason, *active: a lease is held), 0 refused (*reason; the component stops), -1 an error
  * (swd_error()). */
 int swd_apply(const char** reason, int* active);
-/* Puts the leased record back: 1 done or nothing to do, 0 failed; *reason says which. reuse: the caller saw a normal dive
- * end with a fresh snapshot, so the lease's page check still covers the record. The lease is kept; the caller drops it. */
-int swd_restore(int reuse, const char** reason);
+/* Puts the leased record back after rechecking its identity and page permissions. The caller drops the lease. */
+int swd_restore(const char** reason);
 
 #endif

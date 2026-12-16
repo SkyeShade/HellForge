@@ -181,7 +181,7 @@ void vpm_hooks_unload(void)
     }
 }
 
-static int HookAt(VpmComponent* self, Image image, uint32_t rva, const char* shipped, void* detour, void** original)
+static int HookAt(VpmComponent* self, Image image, uint32_t rva, const char* shipped, void* detour, void** original, int32_t priority)
 {
     const HfApi* hf = vpm_core_hf();
     if (image.base == 0 || rva >= image.size) { vpm_log(self, "hook refused: %s+0x%X is not in the image", image.name, rva); return 0; }
@@ -203,7 +203,7 @@ static int HookAt(VpmComponent* self, Image image, uint32_t rva, const char* shi
         vpm_log(self, "hook refused: %s+0x%X is not the reviewed function", image.name, rva);
         return 0;
     }
-    if (hf->hook_ex(vpm_mod(), image.base + rva, detour, original, 0) != 0)
+    if (hf->hook_ex(vpm_mod(), image.base + rva, detour, original, priority) != 0)
     {
         vpm_log(self, "hook refused at %s+0x%X: %s", image.name, rva, hf->last_log(vpm_mod()));
         return 0;
@@ -214,12 +214,12 @@ static int HookAt(VpmComponent* self, Image image, uint32_t rva, const char* shi
 
 int vpm_hook(VpmComponent* self, uint32_t rva, const char* shipped, void* detour, void** original)
 {
-    return HookAt(self, (Image){"game.dll", g_game, g_gameSize}, rva, shipped, detour, original);
+    return HookAt(self, (Image){"game.dll", g_game, g_gameSize}, rva, shipped, detour, original, 0);
 }
 
 int vpm_hook_exe(VpmComponent* self, uint32_t rva, const char* shipped, void* detour, void** original)
 {
-    return HookAt(self, (Image){"helldivers2.exe", g_exe, g_exeSize}, rva, shipped, detour, original);
+    return HookAt(self, (Image){"helldivers2.exe", g_exe, g_exeSize}, rva, shipped, detour, original, 0);
 }
 
 void* vpm_module_export(const char* module, const char* name)
@@ -227,6 +227,18 @@ void* vpm_module_export(const char* module, const char* name)
     if (g_hooks.module_export != NULL) return g_hooks.module_export(module, name);
     HMODULE handle = GetModuleHandleA(module); /* lint-ok: C4 looked up once, never per frame */
     return handle != NULL ? (void*)GetProcAddress(handle, name) : NULL; /* lint-ok: C4 looked up once, never per frame */
+}
+
+int vpm_hook_export(VpmComponent* self, const char* module, const char* name, const char* shipped,
+    void* detour, void** original, int32_t priority)
+{
+    const HfApi* hf = vpm_core_hf();
+    if (hf == NULL || hf->module_base == NULL) return 0;
+    size_t size = 0;
+    uintptr_t base = hf->module_base(module, &size);
+    uintptr_t target = (uintptr_t)vpm_module_export(module, name);
+    if (!base || target < base || target - base >= size || target - base > UINT32_MAX) return 0;
+    return HookAt(self, (Image){module, base, size}, (uint32_t)(target - base), shipped, detour, original, priority);
 }
 
 int vpm_game_code_matches(uint32_t rva, const char* pattern)
@@ -243,6 +255,14 @@ int vpm_exe_code_matches(uint32_t rva, const char* pattern)
 
 typedef struct LookupHeader { uint64_t rows; uint32_t capacity, empty, multiplier; } LookupHeader;
 
+static int LookupResult(uintptr_t at, const LookupHeader* match, uint32_t candidate, uint32_t* index)
+{
+    LookupHeader now;
+    if (candidate == UINT32_MAX || !vpm_read(at, &now, 20) || memcmp(match, &now, 20) != 0) return 0;
+    *index = candidate;
+    return 1;
+}
+
 int vpm_lookup(uintptr_t header, uint32_t key, uint32_t limit, uint32_t* index)
 {
     LookupHeader h;
@@ -254,12 +274,7 @@ int vpm_lookup(uintptr_t header, uint32_t key, uint32_t limit, uint32_t* index)
     {
         uint32_t row[2];
         if (!vpm_read((uintptr_t)h.rows + 8ull * ((product + probe) & (h.capacity - 1)), row, sizeof row)) return 0;
-        if (row[0] == key)
-        {
-            if (row[1] == 0xFFFFFFFFu) return 0;
-            *index = row[1];
-            return 1;
-        }
+        if (row[0] == key) return LookupResult(header, &h, row[1], index);
         if (row[0] == h.empty) return 0;
     }
     return 0;

@@ -62,6 +62,7 @@ static struct
     int stage;          /* how far the full resolution got: 0 none, 1 avatar, 2 equipment row, 3 jump-pack registry, 4 all */
     uintptr_t pm;       /* the player manager and the local unit it named */
     uint32_t unit;
+    uintptr_t owner;    /* entity-owner root used for the resolved avatar */
     uintptr_t avatar;   /* the avatar's entity record in the entity owner */
     VpmAvatar a;        /* the avatar's record, its manager, index and entity pointer there */
     uintptr_t eq, eq_ids, eq_slot, eq_rows, pack_at;
@@ -200,7 +201,9 @@ static int AvatarRecord(uint32_t unit, uint8_t* avatar)
     if (r != 0) return r;
     if (!found) return CHP_WAITING_FOR_AVATAR;
     if (ei >= 262144u) return Fail("Unsupported entity index");
+    L.owner = owner;
     L.avatar = vpm_entity_record(owner, ei);
+    if (L.avatar == 0) return CHP_WAITING_FOR_AVATAR;
     r = Read(L.avatar, avatar, 24);
     if (r != 0) return r;
     if (U32(avatar) != AVATAR_LOW || U32(avatar + 4) != AVATAR_HIGH || !Owned(avatar)) return CHP_WAITING_FOR_AVATAR;
@@ -463,11 +466,34 @@ static int CheckAttachment(const uint8_t* avatar)
 }
 
 /* The kept layout: S, a reason, an error, or DIFFERS. */
+/* Revalidate the live roots before dereferencing a retained registry or avatar. */
+static int RootsCurrent(void)
+{
+    const struct { uint32_t rva; uintptr_t kept; int stage; } roots[] = {
+        {VPM_RVA_PLAYER_MANAGER, L.pm, 1},
+        {VPM_RVA_ENTITY_OWNER, L.owner, 1},
+        {VPM_RVA_AVATAR_MANAGER, L.a.manager, 1},
+        {CHP_RVA_EQUIPMENT, L.eq, 2},
+        {CHP_RVA_JUMP_PACKS, L.jm, 3},
+        {CHP_RVA_ATTACHMENT, L.attach, 4},
+    };
+    for (size_t i = 0; i < sizeof roots / sizeof roots[0]; i++)
+    {
+        if (L.stage < roots[i].stage) continue;
+        uintptr_t now = 0;
+        int r = Global(roots[i].rva, &now);
+        if (r != 0) return r;
+        if (now != roots[i].kept) return DIFFERS;
+    }
+    return 0;
+}
+
 static int Warm(void)
 {
     uint8_t avatar[24], entity[24];
     uint32_t pack_id = 0;
-    int r = CheckAvatar(avatar);
+    int r = RootsCurrent();
+    if (r == 0) r = CheckAvatar(avatar);
     if (r != 0) return r;
     if (L.stage < 2) return DIFFERS;
     r = CheckEquipment(&pack_id);

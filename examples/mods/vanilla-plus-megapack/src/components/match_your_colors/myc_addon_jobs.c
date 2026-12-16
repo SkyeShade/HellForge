@@ -250,7 +250,7 @@ static void MycAjFinishUi(MycResult* result, const MycRequest* request, uint32_t
 {
     MycUi* ui = &g.ui;
     if (g.has_ui && ui->shown) myc_addon_poll_ui(frame);
-    if (!g.has_ui || !ui->shown) return;
+    if (!g.has_ui || !ui->shown || !myc_preview_current(&ui->where)) return;
     if (result->action == MYC_OBSOLETE || myc_kits_changed(request, ui->helmet, ui->armor, ui->body, ui->cape)
         || myc_options_changed(request))
     {
