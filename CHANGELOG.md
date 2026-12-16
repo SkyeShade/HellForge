@@ -88,6 +88,12 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
+  over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
+  count and the limit, and the editor warns when a save goes past it (#665).
+- **Editor presets keep every saved change.** Enemy family swaps in spawn compositions, the patrol and straggler
+  settings and other fields HD2R Editor has no key for were left out of a preset and its change count. They are
+  written under HellForge's own keys now, which HD2R Editor skips and HellForge reads back (#663).
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
