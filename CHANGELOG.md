@@ -89,6 +89,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Copied attachments use their own models (#646).** A mod's copied optic, muzzle or magazine can display its own model
+  when the original attachment's lookup key differs from its model's name. The original attachment is unchanged.
 - **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
   over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
   count and the limit, and the editor warns when a save goes past it (#665).
