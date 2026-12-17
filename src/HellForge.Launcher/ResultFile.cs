@@ -36,6 +36,28 @@ sealed class ResultFile
         return current;
     }
 
+    internal sealed record LuaSkip(string Name, string Reason);
+
+    // A missing list means staging hasn't reported yet, or the session used an older runner.
+    internal static Dictionary<string, LuaSkip>? ReadLuaSkips(JsonElement result)
+    {
+        if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("mods", out var mods) ||
+            mods.ValueKind != JsonValueKind.Object || !mods.TryGetProperty("compatibilitySkips", out var skips) ||
+            skips.ValueKind != JsonValueKind.Array) return null;
+        var found = new Dictionary<string, LuaSkip>(StringComparer.Ordinal);
+        foreach (var skip in skips.EnumerateArray())
+        {
+            if (skip.ValueKind != JsonValueKind.Object) continue;
+            if (StringField(skip, "id") is { } id && StringField(skip, "name") is { } name &&
+                StringField(skip, "reason") is { } reason) found.TryAdd(id, new(name, reason));
+        }
+        return found;
+    }
+
+    static string? StringField(JsonElement record, string key) =>
+        record.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String &&
+        value.GetString() is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
+
     JsonElement? ReadChanged(string path)
     {
         long fileLength;

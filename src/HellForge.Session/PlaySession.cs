@@ -389,6 +389,8 @@ sealed partial class PlaySession(PlayOptions options)
         {
             ["loaded"] = new JsonArray(loadedMods.Select(m => (JsonNode?)JsonValue.Create(m)).ToArray()),
             ["problems"] = plan["problems"]?.DeepClone() ?? new JsonArray(),
+            ["notices"] = plan["notices"]?.DeepClone() ?? new JsonArray(),
+            ["compatibilitySkips"] = plan["compatibilitySkips"]?.DeepClone() ?? new JsonArray(),
             ["stagedFiles"] = (plan["staged"] as JsonArray)?.Count ?? 0,
             ["codeMods"] = plan["codeMods"]?.DeepClone(),
             ["digest"] = modDigest,
@@ -400,7 +402,15 @@ sealed partial class PlaySession(PlayOptions options)
             if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
         }
         SayMods(loadedMods);
+        SayStageNotices(plan);
+    }
+
+    void SayStageNotices(JsonObject plan)
+    {
         foreach (var problem in plan["problems"] as JsonArray ?? []) Say("Mod not loaded: " + (string?)problem);
+        foreach (var notice in plan["notices"] as JsonArray ?? []) Say("Mod notice: " + (string?)notice);
+        foreach (var skipped in (plan["compatibilitySkips"] as JsonArray ?? []).OfType<JsonObject>())
+            Say($"Lua mod skipped for this launch: {(string?)skipped["name"]}: {(string?)skipped["reason"]}");
     }
 
     // Every game file (the build's, and everything in data/: staged mods and the player's own patches) is held
@@ -439,8 +449,7 @@ sealed partial class PlaySession(PlayOptions options)
         RecordShaderCacheAtStart();
         if (options.Sandbox)
         {
-            var copiedIn = SandboxFolders.Copy(install.UserData, SandboxUserData, SandboxFolders.UserDataParts(profileName));
-            result["sandboxCopiedIn"] = new JsonObject { ["files"] = copiedIn.Files, ["bytes"] = copiedIn.Bytes, ["skipped"] = copiedIn.Skipped };
+            CopySandboxInputs();
             prepare = [.. prepare, "--user-data", SandboxUserData];
         }
         var prepared = Tools.ParseJson(HellForgeCli(prepare) ?? "")

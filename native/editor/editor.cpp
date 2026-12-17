@@ -235,6 +235,9 @@ static DWORD WINAPI SaveThread(void*)
     std::string error;
     bool saved = localstats::Save(g_modsFolder, &error);
     snprintf(g_saveStatus, sizeof g_saveStatus, saved ? "saved to Local Stats" : "Local Stats not saved: %s", error.c_str());
+    /* Saved, but the next session would refuse the whole file (#665): shown like a failed save, without the retry. */
+    std::string over = saved ? localstats::OverLimit() : std::string();
+    if (!over.empty()) { snprintf(g_saveStatus, sizeof g_saveStatus, "%s", over.c_str()); InterlockedExchange(&g_saveFailed, 1); }
     g_api->log(g_mod, "editor: %s", g_saveStatus);
     if (!saved) { InterlockedExchange(&g_saveFailed, 1); g_saveAt = GetTickCount64() + 1000; } /* tried again in a second */
     InterlockedExchange(&g_saving, 0);

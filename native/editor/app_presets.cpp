@@ -2,7 +2,10 @@
 #include <math.h>
 #include <stdio.h>
 #include <algorithm>
+#include <unordered_map>
 #include "app_internal.h"
+#include "item_presets.h"
+#include "item_preset_store.h"
 
 namespace editorapp
 {
@@ -23,6 +26,217 @@ static std::wstring PresetWriteFolder()
 {
     std::wstring sandbox = localstats::SandboxFolder();
     return sandbox.empty() ? PresetFolder() : sandbox + L"\\presets";
+}
+
+/* Item snapshots hold the native catalogue identities, not shared HD2R import keys. */
+using itempresets::Field;
+using itempresets::Preset;
+using itempresets::Store;
+using ItemPresetRows = std::vector<std::pair<const Row*, double>>;
+
+static std::map<std::string, Preset> g_appliedItemPresets;
+
+static Store ItemPresetStore(const Object* object)
+{
+    return Store(PresetWriteFolder(), object->id, !localstats::SandboxFolder().empty());
+}
+
+/* Resolve the identity on this item's page. The global index can name a different item's row on the same bytes. */
+static const Row* ItemPresetRow(const Object* object, const Field& field)
+{
+    const Row* indexed = g_catalog.Entry(field.category, field.target, field.key);
+    if (indexed && indexed->object == object && !IsApLabel(indexed)) return indexed;
+    for (const Row* r : object->rows)
+        if (!IsApLabel(r) && r->category == field.category && r->target == field.target && r->key == field.key) return r;
+    return nullptr;
+}
+
+static bool RowsOfItemPreset(const Object* object, const Preset& preset, ItemPresetRows& out, std::string& why)
+{
+    std::set<const Row*> seen;
+    for (const Field& field : preset.fields)
+    {
+        const Row* row = ItemPresetRow(object, field);
+        if (!row) { why = field.key + ": no such field on this item"; return false; }
+        if (!seen.insert(row).second) { why = row->label + ": duplicate values for the same field"; return false; }
+        for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
+        out.emplace_back(row, field.value);
+    }
+    return !out.empty();
+}
+
+static std::string AppliedItemFieldIssue(const Row* row, double value, bool checkDependencies)
+{
+    auto error = g_errors.find(row);
+    if (error != g_errors.end()) return error->second;
+    if (checkDependencies)
+    {
+        std::string lock = LockOf(row);
+        if (lock.empty()) lock = SlotBlock(row);
+        if (!lock.empty()) return lock;
+    }
+    double held;
+    if (!Saved(row, &held))
+    {
+        RowView view = ViewOf(row, false);
+        if (!view.has) return "no applied value is available";
+        held = view.value;
+    }
+    return Same(row, held, value) ? "" : "the applied value differs";
+}
+
+static std::string ItemPresetMismatch(const ItemPresetRows& rows, bool checkDependencies)
+{
+    for (const auto& [row, value] : rows)
+        if (auto why = AppliedItemFieldIssue(row, value, checkDependencies); !why.empty()) return row->label + ": " + why;
+    return {};
+}
+
+std::vector<ItemPresetEntry> ListItemPresets(const Object* object)
+{
+    std::vector<ItemPresetEntry> list;
+    if (object) for (auto& p : ItemPresetStore(object).List()) list.push_back({std::move(p.id), std::move(p.name)});
+    return list;
+}
+
+bool SaveItemPreset(const Object* object, const std::string& name)
+{
+    if (!object || RefuseLocked()) return false;
+    std::vector<Field> fields;
+    std::set<const Row*> seen;
+    for (const Row* row : object->rows)
+    {
+        double value;
+        const Row* holder = nullptr;
+        if (seen.count(row) || !Saved(row, &value, &holder)) continue;
+        /* The AP label has no saved value of its own; the trait slot carries the edit. */
+        seen.insert(row);
+        for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
+        const Row* identity = holder && holder->object == object ? holder : row;
+        fields.push_back({identity->category, identity->target, identity->key, value});
+    }
+    if (fields.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
+    Preset saved;
+    std::string error;
+    if (!ItemPresetStore(object).Save(name, fields, &saved, &error)) { Toast(error, ERROR_); return false; }
+    Toast("Saved item preset " + saved.name, OK);
+    return true;
+}
+
+static bool ValidItemPresetValue(const Row* row, double value, std::string* why)
+{
+    if (!row->choice.empty() || !row->pick.empty() || row->Valued())
+    {
+        std::vector<PickEntry> options;
+        FillPickerOptions(row, "", options);
+        if (std::any_of(options.begin(), options.end(), [&](const PickEntry& p) { return !p.header && p.value == value; })) return true;
+        *why = "not an option this field offers";
+        return false;
+    }
+    if (row->unlimited && value == 4294967295.0) return true;
+    if (row->code)
+    {
+        if (Format(row, value) != "?") return true;
+        *why = "not an input code";
+        return false;
+    }
+    double valid;
+    return Valid(row, value, &valid, why);
+}
+
+static int ItemPresetOrder(const std::pair<const Row*, double>& change)
+{
+    const auto& [row, value] = change;
+    if (row->pick == "projectile" && row->fires.empty()) return 0;
+    if (row->pick == "explosion") return 1;
+    if (row->pick == "status") return value == 0 ? 12 - row->slot : 2 + row->slot;
+    return 13;
+}
+
+static std::string ItemPresetStageLock(const Row* row, double value)
+{
+    std::string lock = LockOf(row);
+    if (lock.empty()) lock = SlotBlock(row);
+    if (lock.empty() && row->pick == "status" && value == 0 && LaterSlotFilled(row)) return "empty the later status slots first";
+    return lock;
+}
+
+/* Stage in a private batch so existing keystrokes are neither mistaken for preset values nor sent by APPLY. */
+class ItemPresetBatch
+{
+    decltype(g_pending) manual;
+public:
+    ItemPresetBatch() { manual.swap(g_pending); g_markVersion++; }
+    ~ItemPresetBatch() { g_pending.swap(manual); g_markVersion++; }
+
+    void Supersede(const Row* row, double value) { ClearSupersededPending(row, value, ViewOf(row, false), manual); }
+};
+
+static bool PrepareItemPreset(ItemPresetRows& rows, std::string& why)
+{
+    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return ItemPresetOrder(a) < ItemPresetOrder(b); });
+    for (const auto& [row, value] : rows)
+    {
+        why = ItemPresetStageLock(row, value);
+        if (why.empty() && ValidItemPresetValue(row, value, &why)) Stage(row, value);
+        else { why = row->label + ": " + why; return false; }
+    }
+    for (const auto& [row, value] : rows)
+    {
+        RowView view = ViewOf(row);
+        if (!view.has || !Same(row, view.value, value)) { why = row->label + ": could not stage its saved value"; return false; }
+    }
+    return true;
+}
+
+bool ApplyItemPreset(const Object* object, const std::string& id)
+{
+    if (!object || RefuseLocked()) return false;
+    Preset p;
+    ItemPresetRows rows;
+    std::string why;
+    if (!ItemPresetStore(object).Read(id, &p)) { Toast("The item preset cannot be read", ERROR_); return false; }
+    if (!RowsOfItemPreset(object, p, rows, why)) { Toast(why, ERROR_); return false; }
+    ItemPresetBatch batch;
+    if (!PrepareItemPreset(rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
+    const std::string rates = ApplyPendingBatch();
+    ItemPresetsApplied();
+    why = ItemPresetMismatch(rows, true);
+    if (!why.empty()) { Toast("Item preset not fully applied: " + why, ERROR_); return false; }
+    for (const auto& [row, value] : rows) batch.Supersede(row, value);
+    g_appliedItemPresets[object->id] = std::move(p);
+    Toast(rates.empty() ? "Applied " + g_appliedItemPresets[object->id].name : rates, rates.empty() ? OK : PENDING);
+    return true;
+}
+
+static std::string MatchedItemPreset(const Object* object, bool checkDependencies)
+{
+    if (!object || Locked()) return {};
+    auto at = g_appliedItemPresets.find(object->id);
+    if (at == g_appliedItemPresets.end()) return {};
+    ItemPresetRows rows;
+    std::string why;
+    return RowsOfItemPreset(object, at->second, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() ? at->second.id : "";
+}
+
+std::string AppliedItemPreset(const Object* object) { return MatchedItemPreset(object, false); }
+
+bool DeleteItemPreset(const Object* object, const std::string& id)
+{
+    if (!object || id.empty() || AppliedItemPreset(object) != id || !ItemPresetStore(object).Delete(id))
+    {
+        Toast("The applied item preset could not be deleted", ERROR_);
+        return false;
+    }
+    Toast("Deleted item preset " + g_appliedItemPresets[object->id].name, OK);
+    g_appliedItemPresets.erase(object->id);
+    return true;
+}
+
+void ItemPresetsApplied()
+{
+    for (const auto& object : g_catalog.objects)
+        if (g_appliedItemPresets.count(object->id) && MatchedItemPreset(object.get(), true).empty()) g_appliedItemPresets.erase(object->id);
 }
 
 std::string Narrow(const std::wstring& text)
@@ -204,6 +418,12 @@ static bool PresetFields(const PresetFile& p, hfjson::Value* root, std::map<std:
     return true;
 }
 
+/* A field HD2R Editor has no key for (an enemy family swap, a patrol or straggler setting, #663) goes into a preset under
+ * HellForge's own key, "hf|category|target|key": HD2R Editor skips it, HellForge reads it back. */
+static const char OWN_KEY[] = "hf|";
+static std::string OwnPresetKey(const Row* row) { return OWN_KEY + row->category + "|" + row->target + "|" + row->key; }
+static std::unordered_map<std::string, const Row*> g_ownKeyRows; /* filled for one import */
+
 /* What an import did: values staged, left out (for a weapon's own round while the preset swaps it), refused (the first
  * refusal's reason) and skipped (keys with no row yet, by family), and the rows staged. */
 struct ImportCount { int staged = 0, locked = 0, refused = 0; std::map<std::string, int> skipped; std::string firstWhy; std::set<const Row*> done; };
@@ -229,8 +449,25 @@ static void ImportRow(const Row* row, const std::string& key, const hfjson::Valu
 }
 
 /* A preset key's value onto its rows, those of this pass (0 the projectile swaps, 1 the rest). */
+/* A HellForge key's value onto its row (OwnPresetKey). */
+static void ImportOwnKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)
+{
+    auto own = g_ownKeyRows.find(key);
+    if (own == g_ownKeyRows.end()) { if (pass == 0) count.skipped["hf"]++; return; }
+    const Row* row = own->second;
+    bool counted = false;
+    if ((row->hd2rKind == "projectile" && row->fires.empty()) == (pass == 0) && !count.done.count(row)) ImportRow(row, key, stored, pass, count, counted);
+}
+
+static void IndexOwnKeys()
+{
+    g_ownKeyRows.clear();
+    for (const Row& row : g_catalog.rows) if (row.hd2r.empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
+}
+
 static void ImportKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)
 {
+    if (key.compare(0, sizeof OWN_KEY - 1, OWN_KEY) == 0) { ImportOwnKey(key, stored, pass, count); return; }
     auto range = g_catalog.byHd2r.equal_range(key);
     if (range.first == range.second)
     {
@@ -254,7 +491,7 @@ static std::string SkippedFamilies(const std::map<std::string, int>& skipped, in
     static const std::map<std::string, std::string> names = {{"en", "enemies"}, {"ve", "vehicles"}, {"mi", "missions"}, {"mo", "missions"},
         {"mt", "missions"}, {"hd", "Helldiver"}, {"pw", "weapons"}, {"sp", "support weapons"}, {"st", "stratagems"}, {"th", "throwables"},
         {"sb", "backpacks"}, {"bo", "boosters"}, {"ex", "explosions"}, {"me", "melee"}, {"rs", "resupply"}, {"ap", "armor perks"},
-        {"se", "status effects"}, {"ar", "armor"}, {"ed", "spawning"}, {"dm", "destruction"}, {"eo", "spawning"}};
+        {"se", "status effects"}, {"ar", "armor"}, {"ed", "spawning"}, {"dm", "destruction"}, {"eo", "spawning"}, {"hf", "HellForge fields"}};
     std::string families;
     *skip = 0;
     for (auto& s : skipped)
@@ -273,6 +510,7 @@ void ImportPreset(const PresetFile& p)
     std::map<std::string, const hfjson::Value*> byKey;
     if (!PresetFields(p, &root, &byKey)) return;
     ImportCount count;
+    IndexOwnKeys();
     for (int pass = 0; pass < 2; pass++) /* the projectile swaps first: they decide which round's rows apply */
         for (auto& e : byKey) ImportKey(e.first, *e.second, pass, count);
     int skip;
@@ -401,7 +639,8 @@ static void CollectFields(std::map<std::string, std::pair<const Row*, double>>& 
     for (const Row* row : SavedRows())
     {
         double v;
-        if (row->hd2r.empty() || !Saved(row, &v)) continue;
+        if (!Saved(row, &v)) continue;
+        if (row->hd2r.empty()) { fields.emplace(OwnPresetKey(row), std::make_pair(row, v)); continue; }
         auto as = row->hd2rAs.find(row->hd2r[0]);
         if (as == row->hd2rAs.end()) { fields.emplace(row->hd2r[0], std::make_pair(row, v)); continue; }
         if (structured.count(row->hd2r[0])) continue;

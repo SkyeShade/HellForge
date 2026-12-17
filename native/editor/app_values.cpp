@@ -318,12 +318,28 @@ std::string Format(const Row* row, double v)
     return text;
 }
 
+static bool SavedCopiedDamage(const Row* row, double* value)
+{
+    auto entries = localstats::EntriesWithPrefix(row->category, row->target, catalog::COPIED_DAMAGE_SOURCE);
+    for (const auto& e : entries)
+        if (g_catalog.CopiedDamageValue(*row, e.key, e.value, value)) return true;
+    double stored;
+    bool numeric = localstats::Get(row->category, row->target, row->key, &stored);
+    if (numeric && g_catalog.CopiedDamageValue(*row, row->key, stored, value)) return true;
+    if (entries.empty() && !numeric) return false;
+    /* Keep the unavailable choice resettable without ever showing its old runtime ID. */
+    const LiveState& live = Live(row);
+    *value = live.read ? live.now : 0;
+    return true;
+}
+
 /* A saved value of the row's bytes (its own entry, else a sibling's on the same bytes). */
 bool Saved(const Row* row, double* value, const Row** holder)
 {
     if (IsApLabel(row)) return false;
     if (!row->choice.empty()) { *value = ChoiceGet(row); if (holder) *holder = row; return ChoiceSaved(row); }
     auto get = [&](const Row* r) {
+        if (r->component == "CopiedProjectileLink") return SavedCopiedDamage(r, value);
         if (!localstats::Get(r->category, r->target, r->key, value)) return false;
         if (r->unlimited && *value == -1) *value = 4294967295.0;
         return true;

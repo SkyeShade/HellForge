@@ -181,6 +181,20 @@ be one mod, or one of them loses its layers.
 
 - **Weapons.** The pattern's card is in the pattern slot of each weapon it is on, a reward of the weapon's first
   mastery level as the game's first paints are. Mods' copies of a weapon offering the base take it too.
+- **Secondaries and support weapons.** The game gives them no paints. HellForge gives each one the game's 12 paints,
+  held from the start, and a paint package with them as its only rewards. So a secondary takes a weapon pattern as a
+  primary does, and so do mods' copies, each with a package of its own. A support weapon takes it too, filed after
+  its paints and held with its stratagem. One whose paints the catalogue has no room for takes no pattern either.
+- **When they get them.** The paints need a mod that adds a weapon (`add_weapon`). In a session without one, these
+  weapons get none and `modloader.log` says so.
+- **Without the larger arrays.** When the game keeps its own 4,096 catalogue items, only a weapon that a pattern of
+  a game paint names in `weapons` gets the paints. The backend's log says so. Mods' attachments get their room before
+  the paints.
+- **Opening the screen.** The Armory shows CUSTOMIZE on primaries only, so a mod opens it for a secondary or support
+  weapon ([paints on secondaries](../internals-arrays.md#paints-on-secondaries)).
+- **Entity copies of support weapons.** A stratagem's weapon made with `add_entity` and `own_all = 1` gets a paint
+  package of its own, the game's paints and the patterns, all held from the start. Without `own_all` it shares its
+  base's record and takes no paints of its own.
 - **The hangar.** Ship Management's Vehicle Customization lists the Pelican, the hellpod and every vehicle, each with
   its patterns.
 - **Picks.** A pick saves as the game's patterns do and is kept across sessions. Without the mod, the weapon or vehicle

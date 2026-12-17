@@ -132,7 +132,7 @@ static bool CommonKeys(bool ctrl, bool shift)
         else g_host.close(); /* Closed() plays the closing sound */
         return true;
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) { Apply(); return true; }
+    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) { ApplyFocusedShortcut(); return true; }
     if ((Pressed(ImGuiKey_Tab) && shift) || ImGui::IsKeyPressed(ImGuiKey_F6, false)) { NextView(1); Sound(sounds::CLICK); return true; }
     if (ctrl && Pressed(ImGuiKey_F)) { g_view = BROWSE; g_search.active = true; g_focus = OBJECTS; return true; }
     if (ctrl && Pressed(ImGuiKey_E)) { g_view = CHANGES; return true; }
@@ -178,11 +178,11 @@ static void NextModEntry(const std::vector<ModEntry>& entries, int dir)
 static void ModsKeys()
 {
     auto entries = ModEntries();
-    auto rows = ModRows();
+    const auto& rows = ModRows();
     if (Pressed(ImGuiKey_UpArrow) || Pressed(ImGuiKey_DownArrow)) NextModEntry(entries, Pressed(ImGuiKey_UpArrow) ? -1 : 1);
     if (Pressed(ImGuiKey_PageUp)) g_modRow = std::max(0, g_modRow - 1);
     if (Pressed(ImGuiKey_PageDown)) g_modRow = std::min(std::max(0, (int)rows.size() - 1), g_modRow + 1);
-    if ((Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) && g_modRow < (int)rows.size()) { Reveal(rows[g_modRow]); Sound(sounds::OPEN); }
+    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) RevealModRow(g_modRow);
     if (Pressed(ImGuiKey_F5)) ScanMods(true);
 }
 
@@ -256,16 +256,28 @@ static void HeaderKeys(const Item& item)
 }
 
 /* On a field: Left and Right nudge it, Enter edits it, Del reverts it, and digits start a value. */
-static void RowKeys(const Row* row, const std::vector<std::string>& chars, bool shift, bool ctrl)
+static void RowKeys(const Row* row, const std::vector<std::string>& chars, bool shift, bool ctrl, const ProviderRow& provider)
 {
-    if (Pressed(ImGuiKey_LeftArrow)) Nudge(row, -1, shift, ctrl);
-    if (Pressed(ImGuiKey_RightArrow)) Nudge(row, 1, shift, ctrl);
-    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) { BeginEdit(row, "", true); Sound(sounds::CLICK); }
-    if (Pressed(ImGuiKey_Delete)) { Revert(row); Sound(sounds::CLICK); }
+    if (Pressed(ImGuiKey_LeftArrow)) Nudge(row, -1, shift, ctrl, provider);
+    if (Pressed(ImGuiKey_RightArrow)) Nudge(row, 1, shift, ctrl, provider);
+    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) { BeginEdit(row, "", true, provider); Sound(sounds::CLICK); }
+    if (Pressed(ImGuiKey_Delete))
+    {
+        if (provider) DiscardProviderEdit(provider);
+        else Revert(row);
+        Sound(sounds::CLICK);
+    }
     /* digits start a value: everything typed this frame */
     std::string typed;
     for (auto& c : chars) if (strchr("0123456789.,-", c[0]) && (typed.size() || c[0] != ',')) typed += c;
-    if (!typed.empty() && row->choice.empty() && row->pick.empty() && !row->toggle) BeginEdit(row, typed, false);
+    if (!typed.empty() && row->choice.empty() && row->pick.empty() && !row->toggle) BeginEdit(row, typed, false, provider);
+}
+
+static void ProviderFieldKeys(const ProviderRow& row)
+{
+    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) StartProviderEdit(row);
+    if (Pressed(ImGuiKey_Delete)) DiscardProviderEdit(row);
+    if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS;
 }
 
 static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shift)
@@ -279,8 +291,9 @@ static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shi
     MoveField((int)items.size());
     const Item& item = items[std::clamp(g_field, 0, (int)items.size() - 1)];
     if (item.header) { HeaderKeys(item); return; }
+    if (item.provider && !item.row) { ProviderFieldKeys(item.provider); return; }
     if (item.row == nullptr) { if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS; return; } /* a note */
-    RowKeys(item.row, chars, shift, ctrl);
+    RowKeys(item.row, chars, shift, ctrl, item.provider);
 }
 
 static void BrowseKeys(const std::vector<std::string>& chars, bool ctrl, bool shift)
@@ -317,6 +330,8 @@ void HandleKeys()
     if (g_lobbies.on) { LobbyKeys(); return; }
     if (g_errorsPopup.on) { ErrorsKeys(); return; }
     if (g_picker.on) { PickerKeys(chars, ctrl); return; }
+    if (HandleItemPresetKeys(chars, ctrl)) return;
+    if (ProviderSettingsKeys(chars, ctrl)) return;
     if (g_edit.on) { EditKeys(chars); return; }
     if (g_view == BROWSE && g_search.active) { SearchBoxKeys(chars); return; }
     if (CommonKeys(ctrl, shift)) return;
