@@ -25,7 +25,7 @@ Set `category_position` to place the section:
 | Position | `target_section` |
 | --- | --- |
 | `HF_PROVIDER_CATEGORY_FIRST` or `HF_PROVIDER_CATEGORY_LAST` | Leave it empty. |
-| `HF_PROVIDER_CATEGORY_BEFORE` or `HF_PROVIDER_CATEGORY_AFTER` | Use the stock section key, such as `ammo`, without `c|`. |
+| `HF_PROVIDER_CATEGORY_BEFORE` or `HF_PROVIDER_CATEGORY_AFTER` | Use the stock section key, such as `ammo`, without `c\|`. |
 
 Use the exact catalogue key, not the heading's display text. A missing or ambiguous anchor does not show the section.
 An after group comes before a before group at the same boundary. Within one position, lower `order` comes first,
