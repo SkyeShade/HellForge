@@ -385,13 +385,16 @@ public sealed class StatsShare : IAsyncDisposable
             // this game's own files as they are now, not as the last tick read them: a join (the host's values) can come
             // before the first tick, and its own changes would then not give way
             ReadMine();
-            string? host, own;
+            string? host, own, destinationMods;
             string sessionRole, sessionHost;
             bool sessionShared;
             lock (gate)
+            {
                 (host, own, sessionRole, sessionHost, sessionShared) = (hostPeer != 0 && hostShared ? hostStats ?? "" : null, mine, role, roleHost, LobbyShared());
+                destinationMods = host != null ? hostMods : mineMods;
+            }
             await SendSessionAsync(sessionRole, sessionHost, sessionShared);
-            var requests = sync.Plan(host, own);
+            var requests = sync.Plan(host, own, destinationMods);
             var (done, refused) = await RequestAllAsync(requests, host != null);
             if (requests.Count > 0)
                 log($"Stats: {(host != null ? "the host's values" : "this game's own values")}: {done} applied, {refused} refused" +

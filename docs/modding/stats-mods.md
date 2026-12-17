@@ -221,14 +221,23 @@ The PRESETS view imports and exports HD2R Editor presets (`.hd2rpreset.json`); F
 EXPORT is the quickest way to share a set of changes with other players. To ship changes as a mod, copy Local Stats'
 `hellforge-stats.json` into a mod of your own.
 
-In BROWSE, **Item Presets** saves named snapshots of the selected item's already-applied Local Stats edits. It is separate
-from the whole-editor PRESETS view. Type an unused name and choose SAVE, or search the drop-down for a saved name.
-Press Enter on the highlighted name or double-click it to apply that snapshot immediately. Unrelated pending edits
-stay pending. Shared fields have the same effect on other items as an ordinary F8 edit. DELETE PRESET removes only
-the currently applied preset's saved snapshot, without changing any item values.
+In BROWSE, **Item Presets** saves the selected item's applied catalogue edits. It skips pending edits, settings a
+mod manages itself and changes to the original round while another projectile is selected. Shared fields still
+affect the items that share them. This is separate from the whole-editor PRESETS view.
+
+Type an unused name and choose SAVE. Search ignores case, including in accented names. Highlight a name with
+the arrow keys and press Enter, or double-click it, to apply. Other pending edits stay pending. If a live field
+refuses an edit, F8 tries to restore the previous values and tells you if it cannot. DELETE PRESET removes the
+currently applied snapshot without changing any values.
+
+F8 and item presets match a mod's copied projectile, damage or explosion by the mod and its registered name,
+not its number for that session. If the source is missing or an older save has only the mod's number, select
+the source again or reset the field. A weapon's named projectile choice lives in the editor's `mod-stats.json`,
+so copying `hellforge-stats.json` alone does not transfer it.
 
 In a sandbox session, item presets use working copies. At normal exit the launcher copies back new presets and
 honours explicit deletes only if the saved file has not changed elsewhere. A missing copy never counts as a delete.
+If an item's folder is busy or inaccessible, the launcher continues with the other items.
 
 In co-op every player keeps their own Local Stats. A host may share theirs instead; then a joiner plays with the host's,
 and the joiner's editor shows them read-only ([Co-op in game](../multiplayer-in-game.md#stats-in-co-op)).

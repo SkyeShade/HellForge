@@ -45,6 +45,9 @@ typedef struct HfProviderField
 
 /* Exact Browse page identity, not a game record ID or runtime content kind. */
 #define HF_PROVIDER_TARGET_EDITOR_PAGE 0x10000u
+#define HF_PROVIDER_TARGET_EDITOR_CATEGORY 0x10001u
+#define HF_PROVIDER_CATEGORY_POSITION_V1 1u
+enum { HF_PROVIDER_CATEGORY_FIRST = 1, HF_PROVIDER_CATEGORY_LAST, HF_PROVIDER_CATEGORY_BEFORE, HF_PROVIDER_CATEGORY_AFTER };
 #define HF_PROVIDER_PAGE_CATEGORY_BYTES 32
 #define HF_PROVIDER_PAGE_ID_BYTES 512
 
@@ -61,6 +64,7 @@ typedef struct HfProviderGroup
     char target_section[HF_PROVIDER_KEY_BYTES];
     char target_category[HF_PROVIDER_PAGE_CATEGORY_BYTES];
     char target_page[HF_PROVIDER_PAGE_ID_BYTES];
+    uint32_t category_position, category_reserved;
 } HfProviderGroup;
 
 typedef struct HfProviderEdit
@@ -158,9 +162,11 @@ typedef struct HfProviderDef
     uint32_t enum_count, enum_reserved;
     const HfProviderEnumDef* enums;
     const HfProviderLayoutDef* layout; /* optional, copied during registration */
-    /* HF_PROVIDER_TARGET_EDITOR_PAGE: target == 0, exact category and page ID; empty section means page level. */
+    /* Exact editor targets use target == 0 and an exact category and page ID. PAGE with an empty section adds
+     * a page-level group. CATEGORY uses category_position and requires a stock section key only for BEFORE or AFTER. */
     char target_category[HF_PROVIDER_PAGE_CATEGORY_BYTES];
     char target_page[HF_PROVIDER_PAGE_ID_BYTES];
+    uint32_t category_position, category_reserved; /* HF_PROVIDER_CATEGORY_POSITION_V1; reserved must be zero */
 } HfProviderDef;
 
 typedef struct HfProviderReceipt

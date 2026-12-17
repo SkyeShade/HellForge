@@ -60,6 +60,7 @@ bool IsCopiedProjectile(const Row& row) { return row.category == "mod:copied-pro
 
 static uint32_t SourceKind(const Row& row)
 {
+    if (row.pick == "projectile") return HF_KIND_PROJECTILE;
     if (!IsCopiedProjectile(row)) return 0;
     if (row.component == "CopiedProjectileLink") return HF_KIND_DAMAGE;
     if (row.component == "ProjectileSettings" && (row.offset == 144 || row.offset == 156)) return HF_KIND_EXPLOSION;
@@ -70,11 +71,23 @@ std::string CopiedSourcePrefix(const Row& row)
 {
     const auto kind = SourceKind(row);
     if (kind == HF_KIND_DAMAGE) return COPIED_DAMAGE_SOURCE;
-    if (kind == HF_KIND_EXPLOSION) return row.key + ".source/";
+    if (kind == HF_KIND_EXPLOSION || kind == HF_KIND_PROJECTILE) return row.key + ".source/";
     return {};
 }
 
-static uint32_t FirstModSource(uint32_t kind) { return kind == HF_KIND_DAMAGE ? 650 : FIRST_MOD_EXPLOSION; }
+/* Stock category schemas cannot accept a name-qualified field key. Store just their custom
+ * references in the editor's mod values, which replay after declarations are available. */
+static constexpr char PROJECTILE_SOURCE[] = "mod:projectile-source/";
+std::string SourceCategory(const Row& row)
+{
+    return row.pick == "projectile" && row.category.rfind("mod:", 0) != 0 ? PROJECTILE_SOURCE + row.category : row.category;
+}
+
+static uint32_t FirstModSource(uint32_t kind)
+{
+    if (kind == HF_KIND_PROJECTILE) return 351;
+    return kind == HF_KIND_DAMAGE ? 650 : FIRST_MOD_EXPLOSION;
+}
 
 static bool WholeId(double value) { return value >= 0 && value <= UINT32_MAX && (uint32_t)value == value; }
 
@@ -89,7 +102,7 @@ void Catalog::SyncModSources(const std::vector<HfContent>& installed)
     modSourceKeys.clear();
     for (const HfContent& item : installed)
     {
-        if ((item.kind != HF_KIND_DAMAGE && item.kind != HF_KIND_EXPLOSION) || item.id < FirstModSource(item.kind) ||
+        if ((item.kind != HF_KIND_DAMAGE && item.kind != HF_KIND_EXPLOSION && item.kind != HF_KIND_PROJECTILE) || item.id < FirstModSource(item.kind) ||
             item.id > UINT32_MAX || !item.mod || !*item.mod || !item.name || !*item.name) continue;
         const std::string owner = item.mod;
         const std::string identity = std::to_string(owner.size()) + ":" + owner + item.name;
@@ -125,7 +138,7 @@ bool Catalog::CopiedSourceValue(const Row& row, const std::string& key, double s
     const auto kind = SourceKind(row);
     if (!kind || (key == row.key && StockSource(kind, stored))) { *value = stored; return true; }
     const auto prefix = CopiedSourcePrefix(row);
-    if (key.rfind(prefix, 0) != 0) return false;
+    if (stored != 1 || key.rfind(prefix, 0) != 0) return false;
     const auto found = modSourceIds.find({kind, key.substr(prefix.size())});
     if (found == modSourceIds.end()) return false;
     *value = found->second;
@@ -134,17 +147,13 @@ bool Catalog::CopiedSourceValue(const Row& row, const std::string& key, double s
 
 Row* Catalog::SavedEntry(const std::string& category, const std::string& target, const std::string& key) const
 {
-    if (category == "mod:copied-projectile")
-    {
-        if (key.rfind(COPIED_DAMAGE_SOURCE, 0) == 0) return Entry(category, target, "damage");
-        const auto suffix = key.find(".source/");
-        if (suffix != std::string::npos)
-        {
-            Row* row = Entry(category, target, key.substr(0, suffix));
-            if (row && SourceKind(*row) == HF_KIND_EXPLOSION) return row;
-        }
-    }
-    return Entry(category, target, key);
+    const bool separate = category.rfind(PROJECTILE_SOURCE, 0) == 0;
+    const auto suffix = key.find(".source/");
+    if (suffix == std::string::npos) return separate ? nullptr : Entry(category, target, key);
+    const auto original = separate ? category.substr(sizeof PROJECTILE_SOURCE - 1) : category;
+    Row* row = Entry(original, target, key.substr(0, suffix));
+    if (!row || !SourceKind(*row) || (separate && SourceCategory(*row) != category)) return nullptr;
+    return row;
 }
 
 static std::string SettingKey(const std::string& component, uint64_t ref, uint16_t offset)

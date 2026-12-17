@@ -405,7 +405,7 @@ static const uint8_t* RestackBase(const FieldEdit* field, const uint8_t* bottom,
 }
 
 /* Replay the deferred layers, then expose only the final copied value, never the layers under it. */
-static int FieldRestackBefore(const FieldEdit* field, const uint8_t* bottom, const uint8_t* donorBefore)
+static int FieldRestackBefore(const FieldEdit* field, const uint8_t* bottom, const uint8_t* donorBefore, CopyAction action)
 {
     uint32_t size = field->field->size;
     uint8_t under[FIELD_BEFORE], top[FIELD_BEFORE], before[FIELD_BEFORE];
@@ -422,7 +422,7 @@ static int FieldRestackBefore(const FieldEdit* field, const uint8_t* bottom, con
     RestackBottom(at, bottom, size, copied);
     int applied = RestackDeferred(field, record, copied || donor);
     if (!RestackOriginal(live, (uintptr_t)at, size)) return 0;
-    if (copied) return CopyFieldChanged(field, winner ? winner->value : at, !winner && !applied);
+    if (copied) return CopyFieldChanged(field, winner ? winner->value : at, !winner && !applied, action);
     if (live) ApiWrite((uintptr_t)at, top, size);
     CopyDonorAfter(field, donorBefore ? record : NULL, donorBefore);
     return 1;
@@ -430,7 +430,7 @@ static int FieldRestackBefore(const FieldEdit* field, const uint8_t* bottom, con
 
 static int FieldRestack(const FieldEdit* field, const uint8_t* bottom)
 {
-    return FieldRestackBefore(field, bottom, NULL);
+    return FieldRestackBefore(field, bottom, NULL, COPY_RESET);
 }
 
 /* A mod can own several layers of the same field. Remove them all before changing the private copy. */
@@ -445,7 +445,7 @@ static void ForgetCopyLayers(HfMod* mod, const FieldEdit* field, int* index, con
         RemoveEdit(i);
         if (i < *index) (*index)--;
     }
-    FieldRestackBefore(field, bottom, donor ? before : NULL);
+    FieldRestackBefore(field, bottom, donor ? before : NULL, COPY_UNLOAD);
 }
 
 /* Its deferred edits (their surviving layers applied again) and its live edits (reset). */

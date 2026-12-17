@@ -54,7 +54,7 @@ public:
         for (const auto& group : List())
         {
             const auto placement = Target(group);
-            if (placement.id.empty() && !placement.untargeted) continue;
+            if (placement.id.empty() && !placement.untargeted && (!placement.resource || placement.section.empty())) continue;
             const auto found = browse.find(group.generation);
             if (found == browse.end() || found->second.id.revision != group.revision || found->second.id.owner == valuesFor)
             {
@@ -185,6 +185,23 @@ private:
         return {owners.begin(), owners.end()};
     }
 
+#ifdef HF_PROVIDER_CATEGORY_POSITION_V1
+    static CategoryPosition CategorySlot(const HfProviderGroup& group)
+    {
+        if (group.size < offsetof(HfProviderGroup, category_reserved) + sizeof group.category_reserved ||
+            group.category_reserved) return CategoryPosition::None;
+        const bool anchor = group.target_section[0] != 0;
+        switch (group.category_position)
+        {
+            case HF_PROVIDER_CATEGORY_FIRST: return !anchor ? CategoryPosition::First : CategoryPosition::None;
+            case HF_PROVIDER_CATEGORY_LAST: return !anchor ? CategoryPosition::Last : CategoryPosition::None;
+            case HF_PROVIDER_CATEGORY_BEFORE: return anchor ? CategoryPosition::Before : CategoryPosition::None;
+            case HF_PROVIDER_CATEGORY_AFTER: return anchor ? CategoryPosition::After : CategoryPosition::None;
+            default: return CategoryPosition::None;
+        }
+    }
+#endif
+
     static Placement Target(const HfProviderGroup& group)
     {
         if (group.size < offsetof(HfProviderGroup, target_section) + sizeof group.target_section ||
@@ -193,6 +210,14 @@ private:
         const bool hasPage = group.size >= offsetof(HfProviderGroup, target_page) + sizeof group.target_page;
         if (group.target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE && !group.target && hasPage)
             return {0, String(group.target_section), String(group.target_category), String(group.target_page)};
+#ifdef HF_PROVIDER_CATEGORY_POSITION_V1
+        if (group.target_kind == HF_PROVIDER_TARGET_EDITOR_CATEGORY)
+        {
+            const auto slot = CategorySlot(group);
+            if (slot == CategoryPosition::None || group.target || !group.target_category[0] || !group.target_page[0]) return {};
+            return {0, {}, String(group.target_category), String(group.target_page), false, slot, String(group.target_section)};
+        }
+#endif
         if (hasPage && (group.target_category[0] || group.target_page[0])) return {};
 #endif
         if (!group.target_kind && !group.target && !group.target_section[0])

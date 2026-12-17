@@ -23,7 +23,11 @@ static HfProviderValue Unsigned(uint64_t v, uint32_t gv = HF_PROVIDER_U64)
 static int GroupAt(HfMod*, uint32_t index, HfProviderGroup* out)
 {
     if (!ownerPresent || index) return 0;
-    *out = {sizeof *out, 2, 7, revision, "example.mod", "group", "Group title", HF_KIND_ENTITY, 0, assigned ? 8u : 15u, "heat", {}, {}};
+    *out = {sizeof *out, 2, 7, revision, "example.mod", "group", "Group title", HF_KIND_ENTITY, 0, assigned ? 8u : 15u, "heat", {}, {}
+#ifdef HF_PROVIDER_CATEGORY_POSITION_V1
+        , 0, 0
+#endif
+    };
     if (targetKind != HF_KIND_ENTITY)
     {
         out->target_kind = targetKind;

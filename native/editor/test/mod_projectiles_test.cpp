@@ -177,6 +177,29 @@ static bool StableDamageSource()
     return ok;
 }
 
+static bool StableWeaponPicker()
+{
+    catalog::Catalog c;
+    auto* row = AddStock(c, "weapons", 1, "ProjectileWeaponComponentData", {{"attack.primary.projectile", 0}})->rows[0];
+    row->pick = "projectile";
+    auto a = Projectile(351, 14, "mod.alpha", "alpha/round", "Sky Spark");
+    auto b = Projectile(352, 14, "mod.beta", "beta/round", "Sky Spark");
+    c.SyncModSources({a, b});
+    const auto key = c.CopiedSourceSaveKey(*row, 351);
+    const auto before = c.modSourceKeys;
+    std::swap(a.id, b.id);
+    c.SyncModSources({a, b});
+    double id;
+    bool ok = Check(c.CopiedSourceSlotsChanged(*row, before) &&
+        c.SavedEntry("mod:projectile-source/weapons", row->target, key) == row &&
+        c.CopiedSourceValue(*row, key, 1, &id) && id == 352,
+        "The weapon's picker, save and draft must follow the declaration, not the reused number");
+    c.SyncModSources({b});
+    return Check(!c.CopiedSourceValue(*row, key, 1, &id) && !c.CopiedSourceValue(*row, row->key, 351, &id) &&
+        c.CopiedSourceValue(*row, row->key, 14, &id) && id == 14,
+        "A missing or legacy custom number cannot resolve to its replacement; stock numbers still work") && ok;
+}
+
 static bool StableExplosionSources()
 {
     catalog::Catalog c;
@@ -267,5 +290,5 @@ int main()
                 "No stale lookup or visible page after owner is removed");
     ok &= Check(c.references.at("projectile").size() == 1 && c.Reference("projectile", 14)->label == "Vanilla donor",
                 "Retiring a mod clears only its ordinary picker entries");
-    return StableExplosionSources() && StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
+    return StableWeaponPicker() && StableExplosionSources() && StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
 }

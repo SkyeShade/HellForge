@@ -161,10 +161,11 @@ static void ChangesKeys()
     int n = std::max(1, (int)list.size());
     if (Pressed(ImGuiKey_UpArrow)) g_change = std::max(0, g_change - 1);
     if (Pressed(ImGuiKey_DownArrow)) g_change = std::min(n - 1, g_change + 1);
-    if (g_change < (int)list.size())
+    if (g_change >= 0 && g_change < (int)list.size())
     {
-        if (Pressed(ImGuiKey_Enter)) { Reveal(list[g_change].row); Sound(sounds::OPEN); }
-        else if (Pressed(ImGuiKey_Backspace)) { Revert(list[g_change].row); Sound(sounds::CLICK); }
+        if (g_paintedChange && g_paintedChange != ChangeId(list[g_change])) return;
+        if (Pressed(ImGuiKey_Enter)) { RevealChange(list[g_change]); Sound(sounds::OPEN); }
+        else if (Pressed(ImGuiKey_Backspace)) { RevertChange(list[g_change]); Sound(sounds::CLICK); }
     }
 }
 
@@ -175,14 +176,14 @@ static void NextModEntry(const std::vector<ModEntry>& entries, int dir)
         if (entries[i].mod >= 0) { g_modEntry = i; g_modRow = 0; g_scroll["modrows"] = 0; break; }
 }
 
-static void ModsKeys()
+static void ModsKeys(bool shift, bool ctrl)
 {
     auto entries = ModEntries();
-    const auto& rows = ModRows();
     if (Pressed(ImGuiKey_UpArrow) || Pressed(ImGuiKey_DownArrow)) NextModEntry(entries, Pressed(ImGuiKey_UpArrow) ? -1 : 1);
-    if (Pressed(ImGuiKey_PageUp)) g_modRow = std::max(0, g_modRow - 1);
-    if (Pressed(ImGuiKey_PageDown)) g_modRow = std::min(std::max(0, (int)rows.size() - 1), g_modRow + 1);
-    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) RevealModRow(g_modRow);
+    int step = Pressed(ImGuiKey_PageDown) - Pressed(ImGuiKey_PageUp);
+    int open = Pressed(ImGuiKey_RightArrow) ? 1 : Pressed(ImGuiKey_LeftArrow) ? 0 : -1;
+    if (open >= 0 && NudgeProvider(FocusedModsProvider(), open ? 1 : -1, shift, ctrl)) return;
+    NavigateModRows(step, Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter), open);
     if (Pressed(ImGuiKey_F5)) ScanMods(true);
 }
 
@@ -263,7 +264,7 @@ static void RowKeys(const Row* row, const std::vector<std::string>& chars, bool 
     if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) { BeginEdit(row, "", true, provider); Sound(sounds::CLICK); }
     if (Pressed(ImGuiKey_Delete))
     {
-        if (provider) DiscardProviderEdit(provider);
+        if (provider) RevertProviderEdit(provider);
         else Revert(row);
         Sound(sounds::CLICK);
     }
@@ -273,11 +274,12 @@ static void RowKeys(const Row* row, const std::vector<std::string>& chars, bool 
     if (!typed.empty() && row->choice.empty() && row->pick.empty() && !row->toggle) BeginEdit(row, typed, false, provider);
 }
 
-static void ProviderFieldKeys(const ProviderRow& row)
+static void ProviderFieldKeys(const ProviderRow& row, bool shift, bool ctrl)
 {
     if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) StartProviderEdit(row);
-    if (Pressed(ImGuiKey_Delete)) DiscardProviderEdit(row);
-    if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS;
+    if (Pressed(ImGuiKey_Delete)) RevertProviderEdit(row);
+    if (Pressed(ImGuiKey_LeftArrow) && !NudgeProvider(row, -1, shift, ctrl)) g_focus = OBJECTS;
+    if (Pressed(ImGuiKey_RightArrow)) NudgeProvider(row, 1, shift, ctrl);
 }
 
 static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shift)
@@ -291,7 +293,7 @@ static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shi
     MoveField((int)items.size());
     const Item& item = items[std::clamp(g_field, 0, (int)items.size() - 1)];
     if (item.header) { HeaderKeys(item); return; }
-    if (item.provider && !item.row) { ProviderFieldKeys(item.provider); return; }
+    if (item.provider && !item.row) { ProviderFieldKeys(item.provider, shift, ctrl); return; }
     if (item.row == nullptr) { if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS; return; } /* a note */
     RowKeys(item.row, chars, shift, ctrl, item.provider);
 }
@@ -311,7 +313,7 @@ static void ViewKeys(const std::vector<std::string>& chars, bool ctrl, bool shif
     {
     case SEARCH: SearchKeys(chars); break;
     case CHANGES: ChangesKeys(); break;
-    case MODS: ModsKeys(); break;
+    case MODS: ModsKeys(shift, ctrl); break;
     case LOGS: LogsKeys(); break;
     case PRESETS: PresetsKeys(); break;
     case SETTINGS: SettingsKeys(); break;

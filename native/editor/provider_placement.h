@@ -1,4 +1,4 @@
-/* A provider attaches only to a verified stock weapon page and one of its existing sections. */
+/* A provider can target an existing Browse object by its exact identity. */
 #pragma once
 #include <cstdint>
 #include <initializer_list>
@@ -19,13 +19,18 @@ struct PageTarget
     { return resource != other.resource || category != other.category || id != other.id; }
     explicit operator bool() const { return resource || (!category.empty() && !id.empty()); }
 };
+enum class CategoryPosition { None, First, Last, Before, After };
 struct Placement
 {
     uint64_t resource;
     std::string section, category, id;
     bool untargeted;
-    Placement(uint64_t resource = 0, std::string section = {}, std::string category = {}, std::string id = {}, bool untargeted = false)
-        : resource(resource), section(std::move(section)), category(std::move(category)), id(std::move(id)), untargeted(untargeted) {}
+    CategoryPosition position;
+    std::string anchor;
+    Placement(uint64_t resource = 0, std::string section = {}, std::string category = {}, std::string id = {},
+        bool untargeted = false, CategoryPosition position = CategoryPosition::None, std::string anchor = {})
+        : resource(resource), section(std::move(section)), category(std::move(category)), id(std::move(id)),
+          untargeted(untargeted), position(position), anchor(std::move(anchor)) {}
 };
 
 inline bool TargetMatches(const Placement& placement, const PageTarget& page)

@@ -52,15 +52,15 @@ static void CopyFixtureStatuses(HfMod* editor, uint32_t target, uint32_t sibling
         kinds[slot] = (HfField){"ProjectileDamage", kCopyDamage.layout, (uint16_t)(44 + 8 * slot), 4, HF_TYPE_U32, 0};
         strengths[slot] = (HfField){"ProjectileDamage", kCopyDamage.layout, (uint16_t)(48 + 8 * slot), 4, HF_TYPE_F32, 0};
     }
-    /* Stock fields accept a gap, so do not silently clear the later slot. */
-    CopyFixtureSet(editor, target, &kinds[3], kRefStatuses[3]);
-    assert(RefStatusGap((uintptr_t)copy->row, kinds[3].offset, kRefStatuses[3]));
+    HfValue late = {HF_TYPE_U32, kRefStatuses[3], 0};
+    assert(!ApiSetLive(editor, target, &kinds[3], &late, 0) && !copy->mask);
     for (unsigned slot = 0; slot < 4; ++slot)
     {
         CopyFixtureSet(editor, target, &kinds[slot], kRefStatuses[slot]);
         CopyFixtureSet(editor, target, &strengths[slot], 1.25 + slot);
     }
     assert(!RefStatusGap((uintptr_t)copy->row, kinds[3].offset, kRefStatuses[3]));
+    assert(!ApiSetLive(editor, target, &kinds[0], NULL, HF_LIVE_BASE));
     for (unsigned slot = 0; slot < 4; ++slot)
     {
         assert(CopyFixtureRead(editor, target, &kinds[slot]) == kRefStatuses[slot]);
@@ -74,6 +74,31 @@ static void CopyFixtureStatuses(HfMod* editor, uint32_t target, uint32_t sibling
         assert(CopyFixtureRead(editor, target, &kinds[slot]) == 0 && CopyFixtureRead(editor, target, &strengths[slot]) == 0);
     }
     assert(!copy->mask);
+
+    /* Slot two depends on an inherited first slot, including when the selected damage source changes. */
+    HfField link = {"CopiedProjectileLink", kCopyLink.layout, PRJ_DAMAGE_AT, 4, HF_TYPE_U32, 0};
+    HfValue other = {HF_TYPE_U32, g_copyFixtureSource, 0};
+    g_copyFixtureDonors[0][11] = kRefStatuses[0];
+    CopyFixtureSet(editor, target, &kinds[1], kRefStatuses[1]);
+    assert(!ApiSetLive(editor, target, &link, &other, 0));
+    assert(CopyFixtureRead(editor, target, &link) == 4 && CopyFixtureRead(editor, target, &kinds[1]) == kRefStatuses[1]);
+    g_copyFixtureDonors[0][11] = 0;
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(CopyFixtureRead(editor, target, &kinds[1]) == 0);
+    g_copyFixtureDonors[0][11] = kRefStatuses[0];
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(CopyFixtureRead(editor, target, &kinds[1]) == kRefStatuses[1]);
+    /* Once multiple slots are hidden, clearing one must not require clearing the others first. */
+    CopyFixtureSet(editor, target, &kinds[2], kRefStatuses[2]);
+    g_copyFixtureDonors[0][11] = 0;
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(CopyFixtureRead(editor, target, &kinds[1]) == 0 && CopyFixtureRead(editor, target, &kinds[2]) == 0);
+    assert(ApiSetLive(editor, target, &kinds[2], NULL, HF_LIVE_BASE));
+    assert(ApiSetLive(editor, target, &kinds[1], NULL, 0) && !copy->mask);
+    g_copyFixtureDonors[0][11] = kRefStatuses[0];
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(CopyFixtureRead(editor, target, &kinds[1]) == 0 && CopyFixtureRead(editor, target, &kinds[2]) == 0);
+    g_copyFixtureDonors[0][11] = 0;
 }
 
 static void CopyFixtureReadIsPure(HfMod* editor, uint32_t target, const HfField* standard)
@@ -136,8 +161,21 @@ static void CopyFixtureRestack(HfMod* editor, uint32_t target, uint32_t custom, 
     assert(!memcmp(p->row + PRJ_DAMAGE_AT, &custom, 4));
     EditsForget(&writer);
     assert(!memcmp(p->row + PRJ_DAMAGE_AT, &stock, 4));
+    /* A reset can expose a lower mod's still-hidden type instead of the donor's empty slot. */
+    HfField second = {"ProjectileDamage", kCopyDamage.layout, 52, 4, HF_TYPE_U32, 0};
+    g_copyFixtureDonors[0][11] = kRefStatuses[0];
+    CopyFixtureSet(&writer, target, &second, kRefStatuses[1]);
+    CopyFixtureSet(editor, target, &second, kRefStatuses[2]);
+    g_copyFixtureDonors[0][11] = 0;
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(ApiSetLive(editor, target, &second, NULL, 0) && !CopyFixtureRead(editor, target, &second));
+    g_copyFixtureDonors[0][11] = kRefStatuses[0];
+    CopyRefreshDonor(4, (const uint8_t*)g_copyFixtureDonors[0]);
+    assert(CopyFixtureRead(editor, target, &second) == kRefStatuses[1]);
+    EditsForget(&writer);
+    g_copyFixtureDonors[0][11] = 0;
     /* These overlaps are intentional; leave the next fixture its original count. */
-    assert(g_fieldConflicts == savedConflicts + 2);
+    assert(g_fieldConflicts == savedConflicts + 3);
     g_fieldConflicts = savedConflicts;
 }
 

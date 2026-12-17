@@ -133,6 +133,7 @@ constexpr const char* COPIED_DAMAGE_SOURCE = "damage.source/";
 constexpr uint32_t FIRST_MOD_EXPLOSION = 423;
 bool IsCopiedProjectile(const Row& row);
 std::string CopiedSourcePrefix(const Row& row);
+std::string SourceCategory(const Row& row);
 
 struct Catalog
 {

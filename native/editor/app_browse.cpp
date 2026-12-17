@@ -263,7 +263,7 @@ void DrawItemPresetPopup()
 static float DrawTab(int v, float tx, float h)
 {
     std::string label = VIEW_LABELS[v];
-    if (v == CHANGES) { int n = (int)Changes().size(); if (n > 0) label += "  " + std::to_string(n); }
+    if (v == CHANGES) { int n = ChangeCount(); if (n > 0) label += "  " + std::to_string(n); }
     float w = g_cv.Measure(label, SZ_TAB, ui::TITLE) + 22;
     uint64_t id = ui::Id("tab", (uint64_t)v);
     bool selected = g_view == v;
@@ -309,7 +309,9 @@ static void StatusChips(int errors, int active, float tabsEnd, float h)
     SessionChip(rx, tabsEnd, h);
     if (errors > 0 && StatusChip(rx, tabsEnd, h, Translated(std::to_string(errors) + (errors == 1 ? " ERROR" : " ERRORS")), ERROR_, ERROR_SOFT, ui::Id("errors"))) OpenErrors();
     if (active > 0) StatusChip(rx, tabsEnd, h, Translated(std::to_string(active) + (Locked() ? " ACTIVE (HOST)" : " ACTIVE")), GOLD, GOLD_WASH, 0);
-    if (PendingCount() > 0 && !Locked()) StatusChip(rx, tabsEnd, h, Translated(std::to_string(PendingCount()) + " PENDING"), PENDING, PENDING_SOFT, 0);
+    const int modDrafts = ProviderDraftCount(), pending = PendingCount() + modDrafts;
+    if (pending > 0 && (!Locked() || modDrafts))
+        StatusChip(rx, tabsEnd, h, Translated(std::to_string(pending) + " PENDING"), PENDING, PENDING_SOFT, 0);
 }
 
 void DrawHeader(int errors, int active)
@@ -562,7 +564,7 @@ void DrawObjects(float y0, float h)
 }
 
 /* A header row's background: a category's darker band, and the selection or the hover over it. */
-static void HeaderBackground(const Item& item, const Area& at, bool selected, bool focused, bool hovered)
+void HeaderBackground(const Item& item, const Area& at, bool selected, bool focused, bool hovered)
 {
     float x = at.x, y = at.y, lw = at.w, rowH = at.h;
     if (item.depth == 0) g_cv.Rect(x + 6, y + 2, lw - 12, rowH - 4, HEADER, 1);
@@ -798,7 +800,7 @@ void DrawFields(float y0, float h)
         else StartProviderEdit(items[i].provider);
     };
     o.rightClick = [&](int i) {
-        if (items[i].provider) DiscardProviderEdit(items[i].provider);
+        if (items[i].provider) RevertProviderEdit(items[i].provider);
         else if (!items[i].header && items[i].row) Revert(items[i].row);
     };
     o.draw = [&](int i, float x, float y, float lw, float rowH, bool hovered) {
@@ -933,6 +935,15 @@ static const char* ViewHint()
 
 static bool ProviderStatus(float cy, float width)
 {
+    if (g_view == BROWSE && g_focus == FIELDS)
+    {
+        const auto& items = Items(Current());
+        if (g_field >= 0 && g_field < (int)items.size() && !items[g_field].providerOwner.empty())
+        {
+            g_cv.Text(Named("Added by {1}", {items[g_field].providerOwner}), 18, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, width)));
+            return true;
+        }
+    }
     const auto row = FocusedProvider();
     if (!row) return false;
     const auto face = ProviderDisplay(row);
@@ -962,6 +973,7 @@ static const char* FooterHint(bool* closes)
     bool header = g_focus == FIELDS && g_field < (int)items.size() && items[g_field].header;
     *closes = false;
     if (g_edit.on) return "Type a number   Backspace erase   Tab / \xE2\x86\x91\xE2\x86\x93 confirm   Del cancel";
+    if (ProviderNumberOpen()) return "Type a number   Backspace erase   Enter confirm   Del cancel";
     if (g_search.active) return "Type to filter   Backspace erase   Tab done   Del clear";
     if (g_view == SEARCH) return "Type to search   \xE2\x86\x91\xE2\x86\x93 select   Enter open   Backspace erase   Del clear";
     *closes = true;
@@ -976,23 +988,22 @@ void DrawFooter(float y, float h)
 {
     g_cv.Rect(0, y, PANEL_W, h, FOOTER, 1);
     g_cv.Rect(0, y, PANEL_W, 1, LINE_STRONG, 2);
-    if (DrawProviderFooter({0, y, PANEL_W, h})) return;
-    const bool modDrafts = ProviderDraftsPending();
+    const int modDrafts = ProviderDraftCount();
     bool closes;
     const char* hint = FooterHint(&closes);
-    if (modDrafts && !g_edit.on && !g_search.active) hint = "F9 applies stock edits only. Mod group drafts stay staged.";
     TextOpts hintOpts = T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, PANEL_W - 560);
     if (closes) g_cv.Text(Named("{1} close", {KeyName(ToggleKey())}) + "   " + Translated(hint), 18, y + h / 2, Raw(hintOpts));
     else g_cv.Text(hint, 18, y + h / 2, hintOpts);
     float bh = 34, by = y + (h - bh) / 2, bx = PANEL_W - 14;
     int pending = PendingCount();
-    bool resettable = !SavedRows().empty() || pending > 0;
+    const bool modPending = HasProviderDrafts();
+    const bool stockPending = pending > 0 && !Locked();
     float bw = 196;
     bx -= bw;
-    if (Button("RESET TO DEFAULTS", {bx, by, bw, bh}, resettable && !Locked() ? DANGER : DISABLED, ui::Id("reset"))) StageResetAll();
+    if (Button("RESET TO DEFAULTS", {bx, by, bw, bh}, CanResetAll() ? DANGER : DISABLED, ui::Id("reset"))) StageResetAll();
     bw = 110; bx -= bw + 10;
-    if (Button("DISCARD", {bx, by, bw, bh}, pending > 0 && !Locked() ? NORMAL : DISABLED, ui::Id("discard"))) Discard();
+    if (Button("DISCARD", {bx, by, bw, bh}, stockPending || modPending ? NORMAL : DISABLED, ui::Id("discard"))) Discard();
     bw = 150; bx -= bw + 10;
-    if (Button(provider::ApplyLabel(false, pending, modDrafts), {bx, by, bw, bh}, pending > 0 && !Locked() ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
+    if (Button(provider::ApplyLabel(pending + modDrafts), {bx, by, bw, bh}, stockPending || modPending ? PRIMARY : DISABLED, ui::Id("apply"))) Apply();
 }
 } // namespace editorapp

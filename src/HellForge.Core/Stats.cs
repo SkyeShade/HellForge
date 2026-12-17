@@ -1143,13 +1143,30 @@ public static class StatsData
             field.Offset, field.Storage, bits, null, own, field.Shared, field.Unverified);
     }
 
+    // F8 used to save a mod projectile's session number on the weapon. Leave it available to
+    // reset, but never send that number to a possibly different mod at boot or in co-op.
+    public const uint FirstModProjectile = 351;
+    internal static bool SessionProjectile(StatsField field, uint value) =>
+        value >= FirstModProjectile && ProjectileField(field);
+
+    internal static bool ProjectileField(StatsField field) => field.Storage == "u32" &&
+        IsSwap(field.Kind, field.Component, Resource(field.Resource, allowZero: true), field.Offset);
+
+    static bool IsSwap(string kind, string component, ulong resource, int offset) =>
+        StatsSchema.Current.ProjectileSwaps.ContainsKey(StatsSchema.SwapSite(kind, component, resource, offset));
+
     public static IEnumerable<StatsEdit> Edits(ModManifest mod)
     {
         // Legacy native writes keep their expected-value guards and are applied by the same load-time pass.
         foreach (var write in mod.ComponentWrites)
             foreach (var field in write.Fields)
                 yield return new StatsEdit(field.Name, "component", write.Component, write.Resource, -1, field.Offset, "u32", field.Value, field.Expect, false, true, false);
-        foreach (var edit in mod.Stats) yield return edit;
+        foreach (var edit in mod.Stats)
+        {
+            if (mod.Id == StatsEditorData.ModId && edit.ValueName == null && edit.Value >= FirstModProjectile &&
+                IsSwap(edit.Kind, edit.Component, edit.Resource, edit.Offset)) continue;
+            yield return edit;
+        }
     }
 
     // An input code: its arrows or letters ("UULRD"), or the packed number Local Stats saves.

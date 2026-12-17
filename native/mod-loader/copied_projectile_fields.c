@@ -124,42 +124,46 @@ static int CopyReadDonor(Projectile* p, uint32_t donor, uint32_t* out)
     return at && !SafeRead(at, out, DMG_ROW);
 }
 
-static int CopyChangeLink(Projectile* p, uint32_t donor)
+typedef enum { COPY_ASSIGN, COPY_RESET, COPY_UNLOAD } CopyAction;
+
+/* A donor may have hidden several slots. Removing an override can reveal a lower mod's
+ * hidden type, but must not hide a previously visible slot. */
+static int CopyStatusAllowed(Projectile* p, const FieldEdit* e, CopyAction action, uint32_t bits,
+    uint32_t hidden, const uint32_t* source)
 {
-    uint32_t source[DMG_ROW / 4];
-    if (!CopyReadDonor(p, donor, source)) return 0;
-    if (donor == CopySource(p)) return 1;
-    p->damageSource = donor;
-    CopyDamageBuild(&p->damageEdit, source, PrivateDamageId(p));
-    CopyPublish(p);
-    return 1;
+    if (!hidden || action == COPY_UNLOAD) return 1;
+    if (e->component == &kCopyLink) return 0;
+    if (e->field->ref != REF_STATUS) return 1;
+    if (action == COPY_ASSIGN && bits) return 0;
+    CopyDamage before = p->damageEdit;
+    return !(hidden & ~CopyDamageBuild(&before, source, PrivateDamageId(p)));
 }
 
-static int CopyChangeDamage(Projectile* p, uint32_t offset, uint32_t bits, int restore)
-{
-    uint32_t word = offset / 4, mask = 1u << word;
-    if (restore && !(p->damageEdit.mask & mask)) return 1;
-    if (!restore && (p->damageEdit.mask & mask) && p->damageEdit.row[word] == bits) return 1;
-    uint32_t donor = CopySource(p), source[DMG_ROW / 4];
-    if (!CopyReadDonor(p, donor, source)) return 0;
-    int inherits = !p->damageEdit.mask || p->damageSource != donor;
-    p->damageSource = donor;
-    if (restore) { CopyDamageReset(&p->damageEdit, offset); p->damageEdit.row[word] = source[word]; }
-    else CopyDamageSet(&p->damageEdit, offset, bits);
-    if (inherits) CopyDamageBuild(&p->damageEdit, source, PrivateDamageId(p));
-    CopyPublish(p);
-    return 1;
-}
-
-static int CopyFieldChanged(const FieldEdit* e, const uint8_t* bytes, int restore)
+/* Validate the resulting row before changing either the link or the override mask. Unloading a
+ * layer cannot be refused: the same projection as an external donor refresh hides any orphan. */
+static int CopyFieldChanged(const FieldEdit* e, const uint8_t* bytes, int restore, CopyAction action)
 {
     if (!g_damageTable) return 0;
     Projectile* p = EditedProjectile(e->entity);
     if (!p) return 0;
     uint32_t bits = 0;
     if (!restore) memcpy(&bits, bytes, sizeof bits);
-    if (e->component == &kCopyLink) return CopyChangeLink(p, restore ? p->damageDefault : bits);
-    return CopyChangeDamage(p, e->field->offset, bits, restore);
+    int link = e->component == &kCopyLink;
+    uint32_t donor = link ? (restore ? p->damageDefault : bits) : CopySource(p);
+    uint32_t source[DMG_ROW / 4];
+    if (!CopyReadDonor(p, donor, source)) return 0;
+    CopyDamage next = p->damageEdit;
+    if (!link)
+    {
+        if (restore) CopyDamageReset(&next, e->field->offset);
+        else if (!CopyDamageSet(&next, e->field->offset, bits)) return 0;
+    }
+    uint32_t hidden = CopyDamageBuild(&next, source, PrivateDamageId(p));
+    if (!CopyStatusAllowed(p, e, action, bits, hidden, source)) return 0;
+    p->damageSource = donor;
+    p->damageEdit = next;
+    CopyPublish(p);
+    return 1;
 }
 
 static int CopyResetReady(const FieldEdit* e)

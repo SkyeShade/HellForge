@@ -57,7 +57,9 @@ static void FieldValues()
     assert(Text(ControlValue(number)) == "1500");
     Value zero = uint64_t(0), reset = Automatic{};
     assert(Text(ControlValue(number, &zero)) == "0");
-    assert(Text(ControlValue(number, &reset)) == "1500");
+    assert(Text(ControlValue(number, &reset)) == "45");
+    number.base = Unavailable{};
+    assert(Text(ControlValue(number, &reset)) == "Unavailable");
     number.effective = Unavailable{};
     assert(Text(ControlValue(number)) == "24");
     number.configured = Automatic{};

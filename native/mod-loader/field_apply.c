@@ -111,7 +111,7 @@ static int WriteEditValue(FieldEdit* e, uint8_t* record, const uint8_t* bytes, i
     uint8_t* at = record + e->field->offset;
     if (CopyField(e))
     {
-        if (!restacking && !CopyFieldChanged(e, bytes, 0)) { EditFailed(e, "its damage source could not be read"); return 0; }
+        if (!restacking && !CopyFieldChanged(e, bytes, 0, COPY_ASSIGN)) { EditFailed(e, "missing damage source or gap in copied status slots"); return 0; }
         memcpy(at, bytes, e->field->size);
         return 1;
     }

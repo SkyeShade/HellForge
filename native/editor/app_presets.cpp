@@ -43,10 +43,11 @@ static Store ItemPresetStore(const Object* object)
 /* Resolve the identity on this item's page. The global index can name a different item's row on the same bytes. */
 static const Row* ItemPresetRow(const Object* object, const Field& field)
 {
-    const Row* indexed = g_catalog.Entry(field.category, field.target, field.key);
+    const Row* indexed = g_catalog.SavedEntry(field.category, field.target, field.key);
     if (indexed && indexed->object == object && !IsApLabel(indexed)) return indexed;
+    const std::string key = indexed ? indexed->key : field.key;
     for (const Row* r : object->rows)
-        if (!IsApLabel(r) && r->category == field.category && r->target == field.target && r->key == field.key) return r;
+        if (!IsApLabel(r) && r->category == field.category && r->target == field.target && r->key == key) return r;
     return nullptr;
 }
 
@@ -59,9 +60,24 @@ static bool RowsOfItemPreset(const Object* object, const Preset& preset, ItemPre
         if (!row) { why = field.key + ": no such field on this item"; return false; }
         if (!seen.insert(row).second) { why = row->label + ": duplicate values for the same field"; return false; }
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
-        out.emplace_back(row, field.value);
+        double value;
+        if (!g_catalog.CopiedSourceValue(*row, field.key, field.value, &value))
+        {
+            why = row->label + ": source unavailable or saved as an old session number";
+            return false;
+        }
+        out.emplace_back(row, value);
     }
     return !out.empty();
+}
+
+static std::string CheckItemReadback(const Row* row, double value, bool saved, bool fresh)
+{
+    if (!row->Live() && !LiveStat(row)) return saved ? "" : "no applied value is available";
+    const auto& live = Live(row, fresh);
+    if (!live.read) return "no live value is available";
+    if (!saved && !Same(row, live.base, value)) return "the value was not saved";
+    return Same(row, live.now, value) ? "" : "the applied value differs";
 }
 
 static std::string AppliedItemFieldIssue(const Row* row, double value, bool checkDependencies)
@@ -75,13 +91,11 @@ static std::string AppliedItemFieldIssue(const Row* row, double value, bool chec
         if (!lock.empty()) return lock;
     }
     double held;
-    if (!Saved(row, &held))
-    {
-        RowView view = ViewOf(row, false);
-        if (!view.has) return "no applied value is available";
-        held = view.value;
-    }
-    return Same(row, held, value) ? "" : "the applied value differs";
+    bool resolved;
+    bool saved = Saved(row, &held, nullptr, &resolved);
+    if (!resolved) return "the saved source is unavailable";
+    if (saved && !Same(row, held, value)) return "the saved value differs";
+    return CheckItemReadback(row, value, saved, checkDependencies);
 }
 
 static std::string ItemPresetMismatch(const ItemPresetRows& rows, bool checkDependencies)
@@ -98,9 +112,36 @@ std::vector<ItemPresetEntry> ListItemPresets(const Object* object)
     return list;
 }
 
+/* Stage in a private batch so existing keystrokes are neither mistaken for preset values nor sent by APPLY. */
+class ItemPresetBatch
+{
+    decltype(g_pending) manual;
+public:
+    ItemPresetBatch() { manual.swap(g_pending); g_markVersion++; }
+    ~ItemPresetBatch() { g_pending.swap(manual); g_markVersion++; }
+
+    void Supersede(const Row* row, double value) { ClearSupersededPending(row, value, ViewOf(row, false), manual); }
+};
+
+static bool SnapshotField(const Row* row, double value, std::vector<Field>& fields)
+{
+    /* A swap can leave a valid edit dormant on the item's original round. */
+    if (!LockOf(row).empty() || !SlotBlock(row).empty()) return true;
+    const auto key = g_catalog.CopiedSourceSaveKey(*row, value);
+    auto issue = AppliedItemFieldIssue(row, value, true);
+    if (key.empty() || !issue.empty())
+    {
+        Toast(row->label + ": " + (issue.empty() ? "source unavailable" : issue), ERROR_);
+        return false;
+    }
+    fields.push_back({row->category, row->target, key, key == row->key ? value : 1});
+    return true;
+}
+
 bool SaveItemPreset(const Object* object, const std::string& name)
 {
     if (!object || RefuseLocked()) return false;
+    ItemPresetBatch batch;
     std::vector<Field> fields;
     std::set<const Row*> seen;
     for (const Row* row : object->rows)
@@ -112,7 +153,7 @@ bool SaveItemPreset(const Object* object, const std::string& name)
         seen.insert(row);
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
         const Row* identity = holder && holder->object == object ? holder : row;
-        fields.push_back({identity->category, identity->target, identity->key, value});
+        if (!SnapshotField(identity, value, fields)) return false;
     }
     if (fields.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
     Preset saved;
@@ -160,30 +201,72 @@ static std::string ItemPresetStageLock(const Row* row, double value)
     return lock;
 }
 
-/* Stage in a private batch so existing keystrokes are neither mistaken for preset values nor sent by APPLY. */
-class ItemPresetBatch
-{
-    decltype(g_pending) manual;
-public:
-    ItemPresetBatch() { manual.swap(g_pending); g_markVersion++; }
-    ~ItemPresetBatch() { g_pending.swap(manual); g_markVersion++; }
-
-    void Supersede(const Row* row, double value) { ClearSupersededPending(row, value, ViewOf(row, false), manual); }
-};
-
 static bool PrepareItemPreset(ItemPresetRows& rows, std::string& why)
 {
     std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return ItemPresetOrder(a) < ItemPresetOrder(b); });
     for (const auto& [row, value] : rows)
     {
         why = ItemPresetStageLock(row, value);
-        if (why.empty() && ValidItemPresetValue(row, value, &why)) Stage(row, value);
-        else { why = row->label + ": " + why; return false; }
+        if (!why.empty() || !ValidItemPresetValue(row, value, &why)) { why = row->label + ": " + why; return false; }
+        Stage(row, value);
+        /* A matching value from another mod is not a saved edit. */
+        if (!PendingOf(row) && !AppliedItemFieldIssue(row, value, true).empty()) g_pending[row] = {value, false};
     }
     for (const auto& [row, value] : rows)
     {
         RowView view = ViewOf(row);
         if (!view.has || !Same(row, view.value, value)) { why = row->label + ": could not stage its saved value"; return false; }
+    }
+    return true;
+}
+
+/* The previous owner of shared bytes and the value the player actually had can differ. */
+struct ItemFieldState { const Row* row; Pend saved; double effective; };
+
+static bool RememberItemFields(std::vector<ItemFieldState>& before, std::string& why)
+{
+    for (const auto& change : g_pending)
+    {
+        const Row* row = change.first;
+        const Row* owner = nullptr;
+        double value = 0;
+        bool resolved;
+        bool saved = Saved(row, &value, &owner, &resolved);
+        if (!resolved) { why = row->label + ": reset the unavailable source first"; return false; }
+        if (owner) row = owner;
+        double effective = 0;
+        if (row->Live() || LiveStat(row))
+        {
+            const auto& live = Live(row, true);
+            if (!live.read) { why = row->label + ": cannot read the previous value"; return false; }
+            effective = live.now;
+        }
+        before.push_back({row, {value, !saved}, effective});
+    }
+    return true;
+}
+
+static bool PriorValue(const Row* row, Pend prior)
+{
+    double held;
+    const Row* owner = nullptr;
+    bool resolved;
+    bool saved = Saved(row, &held, &owner, &resolved);
+    return prior.reset ? !saved : saved && resolved && owner == row && Same(row, held, prior.value);
+}
+
+static bool RestoreItemFields(const std::vector<ItemFieldState>& before)
+{
+    for (const auto& field : before)
+        if (!PriorValue(field.row, field.saved)) g_pending[field.row] = field.saved;
+    const auto restored = WritePendingRows(BatchMode::Restore);
+    for (const auto& change : restored) if (g_errors.count(change.first)) return false;
+    for (const auto& [row, prior, effective] : before)
+    {
+        if (!PriorValue(row, prior)) return false;
+        if (!row->Live() && !LiveStat(row)) continue;
+        const auto& live = Live(row, true);
+        if (!live.read || !Same(row, live.now, effective)) return false;
     }
     return true;
 }
@@ -197,11 +280,23 @@ bool ApplyItemPreset(const Object* object, const std::string& id)
     if (!ItemPresetStore(object).Read(id, &p)) { Toast("The item preset cannot be read", ERROR_); return false; }
     if (!RowsOfItemPreset(object, p, rows, why)) { Toast(why, ERROR_); return false; }
     ItemPresetBatch batch;
-    if (!PrepareItemPreset(rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
-    const std::string rates = ApplyPendingBatch();
-    ItemPresetsApplied();
+    std::vector<ItemFieldState> before;
+    if (!PrepareItemPreset(rows, why) || !RememberItemFields(before, why))
+    {
+        Toast("Item preset not applied: " + why, ERROR_);
+        return false;
+    }
+    const auto writes = WritePendingRows(BatchMode::Preset);
     why = ItemPresetMismatch(rows, true);
-    if (!why.empty()) { Toast("Item preset not fully applied: " + why, ERROR_); return false; }
+    if (!why.empty())
+    {
+        bool restored = RestoreItemFields(before);
+        ItemPresetsApplied();
+        Toast((restored ? "Item preset not applied: " : "Preset rollback incomplete: ") + why, ERROR_);
+        return false;
+    }
+    const std::string rates = FinishPendingBatch(writes);
+    ItemPresetsApplied();
     for (const auto& [row, value] : rows) batch.Supersede(row, value);
     g_appliedItemPresets[object->id] = std::move(p);
     Toast(rates.empty() ? "Applied " + g_appliedItemPresets[object->id].name : rates, rates.empty() ? OK : PENDING);
@@ -222,7 +317,8 @@ std::string AppliedItemPreset(const Object* object) { return MatchedItemPreset(o
 
 bool DeleteItemPreset(const Object* object, const std::string& id)
 {
-    if (!object || id.empty() || AppliedItemPreset(object) != id || !ItemPresetStore(object).Delete(id))
+    ItemPresetBatch batch;
+    if (!object || id.empty() || MatchedItemPreset(object, true) != id || !ItemPresetStore(object).Delete(id))
     {
         Toast("The applied item preset could not be deleted", ERROR_);
         return false;

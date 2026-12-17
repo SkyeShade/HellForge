@@ -21,9 +21,11 @@ On `dev`, since 0.5.0-beta.
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
 - **Edit mod settings in F8 (#617, #662).** Find them on the item page or under Mods for settings without a page.
-  The field shows the value the mod reports, and Apply uses the number you entered. F8 shows when a number is out of range.
+  Mods groups fields by item and can restore one field or all changes to that item for the selected mod.
+  Apply and Discard work across pending edits. Revert All includes mod fields outside the selected page.
 - **Edit copied projectile stats in F8 (#618, #662).** The changes stay on the copy. Local Stats follows copies and
-  named damage or explosion choices even if their numeric IDs change. Refused live edits leave the previous save intact.
+  named projectile, damage and explosion choices even if their numeric IDs change. Refused live edits leave the previous save intact.
+  F8 restores a saved named weapon swap after the weapon data loads.
 - **Item presets in the F8 editor (#610, #662).** Save and reuse applied stat edits for individual items without replacing
   your other items' settings. A locked item no longer interrupts the sandbox transfer of other items.
   Preset search ignores case, including in accented names.

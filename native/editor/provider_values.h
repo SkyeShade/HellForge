@@ -1,9 +1,11 @@
 /* The F8 model for registered mod settings. It owns its copies so a provider can unload while F8 is open. */
 #pragma once
 #include "provider_placement.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <charconv>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -113,6 +115,7 @@ inline bool IsConcrete(const Value& value)
 
 inline const Value& ControlValue(const Field& field, const Value* draft = nullptr)
 {
+    if (draft && std::holds_alternative<Automatic>(*draft)) return field.base;
     if (draft && IsConcrete(*draft)) return *draft;
     if (IsConcrete(field.effective)) return field.effective;
     return IsConcrete(field.configured) ? field.configured : field.effective;
@@ -168,9 +171,51 @@ inline bool WithinEditLimits(const Definition& def, const Value& value)
     }, value);
 }
 
+/* Move integer controls in their storage type. A double cannot distinguish adjacent 64-bit integers. */
+template<class T>
+inline T NudgedNumber(const Definition& def, T current, int direction, double step)
+{
+    constexpr auto lo = std::numeric_limits<T>::lowest();
+    constexpr auto hi = std::numeric_limits<T>::max();
+    const T amount = static_cast<T>(step);
+    T result = direction < 0 ? (current < lo + amount ? lo : current - amount) :
+        (current > hi - amount ? hi : current + amount);
+    if (def.min) if (auto lower = std::get_if<T>(&*def.min)) result = std::max(result, *lower);
+    if (def.max) if (auto upper = std::get_if<T>(&*def.max)) result = std::min(result, *upper);
+    return result;
+}
+
 inline bool AcceptsEdit(const Definition& def, const Value& value)
 {
     return Accepts(def, value, true) && WithinEditLimits(def, value);
+}
+
+inline std::optional<Value> ResetEdit(const Field& field)
+{
+    if (field.definition.automatic) return Value(Automatic{});
+    if (IsConcrete(field.base) && AcceptsEdit(field.definition, field.base)) return field.base;
+    return {};
+}
+
+/* Automatic is a mode, not the concrete number it currently produces. */
+inline bool SameSetting(const Value& left, const Value& right)
+{
+    return std::visit([&](const auto& value)
+    {
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, Automatic>) return std::holds_alternative<Automatic>(right);
+        if constexpr (std::is_arithmetic_v<T>)
+            if (const auto* other = std::get_if<T>(&right)) return *other == value;
+        return false;
+    }, left);
+}
+
+/* An effective value may differ from its configuration without being a player edit. */
+inline std::optional<Value> ConfiguredReset(const Field& field)
+{
+    if (!field.editable || !IsConcrete(field.configured)) return {};
+    const auto value = ResetEdit(field);
+    return value && !SameSetting(field.configured, *value) ? value : std::nullopt;
 }
 
 class Group
@@ -218,6 +263,11 @@ public:
     }
 
     bool Discard(const std::string& key) { return !pending && drafts.erase(key) != 0; }
+
+    void DiscardDrafts()
+    {
+        if (CanEdit()) drafts.clear();
+    }
 
     std::optional<Request> Submit()
     {

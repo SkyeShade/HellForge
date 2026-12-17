@@ -114,7 +114,7 @@ extern std::map<std::string, int> g_level;
 /* Whether an object spawns at a difficulty, by its live values: a roster row's weight there above 0, a composition's
  * tech levels around it; true while they are not read yet. */
 bool AtLevel(const Object* object, int level);
-struct Pend { double value; bool reset; }; /* reset: back to the default when applied */
+struct Pend { double value; bool reset; std::string restoreOwner = {}; }; /* reset: back to the default when applied */
 /* The armor perks (choice rows): what the editor keeps (its settings, "passives"), -1 for the kits' own; set_passives
  * from Init on, so they hold from every boot. */
 extern double g_choice[2];
@@ -195,6 +195,7 @@ void SaveSettings();
 std::string Refusal(const char* fallback);
 bool HasGetLive();
 bool LiveStat(const Row* row);
+int WriteLiveRow(const Row* row, const HfValue* value, uint32_t flags);
 HfStat StatOf(const Row* row);
 extern HfSession g_session;
 extern bool g_lobbyStats; /* the lobby plays with the host's stats (hosting: this machine's; joined: the host's) */
@@ -210,7 +211,7 @@ LiveState& Live(const Row* row, bool fresh = false, bool budgeted = true);
 bool Same(const Row* row, double a, double b);
 std::string RefLabel(const Row* row, double v);
 std::string Format(const Row* row, double v);
-bool Saved(const Row* row, double* value, const Row** holder = nullptr);
+bool Saved(const Row* row, double* value, const Row** holder = nullptr, bool* resolved = nullptr);
 void NoteCopiedLive(const Row* row, bool held);
 const Pend* PendingOf(const Row* row);
 enum Source { GAME, MODDED, EDITED, STAGED };
@@ -233,11 +234,15 @@ void Stage(const Row* row, double value);
 bool StageReset(const Row* row);
 void SendMount(const Row* row);
 inline int PendingCount() { return (int)g_pending.size(); }
-std::string ApplyPendingBatch();
+using PendingRows = std::vector<std::pair<const Row*, Pend>>;
+enum class BatchMode { Manual, Preset, Restore, ModRestore };
+PendingRows WritePendingRows(BatchMode mode);
+std::string FinishPendingBatch(const PendingRows& pending);
 void Apply();
 void Discard();
 extern std::vector<const Row*> g_choiceRows; /* the rows the editor keeps itself (armor perks, arm swaps): found at Init */
 const std::vector<const Row*>& SavedRows();
+bool CanResetAll();
 void StageResetAll();
 extern std::map<const Row*, std::string> g_holders;
 extern bool g_holdersRead;
@@ -255,10 +260,12 @@ int PickerStep(int from, int step);
 void PickerSelect(double value);
 void PickerChoose(int i);
 void BeginEdit(const Row* row, const std::string& text, bool fresh, const ProviderRow& provider = {});
+std::string DecimalText(std::string text);
 /* The row's range with its default in it (Row::RangeWith). */
 Row::Range RangeOf(const Row* row);
 bool Valid(const Row* row, double v, double* out, std::string* error);
 void CommitEdit();
+double NudgeStep(bool whole, double value, bool shift, bool ctrl);
 void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderRow& provider = {});
 void Revert(const Row* row);
 
@@ -290,6 +297,7 @@ struct ListOpts
     bool focused = false;
     int layer = 3; /* the scrollbar's; a popup's list draws it above the popup's panel */
     std::function<void(int, float, float, float, float, bool hovered)> draw;
+    std::function<uint64_t(int)> rowId;
     std::function<void(int)> click, rightClick;
     std::function<void(int, float, float, float, float)> after;
 };
@@ -308,6 +316,7 @@ struct Item
     std::string title, key, prefix, note;
     bool detail = false;        /* a note that only describes (faint), not a warning */
     bool providerFields = false; /* the header contains fields supplied by a mod */
+    std::string providerOwner; /* set on an authored category, not an edit link */
     int count = 0, parts = 0, depth = 0;
     std::vector<const Row*> rows;
     ProviderRow provider;
@@ -333,8 +342,24 @@ void FocusRevealedField(int index);
 void FocusNativeRow(const Row* row);
 struct Result { Object* object; std::string sub; bool prefix; int order; };
 std::vector<Result> SearchResults(const std::string& text);
-struct Change { const Row* row; double value; int state; bool reset; }; /* state 0 edited, 1 pending, 2 error */
-const std::vector<Change>& Changes();
+struct Change
+{
+    const Row* row;
+    double value;
+    int state; /* 0 edited, 1 pending, 2 error */
+    bool reset;
+    ProviderEntry provider = {};
+    uint64_t revision = 0;
+    bool canUndo = true;
+};
+int ChangeCount();
+std::vector<Change> Changes();
+void AppendProviderChanges(std::vector<Change>& changes);
+void UndoProviderChange(const Change& change);
+void RevealChange(const Change& change);
+void RevertChange(const Change& change);
+uint64_t ChangeId(const Change& change);
+extern uint64_t g_paintedChange;
 
 /* ---- presets (app_presets.cpp) ---- */
 struct PresetFile { std::wstring path; std::string file, name, editor, runtime, error; int fields = 0; };
@@ -367,14 +392,30 @@ struct ModRow
     ProviderEntry provider{};
     const Object* Target() const { return stock ? stock->object : provider.object; }
 };
-struct ModInfo { std::string id, name, detail, folder; uint32_t kind = 0; bool loaded = true; std::vector<ModRow> rows; };
+struct ModLine
+{
+    int first, end;
+    uint64_t id;
+    std::string key = {};
+    bool Header() const { return !key.empty(); }
+};
+struct ModInfo
+{
+    std::string id, name, detail, folder;
+    uint32_t kind = 0;
+    bool loaded = true;
+    std::vector<ModRow> rows;
+    std::vector<ModLine> lines;
+};
 struct ModEntry { std::string heading; int mod = -1; };
 extern int g_modEntry, g_modRow;
 std::vector<ModEntry> ModEntries();
 const std::vector<ModRow>& ModRows();
 std::string ModsProviderOwner();
 ProviderRow FocusedModsProvider();
-void RevealModRow(int index);
+void MoveModInput(int direction);
+void NavigateModRows(int step, bool activate, int open);
+void HeaderBackground(const Item& item, const Area& at, bool selected, bool focused, bool hovered);
 void ScanMods(bool now);
 void DrawMods(float y0, float h);
 void DrawLogs(float y0, float h);
