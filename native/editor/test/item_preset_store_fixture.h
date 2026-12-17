@@ -34,6 +34,8 @@ static void ItemPresetValidationFixture(const std::wstring& root)
     Store store(root, "test-validation");
     Preset preset;
     std::string error;
+    Check(SameName("\xC3\x89lite", "\xC3\xA9lite") && NameContains("My \xC3\x89lite", L"\u00e9LI") &&
+        !NameContains("My \xC3\x89lite", L"eli"), "search and duplicate checks ignore case, not accents");
     const Field f{"weapons", "test", "damage.standard_damage", 125};
     std::vector<Field> tooMany(MAX_FIELDS + 1, f);
     Check(!store.Save("Too many", tooMany, &preset, &error) && error.find("4096") != std::string::npos,

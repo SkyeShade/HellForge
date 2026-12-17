@@ -46,7 +46,7 @@ void Stage(const Row* row, double value)
     }
     RowView applied = ViewOf(row, false);
     ClearSupersededPending(row, value, applied, g_pending);
-    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = {value, false};
+    if (!applied.has || !Same(row, value, applied.value) || g_errors.count(row)) g_pending[row] = {value, false};
     g_markVersion++;
 }
 
@@ -107,15 +107,59 @@ static void InvalidateCopiedDamage(const Row* row)
     for (const Row* field : row->object->rows) if (field->component == "ProjectileDamage") g_live.erase(field);
 }
 
-static void ForgetCopiedDamage(const Row* row)
+static void ForgetCopiedSource(const Row* row)
 {
-    for (const auto& e : localstats::EntriesWithPrefix(row->category, row->target, catalog::COPIED_DAMAGE_SOURCE))
-        localstats::Remove(e.category, e.target, e.key);
-    localstats::Remove(row->category, row->target, row->key);
+    if (auto prefix = catalog::CopiedSourcePrefix(*row); !prefix.empty())
+        for (const auto& e : localstats::EntriesWithPrefix(catalog::SourceCategory(*row), row->target, prefix.c_str()))
+            localstats::Remove(e.category, e.target, e.key);
+    double old;
+    if (localstats::Get(row->category, row->target, row->key, &old)) localstats::Remove(row->category, row->target, row->key);
+}
+
+int WriteLiveRow(const Row* row, const HfValue* value, uint32_t flags)
+{
+    if (LiveStat(row))
+    {
+        HfStat stat = StatOf(row);
+        return g_host.api->set_stat(g_host.mod, &stat, value, flags & HF_LIVE_BASE);
+    }
+    if (!row->Live()) return 0;
+    HfField field = FieldOf(row);
+    return g_host.api->set_live(g_host.mod, row->ref, &field, value, flags);
+}
+
+static int SendLiveValue(const Row* row, const HfValue* value, uint32_t flags)
+{
+    const int timing = WriteLiveRow(row, value, flags);
+    if (timing == 0) SetError(row, Refusal(value ? "HellForge refused it" : "HellForge refused the reset"));
+    else ClearError(row);
+    return timing;
+}
+
+static bool NeedsAcceptance(const Row* row, BatchMode mode)
+{
+    if (catalog::IsCopiedProjectile(*row) || row->pick == "projectile") return true;
+    return mode != BatchMode::Manual && (row->Live() || LiveStat(row));
+}
+
+static void ResetField(const Row* row, BatchMode mode)
+{
+    /* An aborted preset removes its registration, not the previous mod's underlying value. */
+    uint32_t flags = mode == BatchMode::Restore ? (row->shared ? HF_LIVE_SHARED : 0) : HF_LIVE_BASE;
+    if (NeedsAcceptance(row, mode))
+    {
+        if (!SendLiveValue(row, nullptr, flags)) return;
+        NoteCopiedLive(row, false);
+    }
+    else WriteLiveRow(row, nullptr, flags);
+    ForgetCopiedSource(row);
+    ClearError(row);
+    g_pending.erase(row);
+    g_live[row].at = 0;
 }
 
 /* Back to the base: out of Local Stats (the row and every row on its bytes), and the base back in the game. */
-static void ResetRow(const Row* row)
+static void ResetRow(const Row* row, BatchMode mode = BatchMode::Manual)
 {
     if (IsMount(row))
     {
@@ -135,25 +179,7 @@ static void ResetRow(const Row* row)
         g_markVersion++;
         return;
     }
-    for (const Row* s : g_catalog.Siblings(row))
-    {
-        double v;
-        if (s->component == "CopiedProjectileLink") ForgetCopiedDamage(s);
-        else if (localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
-        if (s->Live())
-        {
-            HfField field = FieldOf(s);
-            g_host.api->set_live(g_host.mod, s->ref, &field, nullptr, HF_LIVE_BASE);
-        }
-        else if (LiveStat(s))
-        {
-            HfStat stat = StatOf(s);
-            g_host.api->set_stat(g_host.mod, &stat, nullptr, HF_LIVE_BASE);
-        }
-        ClearError(s);
-        g_pending.erase(s);
-        g_live[s].at = 0;
-    }
+    for (const Row* s : g_catalog.Siblings(row)) ResetField(s, mode);
     InvalidateCopiedDamage(row);
     g_markVersion++;
 }
@@ -170,37 +196,27 @@ static void ApplyMount(const Row* row, double value)
 /* A value to the running game: set_live, or set_stat for a field the stats pass writes at boot. */
 static void SendValue(const Row* row, double value)
 {
-    if (row->Live())
-    {
-        HfField field = FieldOf(row);
-        HfValue v{row->type, value, 0};
-        int applies = g_host.api->set_live(g_host.mod, row->ref, &field, &v, row->shared ? HF_LIVE_SHARED : 0);
-        if (applies == 0) SetError(row, Refusal("HellForge refused it"));
-        else ClearError(row);
-    }
-    else if (LiveStat(row))
-    {
-        HfStat stat = StatOf(row);
-        HfValue v{row->type, value, 0};
-        if (g_host.api->set_stat(g_host.mod, &stat, &v, 0) == 0) SetError(row, Refusal("HellForge refused it (saved for the next boot)"));
-        else ClearError(row);
-    }
+    if (!row->Live() && !LiveStat(row)) return;
+    HfValue v{row->type, value, 0};
+    if (WriteLiveRow(row, &v, row->shared ? HF_LIVE_SHARED : 0)) ClearError(row);
+    else SetError(row, Refusal("HellForge refused it (saved for the next boot)"));
 }
 
-static bool SaveAppliedRow(const Row* row, double value)
+static void SaveAppliedRow(const Row* row, const std::string& key, double value)
 {
-    if (row->component == "CopiedProjectileLink")
+    for (const Row* s : g_catalog.Siblings(row))
     {
-        std::string key = g_catalog.CopiedDamageSaveKey(*row, value);
-        if (key.empty()) { SetError(row, "No loaded damage declaration has this ID."); return false; }
-        ForgetCopiedDamage(row);
-        localstats::Set(row->category, row->target, key, key == row->key ? value : 1, true);
+        double v;
+        if (s == row) continue;
+        if (s->pick == "projectile") { ForgetCopiedSource(s); NoteCopiedLive(s, false); }
+        else if (localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
     }
-    else localstats::Set(row->category, row->target, row->key, row->unlimited && value == 4294967295.0 ? -1 : value, row->Whole());
-    return true;
+    if (!catalog::CopiedSourcePrefix(*row).empty()) ForgetCopiedSource(row);
+    const double stored = key != row->key ? 1 : row->unlimited && value == 4294967295.0 ? -1 : value;
+    localstats::Set(key == row->key ? row->category : catalog::SourceCategory(*row), row->target, key, stored, row->Whole());
 }
 
-static void ApplyRow(const Row* row, double value)
+static void ApplyRow(const Row* row, double value, BatchMode mode)
 {
     if (IsMount(row)) { ApplyMount(row, value); return; }
     if (!row->choice.empty())
@@ -211,20 +227,18 @@ static void ApplyRow(const Row* row, double value)
         return;
     }
     LiveState& live = Live(row, true);
-    if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row); return; }
-    /* An unknown damage source is refused before the siblings' saved values go, so a refusal keeps them. */
-    if (row->component == "CopiedProjectileLink" && g_catalog.CopiedDamageSaveKey(*row, value).empty())
+    if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row, mode); return; }
+    const auto key = g_catalog.CopiedSourceSaveKey(*row, value);
+    if (key.empty()) { SetError(row, "No loaded declaration has this ID."); return; }
+    const bool requireLive = NeedsAcceptance(row, mode);
+    if (requireLive)
     {
-        SetError(row, "No loaded damage declaration has this ID.");
-        return;
+        HfValue v{row->type, value, 0};
+        if (!SendLiveValue(row, &v, row->shared ? HF_LIVE_SHARED : 0)) return;
+        NoteCopiedLive(row, key != row->key || localstats::IsMod(row->category));
     }
-    for (const Row* s : g_catalog.Siblings(row))
-    {
-        double v;
-        if (s != row && localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
-    }
-    if (!SaveAppliedRow(row, value)) return;
-    SendValue(row, value);
+    SaveAppliedRow(row, key, value);
+    if (!requireLive) SendValue(row, value);
     InvalidateCopiedDamage(row);
     for (const Row* s : g_catalog.Siblings(row)) g_live[s].at = 0;
 }
@@ -320,14 +334,26 @@ static void ToastApplied(int n, const std::string& rates)
         std::to_string(g_errors.size()) + " refused: see the ERRORS badge", g_errors.empty() ? OK : ERROR_);
 }
 
-std::string ApplyPendingBatch()
+PendingRows WritePendingRows(BatchMode mode)
 {
     if (g_pending.empty()) return {};
     std::vector<std::pair<const Row*, Pend>> pending(g_pending.begin(), g_pending.end());
     g_pending.clear();
-    auto apply = [](const std::pair<const Row*, Pend>& p) {
-        if (p.second.reset) ResetRow(p.first);
-        else ApplyRow(p.first, p.second.value);
+    /* Earlier edits in this batch can retarget a later field. Check the owner at each scoped write. */
+    std::set<const Row*> stale;
+    auto apply = [&](const std::pair<const Row*, Pend>& p) {
+        if (!p.second.restoreOwner.empty())
+        {
+            const auto& live = Live(p.first, true);
+            if (!live.read || live.mod != p.second.restoreOwner)
+            {
+                stale.insert(p.first);
+                SetError(p.first, "The mod holding this field changed. Review it in Mods.");
+                return;
+            }
+        }
+        if (p.second.reset) ResetRow(p.first, p.second.restoreOwner.empty() ? mode : BatchMode::ModRestore);
+        else ApplyRow(p.first, p.second.value, mode);
     };
     /* The damage source determines the status defaults used to order resets. */
     for (const auto& p : pending) if (p.first->component == "CopiedProjectileLink") apply(p);
@@ -340,23 +366,64 @@ std::string ApplyPendingBatch()
     };
     std::stable_sort(pending.begin(), pending.end(), [&](auto& a, auto& b) { return rank(a) < rank(b); });
     for (const auto& p : pending) if (p.first->component != "CopiedProjectileLink") apply(p);
-    std::string rates = BindRates(pending);
+    /* Clearing the last dependent slot can make a source reset possible in this same batch. */
+    for (const auto& p : pending)
+        if (p.first->component == "CopiedProjectileLink" && g_errors.count(p.first) && !stale.count(p.first)) apply(p);
+    /* Refused restores must not rebind input or schedule persistence. */
+    pending.erase(std::remove_if(pending.begin(), pending.end(), [](const auto& change) {
+        return !change.second.restoreOwner.empty() && g_errors.count(change.first);
+    }), pending.end());
     g_markVersion++;
+    return pending;
+}
+
+std::string FinishPendingBatch(const PendingRows& pending)
+{
+    if (pending.empty()) return {};
+    std::string rates = BindRates(pending);
+    if (rates.empty() && std::any_of(pending.begin(), pending.end(),
+            [](const auto& change) { return catalog::IsCopiedProjectile(*change.first); }))
+        rates = std::to_string(pending.size()) + (pending.size() == 1 ? " change accepted" : " changes accepted") + "; queued for saving";
     g_host.saveSoon(800);
     Sound(sounds::APPLY);
     return rates;
 }
 
-void Apply()
+static void ToastCombinedApply(const ProviderApplyWork& mods, int stock, const std::string& rates, bool locked)
 {
-    if (RefuseLocked() || g_pending.empty()) return;
-    int n = (int)g_pending.size();
-    std::string rates = ApplyPendingBatch();
-    ItemPresetsApplied();
-    ToastApplied(n, rates);
+    std::string message;
+    if (locked) message = "Stock edits are read-only and remain staged. ";
+    else if (stock && !g_errors.empty()) message = "Some stock edits were refused; see ERRORS. ";
+    else if (!rates.empty()) message = rates + ". ";
+    else if (stock) message = std::to_string(stock) + " stock edits applied. ";
+    if (mods.queued) message += "Mod groups queued: " + std::to_string(mods.queued) + ". ";
+    if (mods.deferred) message += "Mod groups not queued: " + std::to_string(mods.deferred) + ". ";
+    if (mods.inputBlocked) message += "Finish or correct the open mod field to apply its group.";
+    if (!message.empty()) Toast(message, PENDING);
 }
 
-void Discard() { g_pending.clear(); g_markVersion++; }
+void Apply()
+{
+    const auto mods = QueueProviderEdits();
+    const bool locked = !g_pending.empty() && RefuseLocked();
+    int stock = 0;
+    std::string rates;
+    if (!locked && !g_pending.empty())
+    {
+        stock = (int)g_pending.size();
+        rates = FinishPendingBatch(WritePendingRows(BatchMode::Manual));
+        ItemPresetsApplied();
+    }
+    if (mods && (stock || locked || mods.queued || mods.deferred)) ToastCombinedApply(mods, stock, rates, locked);
+    else if (stock) ToastApplied(stock, rates);
+}
+
+void Discard()
+{
+    if (!Locked()) g_pending.clear();
+    DiscardProviderEdits();
+    g_markVersion++;
+}
 
 std::vector<const Row*> g_choiceRows; /* the rows the editor keeps itself (armor perks, arm swaps): found at Init */
 
@@ -374,15 +441,21 @@ const std::vector<const Row*>& SavedRows()
     return out;
 }
 
+bool CanResetAll()
+{
+    return (!Locked() && (!SavedRows().empty() || PendingCount() > 0)) || HasProviderDrafts() || HasProviderResets();
+}
+
 /* RESET TO DEFAULTS, REVERT ALL: every field Local Stats changed staged back to its default, other pending changes
  * dropped; APPLY writes them, DISCARD takes them back. */
 void StageResetAll()
 {
-    if (RefuseLocked()) return;
-    g_pending.clear();
-    int n = 0;
-    for (const Row* row : SavedRows()) if (!PendingOf(row) && StageReset(row)) n++;
-    g_markVersion++;
+    const bool locked = Locked();
+    if (locked && !HasProviderDrafts() && !HasProviderResets()) { RefuseLocked(); return; }
+    Discard();
+    int n = StageProviderResets();
+    if (!locked)
+        for (const Row* row : SavedRows()) if (!PendingOf(row) && StageReset(row)) n++;
     Toast(n ? std::to_string(n) + (n == 1 ? " reset" : " resets") + " pending: APPLY writes them, DISCARD takes them back" : "Nothing to reset", TEXT);
 }
 
@@ -485,6 +558,7 @@ const MarkCache& Markers()
     for (const auto& entry : ProviderEntries())
     {
         const Object* object = entry.object;
+        if (!object) continue;
         g_marks.objects[object].mod = true;
         g_marks.navs[object->category].mod = true;
     }
@@ -696,11 +770,17 @@ static bool ParseCode(const std::string& text, double* out, std::string* error)
     return true;
 }
 
+std::string DecimalText(std::string text)
+{
+    if (text.find('.') == std::string::npos && std::count(text.begin(), text.end(), ',') == 1)
+        std::replace(text.begin(), text.end(), ',', '.');
+    return text;
+}
+
 static bool Parse(const Row* row, const std::string& text, double* out, std::string* error)
 {
     if (row->code) return ParseCode(text, out, error);
-    std::string t = text;
-    if (t.find('.') == std::string::npos && std::count(t.begin(), t.end(), ',') == 1) std::replace(t.begin(), t.end(), ',', '.');
+    const auto t = DecimalText(text);
     char* end = nullptr;
     double v = strtod(t.c_str(), &end);
     if (t.empty() || end == t.c_str() || *end != 0 || !isfinite(v)) { *error = "Enter a number."; return false; }
@@ -778,11 +858,11 @@ static void NudgeOption(const Row* row, double value, int direction)
 }
 
 /* A nudge's step: a tenth of the value's magnitude (whole numbers 1); Shift ten times that, Ctrl a tenth. */
-static double NudgeStep(const Row* row, double value, bool shift, bool ctrl)
+double NudgeStep(bool whole, double value, bool shift, bool ctrl)
 {
-    double step = row->Whole() ? 1 : value == 0 ? 0.1 : pow(10, floor(log10(fabs(value))) - 1);
+    double step = whole ? 1 : value == 0 ? 0.1 : pow(10, floor(log10(fabs(value))) - 1);
     if (shift) step *= 10;
-    if (ctrl) step = row->Whole() ? 1 : step / 10;
+    if (ctrl) step = whole ? 1 : step / 10;
     return step;
 }
 
@@ -805,13 +885,13 @@ void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderR
     {
         uint64_t revision = 0;
         if (const auto current = ProviderNativeValue(row, provider, &revision))
-            StageProviderNative(row, provider, revision, InRange(row, *current + direction * NudgeStep(row, *current, shift, ctrl)));
+            StageProviderNative(row, provider, revision, InRange(row, *current + direction * NudgeStep(row->Whole(), *current, shift, ctrl)));
         return;
     }
     if (row->unlimited && NudgeUses(row, v.value, direction)) return;
     if (!row->choice.empty() || row->Valued()) { NudgeOption(row, v.value, direction); return; }
     if (!v.has) return;
-    Stage(row, InRange(row, v.value + direction * NudgeStep(row, v.value, shift, ctrl)));
+    Stage(row, InRange(row, v.value + direction * NudgeStep(row->Whole(), v.value, shift, ctrl)));
 }
 
 /* Reverts a field: its pending change (or pending reset) dropped, else a reset staged. */

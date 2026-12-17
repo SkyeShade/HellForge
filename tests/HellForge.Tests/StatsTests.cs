@@ -152,6 +152,14 @@ static class StatsTests
             var match = StatsCatalog.Match(Item("AR-23 Liberator"), words, i => StatsCatalog.Sections(i).SelectMany(s => s.Rows));
             check(!match.Item && match.Fields.Count >= 1 && match.Fields.Any(f => f.EndsWith("weapon.fire_rate", StringComparison.Ordinal)) && StatsCatalog.Match(Item("AR-23 Liberator"), StatsCatalog.SearchWords("23 lib"), _ => []).Item, "Search did not match a field or an item.");
         });
+        test("Local Stats never replays a recycled projectile number", () =>
+        {
+            const string json = """{"format":1,"weapons":{"R-36 Eruptor":{"attack.primary.projectile":351,"weapon.fire_rate":90},"AR-23 Liberator":{"ammunition.projectile":351}}}""";
+            var local = new ModManifest(StatsEditorData.ModId, "Local Stats", "1", "", true, root, [], [], []) { Stats = StatsData.Parse(json, profile) };
+            check(StatsData.Edits(local).Single().Label.EndsWith("weapon.fire_rate", StringComparison.Ordinal) &&
+                StatsSync.Values(json, out _).Count == 1, "Ignore only the ambiguous references at boot and online.");
+            check(StatsData.Edits(local with { Id = "you.mod" }).Count() == 3, "Do not change other mods' stat plans.");
+        });
         test("Mods' projectiles, damage types and explosions go by name, and explosions by type too", () =>
         {
             // a mod's rows by the name it added them under: the vanilla row's fields, numbered by the loader

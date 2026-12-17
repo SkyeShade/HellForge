@@ -33,7 +33,8 @@ const Row::Option* Row::OptionOf(double v) const
     for (const auto& o : options) if (o.value == v) return &o;
     return nullptr;
 }
-struct RowView { bool has = true, hasBase = true; double value = 300, base = 300; };
+enum { STAGED = 2 };
+struct RowView { int source = 0; bool has = true, hasBase = true; double value = 300, base = 300; };
 struct Edit
 {
     bool on = false; const Row* row = nullptr; std::string buffer; bool fresh = false;
@@ -41,7 +42,7 @@ struct Edit
 };
 static Edit g_edit;
 static std::map<std::string, int> g_scroll;
-static std::set<std::string> g_seen;
+static std::map<std::string, int> g_seen;
 static Panel panel;
 #ifdef REAL_LAYOUT
 static Sdk sdk;
@@ -80,7 +81,7 @@ static std::string Format(const Row*, double v) { return std::to_string(v); }
 static void Sound(int) {}
 static void OpenPicker(const Row*) { assert(false); }
 #ifdef REAL_LAYOUT
-struct Pend { double value; bool reset; };
+struct Pend { double value; bool reset; std::string restoreOwner = {}; };
 static std::map<const Row*, Pend> g_pending;
 static unsigned g_markVersion, g_errorsVersion, g_modProviderVersion, stockSaves;
 struct CatalogEntry
@@ -101,15 +102,22 @@ struct CatalogStub
         return it == siblings.end() ? none : it->second;
     }
 } g_catalog;
-struct LiveState { std::string mod; double now; };
+struct LiveState { std::string mod; double now, base = 100; bool read = true; };
 struct Marks { bool error = false, pending = false, editor = false, mod = false, lua = false; };
 struct MarkCache { unsigned version = 0, stats = 0, errors = 0; std::map<const Object*, Marks> objects; std::map<std::string, Marks> navs; };
 static MarkCache g_marks;
 static std::map<const Row*, std::string> g_holders, g_errors;
 static std::map<const Row*, LiveState> g_live;
+static LiveState& Live(const Row* row, bool = false) { return g_live[row]; }
+static void SetError(const Row* row, const std::string& why) { g_errors[row] = why; ++g_errorsVersion; }
 static bool IsLuaHolder(const std::string& id) { return id.rfind("lua.", 0) == 0; }
-static const std::vector<const Row*>& SavedRows() { static const std::vector<const Row*> rows; return rows; }
-static bool Saved(const Row*, double*) { return false; }
+static std::vector<const Row*> fixtureSaved;
+static const std::vector<const Row*>& SavedRows() { return fixtureSaved; }
+static bool Saved(const Row* row, double* value)
+{
+    *value = 300;
+    return std::find(fixtureSaved.begin(), fixtureSaved.end(), row) != fixtureSaved.end();
+}
 static const Pend* PendingOf(const Row* row)
 {
     const auto pending = g_pending.find(row);
@@ -123,7 +131,7 @@ static uint64_t g_modsAt, fixtureTime;
 static int g_modEntry = -1, g_modRow, g_change;
 using ULONGLONG = uint64_t;
 static uint64_t GetTickCount64() { return fixtureTime; }
-enum View { BROWSE, MODS, CHANGES };
+enum View { BROWSE, MODS, CHANGES, SEARCH };
 static View g_view = BROWSE;
 static bool g_windowShown = true;
 enum Focus { CATEGORIES, OBJECTS, FIELDS };
@@ -141,10 +149,14 @@ static bool GotoObject(const Object* object)
     currentObject = const_cast<Object*>(object);
     return true;
 }
-enum FixtureKey { ImGuiKey_None, ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_PageUp, ImGuiKey_PageDown,
-    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Backspace, ImGuiKey_F5 };
+enum FixtureKey { ImGuiKey_None, ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_PageUp, ImGuiKey_PageDown,
+    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Backspace, ImGuiKey_F5, ImGuiKey_F9, ImGuiKey_Tab,
+    ImGuiKey_Escape, ImGuiKey_Delete, ImGuiKey_Home, ImGuiKey_End };
 static FixtureKey pressed;
 static bool Pressed(FixtureKey key) { return key == pressed; }
+namespace ImGui {
+[[maybe_unused]] static bool IsKeyPressed(FixtureKey key, bool) { return Pressed(key); }
+}
 static void PressEnter(void (*keys)())
 {
     pressed = ImGuiKey_Enter;
@@ -157,9 +169,65 @@ static std::string Lower(std::string text)
     for (char& c : text) c = (char)std::tolower((unsigned char)c);
     return text;
 }
-struct Change { const Row* row; double value; int state; bool reset; };
+static uint64_t g_paintedChange;
+static struct Session { char host[20] = {}; } g_session;
+struct DrawnIcon { const Object* object; float x, y, size; };
+static std::vector<DrawnIcon> drawnIcons;
+static bool iconsAvailable = true;
+static bool DrawIcon(const Object* object, float x, float y, float size)
+{
+    assert(object);
+    drawnIcons.push_back({object, x, y, size});
+    return iconsAvailable;
+}
+static void Chip(const std::string&, float, float, int, int, bool) {}
+static bool LiveStat(const Row*) { return false; }
+enum { PANEL = 20, HEADER, PENDING_SOFT, ERROR_SOFT, GOLD_WASH };
+static constexpr float PANEL_W = 1260;
+enum Style { PRIMARY, DISABLED, NORMAL, DANGER };
+namespace editorapp { struct Area { float x, y, w, h; }; }
+struct FooterButton { std::string label; Area at; Style style; uint64_t id; };
+static std::vector<FooterButton> footerButtons;
+static uint64_t footerClick;
+namespace ui {
+enum { BODY, LEFT, TITLE, RIGHT };
+static uint64_t Id(const std::string& text, uint64_t salt = 0)
+{
+    return std::hash<std::string>{}(text) ^ (salt * 1099511628211ull);
+}
+static uint64_t Id(const char* name) { return std::hash<std::string>{}(name); }
+}
+static constexpr int FOOTER = 0, LINE_STRONG = 0, SZ_SMALL = 0, FAINT = 0, TEXT = 0;
+using TextOpts = int;
+using ImU32 = int;
+enum { GOLD = 5, DIM, SELECT, HOVER, SZ_TINY, SZ_LABEL, FX_LABEL = 18, INDENT = 20 };
+static int T(int, int, int = 0, int = 0, float = 0, int = 3) { return 0; }
+static int Raw(int value) { return value; }
+static struct Canvas
+{
+    void Rect(float, float, float, float, int, int) {}
+    std::vector<std::pair<std::string, float>> labels;
+    void Text(const std::string& s, float x, float, int) { labels.emplace_back(s, x); }
+    std::string Fit(const std::string& s, float w, int, int, bool) { return s.substr(0, (size_t)(w / 8)); }
+    float Measure(const std::string& s, int, int, bool) { return (float)s.size() * 8; }
+    uint64_t Hovered() { return footerClick; }
+    bool Hit(float, float, float, float, uint64_t id) { return footerClick == id; }
+    float Scroll(float, float, float, float, uint64_t) { return 0; }
+    bool RightClicked(uint64_t) { return false; }
+} g_cv;
+static struct SearchBox { bool active = false; } g_search;
+static bool Locked() { return hostLocked; }
+static int PendingCount() { return (int)g_pending.size(); }
+static int ToggleKey() { return 8; }
+static std::string KeyName(int) { return "F8"; }
+static std::string Named(std::string, const std::vector<std::string>&) { return "F8 close"; }
+static bool Button(const std::string& label, const Area& at, Style style, uint64_t id)
+{
+    footerButtons.push_back({label, at, style, id});
+    return style != DISABLED && id == footerClick;
+}
 static constexpr const char* SEP = " \xC2\xB7 ";
-static std::string Translated(const std::string& value) { return value; }
+static std::string Translated(const std::string& value) { return value == "Calibration" ? "Étalonnage" : value; }
 static std::vector<ModInfo> LoaderMods()
 {
     ModInfo native, author;
@@ -171,14 +239,33 @@ struct HostStub { static void saveSoon(unsigned) {} } g_host;
 static bool IsApLabel(const Row*) { return false; }
 static const Row* ApSlot(const Row*, double) { assert(false); return nullptr; }
 static bool Same(const Row*, double a, double b) { return a == b; }
-static void DropOwnRound(const Row*, double) { assert(false); }
-static void ResetRow(const Row*) { assert(false); }
-static void ApplyRow(const Row* row, double) { lastStock = row; ++stockSaves; }
+[[maybe_unused]] static void DropOwnRound(const Row*, double) { assert(false); }
+[[maybe_unused]] static std::string RefLabel(const Row*, double) { assert(false); return {}; }
+[[maybe_unused]] static void ItemPresetsApplied() {}
+using PendingRows = std::vector<std::pair<const Row*, Pend>>;
+enum class BatchMode { Manual, Preset, Restore, ModRestore };
+static unsigned stockResets;
+static bool refuseReset;
+static const Row* retarget = nullptr;
+static void ResetRow(const Row* row, BatchMode mode = BatchMode::Manual)
+{
+    assert((mode == BatchMode::Manual || mode == BatchMode::ModRestore) && std::find(fixtureSaved.begin(), fixtureSaved.end(), row) != fixtureSaved.end());
+    if (refuseReset) { SetError(row, "refused"); return; }
+    g_errors.erase(row);
+    ++stockResets;
+}
+static void ApplyRow(const Row* row, double, BatchMode mode = BatchMode::Manual)
+{
+    assert(mode == BatchMode::Manual);
+    if (retarget) g_live[retarget].mod = "new.owner";
+    lastStock = row;
+    ++stockSaves;
+}
 static std::string BindRates(const std::vector<std::pair<const Row*, Pend>>&) { return {}; }
 static void ToastApplied(int, const std::string&) {}
 static ProviderRow currentFocus, paintedProvider;
-static ProviderRow FocusedProvider() { return currentFocus; }
-namespace editorapp { void Stage(const Row*, double); void Apply(); }
+namespace editorapp { ProviderRow FocusedProvider() { return currentFocus; } }
+namespace editorapp { void Stage(const Row*, double); void Apply(); void Discard(); void StageResetAll(); }
 #else
 static void Stage(const Row* row, double) { lastStock = row; stockStages++; }
 #endif
@@ -219,6 +306,7 @@ struct Item
     bool header = false, category = false, open = false, providerFields = false;
     const Row* row = nullptr;
     std::string title, key, prefix, note;
+    std::string providerOwner;
     int count = 0, parts = 0, depth = 0;
     std::vector<const Row*> rows;
     ProviderRow provider;
@@ -232,15 +320,22 @@ void BeginEdit(const Row*, const std::string&, bool, const ProviderRow&);
 bool Valid(const Row*, double, double*, std::string*);
 void CommitEdit();
 #ifdef REAL_LAYOUT
+static void HeaderBackground(const Item&, const Area&, bool, bool, bool) {}
+static void Arrow(float, float, bool, int) {}
+static void DragScroll(const ListOpts&, int&, int) {}
+static void Scrollbar(const ListOpts&, int, int, int) {}
+#include "native-list.extracted.h"
 static bool Hidden(const Row*);
 #else
 [[maybe_unused]] static bool Hidden(const Row*) { return false; }
 #endif
 #ifdef REAL_LAYOUT
 #include "native-reveal-state.extracted.h"
+#include "provider-footer-state.extracted.h"
 const std::vector<Item>& Items(const Object*, int* = nullptr);
 std::string ModsProviderOwner();
 void FocusRevealedField(int);
+void MoveModInput(int);
 void FocusNativeRow(const Row*);
 std::string ProviderAuthorHeader(const Row*);
 void Reveal(const Row*);
@@ -472,13 +567,27 @@ static std::vector<ModRow> ModsFor(const std::string& owner)
     return {};
 }
 
+static void PlainModsKeys() { ModsKeys(false, false); }
+
+static void OpenModField(int index)
+{
+    const auto& lines = SelectedMod()->lines;
+    for (int i = 0; i < (int)lines.size(); ++i)
+    {
+        if (index < lines[i].first || index >= lines[i].end) continue;
+        g_modRow = i;
+        if (!lines[i].Header()) { PressEnter(PlainModsKeys); return; }
+        if (!g_open.count(lines[i].key)) PressEnter(PlainModsKeys);
+    }
+    assert(false && "missing mod child");
+}
+
 static void CheckNativeMods(const Row& native)
 {
     const auto rows = ModsFor("test.native");
     assert(rows.size() == 1 && rows.front().stock == &native && !rows.front().provider.field);
     assert(ModSummary(*SelectedMod()).find("reset in BROWSE goes back to the mod's value") != std::string::npos);
-    g_modRow = 0;
-    PressEnter(ModsKeys);
+    OpenModField(0);
     const auto& items = Items(native.object);
     assert(Current() == native.object && g_view == BROWSE && g_focus == FIELDS);
     assert(g_field >= 0 && g_field < (int)items.size() && items[g_field].row == &native);
@@ -576,10 +685,9 @@ static int CheckOwnership()
     const auto owned = ModsFor("test.owner");
     assert(owned.size() == 1 && !owned.front().stock && owned.front().provider.object == &item);
     assert(owned.front().provider.field == link && owned.front().provider.label == std::string("Page-local tuning") + SEP + "Author limit");
-    assert(ModSummary(*SelectedMod()) == "1 custom field in BROWSE");
+    assert(ModSummary(*SelectedMod()) == "1 custom field");
     currentObject = &neighbor;
-    g_modRow = 0;
-    PressEnter(ModsKeys);
+    OpenModField(0);
     assert(Current() == &item && g_view == BROWSE && g_focus == FIELDS);
     RefreshOwnership(&item, BROWSE);
     const auto& revealed = Browse(item, 2);
@@ -810,8 +918,7 @@ static int CheckRelocationNavigation()
     const auto native = ModsFor("test.native");
     const auto selected = std::find_if(native.begin(), native.end(), [&](const ModRow& row) { return row.stock == &pages.first; });
     assert(native.size() == 2 && selected != native.end() && !selected->provider.field);
-    g_modRow = (int)(selected - native.begin());
-    PressEnter(ModsKeys);
+    OpenModField((int)(selected - native.begin()));
     const auto* landed = SettledSelection(pages.item, 4);
     const auto onNative = [&](const Item* value) { return value && value->row == &pages.first && !value->provider; };
     if (!onNative(landed)) std::cerr << "Native MODS Enter does not focus the relocated row after Browse refresh\n";
@@ -820,7 +927,7 @@ static int CheckRelocationNavigation()
     Toggle(key, 1);
     RefreshOwnership(&pages.neighbor, MODS); ScanMods(false);
     assert(ModsFor("test.native").size() == 2);
-    PressEnter(ModsKeys);
+    PressEnter(PlainModsKeys);
     const auto* late = SettledSelection(pages.item, 4);
     const bool preopened = onNative(late);
     if (!preopened) std::cerr << "Native MODS Enter reuses the old frame's row index when the authored group is already open\n";
@@ -828,7 +935,7 @@ static int CheckRelocationNavigation()
     Toggle(key, 0);
     RefreshOwnership(&pages.neighbor, MODS); ScanMods(false);
     assert(ModsFor("test.native").size() == 2);
-    PressEnter(ModsKeys);
+    PressEnter(PlainModsKeys);
     g_focus = OBJECTS;
     RefreshOwnership(&pages.item, BROWSE);
     assert(g_focus == OBJECTS && !g_open.count(key) && "moving focus away must cancel the deferred field jump");
@@ -836,8 +943,7 @@ static int CheckRelocationNavigation()
     RefreshOwnership(&pages.neighbor, MODS); ScanMods(false);
     const auto custom = ModsFor("test.owner");
     assert(custom.size() == 1 && custom.front().provider.field.field == "limit" && !custom.front().stock);
-    g_modRow = 0;
-    PressEnter(ModsKeys);
+    OpenModField(0);
     landed = SettledSelection(pages.item, 4);
     assert(landed && landed->provider == custom.front().provider.field && !landed->row);
 
@@ -869,10 +975,87 @@ static int CheckRelocationNavigation()
     return 0;
 }
 
+static int CheckSharedControls()
+{
+    BindPages();
+    Object page;
+    page.category = "primary";
+    page.id = "weapons/Control fixture";
+    g_catalog.objects = {&page};
+    assert(FixtureRegisterPage(page.category.c_str(), page.id.c_str(), 0));
+    panel.Watch(EditorPage(&page)); panel.Tick();
+    auto* group = panel.FieldGroup("test.owner", "page");
+    assert(group);
+    const ProviderRow link{"test.owner", "page", "limit", group->Read()->id.generation};
+    auto snapshot = *group->Read();
+    snapshot.fields[0].effective = uint64_t(1500);
+    assert(group->Observe(std::move(snapshot)));
+    const auto face = ProviderDisplay(link);
+    assert(face && face->value == "1500" && face->detail.find("Configured: 42") != std::string::npos);
+    assert(group->Stage(link.field, uint64_t(12)));
+    StartProviderEdit(link);
+    buffer = "-"; replaceOnType = false;
+    ApplyProvider(link);
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 0 && "invalid active input must not send the older valid draft");
+    buffer = "34";
+    StartProviderEdit(link);
+    assert(buffer == "34" && "reselecting an active field must preserve typed input");
+    ApplyProvider(link);
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 1 && FixtureValue(0) == 34);
+    assert(group->LastTiming() == Timing::NextUse && ProviderDisplay(link)->state == "CONFIGURED");
+    StartProviderEdit(link);
+    buffer = "0"; replaceOnType = false;
+    paintedProvider = currentFocus = link;
+    ApplyFocusedShortcut();
+    panel.Tick(); FixturePump(); panel.Tick();
+    assert(FixtureBatches(0) == 2 && FixtureValue(0) == 0);
+    std::cout << "Observed and configured controls, invalid text, latest active Apply, exact zero: PASS\n";
+    return 0;
+}
+
+#include "item_sections_fixture.h"
+#include "mods_fixture.h"
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "legacy-reset-unvisited")) return CheckLegacyFooterReset(false);
+    if (argc > 1 && !strcmp(argv[1], "native-revert-unvisited")) return CheckUnvisitedFooterReset(false, true);
+    if (argc > 1 && !strcmp(argv[1], "legacy-footer-reset")) return CheckLegacyFooterReset();
+    if (argc > 1 && !strcmp(argv[1], "stale-footer-click")) return CheckStaleFooter(false);
+    if (argc > 1 && !strcmp(argv[1], "stale-footer-key")) return CheckStaleFooter(true);
+    if (argc > 1 && !strcmp(argv[1], "native-footer-input")) return CheckNativeFooterInput();
+    if (argc > 1 && !strcmp(argv[1], "native-reset-one-page")) return CheckUnvisitedFooterReset(false);
+    if (argc > 1 && !strcmp(argv[1], "native-reset-both-pages")) return CheckUnvisitedFooterReset(true);
+    if (argc > 1 && !strcmp(argv[1], "native-footer-reset")) return CheckNativeFooterReset();
+    if (argc > 1 && !strcmp(argv[1], "native-footer")) return CheckNativeFooter();
+    if (argc > 1 && !strcmp(argv[1], "item-categories")) return CheckItemCategories();
+    if (argc > 1 && !strcmp(argv[1], "category-placement")) return CheckCategoryPlacement();
+    if (argc > 1 && !strcmp(argv[1], "combined-click")) return CheckCombinedApply(0);
+    if (argc > 1 && !strcmp(argv[1], "combined-key")) return CheckCombinedApply(1);
+    if (argc > 1 && !strcmp(argv[1], "combined-invalid")) return CheckCombinedApply(2);
+    if (argc > 1 && !strcmp(argv[1], "combined-stale-input")) return CheckCombinedApply(3);
+    if (argc > 1 && !strcmp(argv[1], "combined-host-lock")) return CheckCombinedApply(4);
+    if (argc > 1 && !strcmp(argv[1], "declared-reset")) return CheckDeclaredReset();
+    if (argc > 1 && !strcmp(argv[1], "enum-reset")) return CheckEnumReset();
+    if (argc > 1 && !strcmp(argv[1], "combined-retired")) return CheckCombinedReceipt(true);
+    if (argc > 1 && !strcmp(argv[1], "combined-refused")) return CheckCombinedReceipt(false);
+    if (argc > 1 && !strcmp(argv[1], "combined-receipt-order")) return CheckReceiptOrdering();
+    if (argc > 1 && !strcmp(argv[1], "combined-unsaved")) return CheckAcceptedWithoutSave();
+    if (argc > 1 && !strcmp(argv[1], "controls")) return CheckSharedControls();
     if (argc > 1 && !strcmp(argv[1], "catalog-targets")) return CheckExactPages();
     if (argc > 1 && !strcmp(argv[1], "ownership")) return CheckOwnership();
+    if (argc > 1 && !strcmp(argv[1], "mods-restore")) return CheckModRestore();
+    if (argc > 1 && !strcmp(argv[1], "mods-decimal")) return CheckModDecimal();
+    if (argc > 1 && !strcmp(argv[1], "mods-changes")) return CheckModChanges();
+    if (argc > 1 && !strcmp(argv[1], "mods-arrows")) return CheckModArrows();
+    if (argc > 1 && !strcmp(argv[1], "mods-arrow-fallback")) return CheckModArrowFallback();
+    if (argc > 1 && !strcmp(argv[1], "mods-toggle")) return CheckModToggle();
+    if (argc > 1 && !strcmp(argv[1], "mods-ui")) return CheckModsInteraction();
+    if (argc > 1 && !strcmp(argv[1], "mods-native-links")) return CheckModNativeLinks();
+    if (argc > 1 && !strcmp(argv[1], "mods-legacy-restore")) return CheckModLegacyRestore();
+    if (argc > 1 && !strcmp(argv[1], "mods-item-groups")) return CheckModsItemGroups();
     if (argc > 1 && !strcmp(argv[1], "section-keys")) return CheckSectionKeys();
     if (argc > 1 && !strcmp(argv[1], "nonflat")) return CheckNonflatRelocation();
     if (argc > 1 && !strcmp(argv[1], "relocation-navigation")) return CheckRelocationNavigation();

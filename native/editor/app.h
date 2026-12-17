@@ -24,6 +24,8 @@ void Init(const Host& host);
 void AddModContent();
 /* SDK 16 HF_EVENT_MODS_CHANGED (on the change's thread): the next Tick adds the content the change brought. */
 void ModsChanged();
+/* Deferred startup restores require both outcome callbacks. */
+void RegisterSavedSwapReadiness();
 /* Pixels per 1080p unit for a screen: the editor's scale (the fonts are baked for it). */
 float PixelScale(float width, float height);
 /* Every frame, open or not (the window's lock held): HellForge's messages, the co-op role, and the mod content values

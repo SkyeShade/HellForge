@@ -39,6 +39,17 @@ inline bool SameName(const std::string& a, const std::string& b)
     return CompareStringOrdinal(wa.c_str(), -1, wb.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
+/* Use the store's ordinal case comparison for substring search as well as duplicate names. */
+inline bool NameContains(const std::string& name, const std::wstring& query)
+{
+    if (query.empty()) return true;
+    const auto text = hfjson::Wide(name);
+    int length = (int)query.size();
+    for (size_t i = 0; i + query.size() <= text.size(); ++i)
+        if (CompareStringOrdinal(text.data() + i, length, query.data(), length, TRUE) == CSTR_EQUAL) return true;
+    return false;
+}
+
 inline bool IdOk(const std::string& id)
 {
     return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;

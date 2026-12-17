@@ -199,7 +199,12 @@ static void Draw()
  * its own, the host's go and its own come back. It also shows the host's saved changes as its own (marks, ACTIVE, the
  * Changes list), read-only: the host's Local Stats file (host-stats.json, which the backend has applied) and mod content
  * values. Joined to a host who lets every player keep their own, nothing here changes. */
-static std::map<const Row*, double> g_modLive; /* what the editor's live edits of mod content hold now */
+static std::set<const Row*> g_modLive; /* rows whose live editor registrations can be undone */
+void NoteCopiedLive(const Row* row, bool held)
+{
+    if (held) g_modLive.insert(row);
+    else g_modLive.erase(row);
+}
 static int g_modRole = -1;                     /* HF_SESSION_JOINER: they are the host's; else this machine's (-1: none yet) */
 static std::string g_hostModText, g_hostStatsText, g_hostMountsText; /* the host's files as last applied and shown */
 
@@ -210,6 +215,39 @@ static void SendAllMounts()
     g_markVersion++;
 }
 static ULONGLONG g_modCheck;
+
+enum SavedSwapState : LONG { SWAPS_OFF, SWAPS_WAITING, SWAPS_READY, SWAPS_UNAVAILABLE };
+static volatile LONG g_savedSwapState;
+static HfSession g_savedSwapSession{};
+static std::map<const Row*, localstats::Entry> g_savedSwaps;
+
+static void SavedSwapTableSettled(bool ready)
+{
+    InterlockedCompareExchange(&g_savedSwapState, ready ? SWAPS_READY : SWAPS_UNAVAILABLE, SWAPS_WAITING);
+}
+
+void RegisterSavedSwapReadiness()
+{
+    InterlockedExchange(&g_savedSwapState, SWAPS_WAITING);
+    auto settled = [](HfMod*, HfEvent event, void*) { SavedSwapTableSettled(event == HF_EVENT_ENTITY_DELTA_READY); };
+    const int ready = g_host.api->on(g_host.mod, HF_EVENT_ENTITY_DELTA_READY, settled, nullptr);
+    const int unavailable = g_host.api->on(g_host.mod, HF_EVENT_ENTITY_DELTA_UNAVAILABLE, settled, nullptr);
+    if (ready || unavailable) InterlockedExchange(&g_savedSwapState, SWAPS_OFF);
+}
+
+static bool NamedStartupSwap(const Row* row, const localstats::Entry& entry)
+{
+    return LiveStat(row) && row->statKind == "EntityDelta" && row->pick == "projectile" &&
+        !localstats::IsMod(row->category) && entry.category == catalog::SourceCategory(*row) && entry.key != row->key;
+}
+
+static bool DeferSavedSwap(const Row* row, const localstats::Entry& entry, std::set<const Row*>* undo)
+{
+    if (!NamedStartupSwap(row, entry)) return false;
+    if (undo) undo->erase(row);
+    if (!g_modLive.count(row)) g_savedSwaps.try_emplace(row, entry);
+    return true;
+}
 
 /* A mod category's numbers as entries (category, target, key, value). */
 static void AddModEntries(const std::pair<std::string, hfjson::Value>& category, std::vector<localstats::Entry>& out)
@@ -229,55 +267,106 @@ static std::vector<localstats::Entry> ModEntriesOf(const hfjson::Value& document
 
 static bool ReplayValue(const Row* row, const localstats::Entry& entry, double* value)
 {
-    if (g_catalog.CopiedDamageValue(*row, entry.key, entry.value, value))
-    {
-        if (row->component == "CopiedProjectileLink") ClearError(row);
-        return true;
-    }
-    SetError(row, "The saved damage source is unavailable; the projectile keeps its original source.");
+    if (g_catalog.CopiedSourceValue(*row, entry.key, entry.value, value)) return true;
+    SetError(row, "The saved source is unavailable. Pick a new source or reset the field.");
     return false;
 }
 
+static void AddWantedValue(const localstats::Entry& entry, std::map<const Row*, double>& want,
+    std::set<const Row*>* undo, bool deferSwaps)
+{
+    if (!localstats::IsMod(entry.category)) return;
+    const Row* row = g_catalog.SavedEntry(entry.category, entry.target, entry.key);
+    if (!row || (!row->Live() && !LiveStat(row))) return;
+    if (deferSwaps && DeferSavedSwap(row, entry, undo)) return;
+    double value;
+    if (ReplayValue(row, entry, &value)) want[row] = row->unlimited && value == -1 ? 4294967295.0 : value;
+    else if (undo && row->pick == "projectile" && !localstats::IsMod(row->category)) undo->insert(row);
+}
+
 /* The mod content rows these entries set, and their values (-1: unlimited). */
-static std::map<const Row*, double> WantedValues(const std::vector<localstats::Entry>& entries)
+static std::map<const Row*, double> WantedValues(const std::vector<localstats::Entry>& entries,
+    std::set<const Row*>* undo = nullptr, bool deferSwaps = false)
 {
     std::map<const Row*, double> want;
-    for (const localstats::Entry& e : entries)
-    {
-        if (!localstats::IsMod(e.category)) continue;
-        const Row* row = g_catalog.SavedEntry(e.category, e.target, e.key);
-        if (!row || !row->Live()) continue;
-        double value;
-        if (ReplayValue(row, e, &value)) want[row] = row->unlimited && value == -1 ? 4294967295.0 : value;
-    }
+    for (const auto& entry : entries) AddWantedValue(entry, want, undo, deferSwaps);
     return want;
 }
 
 /* The mod content rows the editor's live edits hold, and those this machine saved (an APPLY may have set them since). */
 static std::set<const Row*> HeldRows()
 {
-    std::set<const Row*> undo;
-    for (auto& held : g_modLive) undo.insert(held.first);
+    auto undo = g_modLive;
     for (const localstats::Entry& e : localstats::OwnEntries())
-        if (const Row* row = localstats::IsMod(e.category) ? g_catalog.SavedEntry(e.category, e.target, e.key) : nullptr; row != nullptr && row->Live()) undo.insert(row);
+    {
+        const Row* row = localstats::IsMod(e.category) ? g_catalog.SavedEntry(e.category, e.target, e.key) : nullptr;
+        if (row && row->Live() && !catalog::IsCopiedProjectile(*row) && row->pick != "projectile") undo.insert(row);
+    }
     return undo;
 }
 
+/* Entity deltas share a single editor slot with the stats pipe. If the destination is
+ * numeric, the pipe owns that slot. Component edits instead have distinct live layers. */
+static bool ReleaseModValue(const Row* row)
+{
+    uint32_t flags = row->shared ? HF_LIVE_SHARED : 0;
+    if (row->pick == "projectile" && !localstats::IsMod(row->category))
+    {
+        double value;
+        bool resolved;
+        bool numeric = Saved(row, &value, nullptr, &resolved) && resolved &&
+            g_catalog.CopiedSourceSaveKey(*row, value) == row->key;
+        if (numeric && LiveStat(row)) return true;
+        if (!numeric) flags |= HF_LIVE_BASE;
+    }
+    return WriteLiveRow(row, nullptr, flags) != 0;
+}
+
+static bool CopyDependency(const Row* row)
+{
+    return catalog::IsCopiedProjectile(*row) && (row->component == "CopiedProjectileLink" || row->pick == "status");
+}
+
+static void ReleasedModValue(const Row* row)
+{
+    g_modLive.erase(row);
+    if (!CopyDependency(row)) return;
+    // Releasing a previous edit does not fix an unavailable incoming source.
+    double value;
+    bool resolved;
+    if (!Saved(row, &value, nullptr, &resolved) || resolved) ClearError(row);
+}
+
 /* The held rows not wanted back to their base; how many. */
-static int UndoValues(const std::set<const Row*>& undo, const std::map<const Row*, double>& want)
+static int UndoValues(const std::set<const Row*>& undo, const std::map<const Row*, double>& want,
+    std::set<const Row*>* retry = nullptr)
 {
     int undone = 0;
-    for (const Row* row : undo)
+    std::vector<const Row*> rows;
+    for (const Row* row : undo) if (!want.count(row)) rows.push_back(row);
+    /* Restore inherited status slots in order before dropping their selected source. */
+    auto order = [](const Row* row) {
+        if (row->component == "CopiedProjectileLink") return 11;
+        return catalog::CopiedProjectileOrder(*row, row->pick == "status" ? ViewOf(row, false).base : 0);
+    };
+    std::stable_sort(rows.begin(), rows.end(), [&](auto a, auto b) { return order(a) < order(b); });
+    for (const Row* row : rows)
     {
-        if (want.count(row)) continue;
-        HfField field = FieldOf(row);
-        if (g_host.api->set_live(g_host.mod, row->ref, &field, nullptr, row->shared ? HF_LIVE_SHARED : 0)) undone++;
+        if (!ReleaseModValue(row))
+        {
+            if (retry && CopyDependency(row)) retry->insert(row);
+            else SetError(row, Refusal("HellForge refused the reset"));
+            continue;
+        }
+        ReleasedModValue(row);
+        undone++;
     }
     return undone;
 }
 
 /* The wanted values to the game (a refusal is the row's error); how many it took. */
-static int SetValues(const std::map<const Row*, double>& want, const char* refused)
+static int SetValues(const std::map<const Row*, double>& want, const char* refused,
+    std::map<const Row*, double>* retry = nullptr)
 {
     int applied = 0;
     std::vector<std::pair<const Row*, double>> ordered(want.begin(), want.end());
@@ -286,9 +375,14 @@ static int SetValues(const std::map<const Row*, double>& want, const char* refus
     });
     for (const auto& [row, value] : ordered)
     {
-        HfField field = FieldOf(row);
         HfValue v{row->type, value, 0};
-        if (g_host.api->set_live(g_host.mod, row->ref, &field, &v, row->shared ? HF_LIVE_SHARED : 0)) applied++;
+        if (WriteLiveRow(row, &v, row->shared ? HF_LIVE_SHARED : 0))
+        {
+            g_modLive.insert(row);
+            ClearError(row);
+            applied++;
+        }
+        else if (retry && CopyDependency(row)) retry->emplace(row, value);
         else SetError(row, Refusal(refused));
     }
     return applied;
@@ -296,15 +390,73 @@ static int SetValues(const std::map<const Row*, double>& want, const char* refus
 
 /* The game's mod content to these values; the editor's other live edits of it (and this machine's saved values, which an
  * APPLY may have set since) undone. Returns how many were applied. */
-static int ApplyModValues(const std::vector<localstats::Entry>& entries, const char* whose, const char* refused)
+static int ApplyModValues(const std::vector<localstats::Entry>& entries, const char* whose, const char* refused, bool deferSwaps = false)
 {
-    std::map<const Row*, double> want = WantedValues(entries);
-    int undone = UndoValues(HeldRows(), want);
-    int applied = SetValues(want, refused);
-    g_modLive = want;
+    auto undo = HeldRows();
+    std::map<const Row*, double> want = WantedValues(entries, &undo, deferSwaps);
+    /* A desired donor can supply a slot required by a reset, or a desired status can make
+     * a donor switch possible. Retry only those refused dependencies, once. */
+    std::set<const Row*> retryUndo;
+    std::map<const Row*, double> retrySet;
+    int undone = UndoValues(undo, want, &retryUndo);
+    int applied = SetValues(want, refused, &retrySet);
+    undone += UndoValues(retryUndo, want);
+    applied += SetValues(retrySet, refused);
     g_live.clear();
-    if (g_modRole != -1 && (applied || undone)) g_host.api->log(g_host.mod, "editor: %s mod content values: %d applied, %d undone", whose, applied, undone);
+    if (g_modRole != -1 && (applied || undone)) g_host.api->log(g_host.mod, "editor: %s mod content values: %d accepted, %d undone", whose, applied, undone);
     return applied;
+}
+
+static int ApplyStartupValues(const std::vector<localstats::Entry>& entries, bool joined)
+{
+    const bool defer = !joined && InterlockedCompareExchange(&g_savedSwapState, SWAPS_OFF, SWAPS_OFF) != SWAPS_OFF;
+    if (defer && g_modRole == -1) g_host.api->session(g_host.mod, &g_savedSwapSession);
+    return ApplyModValues(entries, joined ? "the host's" : "this machine's", "HellForge refused a saved value", defer);
+}
+
+static const Row* CurrentSavedSwap(const localstats::Entry& entry)
+{
+    if (!localstats::IsMod(entry.category)) return nullptr;
+    const Row* row = g_catalog.SavedEntry(entry.category, entry.target, entry.key);
+    const auto found = g_savedSwaps.find(row);
+    if (found == g_savedSwaps.end() || g_modLive.count(row)) return nullptr;
+    const auto& saved = found->second;
+    return entry.category == saved.category && entry.target == saved.target &&
+        entry.key == saved.key && entry.value == saved.value ? row : nullptr;
+}
+
+static std::map<const Row*, double> ResolveStartupSwaps(bool ready)
+{
+    std::map<const Row*, double> wanted;
+    for (const auto& entry : localstats::OwnEntries())
+    {
+        const Row* row = CurrentSavedSwap(entry);
+        if (!row) continue;
+        double value;
+        if (!ready) SetError(row, "HellForge could not load the table for the saved weapon Swap.");
+        else if (ReplayValue(row, entry, &value)) wanted[row] = value;
+    }
+    return wanted;
+}
+
+static void RestoreStartupSwaps()
+{
+    const auto state = InterlockedCompareExchange(&g_savedSwapState, SWAPS_OFF, SWAPS_OFF);
+    if (state != SWAPS_READY && state != SWAPS_UNAVAILABLE) return;
+    InterlockedExchange(&g_savedSwapState, SWAPS_OFF);
+    if (g_savedSwaps.empty()) return;
+    ReadSession();
+    const bool own = !Locked() && g_modRole != HF_SESSION_JOINER &&
+        g_session.version == g_savedSwapSession.version && g_session.role == g_savedSwapSession.role;
+    const auto wanted = own ? ResolveStartupSwaps(state == SWAPS_READY) : std::map<const Row*, double>{};
+    g_savedSwaps.clear();
+    const int applied = SetValues(wanted, "HellForge refused a saved weapon Swap");
+    for (const auto& value : wanted) g_live.erase(value.first);
+    if (applied)
+    {
+        g_markVersion++;
+        g_host.api->log(g_host.mod, "editor: %d saved weapon Swap(s) accepted after the table loaded", applied);
+    }
 }
 
 /* Back on this machine's own stats: the host's values and arm swaps go, this machine's come back. */
@@ -742,12 +894,15 @@ static bool AddWeaponPage(const HfContent& w, const std::vector<HfContent>& all)
     return true;
 }
 
-/* Mods' explosions use the original reference list. Projectile pages and their picker entries refresh together. */
-static void AddModExplosions(const std::vector<HfContent>& all)
+/* Runtime IDs and picker labels are refreshed together so a reused slot cannot keep another mod's name. */
+static void AddModExplosions(const std::vector<HfContent>& installed)
 {
-    for (const HfContent& c : all)
-        if (c.kind == HF_KIND_EXPLOSION && g_contentPages.insert(std::string("explosion:") + c.name).second)
-            g_catalog.references["explosion"].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
+    auto& options = g_catalog.references["explosion"];
+    options.erase(std::remove_if(options.begin(), options.end(),
+        [](const Row::Option& option) { return option.value >= catalog::FIRST_MOD_EXPLOSION; }), options.end());
+    for (const auto& c : installed)
+        if (c.kind == HF_KIND_EXPLOSION)
+            options.push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
 }
 
 static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfContent>& all)
@@ -775,17 +930,59 @@ static void RetireProjectileRows(const std::vector<const Row*>& prior)
     }
 }
 
-static void SyncModDamage(const std::vector<HfContent>& all)
+/* A pending choice is a runtime number. Remember its name before the catalogue can reuse that number. */
+static std::vector<std::pair<const Row*, std::string>> RememberStagedSources()
 {
-    const HfApi* api = g_host.api;
-    std::vector<HfContent> damage;
-    if (api->size >= offsetof(HfApi, damage_row) + sizeof api->damage_row && api->damage_row)
-        for (const HfContent& item : all)
-            if (item.kind == HF_KIND_DAMAGE && item.id <= UINT32_MAX && api->damage_row((uint32_t)item.id)) damage.push_back(item);
-    g_catalog.SyncModDamage(damage);
+    std::vector<std::pair<const Row*, std::string>> sources;
+    for (const auto& [row, change] : g_pending)
+    {
+        if (change.reset || catalog::CopiedSourcePrefix(*row).empty()) continue;
+        auto key = g_catalog.CopiedSourceSaveKey(*row, change.value);
+        if (key != row->key) sources.emplace_back(row, std::move(key));
+    }
+    return sources;
 }
 
-static void AddModProjectiles(const std::vector<HfContent>& all)
+static void DropChangedStagedSources(const std::vector<std::pair<const Row*, std::string>>& before)
+{
+    for (const auto& [row, key] : before)
+    {
+        const auto pending = g_pending.find(row);
+        if (pending == g_pending.end()) continue;
+        double value;
+        if (g_catalog.CopiedSourceValue(*row, key, 1, &value) && value == pending->second.value) continue;
+        g_pending.erase(pending);
+        SetError(row, "The source changed while this edit was pending. Pick it again.");
+    }
+}
+
+static void CloseChangedSourcePicker(const decltype(g_catalog.modSourceKeys)& before)
+{
+    if (!g_picker.on || !g_picker.row || !g_catalog.CopiedSourceSlotsChanged(*g_picker.row, before)) return;
+    g_picker.on = false;
+    Toast("Sources changed while the picker was open. Open it again to choose.", PENDING);
+}
+
+static void SyncModSources(const std::vector<HfContent>& all, std::vector<HfContent> installed)
+{
+    const HfApi* api = g_host.api;
+    auto damage = api->size >= offsetof(HfApi, damage_row) + sizeof api->damage_row ? api->damage_row : nullptr;
+    auto explosion = api->size >= offsetof(HfApi, explosion_row) + sizeof api->explosion_row ? api->explosion_row : nullptr;
+    for (const auto& item : all)
+    {
+        if (!item.mod || !*item.mod || !item.name || !*item.name || item.id > UINT32_MAX) continue;
+        const auto id = (uint32_t)item.id;
+        if ((item.kind == HF_KIND_DAMAGE && damage && damage(id)) ||
+            (item.kind == HF_KIND_EXPLOSION && explosion && explosion(id))) installed.push_back(item);
+    }
+    const bool pickingSource = g_picker.on && g_picker.row && !catalog::CopiedSourcePrefix(*g_picker.row).empty();
+    const auto before = pickingSource ? g_catalog.modSourceKeys : decltype(g_catalog.modSourceKeys){};
+    g_catalog.SyncModSources(installed);
+    if (pickingSource) CloseChangedSourcePicker(before);
+    AddModExplosions(installed);
+}
+
+static void AddModProjectiles(const std::vector<HfContent>& installed)
 {
     const catalog::Nav* nav = NavOf(g_cat);
     bool browsingCopies = nav && nav->id == "projectiles";
@@ -793,7 +990,7 @@ static void AddModProjectiles(const std::vector<HfContent>& all)
     std::vector<const Row*> prior;
     for (const auto& page : g_catalog.modProjectilePages)
         if (page.second->visible) prior.insert(prior.end(), page.second->rows.begin(), page.second->rows.end());
-    g_catalog.SyncModProjectiles(InstalledModProjectiles(all));
+    g_catalog.SyncModProjectiles(installed);
     RetireProjectileRows(prior);
     if (browsingCopies)
     {
@@ -803,7 +1000,7 @@ static void AddModProjectiles(const std::vector<HfContent>& all)
         else if (selected) { g_obj = -1; SelectObject(0); }
         g_seen.erase("obj");
     }
-    if (g_picker.on && g_picker.row && g_picker.row->pick == "projectile")
+    if (g_picker.on && g_picker.row && (g_picker.row->pick == "projectile" || g_picker.row->pick == "explosion"))
     {
         PickerFill();
         PickerSelect(ViewOf(g_picker.row).value);
@@ -821,21 +1018,24 @@ void AddModContent()
     LONGLONG started = QpcNow();
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
-    AddModExplosions(all);
-    SyncModDamage(all);
-    AddModProjectiles(all);
+    const auto stagedSources = RememberStagedSources();
+    const auto projectiles = InstalledModProjectiles(all);
+    SyncModSources(all, projectiles);
+    AddModProjectiles(projectiles);
     for (const HfContent& s : all)
     {
         if (s.kind == HF_KIND_STRATAGEM && g_contentPages.insert(s.name).second && AddStratagemPage(s, all)) pages++;
         if (s.kind == HF_KIND_ITEM && g_contentPages.insert(std::string("item:") + s.name).second && AddWeaponPage(s, all)) weapons++;
     }
-    /* their saved values, to the game: the stats pass does not know them (joined to a friend, Tick swaps in the host's) */
-    int applied = ApplyModValues(localstats::OwnEntries(), "this machine's", "HellForge refused its saved value");
-    g_modRole = HF_SESSION_SOLO;
+    /* A content refresh while joined must not write our source over the host's numeric selection. */
+    bool joined = g_modRole == HF_SESSION_JOINER;
+    int accepted = ApplyStartupValues(joined ? localstats::Entries() : localstats::OwnEntries(), joined);
+    DropChangedStagedSources(stagedSources);
+    if (g_modRole == -1) g_modRole = HF_SESSION_SOLO;
     double ms = (double)(QpcNow() - started) * 1000.0 / (double)QpcFrequency();
-    if (pages || weapons || applied)
-        api->log(g_host.mod, "editor: %d mod stratagem page(s), %d mod weapon page(s), %d saved value(s) of them applied (%.0f ms)", pages, weapons,
-            applied, ms);
+    if (pages || weapons || accepted)
+        api->log(g_host.mod, "editor: %d mod stratagem page(s), %d mod weapon page(s), %d saved value(s) accepted (%.0f ms)", pages, weapons,
+            accepted, ms);
 }
 
 void Tick()
@@ -850,6 +1050,7 @@ void Tick()
     if (!g_catalogOk || g_modRole == -1) return;
     if (now >= next) { next = now + 250; ReadSession(); }
     SyncModValues();
+    RestoreStartupSwaps();
     if (g_windowShown || !g_holdersRead) HolderTick(500); /* closed: the first pass only, so the marks are ready when it opens */
 }
 
@@ -883,8 +1084,12 @@ void Frame(ImDrawList* list, float width, float height, float dt)
     g_cv.Begin(list, ox, oy, s, width, height);
     ImGuiIO& io = ImGui::GetIO();
     g_cv.Input(io.MousePos.x, io.MousePos.y, ImGui::IsMouseClicked(0), ImGui::IsMouseClicked(1), io.MouseWheel);
-    if (ImGui::IsMouseClicked(0) && g_edit.on) CommitEdit();
-    if (ImGui::IsMouseClicked(0) && g_search.active) g_search.active = false;
+    if (ImGui::IsMouseClicked(0))
+    {
+        if (g_edit.on) CommitEdit();
+        CommitProviderClick();
+        g_search.active = false;
+    }
     if (g_catalogOk || g_sync.on || g_lobbies.on) HandleKeys();
     else if (ImGui::IsKeyPressed(ImGuiKey_Escape)) g_host.close();
     Draw();

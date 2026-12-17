@@ -1,6 +1,7 @@
 /* The editor's window (app_internal.h): the MODS view (the session's mods and the values each holds) and the LOGS
  * view. */
 #include <algorithm>
+#include <string_view>
 #include "app_internal.h"
 
 namespace editorapp
@@ -114,7 +115,7 @@ std::vector<ModEntry> ModEntries()
     return out;
 }
 
-static const ModInfo* SelectedMod()
+static ModInfo* SelectedMod()
 {
     auto entries = ModEntries();
     if (g_modEntry < 0 || g_modEntry >= (int)entries.size() || entries[g_modEntry].mod < 0) return nullptr;
@@ -134,7 +135,15 @@ std::string ModsProviderOwner()
     return m ? m->id : std::string{};
 }
 
-void RevealModRow(int index)
+ProviderRow FocusedModsProvider()
+{
+    const auto* mod = SelectedMod();
+    if (!mod || g_modRow < 0 || g_modRow >= (int)mod->lines.size()) return {};
+    const auto& row = mod->rows[mod->lines[g_modRow].first];
+    return row.Target() ? ProviderRow{} : row.provider.field;
+}
+
+static void RevealModRow(int index)
 {
     const auto& rows = ModRows();
     if (index < 0 || index >= (int)rows.size()) return;
@@ -216,14 +225,119 @@ static std::vector<ModInfo> LoaderMods()
 
 static void AddProviderRows(std::vector<ModInfo>& list, const std::map<std::string, size_t>& byId)
 {
-    for (const auto& entry : ProviderEntries())
+    const auto add = [&](const ProviderEntry& entry)
     {
         const auto at = byId.find(entry.field.owner);
         if (at != byId.end() && list[at->second].loaded) list[at->second].rows.push_back({nullptr, entry});
-    }
+    };
+    for (const auto& entry : ProviderEntries()) add(entry);
+    for (const auto& entry : LegacyModEntries()) add(entry);
 }
 
 /* Stock overrides use the holder index. Authored controls have a provider owner, not a stock holder. */
+static std::string_view TargetName(const ModRow& row)
+{
+    const auto* target = row.Target();
+    return target ? std::string_view(target->name) : "Mod settings";
+}
+
+static uint64_t ModFieldId(const ModRow& row, uint64_t item)
+{
+    if (row.stock) return ui::Id("stock", item ^ (uintptr_t)row.stock);
+    const auto& f = row.provider.field;
+    return ui::Id(f.field, ui::Id(f.group, ui::Id("setting", item ^ f.generation)));
+}
+
+/* Canvas resolves clicks against the previous paint. A list position may now be a different item or a header. */
+static void BuildModLines(ModInfo& mod)
+{
+    mod.lines.clear();
+    const auto& rows = mod.rows;
+    for (int first = 0, end; first < (int)rows.size(); first = end)
+    {
+        const Object* object = rows[first].Target();
+        end = first + 1;
+        uint64_t id = ui::Id("modrows:" + mod.id, (uintptr_t)object);
+        if (object)
+        {
+            while (end < (int)rows.size() && rows[end].Target() == object) ++end;
+            std::string key = "mods|" + mod.id + "|" + object->category + "|" + object->id;
+            mod.lines.push_back({first, end, id, key});
+            if (!g_open.count(key)) continue;
+        }
+        for (int i = first; i < end; ++i) mod.lines.push_back({i, i + 1, ModFieldId(rows[i], id)});
+    }
+}
+
+static void GroupModRows(ModInfo& mod)
+{
+    std::map<const Object*, size_t> order;
+    for (const auto& row : mod.rows) order.emplace(row.Target(), order.size());
+    std::stable_sort(mod.rows.begin(), mod.rows.end(), [&](const ModRow& a, const ModRow& b) {
+        if (TargetName(a) != TargetName(b)) return TargetName(a) < TargetName(b);
+        return order.at(a.Target()) < order.at(b.Target());
+    });
+    BuildModLines(mod);
+}
+
+void NavigateModRows(int step, bool activate, int open)
+{
+    ModInfo* mod = SelectedMod();
+    if (!mod || mod->lines.empty()) return;
+    g_modRow = std::clamp(g_modRow + step, 0, (int)mod->lines.size() - 1);
+    const auto& line = mod->lines[g_modRow];
+    if (line.Header() && (activate || open >= 0))
+    {
+        Toggle(line.key, activate ? -1 : open);
+        BuildModLines(*mod);
+        if (activate) Sound(sounds::CLICK);
+    }
+    else if (activate) RevealModRow(line.first);
+}
+
+/* A number being edited in Mods can only move to a neighbouring mod-wide control. */
+void MoveModInput(int direction)
+{
+    const auto* mod = SelectedMod();
+    const int next = g_modRow + direction;
+    if (!mod || next < 0 || next >= (int)mod->lines.size()) return;
+    if (!mod->rows[mod->lines[next].first].Target()) NavigateModRows(direction, false, -1);
+}
+
+static bool RestoreStockDefault(const Row* row, const std::string& owner, bool stage)
+{
+    if (Locked()) return false;
+    const auto* draft = PendingOf(row);
+    if (draft && draft->reset) return false;
+    double saved;
+    const bool edited = Saved(row, &saved);
+    if (!draft && !edited) return false;
+    const auto& live = Live(row, stage);
+    if (!live.read || live.mod != owner || Same(row, draft ? draft->value : saved, live.base)) return false;
+    if (stage && StageReset(row))
+    {
+        if (Same(row, saved, live.base)) g_pending.erase(row);
+        else g_pending.at(row).restoreOwner = owner;
+    }
+    return true;
+}
+
+static bool RestoreScope(const ModInfo& mod, const ModLine& line, bool stage)
+{
+    if (!mod.loaded || !mod.rows[line.first].Target()) return false;
+    bool changed = false;
+    for (int i = line.first; i < line.end; ++i)
+    {
+        const auto& row = mod.rows[i];
+        bool eligible = row.stock ? RestoreStockDefault(row.stock, mod.id, stage) :
+            row.provider.field.owner == mod.id && RestoreProviderDefault(row.provider.field, stage);
+        if (!eligible) continue;
+        if (!stage) return true;
+        changed = true;
+    }
+    return changed;
+}
+
 static void AddHeldRows(std::vector<ModInfo>& list)
 {
     std::map<std::string, size_t> byId;
@@ -236,13 +350,12 @@ static void AddHeldRows(std::vector<ModInfo>& list)
         if (at == byId.end()) continue;
         auto& rows = list[at->second].rows;
         const auto seen = std::any_of(rows.begin(), rows.end(), [&](const ModRow& r) {
-            return r.stock->object == row->object && r.stock->label == row->label; /* stock page aliases: once per object */
+            return r.stock == row || (!row->link.empty() && r.stock->object == row->object && r.stock->link == row->link);
         });
         if (!seen) rows.push_back({row, {}});
     }
     AddProviderRows(list, byId);
-    for (ModInfo& m : list)
-        std::stable_sort(m.rows.begin(), m.rows.end(), [](const ModRow& a, const ModRow& b) { return a.Target()->name < b.Target()->name; });
+    for (auto& mod : list) GroupModRows(mod);
 }
 
 /* The entry of the mod selected before (it stays selected), else the first mod's; -1 none. */
@@ -269,10 +382,36 @@ void ScanMods(bool now)
     g_modProviderVersion = version;
     const ModInfo* was = SelectedMod();
     std::string keep = was != nullptr ? was->id : "";
+    const uint64_t focus = was && g_modRow >= 0 && g_modRow < (int)was->lines.size() ? was->lines[g_modRow].id : 0;
     std::vector<ModInfo> list = LoaderMods();
     AddHeldRows(list);
     g_modList = std::move(list);
     g_modEntry = EntryOf(ModEntries(), keep);
+    g_modRow = 0;
+    if (const auto* mod = SelectedMod())
+        for (int i = 0; i < (int)mod->lines.size(); ++i)
+            if (mod->lines[i].id == focus) { g_modRow = i; break; }
+}
+
+void RevealChange(const Change& change)
+{
+    if (change.row) { Reveal(change.row); return; }
+    const auto& entry = change.provider;
+    if (entry.object) { RevealProviderEntry(entry); return; }
+    ScanMods(true);
+    const auto entries = ModEntries();
+    const int index = EntryOf(entries, entry.field.owner);
+    if (index < 0) return;
+    const auto& mod = g_modList[entries[index].mod];
+    for (int i = 0; i < (int)mod.lines.size(); ++i)
+    {
+        const auto& row = mod.rows[mod.lines[i].first];
+        if (row.Target() || !(row.provider.field == entry.field)) continue;
+        g_modEntry = index;
+        g_modRow = i;
+        g_view = MODS;
+        return;
+    }
 }
 
 /* A group's heading in the left list, with how many mods it has. */
@@ -296,26 +435,96 @@ static std::string ModSummary(const ModInfo& mod)
     if (stock) summary = Translated(std::to_string(stock) + (stock == 1 ? " value it holds" : " values it holds") +
         "; reset in BROWSE goes back to the mod's value");
     if (added) summary += (summary.empty() ? "" : SEP) + Translated(std::to_string(added) +
-        (added == 1 ? " custom field in BROWSE" : " custom fields in BROWSE"));
+        (added == 1 ? " custom field" : " custom fields"));
     return summary;
 }
 
-static void DrawModValues(const ModRow& item, const Area& at, ImU32 tone)
+static std::string ModStockLabel(const ModInfo& mod, const Row* row)
+{
+    const auto sameLabel = [&](const ModRow& other) {
+        return other.stock && other.stock != row && other.stock->object == row->object && other.stock->label == row->label;
+    };
+    if (!std::any_of(mod.rows.begin(), mod.rows.end(), sameLabel)) return row->label;
+    for (const auto& category : row->object->page)
+        for (const auto& part : category.parts)
+            if (std::find(part.rows.begin(), part.rows.end(), row) != part.rows.end())
+            {
+                const auto& title = part.prefix.empty() ? part.title : part.prefix;
+                if (!title.empty()) return title + SEP + row->label;
+            }
+    return row->target + SEP + row->label;
+}
+
+static void DrawModValues(const ModInfo& mod, const ModRow& item, const Area& at, ImU32 tone)
 {
     const float cy = at.y + at.h / 2;
     const Row* row = item.stock;
     const auto& entry = item.provider;
-    g_cv.Text(row ? row->label : entry.label, at.x + 280, cy, T(SZ_SMALL, TEXT, ui::BODY, ui::LEFT, at.w - 610));
+    g_cv.Text(row ? ModStockLabel(mod, row) : entry.label, at.x + 280, cy, T(SZ_SMALL, TEXT, ui::BODY, ui::LEFT, at.w - 610));
     if (!row)
     {
         g_cv.Text(entry.base, at.x + at.w - 170, cy, T(SZ_LABEL, tone, ui::BODY, ui::RIGHT, 150));
-        g_cv.Text(entry.now, at.x + at.w - 24, cy, T(SZ_LABEL, DIM, ui::BODY, ui::RIGHT, 130));
+        const auto face = entry.object ? std::nullopt : ProviderDisplay(entry.field);
+        const ImU32 ink = face && face->staged ? PENDING : DIM;
+        g_cv.Text(face ? face->value : entry.now, at.x + at.w - 24, cy, Raw(T(SZ_LABEL, ink, ui::BODY, ui::RIGHT, 130)));
         return;
     }
     const LiveState& live = Live(row);
     g_cv.Text(live.read ? Format(row, live.base) : "\xE2\x80\x94", at.x + at.w - 170, cy, T(SZ_LABEL, tone, ui::BODY, ui::RIGHT, 150));
     bool yours = live.read && !Same(row, live.now, live.base); /* an editor change over the mod's */
     g_cv.Text(live.read ? Format(row, live.now) : "\xE2\x80\x94", at.x + at.w - 24, cy, T(SZ_LABEL, yours ? GOLD : DIM, ui::BODY, ui::RIGHT, 130));
+}
+
+static void DrawModHeader(const ModInfo& mod, const ModLine& line, const Area& at, bool selected, bool hovered)
+{
+    const float cy = at.y + at.h / 2;
+    HeaderBackground(Item{}, at, selected, true, hovered);
+    Arrow(at.x + FX_LABEL, cy, g_open.count(line.key) != 0, GOLD);
+    const auto* object = mod.rows[line.first].Target();
+    const float inset = DrawIcon(object, at.x + FX_LABEL + INDENT, at.y + 5, at.h - 10) ? INDENT : 0;
+    const float titleX = at.x + 50 + inset;
+    std::string name = Translated(object->name);
+    if (name == object->name)
+        for (char& c : name) if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    const auto title = g_cv.Fit(name, at.w - 385 - inset, SZ_SMALL, ui::TITLE, true);
+    g_cv.Text(title, titleX, cy, Raw(T(SZ_SMALL, GOLD, ui::TITLE)));
+    const int count = line.end - line.first;
+    const float x = titleX + 12 + g_cv.Measure(title, SZ_SMALL, ui::TITLE, true);
+    g_cv.Text(std::to_string(count) + (count == 1 ? " field" : " fields"), x, cy, T(SZ_TINY, DIM, ui::BODY, ui::LEFT, 100));
+}
+
+static void DrawModRows(const ModInfo& mod, const Area& at, ImU32 tone)
+{
+    const auto& lines = mod.lines;
+    g_modRow = std::clamp(g_modRow, 0, std::max(0, (int)lines.size() - 1));
+    ListOpts r;
+    r.x = at.x; r.y = at.y; r.w = at.w; r.h = at.h; r.rowH = 32;
+    r.count = (int)lines.size(); r.selected = g_modRow; r.key = "modrows";
+    r.rowId = [&](int i) { return lines[i].id; };
+    int clicked = -1;
+    r.click = [&](int i) { clicked = i; };
+    r.draw = [&](int i, float x, float y, float lw, float rh, bool hovered) {
+        const ModLine& line = lines[i];
+        bool selected = i == g_modRow;
+        if (line.Header()) { DrawModHeader(mod, line, {x, y, lw, rh}, selected, hovered); return; }
+        if (selected) { g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, SELECT, 2); g_cv.Rect(x + 8, y + 2, 3, rh - 4, tone, 3); }
+        else if (hovered) g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, HOVER, 2);
+        const auto& row = mod.rows[line.first];
+        if (!row.Target()) g_cv.Text("Mod settings", x + 18 + rh, y + rh / 2, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 260 - rh));
+        DrawModValues(mod, row, {x, y, lw, rh}, tone);
+    };
+    r.after = [&](int i, float x, float y, float lw, float rh) {
+        const auto& line = lines[i];
+        if (!RestoreScope(mod, line, false)) return;
+        const Area button{x + (line.Header() ? lw - 214 : 68), y + 5, 190, rh - 10};
+        if (Button(line.Header() ? "RESTORE MOD DEFAULTS" : "RESTORE MOD DEFAULT", button, NORMAL, ui::Id("mod-restore", line.id)))
+            if (RestoreScope(mod, line, true)) Sound(sounds::CLICK);
+    };
+    List(r);
+    if (clicked < 0) return;
+    bool activate = lines[clicked].Header() || g_modRow == clicked;
+    g_modRow = clicked;
+    if (activate) NavigateModRows(0, true, -1);
 }
 
 void DrawMods(float y0, float h)
@@ -333,6 +542,7 @@ void DrawMods(float y0, float h)
     auto entries = ModEntries();
     ListOpts o;
     o.x = 0; o.y = y0 + 6; o.w = LW; o.h = h - 12; o.rowH = 46; o.count = (int)entries.size(); o.selected = g_modEntry; o.key = "mods"; o.focused = true;
+    o.rowId = [&](int i) { return ui::Id("mods:" + (entries[i].mod < 0 ? entries[i].heading : g_modList[entries[i].mod].id)); };
     o.click = [&](int i) { if (entries[i].mod >= 0) { g_modEntry = i; g_modRow = 0; g_scroll["modrows"] = 0; Sound(sounds::CLICK); } };
     o.draw = [&](int i, float x, float y, float lw, float rh, bool hovered) {
         const ModEntry& e = entries[i];
@@ -372,21 +582,7 @@ void DrawMods(float y0, float h)
     if (rows.empty())
         g_cv.Text(m->kind == HF_MOD_LUA ? "None of its changes is a value the editor lists." :
             "It adds content or hooks the game; it changes none of the values the editor lists.", x0 + 24, hy + 44, T(SZ_SMALL, FAINT));
-    g_modRow = std::clamp(g_modRow, 0, std::max(0, (int)rows.size() - 1));
-    ListOpts r;
-    r.x = x0; r.y = hy + 24; r.w = rw; r.h = y0 + h - hy - 28; r.rowH = 32; r.count = (int)rows.size(); r.selected = g_modRow; r.key = "modrows";
-    r.click = [&](int i) { if (g_modRow == i) RevealModRow(i); else g_modRow = i; };
-    r.draw = [&](int i, float x, float y, float lw, float rh, bool hovered) {
-        const ModRow& row = rows[i];
-        bool selected = i == g_modRow;
-        if (selected) { g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, SELECT, 2); g_cv.Rect(x + 8, y + 2, 3, rh - 4, tone, 3); }
-        else if (hovered) g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, HOVER, 2);
-        float cy = y + rh / 2;
-        DrawIcon(row.Target(), x + 18, y + 4, rh - 8);
-        g_cv.Text(row.Target()->name, x + 18 + rh, cy, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 260 - rh));
-        DrawModValues(row, {x, y, lw, rh}, tone);
-    };
-    List(r);
+    DrawModRows(*m, {x0, hy + 24, rw, y0 + h - hy - 28}, tone);
 }
 
 /* OPEN LOG FILE and SHOW IN FOLDER (a session's game may not start other programs: then the path is said instead) */

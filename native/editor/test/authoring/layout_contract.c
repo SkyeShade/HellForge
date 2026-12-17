@@ -29,6 +29,14 @@ int main(void)
     def.size = (uint32_t)offsetof(HfProviderDef, layout);
     uint64_t legacy = ApiProviderRegister(&g_owner, &def);
     assert(legacy);
+    HfProviderDef copyTarget = { .size = sizeof copyTarget, .target_kind = HF_PROVIDER_TARGET_EDITOR_PAGE,
+        .target_category = "projectiles", .target_page = "mod/projectile/example.mod/example.mod:round",
+        .target_section = "projectile:projectile" };
+    assert(ProviderTargetValid(&copyTarget));
+    strcpy(copyTarget.target_section, "damage:damage");
+    assert(ProviderTargetValid(&copyTarget));
+    strcpy(copyTarget.target_section, "projectile|projectiles/14|c|projectile");
+    assert(!ProviderTargetValid(&copyTarget));
     g_modsSettingUp = 0; g_callingMod = NULL;
     ProviderActivate(&g_owner);
 

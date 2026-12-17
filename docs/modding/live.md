@@ -90,6 +90,11 @@ The change is refused (a restart) when the number is not free:
 A new version of your mod that registers the same names again keeps its old numbers; entries under other names take
 them over as another mod's would.
 
+When a mod projectile, damage type or explosion changes number, F8 matches saved choices by mod and registered
+name. It closes stale pickers and drops pending choices that no longer refer to the same entry. Pick them again
+before applying. On a copied projectile, fill status slots from the first slot onward. Clear later slots first
+if resetting a slot or changing the damage source would leave a gap.
+
 New items are owned at once (the catalogue's copies of the base's items, as the backend makes them at login). A copy
 is owned only when the player holds what it copies, so a copy of premium content they lack stays locked. What a mod
 taken out registered stays in the game's memory, so nothing that still holds it breaks. But it leaves `content()`,
@@ -134,6 +139,11 @@ resource ID. An optional `target_section` names a section by key. This does not 
   callback; earlier provider loaders do not have it. The chosen ID may be zero.
 - Set `HF_PROVIDER_AUTO` to use the mod's default policy. An explicit zero uses `HF_PROVIDER_PRESENT` instead.
   Leave the flags at zero when a default, configuration or observed value is unavailable.
+  F8 shows the observed value when available. A configuration without readback is labelled as configured, not current.
+  Set `HF_PROVIDER_ALLOW_AUTO` if the callback handles the default policy. Reset then sends `HF_PROVIDER_AUTO`.
+  Otherwise, Reset sends the declared default as a typed value when it is valid for editing.
+- Delete on an item field discards its draft or stages a reset. Reset to Defaults also stages resets for known mod
+  overrides. Apply writes staged resets; clearing the input does not reset it.
 - In `HfProviderApply`, validate every edit together before changing anything. Publish the entire configuration as
   one change and return 1, or leave it unchanged and return 0. The callback runs on the game thread; keep it short.
   Do not keep pointers to the batch after returning.
