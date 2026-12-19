@@ -49,7 +49,7 @@ uint32_t weapon = api->add_weapon(mod, &rifle);
 The catalogue names 295 explosions and 342 damage ids as `HF_EXPLOSION_` and `HF_DAMAGE_` constants, so a round's blast
 or a weapon's damage is one autocompletion away. They are all in the [SDK reference](../sdk-reference.md).
 
-### Status choices in F8
+## Status choices in F8
 
 On a projectile or explosion page, a supported status slot offers native and mod choices in one picker.
 The same picker is available for the applied impact or expiry explosion where its damage slot is known.
