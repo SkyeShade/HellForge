@@ -46,9 +46,52 @@ static void ItemPresetValidationFixture(const std::wstring& root)
         &preset, &error) && error.find("finite") != std::string::npos, "report a non-finite field value");
 }
 
+static void TypedItemPresetFixture(const std::wstring& root)
+{
+    using namespace editorapp::itempresets;
+    using namespace customstatus;
+    const std::string item = "weapons/typed-preset";
+    Store store(root, item, true);
+    const Target target{Delivery::Spray, SprayResource{UINT64_C(0xfedcba9876543210)}, 1};
+    const Overrides typed{{target, {"example.status:amber", 2.25f, SlotChoice::Custom}}};
+    const std::vector<Field> numeric{{"weapons", item, "damage.standard_damage", 50}};
+    Preset old, status, read;
+    std::string error, bytes;
+    Check(store.Save("Stock", numeric, &old, &error) && store.Save("Only status", {}, typed, &status, &error),
+        "typed-only and ordinary snapshots both save");
+    Check(status.id.rfind("q-", 0) == 0 && store.List().size() == 2 && store.Read(status.id, &read) &&
+        read.fields.empty() && read.statuses.size() == 1 && read.statuses.at(target).name == "example.status:amber" &&
+        read.statuses.at(target).strength == 2.25f, "typed snapshot preserves exact source and strength");
+    Check(!store.Save("ONLY STATUS", numeric, &read, &error) &&
+        !store.Save("stock", {}, typed, &read, &error), "both families share one case-insensitive name lock");
+    const std::wstring folder = LongPath(root) + L"\\items\\" + ItemSegment(item);
+    const std::wstring digits(status.id.begin() + 2, status.id.end());
+    const std::wstring live = folder + L"\\q-" + digits + L".json", tombstone = folder + L"\\r-" + digits + L".json";
+    Check(hfjson::ReadFile(live, &bytes) && bytes.find("0xfedcba9876543210") != std::string::npos,
+        "typed source stays lossless above the JSON exact-number limit");
+    Check(!Decode(item, bytes, &read), "typed files cannot be read through the numeric format");
+    hfjson::Value doc;
+    Check(hfjson::Parse(bytes, &doc, nullptr), "typed snapshot is readable JSON");
+    auto& entries = doc.At(STATUS_ROWS).items;
+    if (entries.size() == 1) entries.push_back(entries.front());
+    Check(!Decode(item, hfjson::Write(doc), &read, true), "duplicate typed slots are rejected instead of silently dropped");
+    Check(store.Delete(status.id) && !store.Read(status.id, &read) && hfjson::ReadFile(tombstone, &bytes),
+        "typed delete writes an explicit typed tombstone");
+    Check(store.Save("Only status", numeric, typed, &status, &error) && store.Read(status.id, &read) &&
+        read.fields.size() == 1 && read.statuses.size() == 1, "mixed snapshot can reuse a deleted typed name");
+    DeleteFileW(tombstone.c_str());
+    const std::wstring active = folder + L"\\" + std::wstring(status.id.begin(), status.id.end()) + L".json";
+    DeleteFileW(active.c_str());
+    const std::wstring prior = folder + L"\\p-" + std::wstring(old.id.begin(), old.id.end()) + L".json";
+    DeleteFileW(prior.c_str());
+    DeleteFileW((folder + L"\\write.lock").c_str());
+    RemoveDirectoryW(folder.c_str());
+}
+
 static void ItemPresetFixture(const std::wstring& root)
 {
     using namespace editorapp::itempresets;
+    TypedItemPresetFixture(root);
     Store first(root, "weapons/one:..");
     Store other(root, "weapons/two:..");
     Preset saved;

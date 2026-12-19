@@ -43,6 +43,22 @@ constexpr long long MAX_FILE_BYTES = 64ll << 20;
 /* The file's bytes; false when it cannot be read, with *why ("is missing", "is 70 MB, over the 64 MB the editor reads",
  * "could not be read") where given. */
 bool ReadFile(const std::wstring& path, std::string* text, std::string* why = nullptr);
+/* One private same-directory file, ignored until Promote replaces the destination. Abandoning it never changes the
+ * destination. A refused promotion discards the candidate and leaves the destination untouched. */
+class PreparedWrite
+{
+public:
+    PreparedWrite() = default;
+    PreparedWrite(const PreparedWrite&) = delete;
+    PreparedWrite& operator=(const PreparedWrite&) = delete;
+    ~PreparedWrite();
+    bool Stage(const std::wstring& path, const std::string& text);
+    bool Promote();
+private:
+    void Discard();
+    std::wstring target, pending;
+};
+
 bool WriteAtomically(const std::wstring& path, const std::string& text);
 std::wstring Wide(const std::string& text);
 } // namespace hfjson

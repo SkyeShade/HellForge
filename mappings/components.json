@@ -1263,6 +1263,13 @@
           "verified": true,
           "source": "native/mod-sdk/hellforge_mod.h HfProjectile.flight_effect"
         },
+        "projectile_unit": {
+          "offset": 128,
+          "type": "u64",
+          "meaning": "the projectile unit resource; zero means no visible unit",
+          "verified": true,
+          "source": "game.dll 25480438 native projectile creation; separately authored unit, spawn and flight effects"
+        },
         "impact_explosion": {
           "offset": 144,
           "type": "u32",
@@ -1312,6 +1319,13 @@
           "meaning": "the speed (m/s) a round must be faster than to bounce",
           "verified": false,
           "source": "game.dll 0x13A9830 SpawnProjectile copies +0xB0 / +0xB4 / +0xB8 into the slot record +0x9C / +0xA0 / +0xA4; the projectile update 0x13AC1F0 reads them at its bounce"
+        },
+        "flight_flags": {
+          "offset": 240,
+          "type": "u16",
+          "meaning": "projectile flight flags; preserve unrelated bits when changing lifetime or inherited motion",
+          "verified": true,
+          "source": "game.dll 25480438 projectile creation and expiry; 0x13AB6C5 checks the lifetime-at-rest path"
         }
       },
       "applies": "now",
@@ -1619,6 +1633,14 @@
           "meaning": "Shrapnel / bomblet count (projectiles)",
           "verified": false,
           "source": "stats-schema explosion.shrapnel_count"
+        },
+        "shrapnel_projectile": {
+          "offset": 84,
+          "type": "u32",
+          "meaning": "the projectile type spawned by this explosion when shrapnel_count is nonzero",
+          "verified": true,
+          "source": "game.dll 25480438 ProcessExplosion shrapnel branch and native child table lookup at 0x13C1F0F",
+          "ref": "projectile"
         },
         "fire_template": {
           "offset": 96,

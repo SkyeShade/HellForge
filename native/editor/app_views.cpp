@@ -43,6 +43,18 @@ void DrawSearch(float y0, float h)
     List(o);
 }
 
+static std::pair<std::string, std::string> ChangeValues(const Change& e)
+{
+    const auto v = ViewOf(e.row);
+    if (CustomStatusEffectRow(e.row))
+        return {v.hasBase ? CustomStatusValueLabel(e.row, v.base, v.defaultStatus) : "\xE2\x80\x94",
+            v.has ? CustomStatusValueLabel(e.row, v.value, v.status) : "\xE2\x80\x94"};
+    const LiveState& live = Live(e.row);
+    std::string base = live.read ? Format(e.row, live.base) : "\xE2\x80\x94";
+    std::string value = e.reset && !live.read ? "\xE2\x80\x94" : Format(e.row, e.value);
+    return {std::move(base), std::move(value)};
+}
+
 void DrawChanges(float y0, float h)
 {
     float W = PANEL_W;
@@ -78,12 +90,12 @@ void DrawChanges(float y0, float h)
         DrawIcon(e.row->object, x + 18, y + 4, rh - 8);
         g_cv.Text(e.row->object->name, x + 18 + rh, cy, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 300 - rh));
         g_cv.Text(e.row->label, x + 330, cy, T(SZ_SMALL, TEXT, ui::BODY, ui::LEFT, lw - 330 - 450));
-        LiveState& live = Live(e.row);
-        g_cv.Text(live.read ? Format(e.row, live.base) : "\xE2\x80\x94", x + lw - 420, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 150));
-        g_cv.Text(e.reset && !live.read ? "\xE2\x80\x94" : Format(e.row, e.value), x + lw - 250, cy, T(SZ_LABEL, e.state == 1 ? PENDING : GOLD, ui::BODY, ui::RIGHT, 160));
+        auto [base, value] = ChangeValues(e);
+        g_cv.Text(base, x + lw - 420, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 150));
+        g_cv.Text(value, x + lw - 250, cy, T(SZ_LABEL, e.state == 1 ? PENDING : GOLD, ui::BODY, ui::RIGHT, 160));
         if (e.state == 1) Chip(e.reset ? "PENDING RESET" : "PENDING", x + lw - 112, cy, PENDING, PENDING_SOFT, true);
         else if (e.state == 2) Chip("ERROR", x + lw - 112, cy, ERROR_, ERROR_SOFT, true);
-        else Chip(e.row->Live() || LiveStat(e.row) ? "EDITED" : "NEXT BOOT", x + lw - 112, cy, GOLD, GOLD_WASH, true);
+        else Chip(IsCustomStatusRow(e.row) || e.row->Live() || LiveStat(e.row) ? "EDITED" : "NEXT BOOT", x + lw - 112, cy, GOLD, GOLD_WASH, true);
     };
     o.after = [&](int i, float x, float y, float lw, float rh) {
         if (Locked()) return; /* the host's: nothing to reset here */
@@ -237,7 +249,7 @@ static void DrawPickOption(const PickEntry& option, const Row* row, const RowVie
     if (icon != nullptr && icons::Texture()) { g_cv.Image(icons::Texture(), ImVec2(rx + 18, ry + 6), ImVec2(rh - 12, rh - 12), icon->uv0, icon->uv1, PERK, 11); tx = rx + 18 + rh; }
     float top = row->pick.empty() ? 16 : 13, below = row->pick.empty() ? 34 : 29;
     float right = rx + rw - 20;
-    if (option.value == v.value) right -= Chip("CURRENT", right, ry + top, GOLD, GOLD_WASH, true, 12) + 6;
+    if (!option.resetNamed && option.status == v.status && (option.status || option.value == v.value)) right -= Chip("CURRENT", right, ry + top, GOLD, GOLD_WASH, true, 12) + 6;
     right = WarningChips(option, right, ry + top);
     g_cv.Text(option.label, tx, ry + top, T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, right - tx - 8, 12));
     std::string note = PickNote(option, row);
@@ -269,8 +281,9 @@ void DrawPicker()
     g_cv.Rect(x, y, w, 3, GOLD, 10);
     std::string title = row->label + (row->pick.empty() ? std::string() : SEP + row->object->name);
     g_cv.Text(title, x + 24, y + 30, T(19, TEXT, ui::TITLE, ui::LEFT, w - 48, 11));
-    if (!row->note.empty()) g_cv.Text(row->note, x + 24, y + 52, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, w - 48, 11));
-    float sy = y + (row->note.empty() ? 46 : 66), sh = 30, sw = w - 48;
+    const auto note = g_picker.namedStatus ? CombinedStatusPickerNote(g_picker.namedStatus) : row->note;
+    if (!note.empty()) g_cv.Text(note, x + 24, y + 52, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, w - 48, 11));
+    float sy = y + (note.empty() ? 46 : 66), sh = 30, sw = w - 48;
     DrawPickerSearch(x, sy, sw, sh);
     RowView v = ViewOf(row);
     ListOpts o;
@@ -282,7 +295,8 @@ void DrawPicker()
     o.draw = [&](int i, float rx, float ry, float rw, float rh, bool hovered) {
         const PickEntry& option = g_picker.entries[i];
         if (option.header) DrawPickHeading(option, {rx, ry, rw, rh});
-        else DrawPickOption(option, row, v, {rx, ry, rw, rh}, i == g_picker.index, hovered);
+        else DrawPickOption(option, row, option.status && g_picker.namedStatus ? ViewOf(g_picker.namedStatus) : v,
+            {rx, ry, rw, rh}, i == g_picker.index, hovered);
     };
     List(o);
     if (Button("CANCEL", {x + w - 24 - 150, y + h - 40, 150, 30}, NORMAL, ui::Id("pickercancel"), 11)) g_picker.on = false;
@@ -340,7 +354,9 @@ void DrawErrors()
         g_cv.Text(row->label, lx + nw + 12, ry + 16, T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, rw - 300 - (lx - rx) - nw - 12, 12));
         double v;
         const Pend* p = PendingOf(row);
-        std::string value = p ? (p->reset ? "reset" : Format(row, p->value)) : Saved(row, &v) ? Format(row, v) : "\xE2\x80\x94";
+        const auto view = ViewOf(row);
+        std::string value = view.status ? CustomStatusLabel(row, *view.status) :
+            p ? (p->reset ? "reset" : Format(row, p->value)) : Saved(row, &v) ? Format(row, v) : "\xE2\x80\x94";
         g_cv.Text(value, rx + rw - 140, ry + 16, T(SZ_LABEL, ERROR_, ui::BODY, ui::RIGHT, 150, 12));
         g_cv.Text(g_errors[row], lx, ry + 35, T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, rw - (lx - rx) - 120, 12));
     };

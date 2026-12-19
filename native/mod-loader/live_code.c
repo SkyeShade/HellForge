@@ -453,7 +453,24 @@ static const char* CodeRemovable(const HfMod* mod, char* why, size_t size)
  * as if it had never set up; 1 when something of it may be left (logged: the session should restart). */
 static int CodeRemove(HfMod* mod, uint32_t reason)
 {
+#ifdef HF_CUSTOM_STATUS_LOADER
+    if (!CsLifecycleAllowed())
+    {
+        Note("%s: cannot take out code from a status rule", mod->id);
+        return 1;
+    }
+#endif
+#ifdef HF_CUSTOM_STATUS_LOADER
+    LONG wasRemoving = InterlockedExchange(&mod->removing, 1);
+    if (!CsForget(mod))
+    {
+        InterlockedExchange(&mod->removing, wasRemoving);
+        Note("%s: its status effects still need game-thread cleanup; code kept", mod->id);
+        return 1;
+    }
+#else
     InterlockedExchange(&mod->removing, 1);
+#endif
     ProviderRetire(mod);
     int failed = !g_liveOnGameThread(ForgetOnGameThread, mod);
     CallbacksForget(mod);

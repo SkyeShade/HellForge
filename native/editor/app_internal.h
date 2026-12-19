@@ -18,6 +18,8 @@
 #include "app_provider.h"
 #include "canvas.h"
 #include "catalog.h"
+#include "custom_status_settings.h"
+#include "custom_status_transaction.h"
 #include "json.h"
 #include "local_stats.h"
 #include "sounds.h"
@@ -114,14 +116,14 @@ extern std::map<std::string, int> g_level;
 /* Whether an object spawns at a difficulty, by its live values: a roster row's weight there above 0, a composition's
  * tech levels around it; true while they are not read yet. */
 bool AtLevel(const Object* object, int level);
-struct Pend { double value; bool reset; }; /* reset: back to the default when applied */
+struct Pend { double value; bool reset; std::optional<customstatus::Override> status{}; const Row* statusOrigin = nullptr; customstatus::EditStamp statusStamp{}; }; /* reset: back to the default when applied */
 /* The armor perks (choice rows): what the editor keeps (its settings, "passives"), -1 for the kits' own; set_passives
  * from Init on, so they hold from every boot. */
 extern double g_choice[2];
 /* The picker (a choice row's options, or a reference row's: own, none, then the catalogue's references in groups), with
  * a filter typed while it is open. */
-struct PickEntry { bool header = false; double value = 0; std::string label, note, icon; std::vector<std::string> warnings; };
-struct Picker { bool on = false; const Row* row = nullptr; int index = 0; std::string filter; std::vector<PickEntry> entries; };
+struct PickEntry { bool header = false; double value = 0; std::string label, note, icon; std::vector<std::string> warnings; std::optional<std::string> status{}; bool resetNamed = false; };
+struct Picker { bool on = false; const Row* row = nullptr; int index = 0; std::string filter; std::vector<PickEntry> entries; const Row* namedStatus = nullptr; customstatus::EditStamp opened{}; };
 extern Picker g_picker;
 inline int ChoiceIndex(const Row* row) { return row->choice == "second" ? 1 : 0; }
 /* The arm swaps (a vehicle's Mounted Weapons) and the hellpod payloads (a call-in's pod: its slots and how many spawn):
@@ -191,6 +193,7 @@ void Toast(const std::string& text, ImU32 colour);
 /* ---- values (app_values.cpp) ---- */
 void LoadSettings();
 void SaveSettings();
+customstatus::SaveResult SaveCustomStatusSettings(const customstatus::Overrides& values, uint64_t receipt);
 /* HellForge's reason for the call that was just refused (its last log line), when this HellForge says it. */
 std::string Refusal(const char* fallback);
 bool HasGetLive();
@@ -213,7 +216,16 @@ std::string Format(const Row* row, double v);
 bool Saved(const Row* row, double* value, const Row** holder = nullptr);
 const Pend* PendingOf(const Row* row);
 enum Source { GAME, MODDED, EDITED, STAGED };
-struct RowView { bool has = false; double value = 0; Source source = GAME; bool hasBase = false; double base = 0; std::string holder; bool reset = false; };
+struct RowView { bool has = false; double value = 0; Source source = GAME; bool hasBase = false; double base = 0; std::string holder; bool reset = false; std::optional<std::string> status{}, defaultStatus{}; };
+struct JoinedStatusView
+{
+    RowView stock, named;
+    bool HasStock() const { return stock.has && stock.value != 0; }
+    bool HasNamed() const { return named.has && named.status && !named.status->empty(); }
+    bool NamedOnly() const { return HasNamed() && !HasStock(); }
+};
+JoinedStatusView ReadJoinedStatus(const Row* stock, const Row* named);
+RowView PickerCurrentStatusView();
 RowView ViewOf(const Row* row, bool withPending = true);
 uint32_t ExplosionDamage(uint32_t type);
 bool ReadSetting(const char* component, uint64_t ref, uint16_t offset, uint32_t type, double* out);
@@ -232,7 +244,7 @@ void Stage(const Row* row, double value);
 bool StageReset(const Row* row);
 void SendMount(const Row* row);
 inline int PendingCount() { return (int)g_pending.size(); }
-std::string ApplyPendingBatch();
+std::string ApplyPendingBatch(bool itemPreset = false);
 void Apply();
 void Discard();
 extern std::vector<const Row*> g_choiceRows; /* the rows the editor keeps itself (armor perks, arm swaps): found at Init */
@@ -243,15 +255,19 @@ extern bool g_holdersRead;
 inline bool IsLuaHolder(const std::string& id) { return id.rfind("lua.", 0) == 0; }
 void HolderTick(LONGLONG microseconds);
 void HoldersAgain(); /* the window opens: a fresh pass from its next HolderTick */
+void InvalidateStatusAuthorMarks();
+using StatusAuthorMemo = std::map<customstatus::Target, bool>;
+bool HasStatusAuthor(const Object& page, StatusAuthorMemo& checked);
 struct Marks { bool error = false, pending = false, editor = false, mod = false, lua = false; };
 struct MarkCache { unsigned version = 0, stats = 0, errors = 0; std::map<const Object*, Marks> objects; std::map<std::string, Marks> navs; };
 const MarkCache& Markers();
 Marks RowsMarks(const std::vector<const Row*>& rows);
 void FillPickerOptions(const Row* row, const std::string& filter, std::vector<PickEntry>& out);
+void BeginStatusEdit(const Row* stock, const Row* named);
 void PickerFill();
 bool PickerHas(int i);
 int PickerStep(int from, int step);
-void PickerSelect(double value);
+void PickerSelect(double value, const std::optional<std::string>& status = {});
 void PickerChoose(int i);
 void BeginEdit(const Row* row, const std::string& text, bool fresh, const ProviderRow& provider = {});
 /* The row's range with its default in it (Row::RangeWith). */
@@ -310,7 +326,16 @@ struct Item
     int count = 0, parts = 0, depth = 0;
     std::vector<const Row*> rows;
     ProviderRow provider;
+    const Row* namedStatus = nullptr;
+    std::string faceLabel;
 };
+const Row* JoinedStatusRevertRow(const Item& item);
+int StatusChooserIndex(const std::vector<Item>& items, const Row* row);
+void GroupJoinedStatusRows(std::vector<Item>& items, const Object* page);
+void AttachStatusSelectors(std::vector<Item>& items, const Object* object, bool proposedPayload = false);
+bool SameStatusSelector(const Row* named, const Row* stock, bool proposedPayload = false);
+uint64_t StockStatusDurationId(const Row* stock, const Row* named);
+const char* CombinedStatusPickerNote(const Row* named);
 const std::vector<Item>& Items(const Object* object, int* fieldCount = nullptr);
 void Toggle(const std::string& key, int open = -1);
 void SetPageOpen(const Object* object, bool open);
@@ -330,6 +355,44 @@ bool GotoObject(const Object* object);
 void Reveal(const Row* row);
 void FocusRevealedField(int index);
 void FocusNativeRow(const Row* row);
+bool IsCustomStatusRow(const Row* row);
+bool CustomStatusEffectRow(const Row* row);
+std::string CustomStatusLock(const Row* row);
+uint64_t AppliedCustomStatusPayload(const Row* row);
+/* A read-only exact route and its existing compact stock row, not a paired named/stock write capability. */
+struct SplashStatusProjection { const Row* payload; const Row* stock; uint64_t source; uint32_t slot; };
+std::optional<SplashStatusProjection> ProjectAppliedSplashStatus(const Row* payload, uint32_t slot, bool proposedPayload = false);
+bool CustomStatusesMayShow();
+const Row* CustomStatusEffectFor(const Row* row);
+customstatus::EditStamp CustomStatusResetStamp(const Row* row);
+void SyncCustomStatusContent(const std::vector<HfContent>& all);
+void LoadCustomStatusSettings(const hfjson::Value& root);
+void RestoreCommittedCustomStatuses();
+bool IncludeCustomStatusSettings(hfjson::Value& root);
+void AddCustomStatusRows(std::vector<Item>& items, const Object* object, int depth, const std::string& prefix,
+    customstatus::Delivery delivery, uint64_t source, const Row* payload = nullptr);
+std::vector<const Row*> CustomStatusSavedRows(const Object* object = nullptr);
+std::vector<Item> ItemsForStatusPreset(const Object* object, bool proposedPayload = false);
+customstatus::Overrides SavedStatusOverrides(const Object* page);
+const Row* StatusPresetRow(const Object* page, const customstatus::Target& target);
+const Row* StatusPresetRow(const Object* page, const customstatus::Target& target, const std::vector<Item>& projected,
+    bool proposedPayload = false);
+bool StagePresetStatus(const Row* row, const customstatus::Override& choice);
+bool StatusPresetMatches(const Row* row, const customstatus::Override& choice, bool pending);
+int PresetStatusOrder(const Row* row, const customstatus::Override& choice);
+bool CustomStatusSaved(const Row* row);
+bool StageCustomStatus(const Row* row, const std::string& name);
+bool StageStockStatus(const Row* row, uint32_t stock);
+bool MixedStatusOrder(const Row* row, bool empty);
+bool TypedNativeStatusEffect(const Row* row);
+bool WholeNativeStatusStrength(const Row* row);
+bool StageCustomStatusStrength(const Row* row, double v);
+std::optional<Row::Range> CustomStatusStockStrengthRange(const Row* row);
+bool ApplyCustomStatus(const Row* row, const Pend& edit);
+RowView CustomStatusView(const Row* row, bool withPending);
+std::string CustomStatusLabel(const Row* row, const std::string& name);
+std::string CustomStatusValueLabel(const Row* row, double number, const std::optional<std::string>& name);
+void FillCustomStatusPicker(const Row* row, const std::string& filter, std::vector<PickEntry>& out, bool combined = false);
 struct Result { Object* object; std::string sub; bool prefix; int order; };
 std::vector<Result> SearchResults(const std::string& text);
 struct Change { const Row* row; double value; int state; bool reset; }; /* state 0 edited, 1 pending, 2 error */

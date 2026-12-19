@@ -421,6 +421,43 @@ static void TxnUnstage(void)
     TxnRestoreOrder();
 }
 
+#ifdef HF_CUSTOM_STATUS_LOADER
+typedef struct TxnStatusPlan
+{
+    const HfMod* old[TXN_MODS], *added[TXN_MODS];
+    size_t oldCount, addedCount;
+    int reserved;
+} TxnStatusPlan;
+
+static void TxnStatusPlanOwners(TxnStatusPlan* plan)
+{
+    for (int i = 0; i < g_txn.modCount; i++)
+    {
+        const TxnMod* t = &g_txn.mods[i];
+        if (t->action != TXN_ADD && t->old) plan->old[plan->oldCount++] = t->old;
+        if (t->mod && t->mod->staging) plan->added[plan->addedCount++] = t->mod;
+    }
+}
+
+static void TxnStatusReserveStep(void* arg)
+{
+    TxnStatusPlan* plan = arg;
+    if (!CsOnGameThread() || TxnGateWide()) return;
+    CsEffectsOnGameThread();
+    plan->reserved = CsReserveRetirement(plan->old, plan->oldCount);
+}
+
+static int TxnStatusReserve(TxnStatusPlan* plan)
+{
+    TxnStatusPlanOwners(plan);
+    if (!CsNeedsRetirementStep(plan->old, plan->oldCount)) return CsReserveRetirement(plan->old, plan->oldCount);
+    /* This dispatcher may fall back to the calling worker. Only the guarded step sets reserved. */
+    if (g_liveOnGameThread(TxnStatusReserveStep, plan) && plan->reserved) return 1;
+    if (plan->reserved) CsCancelRetirement(plan->old, plan->oldCount);
+    return 0;
+}
+#endif
+
 /* The running code mods the change takes out (removed, or replaced by a new version); then the new versions run. */
 static void TxnCodeRemove(void)
 {
@@ -519,6 +556,10 @@ static void TxnStatsResolve(void)
     }
 }
 
+#ifdef HF_CUSTOM_STATUS_LOADER
+static void CsNsRequestSourceRefresh(void);
+#endif
+
 /* The gate again, the stats layer's checks and the content's numbers, under both locks, then (when they pass) the parts
  * that change the game: the content, code mods taken out, the stats layer, the set-ups' load events,
  * HF_EVENT_MODS_CHANGED. */
@@ -534,9 +575,26 @@ static const char* TxnMake(char* why, size_t size)
     ReleaseSRWLockExclusive(&g_fieldsLock);
     if (refused != NULL) return refused;
     int contentFailed = 0;
-    if ((refused = LiveContentMake(why, size, &contentFailed)) != NULL) return refused;
+#ifdef HF_CUSTOM_STATUS_LOADER
+    TxnStatusPlan status = {0};
+    if (!TxnStatusReserve(&status)) return "capability\\ta custom status still needs game-thread cleanup; try again once it ends";
+#endif
+    if ((refused = LiveContentMake(why, size, &contentFailed)) != NULL)
+    {
+#ifdef HF_CUSTOM_STATUS_LOADER
+        CsCancelRetirement(status.old, status.oldCount);
+#endif
+        return refused;
+    }
     for (int i = 0; i < g_txn.modCount && contentFailed; i++) g_txn.mods[i].failed = 1;
     TxnStatsResolve();
+#ifdef HF_CUSTOM_STATUS_LOADER
+    if (!CsCommitOwners(status.old, status.oldCount, status.added, status.addedCount))
+    {
+        CsCancelRetirement(status.old, status.oldCount);
+        return "capability\\tcustom status retirement lost its reservation; previous code was not removed";
+    }
+#endif
     TxnCodeRemove();
     AcquireSRWLockExclusive(&g_fieldsLock);
     AcquireSRWLockExclusive(&g_statsLock);
@@ -550,6 +608,11 @@ static const char* TxnMake(char* why, size_t size)
     int order[TXN_MODS], count = 0;
     TxnCodeOrder(order, &count);
     for (int k = 0; k < count; k++) CodeReplay(g_txn.mods[order[k]].mod);
+#ifdef HF_CUSTOM_STATUS_LOADER
+    CsHitStatusRefresh();
+    CsSprayStatusRefresh();
+    CsNsRequestSourceRefresh();
+#endif
     Deliver(HF_EVENT_MODS_CHANGED);
     return NULL;
 }
@@ -558,6 +621,13 @@ static const char* TxnMake(char* why, size_t size)
 static DWORD WINAPI TxnWorker(void* parameter)
 {
     (void)parameter;
+#ifdef HF_CUSTOM_STATUS_LOADER
+    if (!CsLifecycleAllowed())
+    {
+        TxnFinish("capability\tthe mod change cannot run inside a status rule");
+        return 0;
+    }
+#endif
     char why[512];
     const char* refused = TxnCheck(why, sizeof why);
     if (refused == NULL) refused = LiveContentBegin(why, sizeof why);

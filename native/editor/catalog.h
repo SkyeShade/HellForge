@@ -82,6 +82,7 @@ struct Row
     /* a field with named values only (a flag's No / Yes, an enum, a trait or fire mode slot): picked from its options */
     bool Valued() const { return choice.empty() && !options.empty(); }
     bool toggle = false;                      /* a flag drawn as a tick box: pressing it flips the value, with no list */
+    bool customStatus = false;                /* contextual status, not a native settings field */
     bool code = false;                        /* a stratagem's input code: shown and typed as arrows (app_values.cpp) */
     bool Whole() const;
 };
@@ -124,6 +125,8 @@ struct OwnPart { std::string category, title, role, component; uint64_t base, re
 
 constexpr const char* COPIED_DAMAGE_SOURCE = "damage.source/";
 
+struct CustomStatusOption { std::string label, owner; uint32_t definitionId = 0; };
+
 struct Catalog
 {
     std::string build;
@@ -144,6 +147,9 @@ struct Catalog
     std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
     std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
     std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
+    std::map<std::string, CustomStatusOption> customStatuses;
+    void SyncCustomStatusChoices(const std::vector<HfContent>& definitions);
+    const CustomStatusOption* CustomStatus(const std::string& qualified) const;
     std::map<uint64_t, std::string> modDamageKeys;
     std::map<std::string, uint64_t> modDamageIds;
     void SyncModDamage(const std::vector<HfContent>& installed);

@@ -1090,6 +1090,8 @@ static HfContent WeaponContent(const Weapon* w, uint32_t size)
     return c;
 }
 
+#include "fields_content_tail.h"
+
 /* SDK 7: the index-th piece of mod content: stratagems, then entities, projectiles, damage, (HellForge 2026-10-31)
  * registered arsenal weapons, (SDK 17) explosions, beams and arcs, (SDK 21) boosters and weapon patterns, each new kind last so the others keep their indexes,
  * in the order added (what a mod taken out added is left out). A stratagem without editor entities of its own lists each payload entity a mod
@@ -1133,7 +1135,7 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
             c = WeaponContent(&g_weapons[i], size);
             return GIVE();
         }
-    if (AddedRowContent(&index, size, &c) || BoosterContent(&index, size, &c) || PatternContent(&index, size, &c)) return GIVE();
+    if (MoreModContent(&index, size, &c)) return GIVE();
     return 0;
     #undef GIVE
 }

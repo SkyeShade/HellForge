@@ -11,14 +11,16 @@
 #include <tuple>
 #include <vector>
 #include "json.h"
+#include "custom_status_settings.h"
 
 namespace editorapp::itempresets
 {
 struct Field { std::string category, target, key; double value; };
-struct Preset { std::string id, name; std::vector<Field> fields; };
+struct Preset { std::string id, name; std::vector<Field> fields; customstatus::Overrides statuses; };
 
 inline constexpr const char* FORMAT = "hellforge-item-preset";
 inline constexpr size_t MAX_FIELDS = 4096;
+inline constexpr const char* STATUS_ROWS = "custom_status_overrides";
 
 inline std::string TrimName(const std::string& name)
 {
@@ -39,9 +41,13 @@ inline bool SameName(const std::string& a, const std::string& b)
     return CompareStringOrdinal(wa.c_str(), -1, wb.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
+/* Older readers keep seeing the unchanged p-/d- names and 32-digit IDs. */
+inline bool TypedId(const std::string& id) { return id.rfind("q-", 0) == 0; }
+
 inline bool IdOk(const std::string& id)
 {
-    return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
+    const size_t prefix = TypedId(id) ? 2 : 0;
+    return id.size() == 32 + prefix && id.find_first_not_of("0123456789abcdef", prefix) == std::string::npos;
 }
 
 inline std::wstring ItemSegment(const std::string& item)
@@ -115,10 +121,20 @@ inline hfjson::Value Document(const std::string& item, const std::string& name, 
     return doc;
 }
 
-inline const char* FieldProblem(const std::vector<Field>& fields)
+inline bool AddTypedFields(hfjson::Value& doc, const customstatus::Overrides& statuses)
 {
-    if (fields.empty()) return "No applied values to save for this item";
-    if (fields.size() > MAX_FIELDS) return "The item preset has more than 4096 fields";
+    hfjson::Value section;
+    section.kind = hfjson::Value::Object;
+    if (!customstatus::WriteOverrides(section, statuses)) return false;
+    doc.At("version") = hfjson::Value::MakeNumber(2, true);
+    doc.At(STATUS_ROWS) = std::move(section.At(STATUS_ROWS));
+    return true;
+}
+
+inline const char* FieldProblem(const std::vector<Field>& fields, size_t statuses = 0)
+{
+    if (fields.empty() && !statuses) return "No applied values to save for this item";
+    if (statuses > MAX_FIELDS || fields.size() > MAX_FIELDS - statuses) return "The item preset has more than 4096 fields";
     std::set<std::tuple<std::string, std::string, std::string>> seen;
     for (const auto& f : fields)
     {
@@ -128,14 +144,21 @@ inline const char* FieldProblem(const std::vector<Field>& fields)
     }
     return nullptr;
 }
-inline bool GoodFields(const std::vector<Field>& fields) { return FieldProblem(fields) == nullptr; }
+inline bool ReadTypedFields(const hfjson::Value& doc, bool typed, customstatus::Overrides& out)
+{
+    const auto* rows = doc.Find(STATUS_ROWS, hfjson::Value::Array);
+    if (!typed) return !doc.Find(STATUS_ROWS);
+    if (!rows || rows->items.empty() || rows->items.size() > MAX_FIELDS) return false;
+    out = customstatus::ReadOverrides(doc);
+    return out.size() == rows->items.size();
+}
 
-inline bool Decode(const std::string& item, const std::string& text, Preset* out)
+inline bool Decode(const std::string& item, const std::string& text, Preset* out, bool typed = false)
 {
     using hfjson::Value;
     Value doc;
     if (!hfjson::Parse(text, &doc, nullptr) || doc.kind != Value::Object || doc.GetString("format") != FORMAT ||
-        doc.GetNumber("version", 0) != 1 || doc.GetString("item") != item) return false;
+        doc.GetNumber("version", 0) != (typed ? 2 : 1) || doc.GetString("item") != item) return false;
     const Value* rows = doc.Find("fields", Value::Array);
     std::string name = doc.GetString("name");
     if (!rows || rows->items.size() > MAX_FIELDS || !GoodName(name) || TrimName(name) != name) return false;
@@ -146,9 +169,11 @@ inline bool Decode(const std::string& item, const std::string& text, Preset* out
         if (!n) return false;
         fields.push_back({row.GetString("category"), row.GetString("target"), row.GetString("key"), n->AsNumber()});
     }
-    if (!GoodFields(fields)) return false;
+    customstatus::Overrides statuses;
+    if (!ReadTypedFields(doc, typed, statuses) || FieldProblem(fields, statuses.size())) return false;
     out->name = std::move(name);
     out->fields = std::move(fields);
+    out->statuses = std::move(statuses);
     return true;
 }
 
@@ -192,7 +217,9 @@ class Store
     std::wstring Folder() const { return Items() + L"\\" + segment; }
     std::wstring Path(const std::string& id, bool deleted = false) const
     {
-        return Folder() + (deleted ? L"\\d-" : L"\\p-") + std::wstring(id.begin(), id.end()) + L".json";
+        const bool typed = TypedId(id);
+        const std::wstring prefix = typed ? (deleted ? L"\\r-" : L"\\q-") : (deleted ? L"\\d-" : L"\\p-");
+        return Folder() + prefix + std::wstring(id.begin() + (typed ? 2 : 0), id.end()) + L".json";
     }
     std::wstring LockPath() const { return Folder() + L"\\write.lock"; }
     bool FolderOk(bool make) const
@@ -204,7 +231,7 @@ class Store
         if (!IdOk(id)) return false;
         std::wstring path = Path(id);
         std::string text;
-        if (!Ordinary(GetFileAttributesW(path.c_str()), false) || !hfjson::ReadFile(path, &text) || !Decode(item, text, out)) return false;
+        if (!Ordinary(GetFileAttributesW(path.c_str()), false) || !hfjson::ReadFile(path, &text) || !Decode(item, text, out, TypedId(id))) return false;
         out->id = id;
         return true;
     }
@@ -212,15 +239,15 @@ class Store
     bool Scan(std::vector<Preset>* out) const
     {
         WIN32_FIND_DATAW found;
-        HANDLE find = FindFirstFileW((Folder() + L"\\p-*.json").c_str(), &found);
+        HANDLE find = FindFirstFileW((Folder() + L"\\*.json").c_str(), &found);
         if (find == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
         bool all = true;
         do
         {
             std::wstring file = found.cFileName;
-            if (file.size() != 39 || file.substr(0, 2) != L"p-" || file.substr(34) != L".json") continue;
-            if (file.find_first_not_of(L"0123456789abcdef", 2) != 34) continue;
-            std::string id(file.begin() + 2, file.begin() + 34);
+            if (file.size() != 39 || file[1] != L'-' || (file[0] != L'p' && file[0] != L'q') ||
+                file.substr(34) != L".json" || file.find_first_not_of(L"0123456789abcdef", 2) != 34) continue;
+            std::string id(file.begin() + (file[0] == L'p' ? 2 : 0), file.begin() + 34);
             Preset p;
             if (ReadFile(id, &p)) out->push_back(std::move(p));
             else all = false;
@@ -246,19 +273,27 @@ public:
 
     bool Save(const std::string& input, const std::vector<Field>& fields, Preset* out, std::string* error) const
     {
+        return Save(input, fields, {}, out, error);
+    }
+
+    bool Save(const std::string& input, const std::vector<Field>& fields, const customstatus::Overrides& statuses,
+        Preset* out, std::string* error) const
+    {
         auto fail = [&](const char* why) { *error = why; return false; };
         std::string name = TrimName(input);
         if (!GoodName(name)) return fail("Enter a preset name (up to 96 bytes)");
-        if (const char* problem = FieldProblem(fields)) return fail(problem);
+        if (const char* problem = FieldProblem(fields, statuses.size())) return fail(problem);
+        auto doc = Document(item, name, fields);
+        if (!statuses.empty() && !AddTypedFields(doc, statuses)) return fail("The item preset contains an invalid status choice");
         if (!FolderOk(true)) return fail("The item presets folder cannot be opened");
         StoreLock lock(LockPath());
         if (!lock.Ok()) return fail("The item presets folder is locked");
         std::vector<Preset> current;
         if (!Scan(&current)) return fail("An existing item preset could not be read");
         for (const auto& p : current) if (SameName(p.name, name)) return fail("An item preset already uses that name");
-        std::string id = NewId();
-        if (!WriteNew(Path(id), hfjson::Write(Document(item, name, fields)))) return fail("The item preset could not be saved");
-        *out = {std::move(id), std::move(name), fields};
+        std::string id = (statuses.empty() ? "" : "q-") + NewId();
+        if (!WriteNew(Path(id), hfjson::Write(doc))) return fail("The item preset could not be saved");
+        *out = {std::move(id), std::move(name), fields, statuses};
         return true;
     }
 

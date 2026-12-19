@@ -18,8 +18,10 @@
  *              the game's callers pass as 0, NULL, 1, 0, NULL, NULL, NULL, 0, 0), raised after the request.
  *   damage pre the damage consumer's hook, before its original: listeners may change the event's amount (+0x2C).
  *   heal, stat, weapon, bug hole   polled: event_polls.c.
- * Every hook runs on the game thread (the world update), so its events go out at once. A hook is installed only when
- * a mod listens to its kind, once its first bytes read as reviewed (60 s for the copy protection to decode them). */
+ * These events normally run in the world update. Their hooks are installed when an observer needs them,
+ * once their first bytes read as reviewed. */
+#include "native_status_projectile_queue.h"
+
 #define EVT_STATE_GAME 0x3326340u
 #define EVT_STATE_AT 0xAC21Cu
 #define EVT_PLAYERS 0x3326468u
@@ -113,9 +115,14 @@ static uint64_t ActivateDetour(void* manager, int32_t element, uint32_t thrower,
     return g_activate(manager, element, thrower, position, record, type, s7, s8, s9, s10);
 }
 
+static void CsManagedStatusSpawned(uint32_t entity);
+static int CsStatusNeedsSpawns(void);
+static void CsManagedStatusSpawnReady(void);
+
 static uint64_t SpawnDetour(void* manager, uint32_t entity, uint64_t resource, const uint8_t* info, uint64_t s5, uint64_t s6)
 {
     uint64_t result = g_spawn(manager, entity, resource, info, s5, s6);
+    CsManagedStatusSpawned(entity);
     BehaviourSpawned(entity, resource, info); /* co-op diagnostics (behaviours.c) */
     if (AnyListener(HF_ON_SPAWN))
     {
@@ -126,10 +133,21 @@ static uint64_t SpawnDetour(void* manager, uint32_t entity, uint64_t resource, c
     return result;
 }
 
+static int CsNsProjectileWantsExplosion(void);
+static void CsNsProjectileEnqueueBegin(void*,HfnqProbe*);
+static void CsNsProjectileEnqueueEnd(const HfnqProbe*,uintptr_t,const float*,HfmadExplosion*);
+
 static uint64_t ExplosionDetour(void* queue, const float* position, uint32_t type, uint32_t source, uint32_t owner, uint64_t creditor, // lint-ok: R12 mirrors RequestExplosion 0x13C0A80 (ExplosionFn)
     uint64_t a7, uint64_t a8, uint64_t a9, uint64_t a10, uint64_t a11, uint64_t a12, uint64_t a13, uint64_t a14, uint64_t a15)
 {
+    HfnqProbe before={0};
+    CsNsProjectileEnqueueBegin(queue,&before);
     uint64_t result = g_explosion(queue, position, type, source, owner, creditor, a7, a8, a9, a10, a11, a12, a13, a14, a15);
+    if (before.queue || before.foreign)
+    {
+        HfmadExplosion expected={{0},type,source,owner,creditor};
+        CsNsProjectileEnqueueEnd(&before,(uintptr_t)__builtin_return_address(0),position,&expected);
+    }
     if (AnyListener(HF_ON_EXPLOSION))
     {
         HfExplosionEvent e = {{sizeof e, HF_ON_EXPLOSION, 0}, type, source, owner, 0, creditor, {0}};
@@ -168,7 +186,9 @@ static ULONGLONG g_eventHooksFirstTry;
  * behaviour (the co-op diagnostics, behaviours.c); the damage consumer also for damage before it applies. */
 static int EventHookWanted(const EventHook* h)
 {
-    return AnyListener(h->kind) || (h->kind == HF_ON_SPAWN && BehaviourSpawnsWatched()) || (h->kind == HF_ON_DAMAGE && AnyListener(HF_ON_DAMAGE_PRE));
+    if (h->kind==HF_ON_EXPLOSION && CsNsProjectileWantsExplosion()) return 1;
+    return AnyListener(h->kind) || (h->kind == HF_ON_SPAWN && (BehaviourSpawnsWatched() || CsStatusNeedsSpawns())) ||
+        (h->kind == HF_ON_DAMAGE && AnyListener(HF_ON_DAMAGE_PRE));
 }
 
 /* A source's hook, when it is wanted and its bytes read as reviewed (60 s for them to decode). */
@@ -184,6 +204,7 @@ static void EventHookInstall(EventHook* h, uintptr_t game, ULONGLONG now)
         return;
     }
     h->state = LoaderHook(h->what, game + h->rva, h->detour, h->original) ? -1 : 1;
+    if (h->kind == HF_ON_SPAWN && h->state == 1) CsManagedStatusSpawnReady();
     Note(h->state == 1 ? "events: hooked %s (%s events)" : "events: could not hook %s; no %s events", h->what, EventName(h->kind));
 }
 

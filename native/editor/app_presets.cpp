@@ -33,6 +33,7 @@ using itempresets::Field;
 using itempresets::Preset;
 using itempresets::Store;
 using ItemPresetRows = std::vector<std::pair<const Row*, double>>;
+using ItemPresetStatuses = std::vector<std::pair<const Row*, const customstatus::Override*>>;
 
 static std::map<std::string, Preset> g_appliedItemPresets;
 
@@ -62,7 +63,7 @@ static bool RowsOfItemPreset(const Object* object, const Preset& preset, ItemPre
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
         out.emplace_back(row, field.value);
     }
-    return !out.empty();
+    return !out.empty() || !preset.statuses.empty();
 }
 
 static std::string AppliedItemFieldIssue(const Row* row, double value, bool checkDependencies)
@@ -115,10 +116,11 @@ bool SaveItemPreset(const Object* object, const std::string& name)
         const Row* identity = holder && holder->object == object ? holder : row;
         fields.push_back({identity->category, identity->target, identity->key, value});
     }
-    if (fields.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
+    const auto statuses = SavedStatusOverrides(object);
+    if (fields.empty() && statuses.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
     Preset saved;
     std::string error;
-    if (!ItemPresetStore(object).Save(name, fields, &saved, &error)) { Toast(error, ERROR_); return false; }
+    if (!ItemPresetStore(object).Save(name, fields, statuses, &saved, &error)) { Toast(error, ERROR_); return false; }
     Toast("Saved item preset " + saved.name, OK);
     return true;
 }
@@ -170,23 +172,74 @@ public:
     ~ItemPresetBatch() { g_pending.swap(manual); g_markVersion++; }
 
     void Supersede(const Row* row, double value) { ClearSupersededPending(row, value, ViewOf(row, false), manual); }
+    void SupersedeStatus(const Row* row) { manual.erase(CustomStatusEffectFor(row)); }
 };
 
-static bool PrepareItemPreset(ItemPresetRows& rows, std::string& why)
+static bool PresetStatusRows(const Object* object, const Preset& preset, ItemPresetStatuses& out, std::string& why,
+    bool proposed = false)
+{
+    if (preset.statuses.empty()) return true;
+    const auto projected = ItemsForStatusPreset(object, proposed);
+    for (const auto& [target, choice] : preset.statuses)
+    {
+        const Row* row = StatusPresetRow(object, target, projected, proposed);
+        if (!row) { why = "The exact status source or slot is not available on this item"; return false; }
+        out.emplace_back(row, &choice);
+    }
+    return true;
+}
+
+static std::string PresetStatusMismatch(const ItemPresetStatuses& statuses, bool staged)
+{
+    for (const auto& [row, choice] : statuses)
+    {
+        const auto error = g_errors.find(CustomStatusEffectFor(row));
+        if (!staged && error != g_errors.end()) return row->label + ": " + error->second;
+        if (!StatusPresetMatches(row, *choice, staged)) return row->label + ": could not use its saved status and strength";
+    }
+    return {};
+}
+
+static bool StagePresetNumeric(const std::pair<const Row*, double>& change, std::string& why)
+{
+    const auto& [row, value] = change;
+    why = ItemPresetStageLock(row, value);
+    if (why.empty() && ValidItemPresetValue(row, value, &why)) { Stage(row, value); return true; }
+    why = row->label + ": " + why;
+    return false;
+}
+
+static bool StagePresetSlots(ItemPresetRows::const_iterator& next, ItemPresetRows::const_iterator end,
+    ItemPresetStatuses& statuses, std::string& why)
+{
+    auto statusOrder = [](const auto& s) { return PresetStatusOrder(s.first, *s.second); };
+    std::stable_sort(statuses.begin(), statuses.end(), [&](const auto& a, const auto& b) { return statusOrder(a) < statusOrder(b); });
+    for (const auto& status : statuses)
+    {
+        while (next != end && ItemPresetOrder(*next) <= statusOrder(status))
+            if (!StagePresetNumeric(*next++, why)) return false;
+        if (!StagePresetStatus(status.first, *status.second))
+        { why = status.first->label + ": its status choice could not be staged"; return false; }
+    }
+    while (next != end) if (!StagePresetNumeric(*next++, why)) return false;
+    return true;
+}
+
+static bool PrepareItemPreset(const Object* object, const Preset& preset, ItemPresetRows& rows, std::string& why)
 {
     std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return ItemPresetOrder(a) < ItemPresetOrder(b); });
-    for (const auto& [row, value] : rows)
-    {
-        why = ItemPresetStageLock(row, value);
-        if (why.empty() && ValidItemPresetValue(row, value, &why)) Stage(row, value);
-        else { why = row->label + ": " + why; return false; }
-    }
+    auto next = rows.cbegin();
+    while (next != rows.cend() && ItemPresetOrder(*next) < 2)
+        if (!StagePresetNumeric(*next++, why)) return false;
+    ItemPresetStatuses statuses;
+    if (!PresetStatusRows(object, preset, statuses, why, true) || !StagePresetSlots(next, rows.cend(), statuses, why)) return false;
     for (const auto& [row, value] : rows)
     {
         RowView view = ViewOf(row);
         if (!view.has || !Same(row, view.value, value)) { why = row->label + ": could not stage its saved value"; return false; }
     }
-    return true;
+    why = PresetStatusMismatch(statuses, true);
+    return why.empty();
 }
 
 bool ApplyItemPreset(const Object* object, const std::string& id)
@@ -198,12 +251,15 @@ bool ApplyItemPreset(const Object* object, const std::string& id)
     if (!ItemPresetStore(object).Read(id, &p)) { Toast("The item preset cannot be read", ERROR_); return false; }
     if (!RowsOfItemPreset(object, p, rows, why)) { Toast(why, ERROR_); return false; }
     ItemPresetBatch batch;
-    if (!PrepareItemPreset(rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
-    const std::string rates = ApplyPendingBatch();
+    if (!PrepareItemPreset(object, p, rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
+    const std::string rates = ApplyPendingBatch(true);
     ItemPresetsApplied();
-    why = ItemPresetMismatch(rows, true);
+    ItemPresetStatuses statuses;
+    if (PresetStatusRows(object, p, statuses, why)) why = PresetStatusMismatch(statuses, false);
+    if (why.empty()) why = ItemPresetMismatch(rows, true);
     if (!why.empty()) { Toast("Item preset not fully applied: " + why, ERROR_); return false; }
     for (const auto& [row, value] : rows) batch.Supersede(row, value);
+    for (const auto& status : statuses) batch.SupersedeStatus(status.first);
     g_appliedItemPresets[object->id] = std::move(p);
     Toast(rates.empty() ? "Applied " + g_appliedItemPresets[object->id].name : rates, rates.empty() ? OK : PENDING);
     return true;
@@ -216,7 +272,10 @@ static std::string MatchedItemPreset(const Object* object, bool checkDependencie
     if (at == g_appliedItemPresets.end()) return {};
     ItemPresetRows rows;
     std::string why;
-    return RowsOfItemPreset(object, at->second, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() ? at->second.id : "";
+    ItemPresetStatuses statuses;
+    const Preset& saved = at->second;
+    return RowsOfItemPreset(object, saved, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() &&
+        PresetStatusRows(object, saved, statuses, why) && PresetStatusMismatch(statuses, false).empty() ? saved.id : "";
 }
 
 std::string AppliedItemPreset(const Object* object) { return MatchedItemPreset(object, false); }

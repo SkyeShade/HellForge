@@ -27,6 +27,9 @@ _Static_assert(EXP_VANILLA + EXP_MAX_NEW <= 1u << EXP_FIELD_WIDE, "the types the
 static const uint8_t kExplosionClearPin[6] = {0x41, 0xb8, 0x38, 0x0d, 0x00, 0x00};
 
 #include "explosion_sites.h"
+#include "native_status_recipe.h"
+
+#define EXP_NATIVE_FIELD_AT 0x64u
 
 typedef struct Explosion
 {
@@ -34,6 +37,7 @@ typedef struct Explosion
     char name[128];
     uint32_t type, base, damage, arc;
     float inner, outer, shockwave;
+    HfnrTemplate nativeField;
     uint8_t* row;
 } Explosion;
 
@@ -97,6 +101,13 @@ static uint64_t ExplosionNamed(const char* name)
     return 0;
 }
 
+static const HfnrTemplate* CsNsAuthoredTemplate(uint32_t type, const HfMod* owner)
+{
+    if (!owner || type < EXP_VANILLA || type >= EXP_VANILLA + g_explosionsIn) return NULL;
+    const Explosion* e = &g_explosions[type - EXP_VANILLA];
+    return e->mod == owner && e->nativeField.radius > 0 ? &e->nativeField : NULL;
+}
+
 /* Whether an explosion type resolves in this game: vanilla, or added and installed. */
 static int ExplosionUsable(uint32_t type)
 {
@@ -153,6 +164,7 @@ static const char* ExplosionRow(Explosion* e, uint8_t* row, uintptr_t game)
     if (e->inner != 0.0f) memcpy(row + EXP_INNER_AT, &e->inner, 4);
     if (e->outer != 0.0f) memcpy(row + EXP_OUTER_AT, &e->outer, 4);
     if (e->shockwave != 0.0f) memcpy(row + EXP_SHOCKWAVE_AT, &e->shockwave, 4);
+    if (e->nativeField.radius > 0) memset(row + EXP_NATIVE_FIELD_AT,0,sizeof(uint32_t));
     e->row = row;
     return NULL;
 }

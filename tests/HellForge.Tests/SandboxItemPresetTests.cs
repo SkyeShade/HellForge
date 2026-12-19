@@ -11,9 +11,109 @@ static class SandboxItemPresetTests
     public static void Register(Action<string, Action> test, Action<bool, string> check, string root)
     {
         test("Sandboxed item preset saves and explicit deletes survive normal restart handoffs", () => RoundTrip(check, root));
+        test("Typed-only and mixed item presets survive sandbox save, seed and exact deletion", () => TypedRoundTrip(check, root));
+        test("Typed Stock strengths retain their own finite-float range across sandbox handoffs", () => TypedStockStrengths(check, root));
         test("A locked item preset store does not block unrelated sandbox saves", () => LockedItem(check, root));
         test("Sandboxed item presets refuse unsafe copy-back without touching protected saved files", () => Refusals(check, root));
     }
+
+    static void TypedRoundTrip(Action<bool, string> check, string root)
+    {
+        var install = new InstallLayout(Path.Combine(root, "typed-item-preset-handoff"));
+        install.Create(SupportedBuild.Current.BuildId);
+        var saved = Path.Combine(install.Mods, BundledMods.EditorFolder);
+        Write(Preset(saved, Item, 'p', First), Document(Item, "Stock", 123));
+        var a = Start(install);
+        var seeded = SandboxItemPresets.Seed(install.Mods, a.Folder);
+
+        Write(Preset(a.Folder, Item, 'q', First), TypedDocument(Name, false));
+        Write(Preset(a.Folder, Item, 'q', Second), TypedDocument("Mixed", true));
+        Write(Preset(a.Folder, Item, 'q', Third), TypedDocument("Stock", false));
+        check(Finish(install, a, seeded) is { Saved: 2, Deleted: 0, Refused: 1 },
+            "Both versions share names but the same scoped numeric and typed IDs cannot collide.");
+
+        var b = Start(install);
+        seeded = SandboxItemPresets.Seed(install.Mods, b.Folder);
+        var active = Preset(b.Folder, Item, 'q', First);
+        check(seeded.Files.Count == 3 && File.ReadAllText(active).Contains("0xfedcba9876543210", StringComparison.Ordinal),
+            "Reseeding retains the exact 64-bit source and typed-only snapshot.");
+        File.Move(active, Preset(b.Folder, Item, 'r', First));
+        Write(Preset(b.Folder, Item, 'p', Third), Document(Item, Name, 42));
+        check(Finish(install, b, seeded) is { Saved: 1, Deleted: 1, Refused: 0 } &&
+            !File.Exists(Preset(saved, Item, 'q', First)) && File.Exists(Preset(saved, Item, 'p', First)) &&
+            File.Exists(Preset(saved, Item, 'p', Third)) && File.Exists(Preset(saved, Item, 'q', Second)),
+            "A typed tombstone deletes only its exact snapshot and releases the name for a numeric save.");
+
+        var c = Start(install);
+        seeded = SandboxItemPresets.Seed(install.Mods, c.Folder);
+        var mixed = Preset(c.Folder, Item, 'q', Second);
+        var untouched = File.ReadAllText(Preset(saved, Item, 'q', Second));
+        File.Delete(mixed);
+        Write(Preset(c.Folder, Item, 'r', Second), TypedDocument("Mixed", true).Replace("2.25", "3.5", StringComparison.Ordinal));
+        Write(Preset(c.Folder, Item, 'p', 4.ToString("x32")), TypedDocument("Wrong format family", false));
+        using var dupe = JsonDocument.Parse(TypedDocument("Duplicate slot", false));
+        string row = dupe.RootElement.GetProperty("custom_status_overrides")[0].GetRawText();
+        string duplicate = dupe.RootElement.GetRawText().Replace(row, row + "," + row, StringComparison.Ordinal);
+        Write(Preset(c.Folder, Item, 'q', 5.ToString("x32")), duplicate);
+        check(Finish(install, c, seeded) is { Saved: 0, Deleted: 0, Refused: 3 } &&
+            File.ReadAllText(Preset(saved, Item, 'q', Second)) == untouched,
+            "An altered typed tombstone, wrong file family and duplicated slot leave the prior snapshot byte-for-byte intact.");
+    }
+
+
+    static void TypedStockStrengths(Action<bool, string> check, string root)
+    {
+        var install = new InstallLayout(Path.Combine(root, "typed-stock-preset-handoff"));
+        install.Create(SupportedBuild.Current.BuildId);
+        var first = Start(install);
+        var seeded = SandboxItemPresets.Seed(install.Mods, first.Folder);
+        double[] valid = [0, -4.25, 1500, 3.4e38];
+        for (int i = 0; i < valid.Length; i++)
+            Write(Preset(first.Folder, Item, 'q', (i + 1).ToString("x32")), TypedStockDocument("stock " + i, valid[i]));
+        Write(Preset(first.Folder, Item, 'q', 5.ToString("x32")), TypedStockDocument("positive overflow", 3.5e38));
+        Write(Preset(first.Folder, Item, 'q', 6.ToString("x32")), TypedStockDocument("negative overflow", -3.5e38));
+        Write(Preset(first.Folder, Item, 'q', 7.ToString("x32")), TypedDocument("custom over limit", false)
+            .Replace("2.25", "1000.25", StringComparison.Ordinal));
+        Write(Preset(first.Folder, Item, 'q', 8.ToString("x32")), TypedDocument("custom rounded to zero", false)
+            .Replace("2.25", "1e-50", StringComparison.Ordinal));
+        Write(Preset(first.Folder, Item, 'q', 9.ToString("x32")), TypedStockDocument("nonzero empty", 1)
+            .Replace("\"mode\":\"stock\",\"stock_status\":11", "\"mode\":\"empty\"", StringComparison.Ordinal));
+        Write(Preset(first.Folder, Item, 'q', 10.ToString("x32")), TypedStockDocument("nonzero inherit", -1)
+            .Replace("\"mode\":\"stock\",\"stock_status\":11", "\"mode\":\"inherit\"", StringComparison.Ordinal));
+        Write(Preset(first.Folder, Item, 'q', 11.ToString("x32")), TypedStockDocument("above editor storage bound", 3.401e38));
+        check(Finish(install, first, seeded) is { Saved: 4, Deleted: 0, Refused: 7 },
+            "Stock zero, signed and over-custom-max values survive; overflow, editor-bound violations and invalid other modes are refused.");
+
+        var next = Start(install);
+        var loaded = SandboxItemPresets.Seed(install.Mods, next.Folder);
+        check(loaded.Files.Count == valid.Length && loaded.Refused == 0, "Only the valid Stock snapshots are reseeded.");
+        for (int i = 0; i < valid.Length; i++)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Preset(next.Folder, Item, 'q', (i + 1).ToString("x32"))));
+            var slot = doc.RootElement.GetProperty("custom_status_overrides")[0];
+            check(slot.GetProperty("mode").GetString() == "stock" &&
+                slot.GetProperty("stock_status").GetUInt32() == 11 &&
+                slot.GetProperty("strength").GetDouble() == valid[i],
+                "Stock round trip preserves choice, ID and exact decimal strength.");
+        }
+    }
+
+    static string TypedStockDocument(string name, double strength) => JsonSerializer.Serialize(new
+    {
+        format = "hellforge-item-preset", version = 2, item = Item, name,
+        fields = Array.Empty<object>(),
+        custom_status_overrides = new[] { new { delivery = "hit", stock_source = 276, slot = 0, mode = "stock",
+            stock_status = 11, strength } }
+    });
+
+    static string TypedDocument(string name, bool numeric) => JsonSerializer.Serialize(new
+    {
+        format = "hellforge-item-preset", version = 2, item = Item, name,
+        fields = numeric ? [new { category = "weapons", target = Item, key = "damage.standard_damage", value = 120 }] :
+            Array.Empty<object>(),
+        custom_status_overrides = new[] { new { delivery = "spray", stock_source = "0xfedcba9876543210", slot = 1,
+            mode = "custom", name = "example.status:amber", strength = 2.25 } }
+    });
 
     static void LockedItem(Action<bool, string> check, string root)
     {

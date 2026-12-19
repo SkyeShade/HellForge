@@ -49,6 +49,80 @@ uint32_t weapon = api->add_weapon(mod, &rifle);
 The catalogue names 295 explosions and 342 damage ids as `HF_EXPLOSION_` and `HF_DAMAGE_` constants, so a round's blast
 or a weapon's damage is one autocompletion away. They are all in the [SDK reference](../sdk-reference.md).
 
+### Status choices in F8
+
+On a projectile or explosion page, a supported status slot offers native and mod choices in one picker.
+The same picker is available for the applied impact or expiry explosion where its damage slot is known.
+
+Each supported source has four status slots. In a slot, pick **Empty**, a stock status, or a mod status. Its strength is
+directly below the picker. Put different effects in different slots.
+
+Stock and mod picks replace that slot's choice for the selected source without editing a shared damage row. **Restore
+default** uses the mod author's default, if set, or the game's stock setting. An unavailable mod choice applies no effect.
+
+**Native lingering area** applies to an explosion's existing game field. The choice appears when
+HellForge verifies the configured native field, including a field with no stock status. It uses the
+game's field geometry, receiver queries and lifetime. Choose Stock, a mod effect, or Empty independently for each slot.
+The stock buildup has a whole-number control. Presets and settings save the exact source and choice.
+
+An edit changes the next field, not one already active. HellForge passes the chosen native statuses to the game's
+field constructor without editing shared templates. A named choice replaces its slot's stock status; the other choices
+continue to apply on the same native receiver path. Code mods use `HF_STATUS_BIND_NATIVE_AREA`.
+
+During a native field eligibility callback, mods can read the current receiver profile with `status_receiver_profile`.
+Check the SDK table size and function pointer. Pass the callback's contact itself, not a copy or a saved pointer.
+The result reports groups and descriptors in native order. A category identifies a receiver rule, not a stock status ID.
+A zero return means unavailable, not immune.
+
+For a recognized native explosion field with an admitted normal projectile origin, the callback can also select a
+native damage pulse. A copied source must be owned by the mod that defines the pulse.
+Check `select_native_status_pulse` in the API tail. Pass the same borrowed contact, a copied damage row owned by the
+mod, and the zero-based group and descriptor indices from that contact's profile. The row must not apply stock statuses.
+
+A successful selection is provisional until the named effect commits. Pulses run every 0.25 seconds while that
+effect is active. The game supplies the admitted recipient, receiver multiplier, damage zone, armour and original
+projectile credit. No pulse runs on a recipient owned by another machine.
+
+An authored field can keep native zero credit for a verified ordinary projectile in a solo mission. The original owner
+must be the sole local player's Helldiver, even if the projectile names their weapon as its source. The loader does not
+invent a peer or substitute a different owner.
+
+Redeployment does not transfer credit for a surviving field. A departed or changed credited player, recycled actor, or
+lost recipient stops the pulse. A source that no longer exists may use the game's no-entity marker. A zero-credit pulse
+still needs its original owner entity. Field retirement stops new applications, not an already committed effect.
+
+A normal projectile can credit a player through another entity, such as its aircraft. HellForge uses the game's
+recorded owner link and native hit credit. The original owner and peer must still match the accepted projectile.
+If that link changes during explosion processing, it cannot authorize a new authored field or pulse.
+
+Choose `HF_STATUS_NATIVE_PULSE_FIRST` to keep the first field's credit for that named instance. That field
+can refresh it; competing fields cannot extend it. Different names are separate effects. The named status strength is
+recorded for UI and callbacks; the copied damage row and receiver multiplier determine damage.
+
+Code mods can add a copied explosion with its own native sphere using `add_native_field_explosion`. Check the SDK table size and
+function pointer before calling it during `hellforge_mod_init`. The original explosion and the game's template table are unchanged.
+The new copy does not create its donor's field, even if the native field adapter is unavailable.
+
+Set the radius (over zero, up to 128 m) and lifetime (0.25 to 120 seconds) in `HfNativeStatusField`. Its four
+stock slots take stock IDs and integer strengths. Leave all four zero for a custom-only field. Empty slots must come after
+nonempty slots, as the game's field reader stops at the first zero ID. Use `HF_STATUS_BIND_NATIVE_AREA` for named mod statuses.
+
+Ordinary authored fields follow the game's admitted projectile copy without adding a replay request.
+The matching copied explosion and field must be installed on that machine.
+Field geometry, existing status rules, and receiver authority still belong to the game.
+
+New authored fields from other explosion sources still require a request attributed to the local mission host.
+That local path can deliver named contacts but does not supply a projectile-bound damage pulse. Terrain hazards
+outside the native explosion field constructor are not covered by these slots.
+Invalid or exhausted native allocation does not fall back to
+a stock field. The game owns the new sphere's lifetime and receiver checks. The copy is created at startup, not by live reload.
+
+Beam and arc choices apply to every item using the shown beam or arc type. Spray choices apply to that spray
+weapon, not to any projectile it fires.
+
+Code mods can bind `HF_STATUS_BIND_ARC` to an ArcSettings type. The binding applies to accepted first and chained
+contacts for that type. The arc's normal targeting and other status slots are unchanged.
+
 ## Contents
 
 - [Explosions](#explosions)
@@ -112,6 +186,8 @@ scythe.beam = beam;
 - `HfWeapon.beam` and `HfWeapon.arc` name the type it fires, vanilla or added. Its base must fire one: a beam weapon's
   or an arc weapon's own record holds the type. `HfExplosion.arc` chains an arc from an explosion.
 - `HF_WEAPON_BEAM_` and `HF_ARC_` constants name the vanilla types. Left at 0, each field keeps the base's.
+- For a mod-defined status on an accepted beam contact, bind `HF_STATUS_BIND_BEAM` to its beam type.
+  Accepted native pulses refresh the mod effect. Weapons using the same stock beam type share the binding.
 
 ## Sprays
 
@@ -137,15 +213,35 @@ flamer.spray_damage = api->add_damage(mod, &hot);
 - `SprayWeapon.damage`, `projectile` and `link_radius` are in stats files and `hf_set` like any other field. An enemy
   spray throws `projectile` and deals that projectile's damage; every player spray has 0 there.
 
+For a spray that deals its own damage, bind a named custom status with `HF_STATUS_BIND_SPRAY`. Use the full weapon entity resource as the source, not the damage ID.
+A copied weapon can therefore select a different status even when it shares the original spray damage.
+A spray that only emits projectiles uses the projectile binding instead.
+
 ## Changing your rows further
 
 After `HF_EVENT_PROJECTILES_READY`, `projectile_row(type)` and `damage_row(id)` return your rows to change further.
 They return addresses: cast them to `HfProjectileSettings*` and `HfDamageInfo*`, and keep each row's id as it is.
 `explosion_row`, `beam_row` and `arc_row` do the same for the new types (152, 112 and 104 bytes), whose first 4 bytes are
 the type and must stay.
+
 `hf_set` reaches the rows too. The compendium's Pelican EMS and Gas turrets give their rounds an impact explosion this
 way (`src/pelicans.c`), and `hf_set(mod, type, ProjectileSettings, impact_explosion, HF_U32(82))` makes a projectile's
 hits burst into the Orbital Gas Strike's cloud. HellForge loads the explosion's packages.
+
+### Staging two impacts
+
+On game build 25480438, an explosion can spawn a copied projectile with
+`HfExplosionSettings.shrapnel_projectile` and `shrapnel_count`. Use one child to stage one follow-up.
+
+Set the child's `expiry_explosion` to the follow-up. Leave its `impact_explosion` zero. Set a positive lifetime
+and zero lifetime variance, velocity and gravity. Set `HF_PROJECTILE_USE_LIFETIME_AT_REST` in the child's
+`flight_flags` and clear `HF_PROJECTILE_INHERIT_SOURCE_MOTION`. Clear `HF_PROJECTILE_PASS_MOTION_TO_SHRAPNEL`
+on the firing projectile. Preserve all other flags.
+
+Set `projectile_unit`, `spawn_effect` and `flight_effect` to zero if the child should not draw. Configure copied
+rows before assigning the first explosion to the firing projectile. A miss does not start the chain when the firing
+projectile has no expiry explosion. The native child inherits the first explosion's source, owner and credit.
+This does not make an arbitrary `spawn_explosion` callback shared.
 
 ## Ammunition
 

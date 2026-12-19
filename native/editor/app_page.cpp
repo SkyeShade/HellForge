@@ -71,7 +71,13 @@ Object* Current()
 
 static bool IsOpen(const std::string& key) { return g_open.count(key) != 0; }
 
-static std::vector<Item> ItemsNow(const Object* object, int& fieldCount);
+static std::vector<Item> ItemsNow(const Object* object, int& fieldCount, bool expanded = false, bool proposedPayload = false);
+
+std::vector<Item> ItemsForStatusPreset(const Object* object, bool proposedPayload)
+{
+    int fields;
+    return ItemsNow(object, fields, true, proposedPayload);
+}
 const std::vector<Item>& Items(const Object* object, int* fieldCount)
 {
     static const Object* cachedFor;
@@ -135,11 +141,24 @@ static int AddViews(std::vector<Item>& items, int depth, const std::string& pref
     return shown;
 }
 
-/* the status in the slot: its duration, for every use of it */
-static void AddStatusViews(std::vector<Item>& items, const Row* r, int depth)
+/* Project durations after the picker has chosen the effective stock or custom layer. */
+static void AddStatusViews(std::vector<Item>& items)
 {
-    RowView v = ViewOf(r);
-    if (v.has && v.value != 0) AddViews(items, depth, RefLabel(r, v.value) + " (all uses)", "StatusEffectSettings", (uint64_t)v.value, {40});
+    if (std::none_of(items.begin(), items.end(), [](const Item& item) {
+        return item.row && item.row->pick == "status" && item.row->Live() && !item.provider;
+    })) return;
+    std::vector<Item> expanded;
+    expanded.reserve(items.size());
+    for (auto& item : items)
+    {
+        const Row* row = item.row;
+        const auto status = !item.provider && row && row->pick == "status" && row->Live() ?
+            StockStatusDurationId(row, item.namedStatus) : 0;
+        const int depth = item.depth;
+        expanded.push_back(std::move(item));
+        if (status) AddViews(expanded, depth, RefLabel(row, (double)status) + " (all uses)", "StatusEffectSettings", status, {40});
+    }
+    items = std::move(expanded);
 }
 
 /* A donor round: why the weapon's own round's rows are hidden, and the donor's round, where the editor has it (edits land
@@ -166,17 +185,15 @@ static void AddExplosionViews(std::vector<Item>& items, const Row* r, int depth,
     if (shown == 0) AddNote(items, name + ": no item of the editor shows its fields", depth);
 }
 
-/* A row, unless a reference hides it, and what its pick shows after it: the status in its slot, the donor round it
- * fires, the explosion it sets off. */
+/* A row and, if swapped, the donor round or explosion it uses. */
 static void AddRow(std::vector<Item>& items, const Row* r, int depth, const std::string& prefix)
 {
     if (Hidden(r)) return;
     Item it; it.row = r; it.depth = depth; it.prefix = prefix; items.push_back(it);
     double value;
-    if (r->pick == "status" && r->Live()) AddStatusViews(items, r, depth);
     if (r->pick == "projectile" && Swapped(r, &value)) AddDonorViews(items, r, depth, value);
-    if (r->pick != "explosion" || !Swapped(r, &value) || value == 0) return;
-    AddExplosionViews(items, r, depth, value);
+    if (r->pick != "explosion") return;
+    if (Swapped(r, &value) && value != 0) AddExplosionViews(items, r, depth, value);
 }
 
 /* The weapon a vehicle weapon's slot holds when it is not the vehicle's own (the category then shows that weapon's
@@ -195,12 +212,12 @@ static const Row::Option* SwappedWeapon(const catalog::Category& c)
 }
 
 /* a vehicle weapon's category while its slot holds another weapon: that weapon's stats, editable there */
-static void AddSwappedCategory(std::vector<Item>& items, const catalog::Category& c, const Row::Option* swapped)
+static void AddSwappedCategory(std::vector<Item>& items, const catalog::Category& c, const Row::Option* swapped, bool expanded)
 {
     static const std::vector<std::pair<std::string, std::vector<const Row*>>> none;
     auto& sections = swapped->target.empty() ? none : WeaponSections(swapped->target);
     Item h;
-    h.header = h.category = true; h.title = c.title + SEP + swapped->label; h.key = c.key; h.open = IsOpen(c.key);
+    h.header = h.category = true; h.title = c.title + SEP + swapped->label; h.key = c.key; h.open = expanded || IsOpen(c.key);
     for (auto& [title, rows] : sections) { h.count += (int)rows.size(); h.rows.insert(h.rows.end(), rows.begin(), rows.end()); }
     h.parts = (int)sections.size();
     items.push_back(h);
@@ -209,7 +226,7 @@ static void AddSwappedCategory(std::vector<Item>& items, const catalog::Category
     for (auto& [title, rows] : sections)
     {
         Item s;
-        s.header = true; s.title = title; s.key = c.key + "|" + swapped->target + "|" + title; s.open = IsOpen(s.key);
+        s.header = true; s.title = title; s.key = c.key + "|" + swapped->target + "|" + title; s.open = expanded || IsOpen(s.key);
         s.count = (int)rows.size(); s.depth = 1;
         s.rows = rows;
         items.push_back(s);
@@ -218,30 +235,30 @@ static void AddSwappedCategory(std::vector<Item>& items, const catalog::Category
 }
 
 /* A part of an open category: a folded part is its one row; a part whose rows are all hidden is left out. */
-static void AddPart(std::vector<Item>& items, const catalog::Part& p)
+static void AddPart(std::vector<Item>& items, const catalog::Part& p, bool expanded)
 {
     if (p.fold) { AddRow(items, p.rows[0], 1, p.prefix); return; }
     if (std::all_of(p.rows.begin(), p.rows.end(), Hidden)) return;
     Item s;
-    s.header = true; s.title = p.title; s.key = p.key; s.open = IsOpen(p.key); s.count = (int)p.rows.size(); s.depth = 1;
+    s.header = true; s.title = p.title; s.key = p.key; s.open = expanded || IsOpen(p.key); s.count = (int)p.rows.size(); s.depth = 1;
     s.rows.assign(p.rows.begin(), p.rows.end());
     items.push_back(s);
     if (s.open) for (const Row* r : p.rows) AddRow(items, r, 2, "");
 }
 
-static void AddCategory(std::vector<Item>& items, const catalog::Category& c, std::vector<Item> fields)
+static void AddCategory(std::vector<Item>& items, const catalog::Category& c, std::vector<Item> fields, bool expanded)
 {
     Item h;
-    h.header = h.category = true; h.title = c.title; h.key = c.key; h.open = IsOpen(c.key); h.count = c.Count() + (int)fields.size(); h.parts = (int)c.parts.size();
+    h.header = h.category = true; h.title = c.title; h.key = c.key; h.open = expanded || IsOpen(c.key); h.count = c.Count() + (int)fields.size(); h.parts = (int)c.parts.size();
     for (auto& p : c.parts) h.rows.insert(h.rows.end(), p.rows.begin(), p.rows.end());
     items.push_back(h);
     if (!h.open) return;
     if (c.flat) for (const Row* r : c.parts[0].rows) AddRow(items, r, 1, "");
-    else for (auto& p : c.parts) AddPart(items, p);
+    else for (auto& p : c.parts) AddPart(items, p, expanded);
     for (auto& field : fields) items.push_back(std::move(field));
 }
 
-static std::vector<Item> ItemsNow(const Object* object, int& fieldCount)
+static std::vector<Item> ItemsNow(const Object* object, int& fieldCount, bool expanded, bool proposedPayload)
 {
     std::vector<Item> items;
     fieldCount = object ? (int)object->rows.size() : 0;
@@ -269,15 +286,18 @@ static std::vector<Item> ItemsNow(const Object* object, int& fieldCount)
             for (auto& field : fields) items.push_back(std::move(field));
             continue;
         }
-        if (const Row::Option* swapped = SwappedWeapon(c)) AddSwappedCategory(items, c, swapped);
+        if (const Row::Option* swapped = SwappedWeapon(c)) AddSwappedCategory(items, c, swapped, expanded);
         else
         {
             auto fields = WeaponProviderItems(*object, c.key, 1);
             fieldCount += (int)fields.size();
-            AddCategory(items, c, std::move(fields));
+            AddCategory(items, c, std::move(fields), expanded);
         }
     }
+    AttachStatusSelectors(items, object, proposedPayload);
+    if (!proposedPayload) AddStatusViews(items);
     fieldCount += ApplyProviderAuthorLayout(*object, items);
+    GroupJoinedStatusRows(items, object);
     return items;
 }
 
@@ -347,13 +367,14 @@ bool PageOpen(const Object* object)
 
 std::string RowLabel(const Item& item, float max)
 {
-    if (item.prefix.empty()) return g_cv.Fit(item.row->label, max, SZ_LABEL);
-    std::string rest = SEP + item.row->label;
+    const auto& label = item.faceLabel.empty() ? item.row->label : item.faceLabel;
+    if (item.prefix.empty()) return g_cv.Fit(label, max, SZ_LABEL);
+    std::string rest = SEP + label;
     float room = max - g_cv.Measure(rest, SZ_LABEL);
     if (g_cv.Measure(item.prefix, SZ_LABEL) <= room) return item.prefix + rest;
     room = std::max(max * 0.3f, room);
     std::string cut = g_cv.Fit(item.prefix, room, SZ_LABEL) + SEP;
-    return cut + g_cv.Fit(item.row->label, max - g_cv.Measure(cut, SZ_LABEL), SZ_LABEL);
+    return cut + g_cv.Fit(label, max - g_cv.Measure(cut, SZ_LABEL), SZ_LABEL);
 }
 
 /* ---- the errors list, the confirmation, the logs (HD2R Editor's errors popup, its RESET ITEM confirmation, LOGS) ---- */
@@ -385,6 +406,8 @@ std::vector<const Row*> ItemChanges(const Object* object)
         seen.insert(row->link);
         rows.push_back(row);
     }
+    auto status = CustomStatusSavedRows(object);
+    rows.insert(rows.end(), status.begin(), status.end());
     return rows;
 }
 
@@ -485,9 +508,21 @@ void Reveal(const Row* row)
         for (auto& p : c.parts)
             if (std::find(p.rows.begin(), p.rows.end(), row) != p.rows.end()) { Toggle(c.key, 1); Toggle(p.key, 1); }
     if (const auto header = ProviderAuthorHeader(row); !header.empty()) Toggle(header, 1);
-    FocusNativeRow(row);
+    if (IsCustomStatusRow(row)) SetPageOpen(row->object, true);
     g_view = BROWSE;
     g_focus = FIELDS;
+    if (CustomStatusEffectRow(row))
+    {
+        const int at = StatusChooserIndex(Items(row->object), row);
+        if (at < 0)
+        {
+            g_focus = OBJECTS;
+            Toast("This status is not shown on the current source.", ERROR_);
+            return;
+        }
+        FocusRevealedField(at);
+    }
+    else FocusNativeRow(row);
     RememberNativeReveal(row); /* The next provider refresh can put the same row in another part. */
 }
 

@@ -824,6 +824,7 @@ void AddModContent()
     AddModExplosions(all);
     SyncModDamage(all);
     AddModProjectiles(all);
+    SyncCustomStatusContent(all);
     for (const HfContent& s : all)
     {
         if (s.kind == HF_KIND_STRATAGEM && g_contentPages.insert(s.name).second && AddStratagemPage(s, all)) pages++;

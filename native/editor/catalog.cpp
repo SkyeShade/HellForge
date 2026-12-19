@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <algorithm>
 #include "catalog.h"
+#include "custom_status_choices.h"
 #include "hellforge_mod.h"
 #include "json.h"
 
@@ -53,6 +54,33 @@ static std::string ProjectileTitle(const HfContent& content, const std::string& 
         return content.title;
     size_t colon = identity.rfind(':');
     return colon != std::string::npos && colon + 1 < identity.size() ? identity.substr(colon + 1) : identity;
+}
+
+void Catalog::SyncCustomStatusChoices(const std::vector<HfContent>& definitions)
+{
+    customStatuses.clear();
+    std::set<std::string> seen;
+    for (const HfContent& item : definitions)
+    {
+        if (item.size < offsetof(HfContent, name) + sizeof item.name || item.kind != HF_KIND_CUSTOM_STATUS ||
+            !item.mod || !item.name || !item.id || item.id > UINT32_MAX) continue;
+        std::string qualified(item.name);
+        size_t separator = customstatus::QualifiedSeparator(qualified);
+        if (separator == std::string::npos || qualified.compare(0, separator, item.mod)) continue;
+        if (!seen.insert(qualified).second) { customStatuses.erase(qualified); continue; }
+        auto& option = customStatuses[qualified];
+        option.owner = qualified.substr(0, separator);
+        option.definitionId = (uint32_t)item.id;
+        if (item.size >= offsetof(HfContent, title) + sizeof item.title && item.title && *item.title)
+            option.label = item.title;
+        if (option.label.empty() || option.label.size() > customstatus::TitleLimit) option.label = qualified.substr(separator + 1);
+    }
+}
+
+const CustomStatusOption* Catalog::CustomStatus(const std::string& qualified) const
+{
+    auto entry = customStatuses.find(qualified);
+    return entry != customStatuses.end() ? &entry->second : nullptr;
 }
 
 /* Whole values through 649 are stock damage IDs, not reassigned registration slots. */

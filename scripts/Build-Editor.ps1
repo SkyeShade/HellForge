@@ -58,7 +58,7 @@ foreach($source in $sources){
     if($LASTEXITCODE){throw ('Dear ImGui did not compile: '+$source)}
     $built+=$object
 }
-$editorSources=@('editor.cpp','app.cpp','app_values.cpp','app_staging.cpp','app_widgets.cpp','app_page.cpp','app_presets.cpp','app_mods_logs.cpp','app_provider.cpp','app_sync.cpp','app_lobbies.cpp','app_keys.cpp','app_browse.cpp','app_views.cpp','canvas.cpp','catalog.cpp','icons.cpp','json.cpp','local_stats.cpp','sounds.cpp','translate.cpp')|ForEach-Object{Join-Path $project ('native/editor/'+$_)}
+$editorSources=@('editor.cpp','app.cpp','app_status.cpp','custom_status_settings.cpp','app_values.cpp','app_staging.cpp','app_widgets.cpp','app_page.cpp','app_presets.cpp','app_mods_logs.cpp','app_provider.cpp','app_sync.cpp','app_lobbies.cpp','app_keys.cpp','app_browse.cpp','app_views.cpp','canvas.cpp','catalog.cpp','icons.cpp','json.cpp','local_stats.cpp','sounds.cpp','translate.cpp')|ForEach-Object{Join-Path $project ('native/editor/'+$_)}
 & $zig c++ @common -shared -Wall -Werror -Wno-unused-parameter -s @editorSources @built `
     -ld3d11 -ld3d12 -ldxgi -ld3dcompiler_47 -ldwmapi -lgdi32 -lole32 -luser32 -o (Join-Path $out 'hellforge_editor.dll')
 if($LASTEXITCODE){throw 'The editor did not compile.'}
@@ -135,6 +135,14 @@ if($Test -and -not $SkipOverlayTest){
     try { & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut 'screen-copied-replay.bmp') $out }
     finally { $env:HELLFORGE_EDITOR_TEST_COPIED_REPLAY=$previousReplay }
     if($LASTEXITCODE){throw 'The copied projectile replay test failed.'}
+    $previousStatus=$env:HELLFORGE_EDITOR_TEST_CUSTOM_STATUS
+    try {
+        foreach($fixture in @('dormant','default','swapped','joined')){
+            $env:HELLFORGE_EDITOR_TEST_CUSTOM_STATUS=$fixture
+            & (Join-Path $testOut 'overlay_test.exe') (Join-Path $out 'hellforge_editor.dll') (Join-Path $testOut ("screen-status-"+$fixture+".bmp")) $out
+            if($LASTEXITCODE){throw ('The custom status overlay test failed: '+$fixture)}
+        }
+    } finally { $env:HELLFORGE_EDITOR_TEST_CUSTOM_STATUS=$previousStatus }
 }
 if($Test){
     $testOut=Join-Path $project 'artifacts/editor/test'
@@ -144,8 +152,37 @@ if($Test){
     if($LASTEXITCODE){throw 'The copied projectile catalogue test did not compile.'}
     & (Join-Path $testOut 'mod_projectiles_test.exe')
     if($LASTEXITCODE){throw 'The copied projectile catalogue test failed.'}
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/custom_status_choices_test.cpp') `
+        (Join-Path $project 'native/editor/catalog.cpp') (Join-Path $project 'native/editor/json.cpp') `
+        (Join-Path $project 'native/editor/custom_status_settings.cpp') -o (Join-Path $testOut 'custom_status_choices_test.exe')
+    if($LASTEXITCODE){throw 'The custom status identity test did not compile.'}
+    & (Join-Path $testOut 'custom_status_choices_test.exe')
+    if($LASTEXITCODE){throw 'The custom status identity test failed.'}
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/custom_status_binding_test.cpp') `
+        -o (Join-Path $testOut 'custom_status_binding_test.exe')
+    if($LASTEXITCODE){throw 'The custom status binding test did not compile.'}
+    & (Join-Path $testOut 'custom_status_binding_test.exe')
+    if($LASTEXITCODE){throw 'The custom status binding test failed.'}
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/custom_status_routes_test.cpp') `
+        (Join-Path $project 'native/editor/app_status.cpp') (Join-Path $project 'native/editor/catalog.cpp') `
+        (Join-Path $project 'native/editor/custom_status_settings.cpp') (Join-Path $project 'native/editor/json.cpp') -o (Join-Path $testOut 'custom_status_routes_test.exe')
+    if($LASTEXITCODE){throw 'The custom status routes test did not compile.'}
+    & (Join-Path $testOut 'custom_status_routes_test.exe')
+    if($LASTEXITCODE){throw 'The custom status routes test failed.'}
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/custom_status_transaction_test.cpp') `
+        -o (Join-Path $testOut 'custom_status_transaction_test.exe')
+    if($LASTEXITCODE){throw 'The custom status transaction test did not compile.'}
+    & (Join-Path $testOut 'custom_status_transaction_test.exe')
+    if($LASTEXITCODE){throw 'The custom status transaction test failed.'}
+    & $zig c++ @common -Wall -Werror (Join-Path $project 'native/editor/test/custom_status_save_file_test.cpp') `
+        (Join-Path $project 'native/editor/json.cpp') -o (Join-Path $testOut 'custom_status_save_file_test.exe')
+    if($LASTEXITCODE){throw 'The custom status file test did not compile.'}
+    & (Join-Path $testOut 'custom_status_save_file_test.exe')
+    if($LASTEXITCODE){throw 'The custom status file test failed.'}
+
     & $zig c++ -target x86_64-windows-gnu -O1 -std=c++17 -Wall -Werror (Join-Path $project 'native/editor/test/local_stats_test.cpp') `
-        (Join-Path $project 'native/editor/local_stats.cpp') (Join-Path $project 'native/editor/json.cpp') -o (Join-Path $testOut 'local_stats_test.exe')
+        (Join-Path $project 'native/editor/local_stats.cpp') (Join-Path $project 'native/editor/json.cpp') `
+        (Join-Path $project 'native/editor/custom_status_settings.cpp') -o (Join-Path $testOut 'local_stats_test.exe')
     if($LASTEXITCODE){throw 'The Local Stats test did not compile.'}
     & (Join-Path $testOut 'local_stats_test.exe')
     if($LASTEXITCODE){throw 'The Local Stats test failed.'}

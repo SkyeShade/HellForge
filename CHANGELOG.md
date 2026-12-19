@@ -12,6 +12,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Choose custom statuses in F8.** Eligible hit, splash, beam, arc, spray and lingering-field sources offer
+  stock, mod or empty choices with per-slot strength. Item presets remember the exact source and slot.
+- **Code mods can define named statuses and native lingering fields.** Eligible native projectile fields can use the
+  game's accepted recipient and original credit for a mod's periodic damage.
+
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
