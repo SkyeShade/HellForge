@@ -364,12 +364,17 @@ public static class SandboxItemPresets
         {
             "inherit" or "empty" => !named && !stock && strength == 0,
             "stock" => !named && stock && UIntOf(row, "stock_status", out uint id) && id > 0 &&
-                Math.Abs(strength) <= MaxStoredStatusStrength && number.TryGetSingle(out float stockStrength) &&
-                float.IsFinite(stockStrength),
+                ValidStockStrength(delivery, id, number, strength),
             "custom" => named && !stock && namedStrength && Qualified(name),
             _ => false
         };
     }
+
+    static bool ValidStockStrength(string delivery, uint id, JsonElement number, double strength) =>
+        delivery == "native-area"
+            ? id < 128 && strength is >= 0 and <= 1000 && Math.Truncate(strength) == strength
+            : Math.Abs(strength) <= MaxStoredStatusStrength && number.TryGetSingle(out float stockStrength) &&
+                float.IsFinite(stockStrength);
 
     static string TextOf(JsonElement node, string key) =>
         node.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";

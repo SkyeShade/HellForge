@@ -13,6 +13,7 @@ static class SandboxItemPresetTests
         test("Sandboxed item preset saves and explicit deletes survive normal restart handoffs", () => RoundTrip(check, root));
         test("Typed-only and mixed item presets survive sandbox save, seed and exact deletion", () => TypedRoundTrip(check, root));
         test("Native area choices survive sandbox copy-back and seed", () => NativeAreaRoundTrip(check, root));
+        test("Native area Stock presets use the field slot bounds", () => NativeAreaStockStrengths(check, root));
         test("Typed Stock strengths retain their own finite-float range across sandbox handoffs", () => TypedStockStrengths(check, root));
         test("A locked item preset store does not block unrelated sandbox saves", () => LockedItem(check, root));
         test("Sandboxed item presets refuse unsafe copy-back without touching protected saved files", () => Refusals(check, root));
@@ -97,6 +98,30 @@ static class SandboxItemPresetTests
         using var expected = JsonDocument.Parse(document);
         check(JsonElement.DeepEquals(actual.RootElement, expected.RootElement),
             "Stock buildup, explicit Empty and a nonadjacent custom choice retain their modes, values and exact source.");
+    }
+
+    static void NativeAreaStockStrengths(Action<bool, string> check, string root)
+    {
+        var install = new InstallLayout(Path.Combine(root, "native-area-stock-bounds"));
+        install.Create(SupportedBuild.Current.BuildId);
+        var first = Start(install);
+        var seeded = SandboxItemPresets.Seed(install.Mods, first.Folder);
+        (uint Id, double Strength)[] cases = [(1, 0), (127, 1000), (0, 12), (128, 12),
+            (1, -1), (1, 1001), (1, 2.5), (1, 2.00000001)];
+        for (int i = 0; i < cases.Length; i++)
+        {
+            var (id, strength) = cases[i];
+            var document = JsonSerializer.Serialize(new
+            {
+                format = "hellforge-item-preset", version = 2, item = Item, name = "Native Stock " + i,
+                fields = Array.Empty<object>(),
+                custom_status_overrides = new[] { new { delivery = "native-area", mod_source = "example.mod:field",
+                    slot = 0, mode = "stock", stock_status = id, strength } }
+            });
+            Write(Preset(first.Folder, Item, 'q', (i + 1).ToString("x32")), document);
+        }
+        check(Finish(install, first, seeded) is { Saved: 2, Refused: 6 },
+            "Native area accepts only stock IDs 1..127 and whole buildup 0..1000.");
     }
 
     static void TypedStockStrengths(Action<bool, string> check, string root)
