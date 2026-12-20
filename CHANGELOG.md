@@ -14,10 +14,7 @@ On `dev`, since 0.5.0-beta.
 
 - **Choose custom statuses in F8.** Eligible hit, splash, beam, arc, spray and lingering-field sources offer
   stock, mod or empty choices with per-slot strength. Find copied explosions under Browse > Explosions.
-  Item presets remember the exact source and slot (#670).
-- **Code mods can define named statuses and native lingering fields.** Eligible native projectile fields can use the
-  game's accepted recipient and original credit for a mod's periodic damage.
-
+  Item presets remember the exact source and slot. Copied payload choices survive a mod-list reorder (#670).
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
@@ -177,6 +174,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Code mods can define named statuses and native lingering fields.** Eligible native projectile fields can use the
+  game's accepted recipient and original credit for a mod's periodic damage (#670).
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
