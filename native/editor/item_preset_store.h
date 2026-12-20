@@ -12,10 +12,12 @@
 #include <vector>
 #include "json.h"
 #include "custom_status_settings.h"
+#include "custom_status_choices.h"
+#include "local_stats.h"
 
 namespace editorapp::itempresets
 {
-struct Field { std::string category, target, key; double value; };
+struct Field { std::string category, target, key; double value; std::string reference{}; };
 struct Preset { std::string id, name; std::vector<Field> fields; customstatus::Overrides statuses; };
 
 inline constexpr const char* FORMAT = "hellforge-item-preset";
@@ -110,7 +112,7 @@ inline hfjson::Value Document(const std::string& item, const std::string& name, 
         Value value;
         value.kind = Value::Number;
         value.text = number;
-        row.members.emplace_back("value", std::move(value));
+        row.members.emplace_back("value", f.reference.empty() ? std::move(value) : Value::MakeString(f.reference));
         rows.items.push_back(std::move(row));
     }
     doc.members.emplace_back("format", Value::MakeString(FORMAT));
@@ -139,7 +141,9 @@ inline const char* FieldProblem(const std::vector<Field>& fields, size_t statuse
     for (const auto& f : fields)
     {
         if (f.category.empty() || f.target.empty() || f.key.empty()) return "An item preset field is missing its identity";
-        if (!std::isfinite(f.value)) return "An item preset field is not a finite number";
+        if (!(f.reference.empty() ? std::isfinite(f.value) : localstats::ExplosionReferenceKey(f.key) &&
+            customstatus::QualifiedSeparator(f.reference) != std::string::npos))
+            return "An item preset field is not a finite number or a qualified reference";
         if (!seen.emplace(f.category, f.target, f.key).second) return "The item preset contains the same field twice";
     }
     return nullptr;
@@ -165,9 +169,11 @@ inline bool Decode(const std::string& item, const std::string& text, Preset* out
     std::vector<Field> fields;
     for (const auto& row : rows->items)
     {
-        const Value* n = row.Find("value", Value::Number);
-        if (!n) return false;
-        fields.push_back({row.GetString("category"), row.GetString("target"), row.GetString("key"), n->AsNumber()});
+        const Value* value = row.Find("value");
+        if (!value || (value->kind != Value::Number && value->kind != Value::String) ||
+            (value->kind == Value::String && customstatus::QualifiedSeparator(value->text) == std::string::npos)) return false;
+        fields.push_back({row.GetString("category"), row.GetString("target"), row.GetString("key"), value->AsNumber(),
+            value->kind == Value::String ? value->text : std::string{}});
     }
     customstatus::Overrides statuses;
     if (!ReadTypedFields(doc, typed, statuses) || FieldProblem(fields, statuses.size())) return false;

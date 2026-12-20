@@ -692,6 +692,14 @@ static bool CopiedExplosionBrowse()
     ready = nativeArea = true; withholdDamage = true; removed = mixedNativeFixture = false;
     g_pending.clear();
     collapsedPayload = page->rows.front();
+    Row grenade;
+    grenade.pick = "explosion"; grenade.component = "ExplosiveComponentData"; grenade.type = HF_TYPE_U32;
+    grenade.category = "throwables"; grenade.target = "G-12 High Explosive";
+    grenade.key = "throwable.explosion"; grenade.ref = 57; grenade.offset = 36;
+    const auto identity = ExplosionSelectionName(&grenade, copy.id);
+    double value = 0;
+    if (!Check(identity == copy.name && ResolveExplosionSelection(&grenade, 175, {}, &value) && value == 175,
+        "A copied target is recorded by declaration; stock is numeric")) return false;
     const customstatus::Target key{Delivery::NativeArea, std::string(copy.name), 1};
     auto* chooser = StatusPresetRow(page, key);
     for (uint32_t slot = 0; slot < 4; ++slot)
@@ -719,6 +727,12 @@ static bool CopiedExplosionBrowse()
     if (!Check(page->visible && collapsedPayload->ref == copy.id && !g_catalog.Reference("explosion", 423) &&
         g_catalog.Reference("explosion", 424) && !ApplyCustomStatus(chooser, stale) && StatusPresetRow(page, key) == chooser,
         "Runtime reassignment keeps the qualified preset target but rejects stale edits and retires the old picker value")) return false;
+    auto other = copy;
+    other.id = 423; other.name = "fixture.other:field"; other.mod = "fixture.other";
+    SyncCustomStatusContent({other, copy, Named("fixture.alpha", "fixture.alpha:ward", definition)});
+    if (!Check(ResolveExplosionSelection(&grenade, 423, identity, &value) && value == 424 &&
+        !ResolveExplosionSelection(&grenade, 423, {}, &value),
+        "Recall follows the declaration when another mod takes its old runtime type")) return false;
     hfjson::Value settings;
     settings.kind = hfjson::Value::Object;
     if (!Check(customstatus::WriteOverrides(settings, savedPreset), "Persist the qualified native slot for the next session")) return false;
@@ -727,8 +741,33 @@ static bool CopiedExplosionBrowse()
     if (!Check(writeSource == copy.id && writeSlot == 1 && SavedStatusOverrides(page).count(key),
         "A saved standalone choice resolves to the next session's installed copy, not the old numeric handle")) return false;
     refresh(false);
+    auto replacement = copy;
+    replacement.name = "fixture.other:field"; replacement.mod = "fixture.other";
+    SyncCustomStatusContent({replacement});
+    if (!Check(!ResolveExplosionSelection(&grenade, 424, identity, &value) &&
+        ResolveExplosionSelection(&grenade, 0, replacement.name, &value) && value == 424,
+        "A missing declaration is not replaced by a different declaration at the same type")) return false;
     bool ok = Check(!page->visible && !collapsedPayload->ref && !g_catalog.Reference("explosion", 424) && !StatusPresetRow(page, key),
         "Removing the declaration retires the page, its picker value and the native preset target");
+    auto slash = copy, foreign = replacement;
+    slash.id = 423; slash.name = "fixture/lab/field";
+    foreign.name = "foreign.prefix:field";
+    g_catalog.SyncModExplosions({slash, foreign});
+    SyncCustomStatusContent({slash, foreign});
+    for (const auto* legacy : {&slash, &foreign})
+    {
+        Pend pick{double(legacy->id), false};
+        pick.sessionExplosion = SessionExplosionIdentity(&grenade, pick.value);
+        ok &= Check(!pick.sessionExplosion.empty() && ResolveStagedExplosion(&grenade, pick, &value) &&
+            value == legacy->id && !ResolveExplosionSelection(&grenade, pick.value, {}, &value),
+            "SDK full names remain selectable but never become numeric persisted choices");
+    }
+    Pend stalePick{double(slash.id), false};
+    stalePick.sessionExplosion = SessionExplosionIdentity(&grenade, stalePick.value);
+    slash.mod = "different.owner";
+    g_catalog.SyncModExplosions({slash});
+    SyncCustomStatusContent({slash});
+    ok &= Check(!ResolveStagedExplosion(&grenade, stalePick, &value), "A stale session pick cannot address a different owner");
     collapsedPayload = nullptr;
     withholdDamage = false;
     return ok;

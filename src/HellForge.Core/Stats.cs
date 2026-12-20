@@ -989,13 +989,13 @@ public static class StatsData
     public static string ConflictKey(StatsEdit edit) => edit.Record < 0 && !edit.Own && Records.Value.TryGetValue($"{edit.Component}:{edit.Resource:X16}", out var record)
         ? (edit with { Record = record }).Key : edit.Key;
 
-    public static IReadOnlyList<StatsEdit> Load(string folder, EntityProfile profile, StatsSchema? schema = null)
+    public static IReadOnlyList<StatsEdit> Load(string folder, EntityProfile profile, StatsSchema? schema = null, bool editorStats = false)
     {
         var path = Path.Combine(folder, FileName);
-        return File.Exists(path) ? Parse(File.ReadAllText(path), profile, schema) : [];
+        return File.Exists(path) ? Parse(File.ReadAllText(path), profile, schema, editorStats) : [];
     }
 
-    public static IReadOnlyList<StatsEdit> Parse(string json, EntityProfile profile, StatsSchema? schema = null)
+    public static IReadOnlyList<StatsEdit> Parse(string json, EntityProfile profile, StatsSchema? schema = null, bool editorStats = false)
     {
         schema ??= StatsSchema.Current;
         if (schema.Format != 1 || schema.Build != "25480438" || !schema.GameDllSha256.Equals(profile.GameDllSha256, StringComparison.OrdinalIgnoreCase))
@@ -1008,7 +1008,7 @@ public static class StatsData
         var edits = new List<StatsEdit>();
         var retired = 0;
         foreach (var section in root.EnumerateObject())
-            if (section.Name != "format") retired += SectionEdits(schema, profile, section, edits);
+            if (section.Name != "format") retired += SectionEdits(schema, profile, section, edits, editorStats);
         if (edits.Count > MaxEdits)
             throw new InvalidDataException($"Stats file holds {edits.Count} edits, over the {MaxEdits} HellForge loads. Reset some in the editor (F8) to load it again.");
         if (edits.Count == 0 && retired == 0) throw new InvalidDataException("Stats file holds no edits.");
@@ -1018,7 +1018,7 @@ public static class StatsData
     }
 
     // A section's edits ("raw", or a category's targets): how many of the stats it names were retired.
-    static int SectionEdits(StatsSchema schema, EntityProfile profile, JsonProperty section, List<StatsEdit> edits)
+    static int SectionEdits(StatsSchema schema, EntityProfile profile, JsonProperty section, List<StatsEdit> edits, bool editorStats)
     {
         if (section.Name == "raw")
         {
@@ -1028,7 +1028,7 @@ public static class StatsData
         if (!schema.Targets.TryGetValue(section.Name, out var targets)) throw new InvalidDataException($"Unknown stats category {section.Name}.");
         Object(section.Value);
         var retired = 0;
-        foreach (var entry in section.Value.EnumerateObject()) retired += TargetEdits(schema, section.Name, targets, entry, edits);
+        foreach (var entry in section.Value.EnumerateObject()) retired += TargetEdits(schema, section.Name, targets, entry, edits, editorStats);
         return retired;
     }
 
@@ -1053,7 +1053,8 @@ public static class StatsData
     }
 
     // A target's entry: its edits, and how many of the stats it names were retired; an entry naming none is refused.
-    static int TargetEdits(StatsSchema schema, string category, Dictionary<string, StatsTarget> targets, JsonProperty entry, List<StatsEdit> edits)
+    static int TargetEdits(StatsSchema schema, string category, Dictionary<string, StatsTarget> targets, JsonProperty entry, List<StatsEdit> edits,
+        bool editorStats)
     {
         var targetName = schema.TargetAliases.GetValueOrDefault(category)?.GetValueOrDefault(entry.Name, entry.Name) ?? entry.Name;
         string? content = null;
@@ -1065,7 +1066,7 @@ public static class StatsData
         var before = edits.Count;
         var retired = 0;
         foreach (var property in entry.Value.EnumerateObject())
-            if (property.Name != "own") retired += PropertyEdits(category, entry.Name, target, property, own, edits);
+            if (property.Name != "own") retired += PropertyEdits(category, entry.Name, target, property, own, edits, editorStats);
         if (content != null)
             for (var i = before; i < edits.Count; i++) edits[i] = edits[i] with { RecordName = content, Record = 0 };
         if (before == edits.Count && retired == 0) throw new InvalidDataException($"{entry.Name}: no stats supplied.");
@@ -1095,15 +1096,19 @@ public static class StatsData
         };
     }
 
+    internal static bool IsExplosionReference(string key) =>
+        key.EndsWith(".explosion", StringComparison.Ordinal) || key.EndsWith("_explosion", StringComparison.Ordinal);
+
     // The kind of content a reference field names ('p' projectile, 'd' damage type, 'e' explosion), or 0.
     static char ReferenceKind(string name, StatsField field) =>
         name.EndsWith(".projectile", StringComparison.Ordinal) ? 'p'
-        : name.EndsWith(".explosion", StringComparison.Ordinal) ? 'e'
+        : IsExplosionReference(name) ? 'e'
         : name == "damage" && field.Kind == "ProjectileSettings" && field.Offset == 60 ? 'd' : '\0';
 
     // One stat of an entry (a field, an alias, or "spread" and "armorPenetration", which name several): its edits, and how
     // many of its fields were retired.
-    static int PropertyEdits(string category, string entryName, StatsTarget target, JsonProperty property, bool own, List<StatsEdit> edits)
+    static int PropertyEdits(string category, string entryName, StatsTarget target, JsonProperty property, bool own, List<StatsEdit> edits,
+        bool editorStats)
     {
         var names = property.Name switch
         {
@@ -1119,7 +1124,11 @@ public static class StatsData
             var name = names[index];
             // it never reached the game: still loads, and does nothing, as before
             if (target.Retired.ContainsKey(name)) { retired++; continue; }
-            edits.Add(FieldEdit(entryName, target, name, property, index, own));
+            var edit = FieldEdit(entryName, target, name, property, index, own);
+            // Old F8 saves have no declaration to follow when a mod moves to another runtime slot.
+            if (editorStats && IsExplosionReference(name) && edit is { Storage: "u32", ValueName: null, Value: >= 423 })
+            { retired++; continue; }
+            edits.Add(edit);
         }
         return retired;
     }

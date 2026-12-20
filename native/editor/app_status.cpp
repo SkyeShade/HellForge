@@ -480,9 +480,10 @@ static void RefreshStatusPicker()
     PickerSelect(view.value, view.status);
 }
 
+#include "status_payload_selection.inc"
+
 void SyncCustomStatusContent(const std::vector<HfContent>& all)
 {
-    if (!customstatus::BindingApi(g_host.api)) return;
     std::vector<HfContent> effects;
     sourceIds.clear();
     sourceNames.clear();
@@ -493,6 +494,7 @@ void SyncCustomStatusContent(const std::vector<HfContent>& all)
         if (item.kind == HF_KIND_CUSTOM_STATUS) effects.push_back(item);
         else RememberStatusSource(item);
     }
+    if (!customstatus::BindingApi(g_host.api)) return;
     g_catalog.SyncCustomStatusChoices(effects);
     InvalidateStatusAuthorMarks();
     if (!saved.empty() && customstatus::PreparedBindingApi(g_host.api))

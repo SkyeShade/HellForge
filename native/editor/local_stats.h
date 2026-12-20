@@ -2,11 +2,18 @@
  * its changes there, so the stats pass applies them whenever the game loads, from the next boot on. */
 #pragma once
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace localstats
 {
-struct Entry { std::string category, target, key; double value; };
+inline bool ExplosionReferenceKey(std::string_view key)
+{
+    return key.size() >= 10 && (key.substr(key.size() - 10) == ".explosion" ||
+        key.substr(key.size() - 10) == "_explosion");
+}
+
+struct Entry { std::string category, target, key; double value; std::string reference{}; };
 
 // Content mods added (a custom stratagem) is not in HellForge's stats catalogue, so the stats pass could not read its
 // entries: categories that start with "mod:" are kept in a file of the editor's own instead (mod-stats.json in its
@@ -26,6 +33,8 @@ bool Load(const std::string& modsFolder, std::string* error);
 // or its removal; Save writes every queued change. What Get and Entries show includes queued changes.
 void Set(const std::string& category, const std::string& target, const std::string& key, double value, bool whole);
 void Remove(const std::string& category, const std::string& target, const std::string& key);
+void SetReference(const std::string& category, const std::string& target, const std::string& key, const std::string& reference);
+std::string Reference(const std::string& category, const std::string& target, const std::string& key);
 bool Get(const std::string& category, const std::string& target, const std::string& key, double* value);
 std::vector<Entry> Entries();
 std::vector<Entry> EntriesWithPrefix(const std::string& category, const std::string& target, const char* prefix);

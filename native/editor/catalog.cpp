@@ -271,7 +271,7 @@ static Row::Option PayloadOption(const Catalog& catalog, Object& page, const HfC
     for (char& c : page.search) c = (char)tolower((unsigned char)c);
     page.detail = "Added by " + owner + " | Based on " + base + " | Type " + std::to_string(content.id) + " | " + content.name;
     std::string note = page.subtitle + " | " + content.name + " | Type " + std::to_string(content.id);
-    return {(double)content.id, page.name, "", std::move(note), "Mods", {}, 0, ""};
+    return {(double)content.id, page.name, "", std::move(note), "Mods", {}, 0, content.kind == HF_KIND_EXPLOSION ? page.id : ""};
 }
 
 /* Pages keep their addresses for the editor's caches; only installed types stay in Browse and the picker. */

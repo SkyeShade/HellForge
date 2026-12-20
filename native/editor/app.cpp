@@ -217,6 +217,8 @@ static void AddModEntries(const std::pair<std::string, hfjson::Value>& category,
     for (auto& target : category.second.members)
         for (auto& field : target.second.members)
             if (field.second.kind == hfjson::Value::Number) out.push_back({category.first, target.first, field.first, field.second.AsNumber()});
+            else if (field.second.kind == hfjson::Value::String && localstats::ExplosionReferenceKey(field.first))
+                out.push_back({category.first, target.first, field.first, 0, field.second.text});
 }
 
 static std::vector<localstats::Entry> ModEntriesOf(const hfjson::Value& document)
@@ -229,6 +231,13 @@ static std::vector<localstats::Entry> ModEntriesOf(const hfjson::Value& document
 
 static bool ReplayValue(const Row* row, const localstats::Entry& entry, double* value)
 {
+    if (ExplosionSelector(row))
+    {
+        if (ResolveExplosionSelection(row, entry.value, entry.reference, value)) { ClearError(row); return true; }
+        SetError(row, "The saved explosion is unavailable. Choose another payload or reset this field.");
+        return false;
+    }
+    if (!entry.reference.empty()) return false;
     if (g_catalog.CopiedDamageValue(*row, entry.key, entry.value, value))
     {
         if (row->component == "CopiedProjectileLink") ClearError(row);

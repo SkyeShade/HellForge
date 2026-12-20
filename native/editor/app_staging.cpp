@@ -35,7 +35,7 @@ void ClearSupersededPending(const Row* row, double value, const RowView& applied
         RefLabel(row, value) + " now", PENDING);
 }
 
-void Stage(const Row* row, double value)
+static void StageChoice(const Row* row, double value, bool fromPicker)
 {
     if (RefuseLocked()) return;
     if (IsCustomStatusRow(row))
@@ -49,11 +49,21 @@ void Stage(const Row* row, double value)
         else if (value != 0) Toast("Every trait slot holds a trait: empty one first, then pick the armor penetration", ERROR_);
         return;
     }
+    Pend draft{value, false, {}, nullptr, {}, ExplosionSelectionName(row, value)};
+    if (fromPicker) draft.sessionExplosion = SessionExplosionIdentity(row, value);
+    double current;
+    if (!ResolveStagedExplosion(row, draft, &current))
+    {
+        Toast("The explosion is unavailable.", ERROR_);
+        return;
+    }
     RowView applied = ViewOf(row, false);
     ClearSupersededPending(row, value, applied, g_pending);
-    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = {value, false};
+    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = std::move(draft);
     g_markVersion++;
 }
+
+void Stage(const Row* row, double value) { StageChoice(row, value, false); }
 
 /* Stages a field's reset: it shows its default now, and goes back to it on APPLY (DISCARD takes it back). Only a field
  * Local Stats changed has anything to reset. */
@@ -152,7 +162,9 @@ static void ResetRow(const Row* row)
     {
         double v;
         if (s->component == "CopiedProjectileLink") ForgetCopiedDamage(s);
-        else if (localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
+        else if (localstats::Get(s->category, s->target, s->key, &v) ||
+            (ExplosionSelector(s) && !localstats::Reference(s->category, s->target, s->key).empty()))
+            localstats::Remove(s->category, s->target, s->key);
         if (s->Live())
         {
             HfField field = FieldOf(s);
@@ -200,7 +212,7 @@ static void SendValue(const Row* row, double value)
     }
 }
 
-static bool SaveAppliedRow(const Row* row, double value)
+static bool SaveAppliedRow(const Row* row, double value, const std::string& explosion)
 {
     if (row->component == "CopiedProjectileLink")
     {
@@ -209,11 +221,12 @@ static bool SaveAppliedRow(const Row* row, double value)
         ForgetCopiedDamage(row);
         localstats::Set(row->category, row->target, key, key == row->key ? value : 1, true);
     }
+    else if (!explosion.empty()) localstats::SetReference(row->category, row->target, row->key, explosion);
     else localstats::Set(row->category, row->target, row->key, row->unlimited && value == 4294967295.0 ? -1 : value, row->Whole());
     return true;
 }
 
-static void ApplyRow(const Row* row, double value)
+static void ApplyRow(const Row* row, double value, const std::string& explosion)
 {
     if (IsMount(row)) { ApplyMount(row, value); return; }
     if (!row->choice.empty())
@@ -234,12 +247,23 @@ static void ApplyRow(const Row* row, double value)
     for (const Row* s : g_catalog.Siblings(row))
     {
         double v;
-        if (s != row && localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
+        if (s != row && (localstats::Get(s->category, s->target, s->key, &v) ||
+            (ExplosionSelector(s) && !localstats::Reference(s->category, s->target, s->key).empty())))
+            localstats::Remove(s->category, s->target, s->key);
     }
-    if (!SaveAppliedRow(row, value)) return;
+    if (!SaveAppliedRow(row, value, explosion)) return;
     SendValue(row, value);
     InvalidateCopiedDamage(row);
     for (const Row* s : g_catalog.Siblings(row)) g_live[s].at = 0;
+}
+
+static void ApplySelection(const Row* row, const Pend& edit)
+{
+    double value;
+    if (!ResolveStagedExplosion(row, edit, &value)) { SetError(row, "The selected explosion is unavailable."); return; }
+    if (edit.sessionExplosion.empty()) { ApplyRow(row, value, edit.explosion); return; }
+    SendValue(row, value);
+    for (const Row* sibling : g_catalog.Siblings(row)) g_live[sibling].at = 0;
 }
 
 /* A field's value once the changes are applied: the saved one, else what the game holds. */
@@ -352,7 +376,7 @@ std::string ApplyPendingBatch(bool itemPreset)
                 SetError(p.first, "The custom status is unavailable.");
         }
         else if (p.second.reset) ResetRow(p.first);
-        else ApplyRow(p.first, p.second.value);
+        else ApplySelection(p.first, p.second);
     };
     /* The damage source determines the status defaults used to order resets. */
     auto sourceFirst = [](const Row* row) {
@@ -383,9 +407,13 @@ void Apply()
     if (RefuseLocked() || g_pending.empty()) return;
     int n = (int)g_pending.size();
     bool hasStatus = std::any_of(g_pending.begin(), g_pending.end(), [](const auto& p) { return IsCustomStatusRow(p.first); });
+    const bool sessionPayload = std::any_of(g_pending.begin(), g_pending.end(), [](const auto& p) {
+        return !p.second.sessionExplosion.empty();
+    });
     std::string rates = ApplyPendingBatch();
     ItemPresetsApplied();
-    ToastApplied(n, rates, hasStatus);
+    if (sessionPayload && rates.empty() && g_errors.empty()) Toast("Applied. Session-only payloads were not saved.", OK);
+    else ToastApplied(n, rates, hasStatus);
 }
 
 void Discard() { g_pending.clear(); g_markVersion++; }
@@ -642,7 +670,9 @@ static void FillCatalogue(const Row* row, const std::string& filter, double own,
             !Matches(filter,o.label+" "+o.group+" "+o.note)) continue;
         if (std::find(row->exclude.begin(), row->exclude.end(), o.value) != row->exclude.end()) continue;
         if (o.group != group) { group = o.group; out.push_back({true, 0, group}); }
-        out.push_back({false, o.value, o.label, o.note, "", o.warnings});
+        auto note = o.note;
+        if (!SessionExplosionIdentity(row, o.value).empty()) note += " | Session only";
+        out.push_back({false, o.value, o.label, std::move(note), "", o.warnings});
     }
 }
 
@@ -777,7 +807,7 @@ void PickerChoose(int i)
     double value = entry.value;
     if (row->pick == "status" && value == 0 && LaterSlotFilled(row))
     { Toast("Empty the later status slots first: the slots fill in order, from slot 1", ERROR_); return; }
-    Stage(row, value);
+    StageChoice(row, value, true);
     FinishPickerChoice();
 }
 

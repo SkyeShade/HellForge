@@ -12,6 +12,7 @@ static class SandboxItemPresetTests
     {
         test("Sandboxed item preset saves and explicit deletes survive normal restart handoffs", () => RoundTrip(check, root));
         test("Typed-only and mixed item presets survive sandbox save, seed and exact deletion", () => TypedRoundTrip(check, root));
+        test("Copied explosion values survive item-preset sandbox handoffs", () => ExplosionReferenceRoundTrip(check, root));
         test("Native area choices survive sandbox copy-back and seed", () => NativeAreaRoundTrip(check, root));
         test("Native area Stock presets use the field slot bounds", () => NativeAreaStockStrengths(check, root));
         test("Typed Stock strengths retain their own finite-float range across sandbox handoffs", () => TypedStockStrengths(check, root));
@@ -62,6 +63,27 @@ static class SandboxItemPresetTests
             "An altered typed tombstone, wrong file family and duplicated slot leave the prior snapshot byte-for-byte intact.");
     }
 
+
+    static void ExplosionReferenceRoundTrip(Action<bool, string> check, string root)
+    {
+        const string grenade = "throwables/G-12 High Explosive";
+        var install = new InstallLayout(Path.Combine(root, "named-explosion-preset-handoff"));
+        install.Create(SupportedBuild.Current.BuildId);
+        var first = Start(install);
+        var seeded = SandboxItemPresets.Seed(install.Mods, first.Folder);
+        var document = JsonSerializer.Serialize(new
+        {
+            format = "hellforge-item-preset", version = 1, item = grenade, name = "Field",
+            fields = new[] { new { category = "throwables", target = "G-12 High Explosive", key = "throwable.explosion",
+                value = "example.mod:cyan_field" } }
+        });
+        Write(Preset(first.Folder, grenade, 'p', First), document);
+        check(Finish(install, first, seeded) is { Saved: 1, Refused: 0 }, "Sandbox accepts the named payload.");
+        var next = Start(install);
+        var loaded = SandboxItemPresets.Seed(install.Mods, next.Folder);
+        check(loaded.Files.Count == 1 && File.ReadAllText(Preset(next.Folder, grenade, 'p', First))
+            .Contains("\"value\":\"example.mod:cyan_field\"", StringComparison.Ordinal), "The saved declaration is restored verbatim.");
+    }
 
     static void NativeAreaRoundTrip(Action<bool, string> check, string root)
     {

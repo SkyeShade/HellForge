@@ -116,7 +116,7 @@ extern std::map<std::string, int> g_level;
 /* Whether an object spawns at a difficulty, by its live values: a roster row's weight there above 0, a composition's
  * tech levels around it; true while they are not read yet. */
 bool AtLevel(const Object* object, int level);
-struct Pend { double value; bool reset; std::optional<customstatus::Override> status{}; const Row* statusOrigin = nullptr; customstatus::EditStamp statusStamp{}; }; /* reset: back to the default when applied */
+struct Pend { double value; bool reset; std::optional<customstatus::Override> status{}; const Row* statusOrigin = nullptr; customstatus::EditStamp statusStamp{}; std::string explosion{}, sessionExplosion{}; }; /* reset: back to the default when applied */
 /* The armor perks (choice rows): what the editor keeps (its settings, "passives"), -1 for the kits' own; set_passives
  * from Init on, so they hold from every boot. */
 extern double g_choice[2];
@@ -369,6 +369,11 @@ bool IsCustomStatusRow(const Row* row);
 bool CustomStatusEffectRow(const Row* row);
 std::string CustomStatusLock(const Row* row);
 uint64_t AppliedCustomStatusPayload(const Row* row);
+bool ExplosionSelector(const Row* row);
+std::string ExplosionSelectionName(const Row* row, double value);
+bool ResolveExplosionSelection(const Row* row, double number, const std::string& name, double* value);
+std::string SessionExplosionIdentity(const Row* row, double value);
+bool ResolveStagedExplosion(const Row* row, const Pend& edit, double* value);
 /* A read-only exact route and its existing compact stock row, not a paired named/stock write capability. */
 struct SplashStatusProjection { const Row* payload; const Row* stock; uint64_t source; uint32_t slot; };
 std::optional<SplashStatusProjection> ProjectAppliedSplashStatus(const Row* payload, uint32_t slot, bool proposedPayload = false);

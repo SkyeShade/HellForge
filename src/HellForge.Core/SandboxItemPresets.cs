@@ -18,7 +18,7 @@ public static class SandboxItemPresets
     public sealed record Seeded(IReadOnlyDictionary<string, string> Files, int Refused);
     public sealed record Applied(int Saved, int Deleted, int Refused);
 
-    sealed record Field(string Category, string Target, string Key, double Value);
+    sealed record Field(string Category, string Target, string Key, double Value, string? Reference = null);
 
     sealed record Snapshot(string Item, string Name, List<Field> Fields, JsonElement? Statuses)
     {
@@ -35,7 +35,7 @@ public static class SandboxItemPresets
                 var f = Fields[i];
                 text.Append("{\"category\":").Append(Quote(f.Category)).Append(",\"target\":").Append(Quote(f.Target))
                     .Append(",\"key\":").Append(Quote(f.Key)).Append(",\"value\":")
-                    .Append(f.Value.ToString("R", CultureInfo.InvariantCulture)).Append('}');
+                    .Append(f.Reference == null ? f.Value.ToString("R", CultureInfo.InvariantCulture) : Quote(f.Reference)).Append('}');
             }
             text.Append(']');
             if (Statuses is { } typed) text.Append(",\"").Append(StatusRows).Append("\":").Append(typed.GetRawText());
@@ -285,11 +285,21 @@ public static class SandboxItemPresets
             var target = TextOf(row, "target");
             var key = TextOf(row, "key");
             if (category.Length == 0 || target.Length == 0 || key.Length == 0 || !seen.Add((category, target, key)) ||
-                !row.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Number ||
-                !value.TryGetDouble(out double number) || !double.IsFinite(number)) return null;
-            fields.Add(new(category, target, key, number));
+                !row.TryGetProperty("value", out var value)) return null;
+            if (ParseFieldValue(category, target, key, value) is not { } field) return null;
+            fields.Add(field);
         }
         return fields;
+    }
+
+    static Field? ParseFieldValue(string category, string target, string key, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number) && double.IsFinite(number))
+            return new(category, target, key, number);
+        if (value.ValueKind == JsonValueKind.String && StatsData.IsExplosionReference(key) &&
+            value.GetString() is { } reference && Qualified(reference))
+            return new(category, target, key, 0, reference);
+        return null;
     }
 
     // Item presets transport exact typed identities, not an executable or a new Local Stats schema.
@@ -326,7 +336,7 @@ public static class SandboxItemPresets
         return true;
     }
 
-    static bool Qualified(string name)
+    internal static bool Qualified(string name)
     {
         int colon = name.IndexOf(':');
         return name.Length <= 191 && colon > 0 && colon < name.Length - 1 && name.LastIndexOf(':') == colon &&

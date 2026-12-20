@@ -62,7 +62,10 @@ static bool RowsOfItemPreset(const Object* object, const Preset& preset, ItemPre
         if (!row) { why = field.key + ": no such field on this item"; return false; }
         if (!seen.insert(row).second) { why = row->label + ": duplicate values for the same field"; return false; }
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
-        out.emplace_back(row, field.value);
+        double value;
+        if (!ResolveExplosionSelection(row, field.value, field.reference, &value))
+        { why = row->label + ": saved explosion is unavailable or has no stable identity"; return false; }
+        out.emplace_back(row, value);
     }
     return !out.empty() || !preset.statuses.empty();
 }
@@ -101,9 +104,23 @@ std::vector<ItemPresetEntry> ListItemPresets(const Object* object)
     return list;
 }
 
-bool SaveItemPreset(const Object* object, const std::string& name)
+static std::optional<Field> CaptureItemField(const Row* row, double value)
 {
-    if (!object || RefuseLocked()) return false;
+    Field field{row->category, row->target, row->key, value};
+    if (!ExplosionSelector(row)) return field;
+    field.reference = localstats::Reference(row->category, row->target, row->key);
+    double original;
+    if (field.reference.empty() && localstats::Get(row->category, row->target, row->key, &original) &&
+        !ResolveExplosionSelection(row, original, {}, &field.value))
+    {
+        Toast(row->label + ": choose the explosion again before saving this preset", ERROR_);
+        return {};
+    }
+    return field;
+}
+
+static std::optional<std::vector<Field>> CaptureItemFields(const Object* object)
+{
     std::vector<Field> fields;
     std::set<const Row*> seen;
     for (const Row* row : object->rows)
@@ -115,13 +132,23 @@ bool SaveItemPreset(const Object* object, const std::string& name)
         seen.insert(row);
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
         const Row* identity = holder && holder->object == object ? holder : row;
-        fields.push_back({identity->category, identity->target, identity->key, value});
+        auto field = CaptureItemField(identity, value);
+        if (!field) return {};
+        fields.push_back(std::move(*field));
     }
+    return fields;
+}
+
+bool SaveItemPreset(const Object* object, const std::string& name)
+{
+    if (!object || RefuseLocked()) return false;
+    const auto fields = CaptureItemFields(object);
+    if (!fields) return false;
     const auto statuses = SavedStatusOverrides(object);
-    if (fields.empty() && statuses.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
+    if (fields->empty() && statuses.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
     Preset saved;
     std::string error;
-    if (!ItemPresetStore(object).Save(name, fields, statuses, &saved, &error)) { Toast(error, ERROR_); return false; }
+    if (!ItemPresetStore(object).Save(name, *fields, statuses, &saved, &error)) { Toast(error, ERROR_); return false; }
     Toast("Saved item preset " + saved.name, OK);
     return true;
 }

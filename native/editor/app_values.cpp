@@ -367,6 +367,17 @@ static bool SavedCopiedDamage(const Row* row, double* value)
     return true;
 }
 
+static bool SavedExplosion(const Row* row, double* value)
+{
+    const auto reference = localstats::Reference(row->category, row->target, row->key);
+    double number = 0;
+    if (reference.empty() && !localstats::Get(row->category, row->target, row->key, &number)) return false;
+    if (ResolveExplosionSelection(row, number, reference, value)) return true;
+    const auto& live = Live(row);
+    *value = live.read ? live.now : 0;
+    return true;
+}
+
 /* A saved value of the row's bytes (its own entry, else a sibling's on the same bytes). */
 static bool StockSaved(const Row* row, double* value, const Row** holder)
 {
@@ -374,6 +385,7 @@ static bool StockSaved(const Row* row, double* value, const Row** holder)
     if (!row->choice.empty()) { *value = ChoiceGet(row); if (holder) *holder = row; return ChoiceSaved(row); }
     auto get = [&](const Row* r) {
         if (r->component == "CopiedProjectileLink") return SavedCopiedDamage(r, value);
+        if (ExplosionSelector(r)) return SavedExplosion(r, value);
         if (!localstats::Get(r->category, r->target, r->key, value)) return false;
         if (r->unlimited && *value == -1) *value = 4294967295.0;
         return true;
@@ -463,6 +475,7 @@ static void Staged(RowView& v, const Row* row, const Pend* p)
     v.source = STAGED;
     v.reset = p->reset || (v.hasBase && Same(row, p->value, v.base));
     if (p->reset) { v.has = v.hasBase; v.value = v.base; }
+    else if (ExplosionSelector(row)) v.has = ResolveStagedExplosion(row, *p, &v.value);
     else { v.has = true; v.value = p->value; }
 }
 

@@ -44,6 +44,10 @@ static void ItemPresetValidationFixture(const std::wstring& root)
         "report a missing field identity");
     Check(!store.Save("Non-finite", {{"weapons", "test", "damage.standard_damage", std::numeric_limits<double>::infinity()}},
         &preset, &error) && error.find("finite") != std::string::npos, "report a non-finite field value");
+    const Field reference{"throwables", "G-12 High Explosive", "throwable.explosion", 0, "example.mod:cyan_field"};
+    Check(store.Save("Named explosion", {reference, f}, &preset, &error) && store.Read(preset.id, &preset) &&
+        preset.fields.size() == 2 && preset.fields[0].reference == reference.reference && preset.fields[1].value == 125,
+        "Item Presets retains a copied explosion declaration without changing numeric fields");
 }
 
 static void TypedItemPresetFixture(const std::wstring& root)
