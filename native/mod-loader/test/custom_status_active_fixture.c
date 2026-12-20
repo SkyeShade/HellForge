@@ -25,13 +25,12 @@ int main(void)
     assert(mark && CsCommitOwners(NULL, 0, added, 1));
     const HfsKey key = {1, 276, 0};
     assert(HfsBind(&g_cs, key, &author, mark, 35, 0));
-    g_csRecipientValid = FixtureRecipient;
+    g_csSplashRecipientValid = FixtureRecipient;
     g_csWorldClock = ReadClock;
     HfCustomStatusValue out = {.size = sizeof out};
-    HfsHitTrace trace = AuthoredTrace(key, 11, 1);
-    HfsHitReceipt receipt = {trace, HFS_LOCAL_ACCEPTED};
+    CsContact contact = FixtureContact(key,11,10);
     assert(!ApiCustomStatusActive(&reader, 11, mark, &out));
-    assert(CsDispatchHit(&trace, &receipt, 42, 10));
+    assert(CsApplyContactChecked(&contact,NULL,NULL));
     assert(ApiCustomStatusActive(&reader, 11, mark, &out) && out.remaining == 3 && out.strength == 35);
     fixtureThread = 2;
     assert(!ApiCustomStatusActive(&reader, 11, mark, &out));
@@ -48,9 +47,8 @@ int main(void)
     assert(g_cs.instanceCount == 0 && !ApiCustomStatusActive(&reader, 11, mark, &out));
     currentWorld = 42;
     currentTime = 20;
-    trace = AuthoredTrace(key, 11, 2);
-    receipt = (HfsHitReceipt){trace, HFS_LOCAL_ACCEPTED};
-    assert(CsDispatchHit(&trace, &receipt, 42, 20));
+    contact.now = 20;
+    assert(CsApplyContactChecked(&contact,NULL,NULL));
     assert(ApiCustomStatusActive(&reader, 11, mark, &out));
     currentTime = 23;
     CsEffectsOnGameThread();

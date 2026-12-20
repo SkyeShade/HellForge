@@ -35,7 +35,8 @@ using itempresets::Store;
 using ItemPresetRows = std::vector<std::pair<const Row*, double>>;
 using ItemPresetStatuses = std::vector<std::pair<const Row*, const customstatus::Override*>>;
 
-static std::map<std::string, Preset> g_appliedItemPresets;
+struct AppliedPreset { Preset snapshot; std::vector<const Row*> statusRows; };
+static std::map<std::string, AppliedPreset> g_appliedItemPresets;
 
 static Store ItemPresetStore(const Object* object)
 {
@@ -149,9 +150,9 @@ static bool ValidItemPresetValue(const Row* row, double value, std::string* why)
 static int ItemPresetOrder(const std::pair<const Row*, double>& change)
 {
     const auto& [row, value] = change;
-    if (row->pick == "projectile" && row->fires.empty()) return 0;
+    if (row->component == "CopiedProjectileLink" || (row->pick == "projectile" && row->fires.empty())) return 0;
     if (row->pick == "explosion") return 1;
-    if (row->pick == "status") return value == 0 ? 12 - row->slot : 2 + row->slot;
+    if (row->pick == "status") return catalog::StatusSlotOrder(row->slot ? row->slot : 1, value == 0);
     return 13;
 }
 
@@ -259,9 +260,14 @@ bool ApplyItemPreset(const Object* object, const std::string& id)
     if (why.empty()) why = ItemPresetMismatch(rows, true);
     if (!why.empty()) { Toast("Item preset not fully applied: " + why, ERROR_); return false; }
     for (const auto& [row, value] : rows) batch.Supersede(row, value);
-    for (const auto& status : statuses) batch.SupersedeStatus(status.first);
-    g_appliedItemPresets[object->id] = std::move(p);
-    Toast(rates.empty() ? "Applied " + g_appliedItemPresets[object->id].name : rates, rates.empty() ? OK : PENDING);
+    std::vector<const Row*> statusRows;
+    for (const auto& status : statuses)
+    {
+        batch.SupersedeStatus(status.first);
+        statusRows.push_back(status.first);
+    }
+    Toast(rates.empty() ? "Applied " + p.name : rates, rates.empty() ? OK : PENDING);
+    g_appliedItemPresets[object->id] = {std::move(p), std::move(statusRows)};
     return true;
 }
 
@@ -273,9 +279,11 @@ static std::string MatchedItemPreset(const Object* object, bool checkDependencie
     ItemPresetRows rows;
     std::string why;
     ItemPresetStatuses statuses;
-    const Preset& saved = at->second;
+    const auto& [saved, statusRows] = at->second;
+    size_t i = 0;
+    for (const auto& entry : saved.statuses) statuses.emplace_back(statusRows[i++], &entry.second);
     return RowsOfItemPreset(object, saved, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() &&
-        PresetStatusRows(object, saved, statuses, why) && PresetStatusMismatch(statuses, false).empty() ? saved.id : "";
+        PresetStatusMismatch(statuses, false).empty() ? saved.id : "";
 }
 
 std::string AppliedItemPreset(const Object* object) { return MatchedItemPreset(object, false); }
@@ -287,7 +295,7 @@ bool DeleteItemPreset(const Object* object, const std::string& id)
         Toast("The applied item preset could not be deleted", ERROR_);
         return false;
     }
-    Toast("Deleted item preset " + g_appliedItemPresets[object->id].name, OK);
+    Toast("Deleted item preset " + g_appliedItemPresets[object->id].snapshot.name, OK);
     g_appliedItemPresets.erase(object->id);
     return true;
 }

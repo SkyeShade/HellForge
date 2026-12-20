@@ -54,11 +54,10 @@ static void EndMark(HfMod* mod, const HfStatusEffectEnd* end, void* user)
     lastEnd = *end;
 }
 
-static int ContactAt(HfsKey key, uint32_t recipient, uint64_t sequence, double now)
+static int ContactAt(HfsKey key,uint32_t recipient,double now)
 {
-    HfsHitTrace pending = AuthoredTrace(key, recipient, sequence);
-    HfsHitReceipt receipt = {pending, HFS_LOCAL_ACCEPTED};
-    return CsDispatchHit(&pending, &receipt, 42, now);
+    const CsContact contact = FixtureContact(key,recipient,now);
+    return CsApplyContactChecked(&contact,NULL,NULL);
 }
 
 #ifdef HF_CS_RETIREMENT_RESERVATION
@@ -73,13 +72,13 @@ static void CheckRetirementReservation(HfsKey key, uint32_t running, uint32_t pe
     fixtureThread = 1;
     assert(CsReserveRetirement(retiring, 1));
     unsigned before = starts;
-    assert(!ContactAt(key, 11, 100, 20.25) && starts == before);
+    assert(!ContactAt(key,11,20.25) && starts == before);
     assert(HfsId(&g_cs, running) && !HfsId(&g_cs, pending));
     CsCancelRetirement(retiring, 1); /* downstream LiveContentMake refusal */
-    assert(ContactAt(key, 11, 101, 20.25) && starts == before + 1 && markCounter == 1);
+    assert(ContactAt(key,11,20.25) && starts == before + 1 && markCounter == 1);
     CsEffectsTick(42, 22.25);
     assert(!markCounter && CsReserveRetirement(retiring, 1));
-    assert(!ContactAt(key, 11, 102, 22.5));
+    assert(!ContactAt(key,11,22.5));
 }
 #endif
 
@@ -94,6 +93,9 @@ int main(int argc, char** argv)
     g_callingMod = &author;
     g_modsSettingUp = 1;
     assert(!ApiRegisterStatus(&author, &def));
+    def.size = offsetof(HfStatusDef,end);
+    assert(!ApiRegisterStatus(&author, &def));
+    def.size = sizeof def;
     HfStatusDef old = def;
     old.size = HF_STATUS_DEF_BASE_SIZE;
     old.name = "prefix";
@@ -111,13 +113,13 @@ int main(int argc, char** argv)
     CsCommitOwners(NULL, 0, boot, 1);
     assert(HfsBind(&g_cs, key, &author, mark, 7, 0));
     g_callingMod = &outer;
-    g_csRecipientValid = FixtureRecipient;
+    g_csSplashRecipientValid = FixtureRecipient;
     /* Without a reviewed retirement and tick route, don't allow a side effect. */
-    assert(!ContactAt(key, 11, 1, 9) && !starts);
+    assert(!ContactAt(key,11,9) && !starts);
     g_csEffectsReady = 1; /* synthetic host has synchronous game-thread retirement and owns the clock */
-    assert(!ContactAt(key, 12, 2, 10) && !starts); /* author refused */
+    assert(!ContactAt(key,12,10) && !starts); /* author refused */
     failStart = 1;
-    assert(!ContactAt(key, 11, 3, 10) && starts == 1 && ends == 0 && !markCounter && !HfsActive(&g_cs, enemy, mark, 10));
+    assert(!ContactAt(key,11,10) && starts == 1 && ends == 0 && !markCounter && !HfsActive(&g_cs, enemy, mark, 10));
     failStart = 0;
     if (argc == 1 || strcmp(argv[1], "recipient"))
     {
@@ -125,14 +127,14 @@ int main(int argc, char** argv)
             g_cs.instances[i] = (HfsInstance){{1000 + i, 1}, metadataOnly, 1, 2};
         g_cs.instanceCount = HFS_INSTANCES; /* expired metadata is reclaimable before begin */
     }
-    assert(ContactAt(key, 11, 4, 10) && starts == 2 && ends == 0 && markCounter == 1);
+    assert(ContactAt(key,11,10) && starts == 2 && ends == 0 && markCounter == 1);
     assert(HfsActive(&g_cs, enemy, mark, 10));
-    assert(ContactAt(key, 11, 5, 11) && starts == 2 && HfsActive(&g_cs, enemy, mark, 12.9));
+    assert(ContactAt(key,11,11) && starts == 2 && HfsActive(&g_cs, enemy, mark, 12.9));
     fixtureThread = 2;
     CsEffectsTick(world, 13);
     assert(!ends && markCounter == 1);
     fixtureThread = 1;
-    g_csRecipientValid = ReenteringRecipient;
+    g_csSplashRecipientValid = ReenteringRecipient;
     reenterDuringSweep = 1;
     switchEffectDuringSweep = 1;
     CsEffectsTick(world, 13);
@@ -145,23 +147,23 @@ int main(int argc, char** argv)
     assert(ends == 1);
 
     invalidateOnStart = 1;
-    assert(!ContactAt(key, 11, 6, 14) && starts == 3 && ends == 2 && !markCounter);
+    assert(!ContactAt(key,11,14) && starts == 3 && ends == 2 && !markCounter);
     assert(lastEnd.reason == HF_STATUS_END_CANCELLED && !lastEnd.recipient_valid && lastEnd.token == 503);
     invalidateOnStart = 0;
     verifiedTarget = 1;
-    assert(ContactAt(key, 11, 7, 15) && starts == 4 && markCounter == 1);
+    assert(ContactAt(key,11,15) && starts == 4 && markCounter == 1);
     verifiedTarget = 0; /* target was removed or recycled: sender cannot act on a new entity */
     CsEffectsTick(world, 15.25);
     assert(ends == 3 && !markCounter && lastEnd.reason == HF_STATUS_END_TARGET_LOST && !lastEnd.recipient_valid);
     assert(!HfsActive(&g_cs, enemy, mark, 15.25));
     verifiedTarget = 1;
 
-    assert(ContactAt(key, 11, 8, 16) && starts == 5 && markCounter == 1);
+    assert(ContactAt(key,11,16) && starts == 5 && markCounter == 1);
     g_csEffectsReady = 0; /* stopping new effects must not strand an old one */
     CsEffectsTick(world + 1, 16.5);
     assert(ends == 4 && !markCounter && lastEnd.reason == HF_STATUS_END_WORLD_ENDED && !lastEnd.recipient_valid);
     g_csEffectsReady = 1;
-    assert(ContactAt(key, 11, 9, 18) && starts == 6 && markCounter == 1);
+    assert(ContactAt(key,11,18) && starts == 6 && markCounter == 1);
     HfMod replacement = {"fixture.effect", 0, 0, 1};
     HfStatusDef replacementDef = {.size = HF_STATUS_DEF_BASE_SIZE, .name = "tracking_mark", .duration = 2,
         .eligible = EnemiesOnly, .user = &replacement};

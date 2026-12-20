@@ -239,7 +239,7 @@ static std::string PickNote(const PickEntry& option, const Row* row)
 }
 
 /* An option: its icon (a passive's), its label, the CURRENT and warning chips, and its note. */
-static void DrawPickOption(const PickEntry& option, const Row* row, const RowView& v, const Area& at, bool selected, bool hovered)
+static void DrawPickOption(const PickEntry& option, const Row* row, const Area& at, bool selected, bool current, bool hovered)
 {
     float rx = at.x, ry = at.y, rw = at.w, rh = at.h;
     if (selected) { g_cv.Rect(rx + 8, ry + 2, rw - 16, rh - 4, SELECT, 10); g_cv.Rect(rx + 8, ry + 2, 3, rh - 4, GOLD, 11); }
@@ -249,7 +249,7 @@ static void DrawPickOption(const PickEntry& option, const Row* row, const RowVie
     if (icon != nullptr && icons::Texture()) { g_cv.Image(icons::Texture(), ImVec2(rx + 18, ry + 6), ImVec2(rh - 12, rh - 12), icon->uv0, icon->uv1, PERK, 11); tx = rx + 18 + rh; }
     float top = row->pick.empty() ? 16 : 13, below = row->pick.empty() ? 34 : 29;
     float right = rx + rw - 20;
-    if (!option.resetNamed && option.status == v.status && (option.status || option.value == v.value)) right -= Chip("CURRENT", right, ry + top, GOLD, GOLD_WASH, true, 12) + 6;
+    if (current) right -= Chip("CURRENT", right, ry + top, GOLD, GOLD_WASH, true, 12) + 6;
     right = WarningChips(option, right, ry + top);
     g_cv.Text(option.label, tx, ry + top, T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, right - tx - 8, 12));
     std::string note = PickNote(option, row);
@@ -285,7 +285,8 @@ void DrawPicker()
     if (!note.empty()) g_cv.Text(note, x + 24, y + 52, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, w - 48, 11));
     float sy = y + (note.empty() ? 46 : 66), sh = 30, sw = w - 48;
     DrawPickerSearch(x, sy, sw, sh);
-    RowView v = ViewOf(row);
+    const auto view = PickerCurrentStatusView();
+    const int current = view.has ? PickerCurrentIndex(g_picker.entries, view.value, view.status) : -1;
     ListOpts o;
     float ly = sy + sh + 8;
     o.x = x + 2; o.y = ly; o.w = w - 4; o.h = y + h - ly - 44; o.rowH = row->pick.empty() ? 48 : 40; o.count = (int)g_picker.entries.size();
@@ -295,8 +296,7 @@ void DrawPicker()
     o.draw = [&](int i, float rx, float ry, float rw, float rh, bool hovered) {
         const PickEntry& option = g_picker.entries[i];
         if (option.header) DrawPickHeading(option, {rx, ry, rw, rh});
-        else DrawPickOption(option, row, option.status && g_picker.namedStatus ? ViewOf(g_picker.namedStatus) : v,
-            {rx, ry, rw, rh}, i == g_picker.index, hovered);
+        else DrawPickOption(option, row, {rx, ry, rw, rh}, i == g_picker.index, i == current, hovered);
     };
     List(o);
     if (Button("CANCEL", {x + w - 24 - 150, y + h - 40, 150, 30}, NORMAL, ui::Id("pickercancel"), 11)) g_picker.on = false;

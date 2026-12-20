@@ -12,6 +12,7 @@ static class SandboxItemPresetTests
     {
         test("Sandboxed item preset saves and explicit deletes survive normal restart handoffs", () => RoundTrip(check, root));
         test("Typed-only and mixed item presets survive sandbox save, seed and exact deletion", () => TypedRoundTrip(check, root));
+        test("Native area choices survive sandbox copy-back and seed", () => NativeAreaRoundTrip(check, root));
         test("Typed Stock strengths retain their own finite-float range across sandbox handoffs", () => TypedStockStrengths(check, root));
         test("A locked item preset store does not block unrelated sandbox saves", () => LockedItem(check, root));
         test("Sandboxed item presets refuse unsafe copy-back without touching protected saved files", () => Refusals(check, root));
@@ -60,6 +61,43 @@ static class SandboxItemPresetTests
             "An altered typed tombstone, wrong file family and duplicated slot leave the prior snapshot byte-for-byte intact.");
     }
 
+
+    static void NativeAreaRoundTrip(Action<bool, string> check, string root)
+    {
+        var install = new InstallLayout(Path.Combine(root, "native-area-preset-handoff"));
+        install.Create(SupportedBuild.Current.BuildId);
+        var first = Start(install);
+        var seeded = SandboxItemPresets.Seed(install.Mods, first.Folder);
+        var document = JsonSerializer.Serialize(new
+        {
+            format = "hellforge-item-preset", version = 2, item = Item, name = "Native field",
+            fields = Array.Empty<object>(),
+            custom_status_overrides = new object[]
+            {
+                new { delivery = "native-area", mod_source = "example.mod:field", slot = 0,
+                    mode = "stock", stock_status = 11, strength = 42 },
+                new { delivery = "native-area", mod_source = "example.mod:field", slot = 1,
+                    mode = "empty", strength = 0 },
+                new { delivery = "native-area", mod_source = "example.mod:field", slot = 3,
+                    mode = "custom", name = "example.status:amber", strength = 2.25 }
+            }
+        });
+        Write(Preset(first.Folder, Item, 'q', First), document);
+        Write(Preset(first.Folder, Item, 'q', Second), document
+            .Replace("native-area", "area", StringComparison.Ordinal)
+            .Replace("Native field", "Unsupported field", StringComparison.Ordinal));
+        check(Finish(install, first, seeded) is { Saved: 1, Refused: 1 }, "Native typed choices are saved; reserved area rejects them.");
+
+        var next = Start(install);
+        var loaded = SandboxItemPresets.Seed(install.Mods, next.Folder);
+        var staged = Preset(next.Folder, Item, 'q', First);
+        check(loaded.Files.Count == 1 && File.Exists(staged), "The next sandbox receives the native area snapshot.");
+        if (!File.Exists(staged)) return;
+        using var actual = JsonDocument.Parse(File.ReadAllText(staged));
+        using var expected = JsonDocument.Parse(document);
+        check(JsonElement.DeepEquals(actual.RootElement, expected.RootElement),
+            "Stock buildup, explicit Empty and a nonadjacent custom choice retain their modes, values and exact source.");
+    }
 
     static void TypedStockStrengths(Action<bool, string> check, string root)
     {

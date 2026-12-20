@@ -1,6 +1,7 @@
     /* Check size and the function pointers. The ID never goes in a game's status field. */
     uint32_t (*register_status)(HfMod* mod, const HfStatusDef* def);
-    /* NULL removes the caller's layer. A named choice replaces stock on mixed routes. */
+    /* In init, bind a same-mod definition after registering it. NULL removes the caller's layer.
+     * A named choice replaces stock, but a saved slot choice cannot be changed through this call. */
     int (*set_status_binding)(HfMod* mod, const HfStatusBindingTarget* target, const char* name, float strength, uint32_t reserved);
     int (*get_status_binding)(HfMod* mod, const HfStatusBindingTarget* target, HfStatusBindingValue* out);
     /* Read a live named instance for the exact current recipient. Game thread, 1 with out filled or 0 if absent. */

@@ -246,8 +246,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 23: named statuses, native fields and pulses (docs/modding/projectiles.md; check hf->size)
 
-- `register_status`: `uint32_t (HfMod* mod, const HfStatusDef* def)`. Check size and the function pointers. The ID never goes in a game's status field.
-- `set_status_binding`: `int (HfMod* mod, const HfStatusBindingTarget* target, const char* name, float strength, uint32_t reserved)`. NULL removes the caller's layer. A named choice replaces stock on mixed routes.
+- `register_status`: `uint32_t (HfMod* mod, const HfStatusDef* def)`. Check size and the function pointers. In init, pass the base size without effect callbacks, or the full struct with both callbacks or neither. The ID never goes in a game's status field.
+- `set_status_binding`: `int (HfMod* mod, const HfStatusBindingTarget* target, const char* name, float strength, uint32_t reserved)`. NULL removes the caller's layer. Set a same-mod named default in init after registering it. The default is published with the definition. A named choice replaces stock on mixed routes. An editor write is refused if a saved slot choice would still override it.
 - `get_status_binding`: `int (HfMod* mod, const HfStatusBindingTarget* target, HfStatusBindingValue* out)`
 - `custom_status_active`: `int (HfMod* mod, uint32_t entity, uint32_t id, HfCustomStatusValue* out)`. Read a live named instance for the exact current recipient. Game thread, 1 with out filled or 0 if absent.
 - `prepare_status_binding`: `uint64_t (HfMod* mod, const HfStatusBindingTarget* target, const char* name, float strength, uint64_t expected_generation, uint32_t expected_definition)`. Editor only. Prepare a named-layer edit without changing its effective choice. Prepare the candidate settings bytes with no loader lock held. Finish once on the same thread with 1 only after those bytes are ready, then promote them to the settings file only on COMMITTED. A stale receipt never updates a replacement source or definition. A failure promoting the file after COMMITTED leaves the effective edit session-only.

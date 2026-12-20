@@ -123,6 +123,15 @@ extern double g_choice[2];
 /* The picker (a choice row's options, or a reference row's: own, none, then the catalogue's references in groups), with
  * a filter typed while it is open. */
 struct PickEntry { bool header = false; double value = 0; std::string label, note, icon; std::vector<std::string> warnings; std::optional<std::string> status{}; bool resetNamed = false; };
+inline int PickerCurrentIndex(const std::vector<PickEntry>& entries, double value, const std::optional<std::string>& status)
+{
+    for (int i = 0; i < (int)entries.size(); ++i)
+    {
+        const auto& entry = entries[i];
+        if (!entry.header && !entry.resetNamed && entry.status == status && (status || entry.value == value)) return i;
+    }
+    return -1;
+}
 struct Picker { bool on = false; const Row* row = nullptr; int index = 0; std::string filter; std::vector<PickEntry> entries; const Row* namedStatus = nullptr; customstatus::EditStamp opened{}; };
 extern Picker g_picker;
 inline int ChoiceIndex(const Row* row) { return row->choice == "second" ? 1 : 0; }
@@ -330,6 +339,7 @@ struct Item
     std::string faceLabel;
 };
 const Row* JoinedStatusRevertRow(const Item& item);
+const Row* CustomStatusRevertRow(const Row* row);
 int StatusChooserIndex(const std::vector<Item>& items, const Row* row);
 void GroupJoinedStatusRows(std::vector<Item>& items, const Object* page);
 void AttachStatusSelectors(std::vector<Item>& items, const Object* object, bool proposedPayload = false);
@@ -380,6 +390,7 @@ const Row* StatusPresetRow(const Object* page, const customstatus::Target& targe
 bool StagePresetStatus(const Row* row, const customstatus::Override& choice);
 bool StatusPresetMatches(const Row* row, const customstatus::Override& choice, bool pending);
 int PresetStatusOrder(const Row* row, const customstatus::Override& choice);
+int PendingStatusOrder(const Row* row, const Pend& edit);
 bool CustomStatusSaved(const Row* row);
 bool StageCustomStatus(const Row* row, const std::string& name);
 bool StageStockStatus(const Row* row, uint32_t stock);

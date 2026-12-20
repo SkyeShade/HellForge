@@ -76,22 +76,15 @@ static int EnemiesOnly(HfMod* mod, const HfStatusContact* contact, void* user)
     return contact->recipient == 11 ? fixtureDecision : 0; /* synthetic enemy; 12 player, 13 ally */
 }
 
-static HfsHitTrace AuthoredTrace(HfsKey key, uint32_t target, uint64_t ticket)
+static CsContact FixtureContact(HfsKey key,uint32_t target,double now)
 {
-    return (HfsHitTrace){key, {target, 100}, ticket, 42};
+    return (CsContact){.key=key,.target={target,100},.world=42,.now=now,.weight=1};
 }
-
-typedef struct FixtureWorker
-{
-    HfsHitTrace* pending;
-    const HfsHitReceipt* receipt;
-} FixtureWorker;
 
 static int ProbeOffThread(void* args)
 {
-    FixtureWorker* work = args;
     fixtureThread = 2;
-    int accepted = CsDispatchHit(work->pending, work->receipt, 42, 10);
+    int accepted = CsApplyContactChecked(args,NULL,NULL);
     fixtureThread = 1;
     return accepted;
 }
@@ -113,73 +106,39 @@ static int CheckAuthoredEligibility(void)
     HfMod outer = {"fixture.outer", 0, 0, 0};
     g_callingMod = &outer;
 
-    HfsKey hit = {HF_STATUS_BIND_HIT, 30, 0}, blast = {HF_STATUS_BIND_SPLASH, 30, 1}, area = {HF_STATUS_BIND_AREA, 20, 2};
-    /* The synthetic producer's only engine facts are the native contact receipt and live recipient incarnation. */
-    assert(HfsBind(&g_cs, hit, &mod, mark, 70, 0));
-    assert(HfsBind(&g_cs, blast, &mod, mark, 70, 0));
-    assert(HfsBind(&g_cs, area, &mod, mark, 40, 0));
-    g_csRecipientValid = FixtureRecipient;
-    HfsHitTrace pending = AuthoredTrace(hit, 11, 1); /* stun-immune enemy is represented by no stock status at all */
-    HfsHitReceipt receipt = {pending, HFS_LOCAL_ACCEPTED};
-    FixtureWorker work = {&pending, &receipt};
+    HfsKey hit = {HF_STATUS_BIND_HIT,30,0}, blast = {HF_STATUS_BIND_SPLASH,30,1};
+    assert(HfsBind(&g_cs,hit,&mod,mark,70,0));
+    assert(HfsBind(&g_cs,blast,&mod,mark,70,0));
+    g_csSplashRecipientValid = FixtureRecipient;
+    CsContact contact = FixtureContact(hit,11,10);
 #ifndef _WIN32
     thrd_t worker;
     int workerResult = -1;
-    assert(thrd_create(&worker, ProbeOffThread, &work) == thrd_success);
-    assert(thrd_join(worker, &workerResult) == thrd_success && !workerResult);
+    assert(thrd_create(&worker,ProbeOffThread,&contact) == thrd_success);
+    assert(thrd_join(worker,&workerResult) == thrd_success && !workerResult);
 #else
-    assert(!ProbeOffThread(&work));
+    assert(!ProbeOffThread(&contact));
 #endif
-    assert(!ruleCalls && pending.ticket == 1);
-    receipt.disposition = HFS_REMOTE_HANDOFF;
-    assert(!CsDispatchHit(&pending, &receipt, 42, 10) && !ruleCalls && !pending.ticket);
-
-    pending = AuthoredTrace(hit, 11, 2);
-    receipt = (HfsHitReceipt){pending, HFS_LOCAL_ACCEPTED};
-    verifiedTarget = -1; /* resolution errors are not accepted */
-    assert(!CsDispatchHit(&pending, &receipt, 42, 10) && !ruleCalls);
+    assert(!ruleCalls);
+    verifiedTarget = -1;
+    assert(!CsApplyContactChecked(&contact,NULL,NULL) && !ruleCalls);
     verifiedTarget = 1;
-    pending = AuthoredTrace(hit, 11, 3);
-    receipt = (HfsHitReceipt){pending, HFS_LOCAL_ACCEPTED};
-    assert(CsDispatchHit(&pending, &receipt, 42, 10) && ruleCalls == 1);
-    if (ruleWrongOwner || g_callingMod != &outer || !CsLifecycleAllowed())
-    {
-        fputs("RED: authored rule did not scope the calling-mod context to the definition owner\n", stderr);
-        return 0;
-    }
+    assert(CsApplyContactChecked(&contact,NULL,NULL) && ruleCalls == 1);
+    assert(!ruleWrongOwner && g_callingMod == &outer && CsLifecycleAllowed());
     assert(lastContact.kind == hit.kind && lastContact.source == hit.source && lastContact.slot == hit.slot);
-    assert(HfsActive(&g_cs, pending.target, mark, 12.99) && !HfsActive(&g_cs, pending.target, mark, 13));
-    assert(!CsDispatchHit(&pending, &receipt, 42, 11) && ruleCalls == 1);
+    assert(HfsActive(&g_cs,contact.target,mark,12.99) && !HfsActive(&g_cs,contact.target,mark,13));
 
-    pending = AuthoredTrace(blast, 12, 4);
-    receipt = (HfsHitReceipt){pending, HFS_LOCAL_ACCEPTED};
-    assert(!CsDispatchHit(&pending, &receipt, 42, 10) && ruleCalls == 2);
+    contact = FixtureContact(blast,12,10);
+    assert(!CsApplyContactChecked(&contact,NULL,NULL) && ruleCalls == 2);
     assert(!ruleWrongOwner && g_callingMod == &outer);
-    assert(lastContact.kind == blast.kind && lastContact.slot == 1 && !HfsActive(&g_cs, pending.target, mark, 10));
+    assert(lastContact.kind == blast.kind && lastContact.slot == 1 && !HfsActive(&g_cs,contact.target,mark,10));
 
-    HfsFieldKey field = {1, 42, 1000};
-    assert(HfsAreaMade(&g_cs, area, field, 16));
-    HfsTarget enemy = {11, 100}, ally = {13, 100};
-    fixtureThread = 2;
-    assert(!CsDispatchArea(field, enemy, 1, 0.5f, 14) && ruleCalls == 2);
-    fixtureThread = 1;
-    assert(!CsDispatchArea(field, ally, 1, 1, 14) && ruleCalls == 3 && !HfsActive(&g_cs, ally, mark, 14));
-    assert(CsDispatchArea(field, enemy, 1, 0.5f, 14) && ruleCalls == 4);
-    assert(lastContact.kind == area.kind && lastContact.source == area.source && lastContact.slot == area.slot);
-    assert(HfsActive(&g_cs, enemy, mark, 15)->strength == 20);
-    assert(!CsDispatchArea(field, enemy, 0, 1, 15) && ruleCalls == 4);
-    HfsAreaRetire(&g_cs, field);
-    assert(!CsDispatchArea(field, enemy, 1, 1, 15) && ruleCalls == 4);
-
-    pending = AuthoredTrace(hit, 11, 5);
-    receipt = (HfsHitReceipt){pending, HFS_LOCAL_ACCEPTED};
+    contact = FixtureContact(hit,11,17);
     fixtureDecision = -1;
-    assert(!CsDispatchHit(&pending, &receipt, 42, 17) && ruleCalls == 5 && !HfsActive(&g_cs, enemy, mark, 17));
+    assert(!CsApplyContactChecked(&contact,NULL,NULL) && ruleCalls == 3 && !HfsActive(&g_cs,contact.target,mark,17));
     fixtureDecision = 1;
-    pending = AuthoredTrace(hit, 11, 6);
-    receipt = (HfsHitReceipt){pending, HFS_LOCAL_ACCEPTED};
     retireDuringRule = &mod;
-    assert(!CsDispatchHit(&pending, &receipt, 42, 17) && ruleCalls == 6 && !HfsActive(&g_cs, enemy, mark, 17));
+    assert(!CsApplyContactChecked(&contact,NULL,NULL) && ruleCalls == 4 && !HfsActive(&g_cs,contact.target,mark,17));
     retireDuringRule = NULL;
     CsForget(&mod);
     assert(!HfsId(&g_cs, mark));

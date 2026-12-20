@@ -355,16 +355,19 @@ std::string ApplyPendingBatch(bool itemPreset)
         else ApplyRow(p.first, p.second.value);
     };
     /* The damage source determines the status defaults used to order resets. */
-    auto sourceFirst = [itemPreset](const Row* row) {
-        return row->component == "CopiedProjectileLink" || (itemPreset && row->pick == "explosion" && row->Live());
+    auto sourceFirst = [](const Row* row) {
+        return row->component == "CopiedProjectileLink" || (row->pick == "projectile" && row->fires.empty()) ||
+            (row->pick == "explosion" && row->Live());
     };
     for (const auto& p : pending) if (sourceFirst(p.first)) apply(p);
     /* status slots are filled from slot 1 and emptied from the last, so no write leaves a gap */
     auto rank = [](const std::pair<const Row*, Pend>& p) {
         const Row* r = p.first;
+        if (IsCustomStatusRow(r)) return PendingStatusOrder(r, p.second);
         double to = r->pick == "status" && p.second.reset ? ViewOf(r, false).base : p.second.value;
         if (int copied = catalog::CopiedProjectileOrder(*r, to)) return copied;
-        return r->pick != "status" ? 0 : to != 0 ? 1 + r->slot : 10 - r->slot;
+        if (r->pick == "status") return catalog::StatusSlotOrder(r->slot ? r->slot : 1, to == 0);
+        return r->slot && r->pick.empty() ? 13 : 0;
     };
     std::stable_sort(pending.begin(), pending.end(), [&](auto& a, auto& b) { return rank(a) < rank(b); });
     for (const auto& p : pending) if (!sourceFirst(p.first)) apply(p);
@@ -702,10 +705,8 @@ int PickerStep(int from, int step)
 
 void PickerSelect(double value, const std::optional<std::string>& status)
 {
-    g_picker.index = PickerStep(-1, 1);
-    for (size_t i = 0; i < g_picker.entries.size(); i++)
-        if (!g_picker.entries[i].header && !g_picker.entries[i].resetNamed && g_picker.entries[i].status == status &&
-            (status || g_picker.entries[i].value == value)) { g_picker.index = (int)i; break; }
+    const int current = PickerCurrentIndex(g_picker.entries, value, status);
+    g_picker.index = current < 0 ? PickerStep(-1, 1) : current;
 }
 
 static void OpenPicker(const Row* row, const Row* named = nullptr)
@@ -975,6 +976,7 @@ void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderR
 /* Reverts a field: its pending change (or pending reset) dropped, else a reset staged. */
 void Revert(const Row* row)
 {
+    row = CustomStatusRevertRow(row);
     if (PendingOf(row))
     {
         if (IsCustomStatusRow(row)) g_pending.erase(CustomStatusEffectFor(row));

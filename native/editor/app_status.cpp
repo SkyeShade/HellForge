@@ -35,6 +35,7 @@ std::map<Target, customstatus::EditStamp> settledSaved;
 std::map<std::pair<Delivery, uint64_t>, std::string> sourceNames;
 std::map<std::pair<Delivery, std::string>, uint64_t> sourceIds;
 std::map<uint64_t, const Row*> stockSprayAnchors;
+std::map<const Object*, unsigned> savedPageProjection;
 
 const StatusAddress* Address(const Row* row)
 {
@@ -345,6 +346,7 @@ void LoadCustomStatusSettings(const hfjson::Value& root)
 {
     saved = customstatus::ReadOverrides(root);
     settledSaved.clear();
+    savedPageProjection.clear();
 }
 
 bool IncludeCustomStatusSettings(hfjson::Value& root)
@@ -720,10 +722,20 @@ RowView PickerCurrentStatusView()
     return view.NamedOnly() ? std::move(view.named) : std::move(view.stock);
 }
 
+const Row* CustomStatusRevertRow(const Row* row)
+{
+    const auto* link = Address(row);
+    if (!link || PendingStatus(*link) || HasSavedChoice(link->target) || g_errors.count(link->type)) return row;
+    const auto state = Read(*link);
+    if (state && state->currentSlot && state->currentSlot->choice == SlotChoice::Inherit)
+        if (const Row* stock = StockRow(link->target, !CustomStatusEffectRow(row))) return stock;
+    return row;
+}
+
 const Row* JoinedStatusRevertRow(const Item& item)
 {
-    if (!item.namedStatus) return item.row;
-    return SameStatusSelector(item.namedStatus, item.row) ? item.namedStatus : item.row;
+    if (!item.namedStatus || !SameStatusSelector(item.namedStatus, item.row)) return item.row;
+    return CustomStatusRevertRow(item.namedStatus) == item.namedStatus ? item.namedStatus : item.row;
 }
 
 #include "status_selector_projection.inc"
@@ -773,6 +785,16 @@ std::vector<const Row*> CustomStatusSavedRows(const Object* object)
 {
     if (!customstatus::PreparedBindingApi(g_host.api)) return {};
     if (!object) RememberSavedPages();
+    else if (!saved.empty())
+    {
+        const auto found = savedPageProjection.find(object);
+        if (found == savedPageProjection.end() || found->second != g_markVersion)
+        {
+            /* Reset Item cannot depend on which field groups the player has opened. */
+            ItemsForStatusPreset(object);
+            savedPageProjection[object] = g_markVersion;
+        }
+    }
     std::vector<const Row*> list;
     for (const auto& [target, pair] : rows)
     {
@@ -945,8 +967,19 @@ static bool EmptyPresetStatus(const Override& value)
 int PresetStatusOrder(const Row* row, const Override& choice)
 {
     const auto* link = Address(row);
-    const int slot = link ? (int)link->target.slot : 0;
-    return EmptyPresetStatus(choice) ? 12 - slot : 2 + slot;
+    if (!link || link->target.delivery == Delivery::NativeArea) return 6;
+    return catalog::StatusSlotOrder((int)link->target.slot + 1, EmptyPresetStatus(choice));
+}
+
+int PendingStatusOrder(const Row* row, const Pend& edit)
+{
+    if (!edit.reset) return edit.status ? PresetStatusOrder(row, *edit.status) : 6;
+    const auto* link = Address(row);
+    if (!link || link->target.delivery == Delivery::NativeArea) return 6;
+    const auto state = Read(*link);
+    if (!state) return 6;
+    const auto next = state->baseSlot ? VisibleMixedChoice(*link, *state->baseSlot) : Override{state->base, state->baseStrength};
+    return PresetStatusOrder(row, next);
 }
 
 bool StagePresetStatus(const Row* row, const Override& choice)
@@ -966,11 +999,20 @@ bool StagePresetStatus(const Row* row, const Override& choice)
     return StageStatus(row, *link, *state, choice, false, true);
 }
 
+static bool AppliedStatusContext(const StatusAddress& link)
+{
+    if (!link.payload) return true;
+    const auto source = Resolve(link.target);
+    return source && (link.target.delivery == Delivery::Hit ? AppliedStatusAmmo(link.payload) :
+        AppliedCustomStatusPayload(link.payload)) == source;
+}
+
 bool StatusPresetMatches(const Row* row, const Override& choice, bool pending)
 {
     const auto* link = Address(row);
     const auto state = link ? Read(*link) : std::nullopt;
-    if (!state || !BindingLock(*link, pending).empty() || !AvailableName(choice.name) ||
+    if (!state || (pending ? !BindingLock(*link, true).empty() : !AppliedStatusContext(*link)) ||
+        !AvailableName(choice.name) ||
         (!state->unavailable.empty() && choice.name == state->unavailable)) return false;
     if (state->currentSlot)
     {

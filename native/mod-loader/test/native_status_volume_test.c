@@ -67,14 +67,14 @@ int main(void)
     g_modsSettingUp = 0;
     const HfMod* added[] = {&mod};
     assert(mark && CsCommitOwners(NULL,0,added,1));
-    assert(HfsBind(&g_cs, (HfsKey){HF_STATUS_BIND_AREA,450,2}, &mod, mark, 20, 0));
+    assert(!HfsBind(&g_cs, (HfsKey){HF_STATUS_BIND_AREA,450,2}, &mod, mark, 20, 0));
     assert(HfsBind(&g_cs, (HfsKey){HF_STATUS_BIND_NATIVE_AREA,450,2}, &mod, mark, 10, 0));
     assert(HfsBind(&g_cs, (HfsKey){HF_STATUS_BIND_NATIVE_AREA,451,1}, &mod, mark, 10, 0));
     g_csWorldClock = ReadClock;
     g_csEffectsReady = 1;
     g_csNativeAreaRecipientValid = FixtureRecipient;
     g_csNativeProfileRead = FixtureProfile;
-    assert(!g_csRecipientValid && !g_csSplashRecipientValid);
+    assert(!g_csSplashRecipientValid);
     const HfsFieldKey field = CsNativeVolumeBorn(&state, 42,450,21,0);
     const HfsFieldKey other = CsNativeVolumeBorn(&state, 42,451,12,9);
     assert(field.incarnation && other.incarnation && !HfnvSameField(field,other));

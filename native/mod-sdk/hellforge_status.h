@@ -77,7 +77,8 @@ typedef struct HfStatusEffectEnd
     uint64_t token;
 } HfStatusEffectEnd;
 
-/* Optional pair. Begin returns 1 with a private token, or refuses without side effects. End cleans up that token.
+/* Optional pair. Pass the base size without callbacks or the full struct with both callbacks or neither.
+ * Begin returns 1 with a private token, or refuses without side effects. End cleans up that token.
  * A false recipient_valid allows bookkeeping cleanup only. Never act on a recycled or absent entity. */
 typedef int (*HfStatusEffectBegin)(struct HfMod*, const HfStatusContact*, void* user, uint64_t* token);
 typedef void (*HfStatusEffectFinish)(struct HfMod*, const HfStatusEffectEnd*, void* user);

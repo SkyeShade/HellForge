@@ -359,7 +359,7 @@ public static class SandboxItemPresets
         bool namedStrength = strength > 0 && strength <= 1000 && (float)strength > 0;
         if (!row.TryGetProperty("mode", out _))
             return !stock && named && label.ValueKind == JsonValueKind.String && (name.Length == 0 ? strength == 0 : namedStrength && Qualified(name));
-        if (delivery is "area" or "native-area") return false;
+        if (delivery == "area") return false;
         return TextOf(row, "mode") switch
         {
             "inherit" or "empty" => !named && !stock && strength == 0,

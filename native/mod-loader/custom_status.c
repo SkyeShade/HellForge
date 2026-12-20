@@ -2,13 +2,11 @@
 #include "custom_status_core.h"
 #include "native_status_volume.h"
 #include "custom_status_clock.h"
-#include "custom_status_health_receipt.h"
 #define HF_CS_TRANSACTION
 #define HF_CS_AUTHORED_ELIGIBILITY
 #define HF_CS_RETIREMENT_RESERVATION
 #define HF_CS_NAMED_SAVE
 #define HF_CS_ACTIVE_QUERY
-#define HF_CS_HEALTH_DISPATCH
 
 #define CS_METADATA_MAX 1024u
 typedef struct CsMetadata
@@ -110,7 +108,6 @@ static void CsForgetSlotsLocked(const HfMod* mod)
 static uint64_t (*g_csReadyGeneration)(const HfMod*, HfsKey);
 /* Zero until a reviewed source/slot adapter is installed. */
 static int (*g_csReady)(const HfMod*, HfsKey);
-static int (*g_csRecipientValid)(uint64_t world, HfsTarget target); /* live incarnation and authority, adapter-owned */
 static int (*g_csNativeAreaRecipientValid)(uint64_t world, HfsTarget target);
 static int (*g_csSplashRecipientValid)(uint64_t world, HfsTarget target);
 static int (*g_csCanBindSplash)(const HfMod*, uint32_t);
@@ -151,7 +148,8 @@ static inline int CsNativeWorldClock(uint64_t* world, double* now)
 
 static uint32_t ApiRegisterStatus(HfMod* mod, const HfStatusDef* def)
 {
-    if (!mod || ModGone(mod) || !def || def->size < HF_STATUS_DEF_BASE_SIZE || !def->eligible || g_callingMod != mod) return 0;
+    if (!mod || ModGone(mod) || !def || (def->size != HF_STATUS_DEF_BASE_SIZE && def->size < sizeof *def) ||
+        !def->eligible || g_callingMod != mod) return 0;
     HfStatusEffectBegin begin = def->size >= sizeof *def ? def->begin : NULL;
     HfStatusEffectFinish end = def->size >= sizeof *def ? def->end : NULL;
     if ((begin == NULL) != (end == NULL)) return 0;
@@ -311,6 +309,13 @@ static int CsForget(const HfMod* mod)
     return 1;
 }
 
+static void CsPublishOwnersLocked(const HfMod* const* added,size_t addedCount)
+{
+    uint32_t publishedKinds = 0;
+    for (size_t i = 0; i < addedCount; i++) publishedKinds |= HfsPublish(&g_cs,added[i]);
+    if ((publishedKinds & (1u << HF_STATUS_BIND_NATIVE_AREA)) && g_csWantNativeCredit) g_csWantNativeCredit();
+}
+
 /* Old and new owners form a single catalogue change, after the transaction can no longer refuse. */
 static int CsCommitOwners(const HfMod* const* old, size_t oldCount, const HfMod* const* added, size_t addedCount)
 {
@@ -331,7 +336,7 @@ static int CsCommitOwners(const HfMod* const* old, size_t oldCount, const HfMod*
         SleepConditionVariableSRW(&g_csIdle, &g_csLock, INFINITE, 0);
     }
     for (size_t i = 0; i < oldCount; i++) HfsForget(&g_cs, old[i]);
-    for (size_t i = 0; i < addedCount; i++) HfsPublish(&g_cs, added[i]);
+    CsPublishOwnersLocked(added,addedCount);
     ReleaseSRWLockExclusive(&g_csLock);
     return 1;
 }
@@ -408,7 +413,7 @@ static int CsChoiceWriterLocked(HfsKey key, int creates)
     const CsNamedSave* pending = &g_csNamedSave;
     if (!pending->editor || pending->cancelled) return 1;
     if (CsSameKey(pending->key, key)) return 0;
-    return !creates || !pending->next.owner || HfsBindingOf(&g_cs, pending->key) || HfsBindingOf(&g_cs, key) ||
+    return !creates || !pending->next.owner || HfsBindingOf(&g_cs,pending->key) || HfsBindingOf(&g_cs,key) ||
         g_cs.bindingCount < HFS_BINDINGS - 1;
 }
 
@@ -418,6 +423,12 @@ static int CsDefinitionSelectableLocked(uint32_t id)
 }
 
 #include "custom_status_slot.inc"
+
+static int CsTypedMasksNamedLocked(HfsKey key,uint64_t generation)
+{
+    const CsSavedSlot* slot = CsSavedSlotLocked(key);
+    return generation && CsExclusiveKind(key.kind) && slot && slot->generation == generation && !ModGone(slot->editor);
+}
 
 static int CsLoadPendingChoiceLocked(HfMod* mod, const char* name, float strength, HfsLayer* out)
 {
@@ -436,7 +447,8 @@ static uint64_t CsPrepareSaveLocked(HfMod* mod, HfsKey key, const char* name, fl
         (g_csNamedSave.editor && !g_csNamedSave.cancelled) ||
         (g_csSlotSave.editor && !g_csSlotSave.cancelled) || g_csNamedSaveSequence == UINT64_MAX) return 0;
     const uint64_t generation = g_csReadyGeneration(mod, key);
-    if (generation != expectedGeneration) return 0;
+    if (generation != expectedGeneration ||
+        (key.kind != HF_STATUS_BIND_NATIVE_AREA && CsTypedMasksNamedLocked(key,generation))) return 0;
     const HfsBinding* b = HfsBindingOf(&g_cs, key);
     if (b ? b->editor.owner && b->editor.owner != mod : name && g_cs.bindingCount >= HFS_BINDINGS) return 0;
     HfsLayer next;
@@ -477,6 +489,8 @@ static int CsCommitSavedLayerLocked(HfMod* mod,const CsNamedSave* pending)
 {
     if (pending->cancelled || ModGone(mod) || mod->staging || ModRank(mod) != RANK_EDITOR || !g_csReadyGeneration ||
         g_csReadyGeneration(mod, pending->key) != pending->sourceGeneration) return 0;
+    if (pending->key.kind != HF_STATUS_BIND_NATIVE_AREA && CsTypedMasksNamedLocked(pending->key,pending->sourceGeneration))
+        return 0;
     const HfsBinding* b = HfsBindingOf(&g_cs, pending->key);
     if (!CsSameLayer(b ? b->editor : kCsNoChoice, pending->oldEditor) ||
         !CsSameLayer(b ? b->author : kCsNoChoice, pending->oldAuthor)) return 0;
@@ -525,6 +539,28 @@ static int CsNativeAuthorBinding(const HfMod* mod, HfsKey key)
         (key.kind == HF_STATUS_BIND_SPRAY && g_csCanBindSpray && g_csCanBindSpray(mod,key.source)));
 }
 
+/* Init may reserve a default without exposing it or displacing the running generation. */
+static int CsStageDefaultLocked(HfMod* mod,HfsKey key,const char* name,float strength,uint32_t id)
+{
+    if (ModGone(mod) || !CsChoiceWriterLocked(key,name != NULL)) return 0;
+    const HfsBinding* binding = HfsBindingOf(&g_cs,key);
+    const HfMod* owner = binding ? binding->author.owner : NULL;
+    const HfMod* predecessor = owner && mod->staging && !strcmp(owner->id,mod->id) ? owner : NULL;
+    return HfsStageAuthor(&g_cs,key,mod,predecessor,id,strength);
+}
+
+static int CsWriteAuthorBindingLocked(HfMod* mod,HfsKey key,const char* name,float strength)
+{
+    const int inInit = g_callingMod == mod && (mod->staging ? g_liveSetup == mod : g_modsSettingUp);
+    if (inInit)
+    {
+        const uint32_t id = name ? HfsPendingId(&g_cs,mod,name) : 0;
+        const HfsBinding* binding = name ? NULL : HfsBindingOf(&g_cs,key);
+        if (id || (binding && binding->pendingAuthor.owner == mod)) return CsStageDefaultLocked(mod,key,name,strength,id);
+    }
+    return CsWriteBindingLocked(mod,key,name,strength,0);
+}
+
 static int ApiSetStatusBinding(HfMod* mod, const HfStatusBindingTarget* target, const char* name, float strength, uint32_t reserved)
 {
     HfsKey key;
@@ -534,9 +570,12 @@ static int ApiSetStatusBinding(HfMod* mod, const HfStatusBindingTarget* target, 
     AcquireSRWLockExclusive(&g_csLock);
     const int nativeAuthor = CsNativeAuthorBinding(mod,key);
     const int available = ready || (!editor && nativeAuthor);
-    const int ok = available && CsWriteBindingLocked(mod, key, name, strength, editor);
+    const int masked = editor && g_csReadyGeneration && CsTypedMasksNamedLocked(key,g_csReadyGeneration(mod,key));
+    const int ok = available && !masked && (editor ? CsWriteBindingLocked(mod,key,name,strength,1) :
+        CsWriteAuthorBindingLocked(mod,key,name,strength));
     ReleaseSRWLockExclusive(&g_csLock);
-    if (!ok) ApiLog(mod, available ? "set_status_binding: invalid name, strength, owner or capacity" :
+    if (!ok) ApiLog(mod, masked ? "set_status_binding: a saved slot choice overrides this edit" :
+        available ? "set_status_binding: invalid name, strength, owner or capacity" :
         "set_status_binding: delivery is unavailable for this source and slot");
     return ok;
 }
@@ -570,7 +609,7 @@ static const HfsLayer* CsContactLayer(const CsContact* c)
         const CsResolvedSlot current = CsResolveSlotLocked(c->key,c->sourceGeneration);
         return CsSameLayer(*c->captured,current.layer) ? c->captured : NULL;
     }
-    if (c->key.kind != HF_STATUS_BIND_AREA && c->key.kind != HF_STATUS_BIND_NATIVE_AREA) return HfsRead(&g_cs, c->key, 0);
+    if (c->key.kind != HF_STATUS_BIND_NATIVE_AREA) return HfsRead(&g_cs, c->key, 0);
     const HfsArea* area = HfsAreaOf(&g_cs, c->field);
     return area && c->now < area->until && area->source == c->key.source && area->kind == c->key.kind ? &area->slots[c->key.slot] : NULL;
 }
@@ -621,10 +660,7 @@ static void CsReleaseLeaseLocked(void)
 
 static int CsRecipientCurrentFor(uint32_t kind, uint64_t world, HfsTarget target)
 {
-    int (*validTarget)(uint64_t, HfsTarget) = kind == HFNV_RECEIVER_KIND ? g_csNativeAreaRecipientValid :
-        ((kind == HF_STATUS_BIND_HIT || kind == HF_STATUS_BIND_SPLASH ||
-          kind == HF_STATUS_BIND_BEAM || kind == HF_STATUS_BIND_ARC || kind == HF_STATUS_BIND_SPRAY) && g_csSplashRecipientValid
-        ? g_csSplashRecipientValid : g_csRecipientValid);
+    int (*validTarget)(uint64_t,HfsTarget) = kind == HFNV_RECEIVER_KIND ? g_csNativeAreaRecipientValid : g_csSplashRecipientValid;
     if (g_csCheckingRecipient || !world || !target.entity || target.entity == UINT32_MAX || !target.incarnation || !validTarget) return 0;
     g_csCheckingRecipient = 1;
     int valid = validTarget(world, target) == 1;
@@ -865,9 +901,8 @@ static inline int ApiCustomStatusActive(HfMod* mod, uint32_t entity, uint32_t id
     AcquireSRWLockShared(&g_csLock);
     const HfsTarget target = CsActiveTargetLocked(world, now, entity, id);
     ReleaseSRWLockShared(&g_csLock);
-    if (!target.entity || (!CsRecipientCurrentFor(HF_STATUS_BIND_AREA, world, target) &&
-        (!g_csSplashRecipientValid || !CsRecipientCurrentFor(HF_STATUS_BIND_HIT, world, target)) &&
-        (!g_csNativeAreaRecipientValid || !CsRecipientCurrentFor(HFNV_RECEIVER_KIND, world, target)))) return 0;
+    if (!target.entity || (!CsRecipientCurrentFor(HF_STATUS_BIND_HIT,world,target) &&
+        !CsRecipientCurrentFor(HFNV_RECEIVER_KIND,world,target))) return 0;
     uint64_t rechecked = 0;
     double observed = 0;
     if (!CsReadStatusClock(&rechecked, &observed) || rechecked != world || observed < now) return 0;
@@ -998,50 +1033,6 @@ static int CsApplyContactChecked(const CsContact* c, CsContactGuard guard, void*
         CsRunEligibility(&d,&contact,c->profile,&pulse) && CsContactCurrent(c) &&
         (!guard || guard(context) == 1);
     return CsCommitContact(c,&d,&contact,allowed,guard,context,&pulse);
-}
-
-static inline int CsApplyContact(const CsContact* c)
-{
-    return CsApplyContactChecked(c, NULL, NULL);
-}
-
-/* Native adapters are intentionally not installed by this layer. Receipt inputs are owned by the engine, not mods. */
-static inline int CsDispatchHit(HfsHitTrace* pending, const HfsHitReceipt* receipt, uint64_t world, double now)
-{
-    if (!CsOnGameThread() || !HfsTakeHitReceipt(pending, receipt, world)) return 0;
-    return CsApplyContact(&(CsContact){pending->key, pending->target, {0}, world, now, 1});
-}
-
-/* A contact proves one physical delivery, even when a mod configured more than one status slot. */
-static inline unsigned CsDispatchMatchedHealth(HfqBatch* batch, const HfqObservation* observation, double now)
-{
-    HfsHitReceipt receipt;
-    if (!CsOnGameThread() || !HfqConsume(batch, observation, &receipt)) return 0;
-    unsigned slots = 0;
-    for (unsigned slot = 0; slot < 4; slot++)
-    {
-        receipt.trace.key.slot = slot;
-        HfsHitTrace pending = receipt.trace;
-        if (CsDispatchHit(&pending, &receipt, observation->world, now)) slots |= 1u << slot;
-    }
-    return slots;
-}
-
-static inline int CsDispatchArea(HfsFieldKey field, HfsTarget target, int admitted, float weight, double now)
-{
-    if (!CsOnGameThread() || admitted != 1) return 0;
-    AcquireSRWLockShared(&g_csLock);
-    const HfsArea* area = HfsAreaOf(&g_cs, field);
-    uint64_t source = area ? area->source : 0;
-    ReleaseSRWLockShared(&g_csLock);
-    if (!source) return 0;
-    int applied = 0;
-    for (uint32_t slot = 0; slot < 4; slot++)
-    {
-        HfsKey key = {HF_STATUS_BIND_AREA, source, slot};
-        applied |= CsApplyContact(&(CsContact){key, target, field, field.world, now, weight});
-    }
-    return applied;
 }
 
 #include "native_status_volume.c"

@@ -25,6 +25,7 @@ HfStatusSlotChoice preparedChoice{}, writtenChoice{};
 std::string preparedName;
 float preparedStrength, writtenStrength;
 std::string selection;
+const catalog::Row* collapsedPayload;
 bool emptyStockFixture, unavailableJoinedFixture, earlyJoinedFixture, referenceFixture;
 std::map<const catalog::Row*, editorapp::RowView> referenceValues;
 std::map<const catalog::Row*, editorapp::LiveState> badgeLive;
@@ -46,7 +47,14 @@ bool g_hostStats;
 unsigned g_markVersion, g_errorsVersion;
 
 void ReadSession() {}
-std::vector<Item> ItemsForStatusPreset(const Object*, bool) { return {}; }
+std::vector<Item> ItemsForStatusPreset(const Object* object, bool proposed)
+{
+    if (!collapsedPayload || collapsedPayload->object != object) return {};
+    Item anchor; anchor.row = collapsedPayload;
+    std::vector<Item> projection{anchor};
+    AttachStatusSelectors(projection, object, proposed);
+    return projection;
+}
 void InvalidateStatusAuthorMarks() {}
 LiveState& Live(const Row* row, bool, bool) { return badgeLive[row]; }
 void PickerFill() {}
@@ -106,6 +114,39 @@ static bool Check(bool good, const char* message)
 {
     if (!good) std::fprintf(stderr, "FAIL custom status routes: %s\n", message);
     return good;
+}
+
+static bool CheckPickerCurrent()
+{
+    using namespace editorapp;
+    std::vector<PickEntry> options{
+        {false, 11, "Stock", {}, {}, {}},
+        {false, 11, "Duplicate stock", {}, {}, {}},
+        {true, 0, "Mods", {}, {}, {}},
+        {false, 0, "Amber", {}, {}, {}, std::string("fixture.beta:ward")},
+        {false, 0, "Restore", {}, {}, {}, {}, true}
+    };
+    return Check(PickerCurrentIndex(options, 11, {}) == 0 &&
+        PickerCurrentIndex(options, 11, std::string("fixture.beta:ward")) == 3 &&
+        PickerCurrentIndex(options, 0, {}) < 0 && PickerCurrentIndex(options, 14, {}) < 0,
+        "Only the effective stock or custom option gets CURRENT, with no duplicate, reset or missing option marked");
+}
+
+static bool CheckStatusWriteOrder(const catalog::Row* blast, const catalog::Row* field)
+{
+    using namespace editorapp;
+    using customstatus::SlotChoice;
+    const Pend filled{0, false, customstatus::Override{"fixture.beta:ward", 2, SlotChoice::Custom}};
+    const Pend emptied{0, false, customstatus::Override{{}, 0, SlotChoice::Empty}};
+    const Pend reset{0, true};
+    return Check(catalog::StatusSlotOrder(1, false) < catalog::StatusSlotOrder(2, false) &&
+        catalog::StatusSlotOrder(2, false) < catalog::StatusSlotOrder(4, true) &&
+        catalog::StatusSlotOrder(4, true) < catalog::StatusSlotOrder(1, true) &&
+        PresetStatusOrder(blast, *filled.status) == PendingStatusOrder(blast, filled) &&
+        PresetStatusOrder(blast, *emptied.status) == PendingStatusOrder(blast, emptied) &&
+        PendingStatusOrder(blast, reset) == PendingStatusOrder(blast, filled) &&
+        PendingStatusOrder(field, filled) == PendingStatusOrder(field, emptied),
+        "Preset and Apply share fill/clear ranks, assign resets by their base, and leave native areas independent");
 }
 
 static int Get(HfMod*, const HfStatusBindingTarget* target, HfStatusBindingValue* value)
@@ -658,6 +699,8 @@ int main()
         "Sharing the same stock damage row never aliases delivery or copied payload");
     ok &= Check(area[0].row->note.find("native targeting") != std::string::npos,
         "An admitted native field explains its unchanged targeting");
+    ok &= CheckPickerCurrent();
+    ok &= CheckStatusWriteOrder(blast[0].row, area[0].row);
     const Row* linkedNativeView = area[0].row;
     nativeArea = false;
     auto v = CustomStatusView(direct[0].row, false);
@@ -674,8 +717,12 @@ int main()
         if (!Check(pageRows.size() == 3 && pageRows.back().row == &stock && pageRows.back().namedStatus,
             "Two identical payloads reuse a single original numeric selector and one scoped binding")) return 1;
         auto* splash = pageRows.back().namedStatus;
+        ok &= Check(JoinedStatusRevertRow(pageRows.back()) == &stock,
+            "An inherited stock selector reverts the numeric layer rather than an unsaved synthetic field");
         ok &= Check(splash != &stock && StageCustomStatus(splash, "fixture.beta:ward") && !PendingOf(&stock),
             "Choosing a named status never stages shared native damage");
+        ok &= Check(JoinedStatusRevertRow(pageRows.back()) == splash,
+            "After staging a typed choice, revert targets only that choice");
         g_pending.clear();
         g_pending[&stock] = {0, false};
         ok &= Check(!PendingOf(splash), "Choosing numeric Empty does not clear the named binding");
@@ -1130,6 +1177,21 @@ int main()
             saved.count({Delivery::NativeArea, std::string("fixture.payload:blast"), 1}),
             "Native Apply persists the exact copied type and leaves unrelated native and reserved saved choices");
     }
+    {
+        Object unopened;
+        Row freshPayload = payload;
+        freshPayload.object = &unopened;
+        collapsedPayload = &freshPayload;
+        const auto fresh = CustomStatusSavedRows(&unopened);
+        ok &= Check(std::any_of(fresh.begin(), fresh.end(), [](const Row* row) {
+            return row->note.find("native targeting") != std::string::npos;
+        }), "An unopened page can find an applied status without rendering the collapsed group");
+        collapsedPayload = nullptr;
+    }
+    g_pending[&payload] = {19, false};
+    ok &= Check(StatusPresetMatches(nativeRow, nativeChoice, false),
+        "A drafted payload swap does not invalidate a preset matching the still-applied payload");
+    g_pending.clear();
     nativeOptions.clear();
     FillCustomStatusPicker(nativeRow, "", nativeOptions);
     ok &= Check(std::any_of(nativeOptions.begin(), nativeOptions.end(), [](const auto& option) { return option.resetNamed; }),

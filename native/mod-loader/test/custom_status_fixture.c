@@ -4,7 +4,6 @@
 #include <string.h>
 
 #if __has_include("../custom_status_core.h")
-#define HFS_REGISTRY_FIXTURE
 #include "../custom_status_core.h"
 #else
 int main(void)
@@ -26,7 +25,7 @@ static HfsKey Key(unsigned kind, uint64_t source, unsigned slot)
 int main(void)
 {
     HfsState* s = &state;
-    HfsKey hit = Key(1, 21, 0), splash = Key(2, 21, 0), area = Key(3, 21, 0), other = Key(2, 22, 0);
+    HfsKey hit = Key(1, 21, 0), splash = Key(2, 21, 0), area = Key(HFS_NATIVE_AREA_KIND, 21, 0), other = Key(2, 22, 0);
     unsigned a = HfsRegister(s, &ownerA, "fixture.a", "mark", "Mark", 2);
     unsigned b = HfsRegister(s, &ownerB, "fixture.b", "mark", "Mark", 3);
     assert(a && b && a != b && HfsDefinitionOf(s, "fixture.a:mark")->id == a);
@@ -46,61 +45,30 @@ int main(void)
     assert(HfsUnbind(s, hit, &editor, 1) && HfsRead(s, hit, 0)->id == a);
 
     HfsTarget emp = {9, 101}, second = {12, 202}, reused = {9, 303};
-    assert(!HfsDeliver(s, hit, emp, 0, 5));
-    assert(!HfsActive(s, emp, a, 5));
-    assert(HfsDeliver(s, hit, emp, 1, 5));
-    assert(HfsDeliver(s, splash, emp, 1, 5));
-    if (HfsDeliver(s, area, second, 1, 6.5))
-    {
-        fputs("RED: direct dispatcher accepted an area without a live native field generation\n", stderr);
-        return 1;
-    }
-    assert(!HfsActive(s, second, a, 6.5));
-    assert(HfsDeliver(s, hit, second, 1, 6.5));
-    assert(HfsActive(s, emp, a, 6.5) && HfsActive(s, emp, b, 6.5));
-    assert(!HfsActive(s, reused, a, 6.5));
-    HfsExpire(s, 7.0);
-    assert(!HfsActive(s, emp, a, 7) && HfsActive(s, emp, b, 7));
-    assert(HfsActive(s, second, a, 7));
-    HfsForget(s, &ownerB);
-    assert(!HfsDefinitionOf(s, "fixture.b:mark") && !HfsActive(s, emp, b, 7));
-    assert(HfsActive(s, second, a, 7) && !HfsDeliver(s, splash, emp, 1, 7));
-    HfsWorldEnd(s);
-    assert(!HfsActive(s, second, a, 7) && HfsDefinitionOf(s, "fixture.a:mark"));
-#ifdef HFS_AREA_DELIVERY
-    HfsFieldKey first = {41, 100, 1}, reusedField = {41, 100, 2}, nextWorld = {41, 101, 1};
-    assert(HfsAreaMade(s, area, first, 8));
-    assert(!HfsAreaTick(s, nextWorld, emp, 1, 0.5f, 7));
-    assert(!HfsAreaTick(s, first, emp, 0, 1, 7));
-    assert(HfsAreaTick(s, first, emp, 1, 0.5f, 7));
-    assert(HfsActive(s, emp, a, 7)->strength == 20);
-    assert(HfsAreaTick(s, first, second, 1, 1, 7.5));
-    HfsAreaRetire(s, first);
-    assert(HfsAreaMade(s, area, reusedField, 9));
-    assert(!HfsAreaTick(s, first, reused, 1, 1, 7.5));
-    HfsAreaRetire(s, first); /* a stale retire cannot remove the same world's new field */
-    assert(HfsAreaTick(s, reusedField, reused, 1, 1, 7.5));
-    assert(HfsActive(s, emp, a, 8) && HfsActive(s, second, a, 8));
-    assert(HfsAreaMade(s, area, nextWorld, 10));
-    assert(!HfsAreaTick(s, nextWorld, emp, 1, 1, 10));
-    HfsWorldEnd(s);
-    assert(!HfsAreaTick(s, nextWorld, emp, 1, 1, 9));
-    HfsKey thirdArea = Key(3, 25, 0);
-    assert(HfsBind(s, thirdArea, &ownerB, a, 80, 0));
-    HfsFieldKey thirdField = {42, 101, 4};
-    assert(HfsAreaMade(s, thirdArea, thirdField, 11));
-    HfsForget(s, &ownerB);
-    if (HfsAreaTick(s, thirdField, reused, 1, 1, 10))
-    {
-        fputs("RED: removed binding owner still drives a live field\n", stderr);
-        return 1;
-    }
-    assert(HfsDefinitionOf(s, "fixture.a:mark"));
-#else
-    fputs("RED: no field ID and world generation retained to deliver to actual live occupants\n", stderr);
-    return 1;
-#endif
-    puts("Custom status core: registry, paths, binding overrides, authority, per-entity lifetime and unload passed.");
+    assert(!HfsActive(s,emp,a,5));
+    assert(HfsPulseAtStrength(s,HfsRead(s,hit,0),emp,100,5));
+    assert(HfsPulseAtStrength(s,HfsRead(s,splash,0),emp,50,5));
+    assert(HfsPulseAtStrength(s,HfsRead(s,hit,0),second,100,6.5));
+    assert(HfsActive(s,emp,a,6.5) && HfsActive(s,emp,b,6.5));
+    assert(!HfsActive(s,reused,a,6.5));
+    HfsExpire(s,7);
+    assert(!HfsActive(s,emp,a,7) && HfsActive(s,emp,b,7));
+    HfsForget(s,&ownerB);
+    assert(!HfsDefinitionOf(s,"fixture.b:mark") && !HfsActive(s,emp,b,7));
+    assert(HfsActive(s,second,a,7) && !HfsRead(s,splash,0));
+    HfsExpire(s,8.5);
+    assert(!HfsActive(s,second,a,8.5) && HfsDefinitionOf(s,"fixture.a:mark"));
+
+    const HfsFieldKey field = {41,100,1}, reusedField = {41,100,2};
+    assert(HfsAreaMadeWithChoices(s,area,field,8,NULL));
+    assert(!HfsAreaMadeWithChoices(s,area,field,9,NULL));
+    HfsAreaRetire(s,field);
+    assert(HfsAreaMadeWithChoices(s,area,reusedField,9,NULL));
+    HfsAreaRetire(s,field);
+    assert(HfsAreaOf(s,reusedField) && !HfsAreaOf(s,field));
+    HfsForget(s,&ownerA);
+    assert(!HfsAreaOf(s,reusedField));
+    puts("Custom status core: registry, binding overrides, per-entity lifetime and unload passed.");
     return 0;
 }
 #endif

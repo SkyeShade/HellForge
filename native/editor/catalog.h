@@ -87,13 +87,16 @@ struct Row
     bool Whole() const;
 };
 
+/* Gaps are avoided by filling from the first slot and clearing from the last. */
+inline int StatusSlotOrder(int slot, bool empty) { return empty ? 13 - slot : 1 + slot; }
+
 /* Apply a new damage source before its overrides; status types must be present before their strengths. */
 inline int CopiedProjectileOrder(const Row& row, double value)
 {
     if (row.component == "CopiedProjectileLink") return -1;
     if (row.component != "ProjectileDamage" || !row.slot) return 0;
-    if (row.pick != "status") return 10;
-    return value != 0 ? 1 + row.slot : 10 - row.slot;
+    if (row.pick != "status") return 13;
+    return StatusSlotOrder(row.slot, value == 0);
 }
 
 struct Part { std::string title, key, prefix; bool fold = false; std::vector<Row*> rows; };
