@@ -529,7 +529,8 @@ static void ImportOwnKey(const std::string& key, const hfjson::Value& stored, in
 static void IndexOwnKeys()
 {
     g_ownKeyRows.clear();
-    for (const Row& row : g_catalog.rows) if (row.hd2r.empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
+    for (const Row& row : g_catalog.rows)
+        if (row.hd2r.empty() && !row.RetiredCopy()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
 }
 
 static void ImportKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)

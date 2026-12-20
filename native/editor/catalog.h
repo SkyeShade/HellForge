@@ -79,6 +79,7 @@ struct Row
     bool Stat() const { return !statKind.empty(); }
     bool verified = false, unverified = false, shared = false;
     bool Live() const { return !component.empty(); }
+    bool RetiredCopy() const { return !ref && (category == "mod:copied-projectile" || category == "mod:copied-explosion"); }
     /* a field with named values only (a flag's No / Yes, an enum, a trait or fire mode slot): picked from its options */
     bool Valued() const { return choice.empty() && !options.empty(); }
     bool toggle = false;                      /* a flag drawn as a tick box: pressing it flips the value, with no list */
@@ -146,10 +147,13 @@ struct Catalog
     std::map<double, std::string> outputOf, explosionOf, statusOf;
     std::string hd2rEditor, hd2rRuntime;
     std::map<std::string, Row*> bySetting;                 /* a settings row's field: component \t ref \t offset (the first) */
-    /* Keep copied projectile pages and the stock picker reference list in sync. */
-    std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
-    std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
-    std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
+    struct CopiedPages
+    {
+        std::map<std::pair<std::string, std::string>, Object*> pages; /* owner and identity, even when retired */
+        std::set<double> types; /* picker entries owned by the previous sync */
+        std::map<Object*, uint64_t> bases;
+    };
+    CopiedPages modProjectiles, modExplosions;
     std::map<std::string, CustomStatusOption> customStatuses;
     void SyncCustomStatusChoices(const std::vector<HfContent>& definitions);
     const CustomStatusOption* CustomStatus(const std::string& qualified) const;
@@ -159,6 +163,7 @@ struct Catalog
     std::string CopiedDamageSaveKey(const Row& row, double value) const;
     bool CopiedDamageValue(const Row& row, const std::string& key, double stored, double* value) const;
     Row* SavedEntry(const std::string& category, const std::string& target, const std::string& key) const;
+    void SyncModExplosions(const std::vector<HfContent>& installed);
     void SyncModProjectiles(const std::vector<HfContent>& installed);
     const Row::Option* Reference(const std::string& pick, double value) const;
     /* The page's rows of a settings row (a mod's explosion, beam or arc, or its damage) under a part of category: copies of

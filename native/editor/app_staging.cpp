@@ -494,7 +494,7 @@ void HoldersAgain()
 
 static bool ReadHolder(const Row* row)
 {
-    return row->choice.empty() && !IsApLabel(row) && (row->Live() || row->Stat()) && (row->ref || row->category != "mod:copied-projectile");
+    return row->choice.empty() && !IsApLabel(row) && (row->Live() || row->Stat()) && !row->RetiredCopy();
 }
 
 void HolderTick(LONGLONG microseconds)

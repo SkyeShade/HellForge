@@ -52,6 +52,8 @@ or a weapon's damage is one autocompletion away. They are all in the [SDK refere
 ## Status choices in F8
 
 On a projectile or explosion page, a supported status slot offers native and mod choices in one picker.
+Find an installed explosion copy under **Browse > Explosions** by its name or qualified identity.
+You can edit its native lingering area there even when a throwable uses it without a projectile.
 The same picker is available for the applied impact or expiry explosion where its damage slot is known.
 
 Each supported source has four status slots. In a slot, pick **Empty**, a stock status, or a mod status. Its strength is

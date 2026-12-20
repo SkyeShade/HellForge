@@ -742,14 +742,6 @@ static bool AddWeaponPage(const HfContent& w, const std::vector<HfContent>& all)
     return true;
 }
 
-/* Mods' explosions use the original reference list. Projectile pages and their picker entries refresh together. */
-static void AddModExplosions(const std::vector<HfContent>& all)
-{
-    for (const HfContent& c : all)
-        if (c.kind == HF_KIND_EXPLOSION && g_contentPages.insert(std::string("explosion:") + c.name).second)
-            g_catalog.references["explosion"].push_back({(double)c.id, OwnName(c), "", std::string("Added by ") + c.mod, "Mods", {}});
-}
-
 static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfContent>& all)
 {
     const HfApi* api = g_host.api;
@@ -761,12 +753,13 @@ static std::vector<HfContent> InstalledModProjectiles(const std::vector<HfConten
     return installed;
 }
 
-static void RetireProjectileRows(const std::vector<const Row*>& prior)
+static void RetirePayloadRows(const std::vector<std::pair<const Row*, uint64_t>>& prior)
 {
-    for (const Row* row : prior)
+    for (const auto& [row, oldRef] : prior)
     {
         g_holders.erase(row);
-        if (row->ref != 0) continue;
+        if (row->ref && row->ref == oldRef) continue;
+        g_live.erase(row);
         g_modLive.erase(row);
         g_pending.erase(row);
         ClearError(row);
@@ -785,16 +778,26 @@ static void SyncModDamage(const std::vector<HfContent>& all)
     g_catalog.SyncModDamage(damage);
 }
 
-static void AddModProjectiles(const std::vector<HfContent>& all)
+static std::vector<std::pair<const Row*, uint64_t>> CurrentPayloadRows()
+{
+    std::vector<std::pair<const Row*, uint64_t>> prior;
+    for (const auto* list : {&g_catalog.modProjectiles, &g_catalog.modExplosions})
+        for (const auto& page : list->pages)
+            if (page.second->visible)
+                for (const Row* row : page.second->rows) prior.emplace_back(row, row->ref);
+    return prior;
+}
+
+static void SyncModPayloads(const std::vector<HfContent>& all)
 {
     const catalog::Nav* nav = NavOf(g_cat);
-    bool browsingCopies = nav && nav->id == "projectiles";
+    bool browsingCopies = nav && (nav->id == "projectiles" || nav->id == "explosions");
     const Object* selected = browsingCopies ? Current() : nullptr;
-    std::vector<const Row*> prior;
-    for (const auto& page : g_catalog.modProjectilePages)
-        if (page.second->visible) prior.insert(prior.end(), page.second->rows.begin(), page.second->rows.end());
+    const auto prior = CurrentPayloadRows();
+    /* content enumerates only installed explosions; projectile registrations can precede their rows. */
+    g_catalog.SyncModExplosions(all);
     g_catalog.SyncModProjectiles(InstalledModProjectiles(all));
-    RetireProjectileRows(prior);
+    RetirePayloadRows(prior);
     if (browsingCopies)
     {
         auto objects = Objects();
@@ -803,7 +806,7 @@ static void AddModProjectiles(const std::vector<HfContent>& all)
         else if (selected) { g_obj = -1; SelectObject(0); }
         g_seen.erase("obj");
     }
-    if (g_picker.on && g_picker.row && g_picker.row->pick == "projectile")
+    if (g_picker.on && g_picker.row && (g_picker.row->pick == "projectile" || g_picker.row->pick == "explosion"))
     {
         PickerFill();
         PickerSelect(ViewOf(g_picker.row).value);
@@ -821,9 +824,8 @@ void AddModContent()
     LONGLONG started = QpcNow();
     std::vector<HfContent> all = AllContent(api);
     int pages = 0, weapons = 0;
-    AddModExplosions(all);
     SyncModDamage(all);
-    AddModProjectiles(all);
+    SyncModPayloads(all);
     SyncCustomStatusContent(all);
     for (const HfContent& s : all)
     {

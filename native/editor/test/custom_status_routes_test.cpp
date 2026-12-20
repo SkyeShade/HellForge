@@ -245,8 +245,20 @@ static HfStatusSlotChoice ChoiceFromName(const char* name, float strength)
 }
 
 static bool mixedNativeFixture;
+static uint64_t standaloneField;
 static int GetSlot(HfMod* mod, const HfStatusBindingTarget* key, HfStatusSlotValue* value)
 {
+    if (standaloneField && key->source == standaloneField && key->kind == HF_STATUS_BIND_NATIVE_AREA && key->slot < 4)
+    {
+        value->flags = HF_STATUS_BIND_READY;
+        value->source_generation = sourceGeneration;
+        value->base = value->current = {sizeof value->current, HF_STATUS_SLOT_EMPTY, 0, 0, 0, {}};
+        if (!key->slot) value->base = value->current = ChoiceFromName("fixture.alpha:ward", 1.f);
+        if (writeKind == key->kind && writeSource == key->source && writeSlot == key->slot &&
+            writtenChoice.size && writtenChoice.kind != HF_STATUS_SLOT_INHERIT)
+        { value->current = writtenChoice; value->flags |= HF_STATUS_BIND_OVERRIDDEN; }
+        return 1;
+    }
     if (key->kind==HF_STATUS_BIND_NATIVE_AREA)
     {
         if (!mixedNativeFixture || key->source!=426) return 0;
@@ -644,6 +656,81 @@ static bool StatusAuthorBadge()
     ok &= Check(!mark(spray), "A projectile-backed spray cannot be inferred to use the spray contact route");
     badgeFixture = false;
     g_catalog.objects.pop_back();
+    return ok;
+}
+
+static bool CopiedExplosionBrowse()
+{
+    using namespace editorapp;
+    using customstatus::Delivery;
+    auto model = std::make_unique<Object>();
+    model->category = "explosions";
+    model->name = "Fixture detonation";
+    model->id = "explosions/" + model->name;
+    Row& donor = g_catalog.rows.emplace_back();
+    donor.object = model.get(); donor.component = "ExplosionSettings"; donor.ref = 175;
+    donor.key = "explosion.inner_radius"; donor.offset = 16; donor.type = HF_TYPE_F32;
+    model->page.push_back({"Explosion", "c|explosion", "", true, false, {{"Blast", "p|blast", "", false, {&donor}}}});
+    model->rows = {&donor};
+    g_catalog.objects.push_back(std::move(model));
+    auto copy = Named("fixture.lab", "fixture.lab:cyan_field", 423);
+    copy.kind = HF_KIND_EXPLOSION; copy.base = 175; copy.title = nullptr;
+    auto refresh = [&](bool active) {
+        std::vector<HfContent> all{Named("fixture.alpha", "fixture.alpha:ward", definition)};
+        standaloneField = active ? copy.id : 0;
+        if (active) all.push_back(copy);
+        g_catalog.SyncModExplosions(all);
+        SyncCustomStatusContent(all);
+    };
+    refresh(true);
+    auto pages = g_catalog.Of("explosions");
+    auto match = std::find_if(pages.begin(), pages.end(), [](const Object* p) { return p->name == "cyan_field"; });
+    if (!Check(match != pages.end(), "Browse > Explosions must list the installed standalone field by its registered name")) return false;
+    Object* page = *match;
+    if (!Check(page->rows.size() == 1 && page->rows[0]->ref == copy.id && donor.ref == 175 &&
+        page->search.find(copy.name) != std::string::npos, "Copied explosion owns a searchable exact source, not its donor's settings")) return false;
+    ready = nativeArea = true; withholdDamage = true; removed = mixedNativeFixture = false;
+    g_pending.clear();
+    collapsedPayload = page->rows.front();
+    const customstatus::Target key{Delivery::NativeArea, std::string(copy.name), 1};
+    auto* chooser = StatusPresetRow(page, key);
+    for (uint32_t slot = 0; slot < 4; ++slot)
+        if (!Check(StatusPresetRow(page, {Delivery::NativeArea, std::string(copy.name), slot}) != nullptr,
+            "An admitted standalone field offers each of its four independent native slots")) return false;
+    if (!Check(chooser && StageCustomStatus(chooser, "fixture.alpha:ward"), "Stock-free field projects a writable native slot without a linked projectile")) return false;
+    const auto edit = g_pending.at(CustomStatusEffectFor(chooser));
+    g_pending.clear();
+    if (!Check(ApplyCustomStatus(chooser, edit) && writeSource == copy.id && writeKind == HF_STATUS_BIND_NATIVE_AREA &&
+        SavedStatusOverrides(page).count(key), "Applied native choice is included in this standalone item's preset")) return false;
+    const auto savedPreset = SavedStatusOverrides(page);
+    if (!Check(savedPreset.size() == 1 && writtenChoice.kind == HF_STATUS_SLOT_CUSTOM && writeSlot == 1,
+        "Only the chosen stock-free slot was changed")) return false;
+    const auto preset = savedPreset.at(key);
+    std::vector<Item> folded;
+    AttachStatusSelectors(folded, page);
+    const auto resetRows = CustomStatusSavedRows(page);
+    if (!Check(folded.empty() && resetRows.size() == 1 && resetRows.front() == chooser &&
+        ApplyCustomStatus(chooser, Pend{0, true, {}, chooser, CustomStatusResetStamp(chooser)}) &&
+        !SavedStatusOverrides(page).count(key), "A collapsed native choice can be reset without exposing extra controls")) return false;
+    if (!Check(StagePresetStatus(chooser, preset), "The saved native choice can be recalled on this page")) return false;
+    const auto stale = g_pending.at(CustomStatusEffectFor(chooser));
+    g_pending.clear(); copy.id = 424; ++sourceGeneration;
+    refresh(true);
+    if (!Check(page->visible && collapsedPayload->ref == copy.id && !g_catalog.Reference("explosion", 423) &&
+        g_catalog.Reference("explosion", 424) && !ApplyCustomStatus(chooser, stale) && StatusPresetRow(page, key) == chooser,
+        "Runtime reassignment keeps the qualified preset target but rejects stale edits and retires the old picker value")) return false;
+    hfjson::Value settings;
+    settings.kind = hfjson::Value::Object;
+    if (!Check(customstatus::WriteOverrides(settings, savedPreset), "Persist the qualified native slot for the next session")) return false;
+    LoadCustomStatusSettings(settings);
+    refresh(true);
+    if (!Check(writeSource == copy.id && writeSlot == 1 && SavedStatusOverrides(page).count(key),
+        "A saved standalone choice resolves to the next session's installed copy, not the old numeric handle")) return false;
+    refresh(false);
+    bool ok = Check(!page->visible && !collapsedPayload->ref && !g_catalog.Reference("explosion", 424) && !StatusPresetRow(page, key),
+        "Removing the declaration retires the page, its picker value and the native preset target");
+    collapsedPayload = nullptr;
+    withholdDamage = false;
     return ok;
 }
 
@@ -1322,5 +1409,6 @@ int main()
     ok &= JoinedSlotLayout();
     ok &= StatusReferenceParity();
     ok &= StatusAuthorBadge();
+    ok &= CopiedExplosionBrowse();
     return ok ? 0 : 1;
 }
