@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using HellForge.Core;
 using HellForge.Core.GameData;
@@ -188,7 +189,7 @@ static class EditorTests
                 "An attachment's field is read through get_stat: kind, component, resource, record.");
             var targets = StatsSchema.Current.Targets;
             var helldiver = targets["helldiver"]["Helldiver"].Fields;
-            check(helldiver.Count == 66 && helldiver["unit.scale_min"].Component == "UnitComponentData" && helldiver["entity.health"] is { Component: "HealthComponentData", Record: 76, Offset: 0 } &&
+            check(helldiver.Count == 68 && helldiver["unit.scale_min"].Component == "UnitComponentData" && helldiver["entity.health"] is { Component: "HealthComponentData", Record: 76, Offset: 0 } &&
                 helldiver["helldiver.stamina.cost_jump"] is { Component: "AvatarComponentData", Offset: 76 } &&
                 helldiver["arm_left:zone.health"] is { Component: "HealthComponentData", Record: 76, Offset: 1856, Storage: "i32", Section: "Left arm" } &&
                 helldiver["head:zone.damage_multiplier"].Choices.Any(c => c.Label == "Critical") &&
@@ -203,6 +204,10 @@ static class EditorTests
             check(liberatorMelee["zone_1:melee.volume_x"] is { Kind: "MeleeHitVolume", Offset: 40, Shared: true } volume && volume.Record > 0x3000000 &&
                 LiveApplies.Of(volume)?.When == "now" && targets["weapons"]["CQC-30 Stun Baton"].Fields["tuning:melee.stamina_cost"].Component == "MeleeWeaponComponentData",
                 "Melee: a weapon's hit volumes (static in game.dll, by RVA; live) and a melee weapon's stamina cost.");
+            foreach (var name in new[] { "R-2 Amendment", "R-2124 Constitution", "SG-97 Sweeper" })
+                check(targets["weapons"][name].Fields["bayonet:melee.volume_z"] is { Kind: "MeleeHitVolume", Record: 0x348B690 } &&
+                    targets["weapons"][name].Fields["bayonet:damage.standard_damage"] is { Kind: "DamageInfo", Record: 556 }, name + ": its bayonet's hit volume and damage");
+            check(!liberatorMelee.ContainsKey("bayonet:melee.volume_z"), "A weapon that cannot fit a bayonet has no bayonet rows.");
         });
 
         test("The HD2R Editor's Enemies pages: every entity with the fields the engine writes, by HD2R row id; deployed entities on their stratagem's page", () =>
@@ -287,6 +292,29 @@ static class EditorTests
                   warriors["summon.family"] is { Kind: "EnemySummon", Record: 463 } && warriors["summon.family"].Choices.Any(c => c.Value == 0x8F7704F8u) &&
                   !targets["enemies"]["warrior_big"].Fields.ContainsKey("summon.family"),
                 "The Impaler's tentacles and the Alpha Commander's warriors: which family and how many, on their pages.");
+            var hulk = targets["enemies"]["lieutenant_base"].Fields;
+            var deaths = targets["enemies"].Values.SelectMany(t => t.Fields.Values).Where(f => f.Kind == "EnemyDeathExplosion").ToList();
+            check(hulk["death.burst.explosion"] is { Kind: "EnemyDeathExplosion", Offset: 0, Storage: "u32", Section: "Death explosion" } &&
+                  hulk["death.blast.explosion"].Record != hulk["death.burst.explosion"].Record &&
+                  targets["enemies"]["lieutenant_suppressor"].Fields["death.burst.explosion"].Record != hulk["death.burst.explosion"].Record &&
+                  targets["enemies"]["soldier_rpg"].Fields.ContainsKey("death.backpack.explosion") &&
+                  deaths.Select(f => f.Record).Distinct().Count() == deaths.Count && deaths.All(f => SdkMappings.Current.FieldAt(f.Kind, f.Offset, f.Storage)?.Ref == "explosion") &&
+                  hulk["death.burst.explosion"].Note!.Contains("type 40", StringComparison.Ordinal),
+                "Death explosions: a row per enemy and explosion (the Hulk's burst and blast, its variants' own), picked as an explosion.");
+            var deathHeader = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "native", "mod-loader", "death_explosions.h"));
+            using (var deathMap = JsonDocument.Parse(File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "mappings", "death-explosions.json"))))
+                check(deathMap.RootElement.GetProperty("enemies").EnumerateObject().All(e => e.Value.GetProperty("rows").EnumerateArray().All(r =>
+                    deathHeader.Contains($"{{{r.GetProperty("id").GetInt64()}u, 0x{Convert.ToUInt64(e.Value.GetProperty("resource").GetString()![2..], 16):X16}ull, {r.GetProperty("explosion").GetInt64()}u}}", StringComparison.Ordinal))),
+                    "native/mod-loader/death_explosions.h is mappings/death-explosions.json's (py scripts/ExportDeathExplosions.py).");
+            var loaderStats = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "native", "mod-loader", "stats.c"));
+            var editorStats = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "native", "editor", "local_stats.h"));
+            check(StatsData.MaxEdits >= 32768 && loaderStats.Contains($"#define MAX_STATS {StatsData.MaxEdits} ", StringComparison.Ordinal) &&
+                  editorStats.Contains($"kMaxEdits = {StatsData.MaxEdits};", StringComparison.Ordinal),
+                "The launcher, the mod loader and the editor take the same number of stats edits (#665: 8192 was too few).");
+            var deathEdits = StatsData.Parse("""{"format":1,"enemies":{"lieutenant_base":{"death.burst.explosion":0,"death.blast.explosion":"you.mod:big_blast"}}}""", EntityProfile.Current);
+            check(deathEdits.Any(e => e is { Kind: "EnemyDeathExplosion", Offset: 0, Value: 0 }) &&
+                  deathEdits.Any(e => e is { Kind: "EnemyDeathExplosion", ValueName: "you.mod:big_blast", ValueKind: 'e' }),
+                "A stats file drops a death explosion (0) or names a mod's: " + string.Join(", ", deathEdits.Select(e => e.Key)));
             var level = targets["difficulty"]["10"].Fields;
             check(level["difficulty.patrol_cap_terminids"].Max == 1000 && level["difficulty.traveller_cap_automatons"] is { Offset: 752, Storage: "u32" } &&
                   level["difficulty.straggler_interval_illuminate"] is { Offset: 768, Storage: "f32" } && level["difficulty.straggler_batch_terminids"] is { Offset: 784, Max: 32 } &&

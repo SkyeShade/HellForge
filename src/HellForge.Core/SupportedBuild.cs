@@ -18,12 +18,9 @@ public sealed record SupportedBuild(int SchemaVersion, string AppId, string Buil
 
     public long TotalBytes => Files.Sum(f => f.Size);
 
-    // Depot files HellForge's copy never uses: modules that never run there (they update themselves, so Steam's
-    // validation on 2026-10-14 found one changed) and their installers. The list leaves them out, so setup does not copy
-    // them and sessions do not look for them.
-    public static bool IsUnused(string path) =>
-        path is "bin/GameGuard.des" or "tools/GGSetup.exe" or "tools/gguninst.exe" ||
-        path.StartsWith("bin/GameGuard/", StringComparison.Ordinal);
+    // Depot files HellForge's copy never uses: GameGuard and its installers (GameGuardFiles). The list leaves them out, so
+    // setup does not copy them and sessions do not look for them.
+    public static bool IsUnused(string path) => GameGuardFiles.IsGameGuard(path);
 
     // Upscaler libraries players swap for newer versions (DLSS, XeSS, FSR): graphics only, no gameplay. They must be
     // present, but any version counts as the build's, so sessions start with a swapped one and repairs keep it.

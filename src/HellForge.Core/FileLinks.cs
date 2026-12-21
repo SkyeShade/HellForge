@@ -48,6 +48,12 @@ public static class FileLinks
         return (info.VolumeSerialNumber, info.FileIndexHigh, info.FileIndexLow);
     }
 
+    // A checked open Windows file only, never a directory, reparse point or hard-link alias.
+    internal static bool IsSingleRegularWindowsFile(Microsoft.Win32.SafeHandles.SafeFileHandle handle) =>
+        GetFileInformationByHandle(handle, out var info) && info.NumberOfLinks == 1 &&
+        (info.FileIndexHigh != 0 || info.FileIndexLow != 0) &&
+        ((FileAttributes)info.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
+
     // struct stat starts with st_dev and st_ino, 8 bytes each, on x86_64 and arm64 (glibc and musl)
     static (ulong Device, ulong Inode)? UnixId(string path)
     {
@@ -73,7 +79,7 @@ public static class FileLinks
 
     // A Windows path in its \\?\ form, so a link deep in a pack's folders is not refused at 260 characters (the .NET file
     // calls lengthen paths themselves; a direct Win32 call does not).
-    static string Extended(string path)
+    internal static string Extended(string path)
     {
         var full = Path.GetFullPath(path);
         if (full.StartsWith(@"\\?\", StringComparison.Ordinal)) return full;

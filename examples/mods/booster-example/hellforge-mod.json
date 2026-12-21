@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "hellforge.booster-example",
+  "name": "Booster Example",
+  "version": "0.1.0",
+  "description": "Two boosters of its own in the loadout: Field Surgeon mends an injured limb every 20 seconds, Quartermaster Drill brings Hellpod Space Optimization's effect. SDK 21 example; in-game check pending.",
+  "gameplay": true,
+  "code": { "dll": "booster_example.dll", "sdk": 21 }
+}

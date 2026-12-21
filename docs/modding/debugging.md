@@ -65,6 +65,9 @@ The loader does not catch a mod's crash, so the game ends. Then:
    DLL is your code, and a fault in game.dll right after your mod changed something often is too. Notes cover access
    violations (`c0000005`), illegal instructions (`c000001d`), heap corruption (`c0000374`), stack overflows
    (`c00000fd`) and integer divide by zero (`c0000094`), the first four of each.
+   - A Lua error is noted as `crash: Lua error e24c4a02 raised: "<message>"`, the first eight. The game catches one
+     raised inside a Lua call. One raised outside any ends the game, and the game's log says only
+     `Unhandled exception: 3796650498 (0xe24c4a02)`.
 2. Open the crash dump in WinDbg or Visual Studio. The first noted crash of a session leaves one beside the session's
    logs (`crash-<pid>.dmp`): a small dump, with every thread's stack and registers and the memory they point to. The
    launcher's **Crash dump** setting (or `HellForge.Cli play --crash-dump yes`) makes it a full memory dump instead.

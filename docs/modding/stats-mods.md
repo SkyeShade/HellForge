@@ -115,6 +115,25 @@ Unlimited uses with the tick have no cooldown at all.
 - Eagles keep their rearm, and stratagems with a team cooldown keep the game's ways (the tick is refused on them).
   HellForge hooks the game's cooldown start (game.dll 0x135C2C0) and refuses the tick on a build where it differs.
 
+### Death explosions
+
+The explosions enemies set off as they die are on their pages in `enemies`, in the editor's Death explosion group. Each
+is the enemy's own row: changing a Hulk's leaves the turrets that fire the same explosion alone.
+
+- A Hulk has two: `death.burst.explosion` as it goes down and `death.blast.explosion` 2.2 s later. Turrets, tanks,
+  Gunships, Factory Striders, Stingrays, Vox Engines, the bile and spore bugs and others have `death.death.explosion`;
+  Rocket Devastators `death.backpack.explosion`, the Elevated Overseer `death.jetpack.explosion`.
+- The value is an explosion type, 0 for none, or a mod's explosion by its name (`"you.mod:big_blast"`).
+- Radius and damage belong to the explosion, which other things fire too: edit them on its explosion page, or pick
+  a mod's explosion for values of the enemy's own.
+- The host's enemies fire them, and every player sees the type the host's game sends. Only the host's value counts.
+- `mappings/death-explosions.json` lists every row and where the game fires it. HellForge checks game.dll's
+  BehaviourExplosion and refuses these edits on a build where it differs.
+
+```json
+{ "format": 1, "enemies": { "lieutenant_base": { "death.burst.explosion": 242, "death.blast.explosion": 0 } } }
+```
+
 ### Spawning
 
 The `difficulty`, `rosters` and `compositions` categories are the spawn director's tables (the editor's Spawning
@@ -201,6 +220,15 @@ back every session.
 The PRESETS view imports and exports HD2R Editor presets (`.hd2rpreset.json`); F6 or Shift+Tab move between views.
 EXPORT is the quickest way to share a set of changes with other players. To ship changes as a mod, copy Local Stats'
 `hellforge-stats.json` into a mod of your own.
+
+In BROWSE, **Item Presets** saves named snapshots of the selected item's already-applied Local Stats edits. It is separate
+from the whole-editor PRESETS view. Type an unused name and choose SAVE, or search the drop-down for a saved name.
+Press Enter on the highlighted name or double-click it to apply that snapshot immediately. Unrelated pending edits
+stay pending. Shared fields have the same effect on other items as an ordinary F8 edit. DELETE PRESET removes only
+the currently applied preset's saved snapshot, without changing any item values.
+
+In a sandbox session, item presets use working copies. At normal exit the launcher copies back new presets and
+honours explicit deletes only if the saved file has not changed elsewhere. A missing copy never counts as a delete.
 
 In co-op every player keeps their own Local Stats. A host may share theirs instead; then a joiner plays with the host's,
 and the joiner's editor shows them read-only ([Co-op in game](../multiplayer-in-game.md#stats-in-co-op)).

@@ -90,6 +90,8 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     // Why HellForge never loads it (LuaRuntimes.EditorUnsupported: HD2R Editor), or null. Such a mod stays listed but off,
     // whatever the Mods page's switch says.
     public string? Unsupported { get; init; }
+    // The manifest's "requires", "loadAfter" and "loadBefore": warnings only (ModDependencies), outside the modlist code.
+    public ModNeeds Needs { get; init; } = ModNeeds.None;
 }
 
 public static partial class ModCatalog
@@ -103,7 +105,7 @@ public static partial class ModCatalog
         File.Exists(Path.Combine(folder, ManifestName)) ? Path.Combine(folder, ManifestName)
         : File.Exists(Path.Combine(folder, LegacyManifestName)) ? Path.Combine(folder, LegacyManifestName) : null;
     // The mod SDK version this HellForge provides (native/mod-sdk/hellforge_mod.h).
-    public const int SdkVersion = 21;
+    public const int SdkVersion = 24;
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}\\.dll$")]
     private static partial Regex DllName();
@@ -292,7 +294,7 @@ public static partial class ModCatalog
         var url = root.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String ? WebAddress(urlElement.GetString()) : null;
         var manifest = new ModManifest(id, name, version, description, gameplay, Path.GetFullPath(folder), types, writes, data)
             { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
-              CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
+              CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), Needs = ModNeeds.Read(root, id), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
         return manifest with { Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes)) };
     }
 
@@ -404,7 +406,8 @@ public static partial class ModCatalog
         var entries = list.EnumerateArray()
             .Select(entry => entry.ValueKind == JsonValueKind.String ? PremiumContent.Normalize(entry.GetString()!) : throw new InvalidDataException("premium entries are text."))
             .Distinct(StringComparer.Ordinal).ToList();
-        return entries.Count <= PremiumContent.MaxEntries ? entries : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries.");
+        return entries.Sum(PremiumContent.Weight) <= PremiumContent.MaxEntries ? entries
+            : throw new InvalidDataException($"premium lists at most {PremiumContent.MaxEntries} entries, each entry of an any: counted.");
     }
 
     // The manifest's format, id, name and version.
@@ -673,11 +676,25 @@ public static class ModArchives
             }
         }
         if (archives.Count > 0) SaveHashes(cache, archives);
-        if (Directory.Exists(cache))
-            foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d))))
-                try { Directory.Delete(stale, recursive: true); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        RemoveStale(cache, keep);
         return results;
+    }
+
+    // The unpacked copies of zips no longer in the mods folder.
+    static void RemoveStale(string cache, HashSet<string> keep)
+    {
+        if (!Directory.Exists(cache)) return;
+        foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d)) && !Unpacking(d)))
+            try { Directory.Delete(stale, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Another load's unpack in progress (Unpack's staging folder): the launcher's page and Add mods read the mods folder at
+    // the same time, and one deleting the other's staging left an installed mod unloaded, so an update went in beside it.
+    static bool Unpacking(string folder)
+    {
+        try { return Path.GetFileName(folder).Contains(".partial-", StringComparison.Ordinal) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) < TimeSpan.FromHours(1); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
     // Where a zip of the mods folder is unpacked: <cache>/<zip name>-<content hash> (cache: the mods folder's .unpacked).
@@ -960,8 +977,10 @@ public static class ModLoaderPlan
         lines.AddRange(ModWarbonds.PlanLines(warbonds ?? []));
         // in the order given, a session's load order (ModCatalog.LoadOrder): code loads and stats apply in it, the last winning
         var mods = codeMods.Where(m => m.Enabled && m.NeedsLoader).ToList();
-        if (mods.Count > 64 || mods.Sum(m => StatsData.Edits(m).Count()) > StatsData.MaxEdits || mods.Sum(m => m.Packages.Count) > 64)
-            throw new InvalidDataException("Mod loader plan exceeds its mod or stats edit capacity.");
+        if (mods.Count > 64 || mods.Sum(m => m.Packages.Count) > 64)
+            throw new InvalidDataException("Mod loader plan exceeds its mod or package capacity.");
+        if (mods.Sum(m => StatsData.Edits(m).Count()) is var statEdits && statEdits > StatsData.MaxEdits)
+            throw new InvalidDataException($"The mods' stats edits add up to {statEdits}, over the {StatsData.MaxEdits} a session takes.");
         foreach (var mod in mods) lines.AddRange(ModLines(mod));
         if (Encoding.UTF8.GetByteCount(string.Join("\n", lines)) >= (16 << 20) - 1) throw new InvalidDataException("Mod loader plan exceeds 16 MiB.");
         return string.Join("\n", lines) + "\n";
@@ -1017,7 +1036,7 @@ public static class ModLoaderPlan
 // The Mods page's settings: <installation>/mods/hellforge-mods.json {"format":1,"disabled":[ids],"order":[ids],"packs":{...},
 // "blocked":[ids],"trusted":[TrustedMod],"share":true,"showEditedStats":false,"listPublic":true,"hostStats":false}. Mods are on by default, so a mod
 // dropped into the folder loads without any setup.
-public static class ModSettings
+public static partial class ModSettings
 {
     public const string FileName = "hellforge-mods.json";
     // The switches of installations from before the rename, read until the next change writes FileName.
@@ -1049,6 +1068,7 @@ public static class ModSettings
         public bool HostStats { get; set; }
         // Experimental: a session's mods may change while the game runs (LiveMods). Off, every change waits for a restart.
         public bool LiveChanges { get; set; }
+        public bool SkipIncompatibleLua { get; set; } = true;
         // The choice lives under "strangers" ("on"/"off"); a legacy "playWithStrangers" keeps its value (ReadStrangers).
         // Null: never chosen.
         public bool? PlayWithStrangers { get; set; }
@@ -1058,6 +1078,8 @@ public static class ModSettings
         // interest; null is HellForge's (DefaultForgeCreditChance). The loader applies it to every mission's loot roll
         // (forge_credits.c).
         public int? ForgeCreditChance { get; set; }
+        // The Mods page's offer to bring over a kept version's mod list (KeptVersions.ImportSources) was taken or dismissed.
+        public bool ImportDone { get; set; }
     }
 
     // HellForge's share of loot caches that hold Forge Credits: the game's 20 % for Super Credits, raised for a nicer
@@ -1078,8 +1100,10 @@ public static class ModSettings
             AddTexts(root, "blocked", state.Blocked);
             ReadTrusted(root, state);
             ReadSwitches(root, state);
+            state.SkipIncompatibleLua = !root.TryGetProperty("skipIncompatibleLua", out var skipLua) || skipLua.ValueKind != JsonValueKind.False;
             ReadOrder(root, state);
             ReadPacks(root, state);
+            state.ImportDone = root.TryGetProperty("importDone", out var imported) && imported.ValueKind == JsonValueKind.True;
         }
         catch (Exception error) when (error is JsonException or IOException) { }
         return state;
@@ -1215,20 +1239,6 @@ public static class ModSettings
 
     // Hosting: whether this player's Public lobbies are listed on other HellForge players' Galactic Map.
     public static void SetListPublic(string modsFolder, bool list) => Change(modsFolder, state => state.ListPublic = list);
-    // Multiplayer: the player's explicit choice for strangers, or null when they never chose (the sandbox decides then).
-    public static void SetPlayWithStrangers(string modsFolder, bool? allow) => Change(modsFolder, state => state.PlayWithStrangers = allow);
-    public static bool? PlayWithStrangers(string modsFolder) => Read(modsFolder).PlayWithStrangers;
-    // Whether strangers may reach this machine now: the player's choice if they made one, else whether the game is
-    // sandboxed (the task's default: a sandboxed game takes strangers, an unsandboxed one does not).
-    public static bool StrangersEffective(bool? chosen, bool sandboxed) => chosen ?? sandboxed;
-    // The first session with strangers on by default showed the warning; later ones do not.
-    public static void SetStrangersWarned(string modsFolder) => Change(modsFolder, state => state.StrangersWarned = true);
-
-    // Experimental: whether the next session's mods may change while the game runs, on the Mods page and with a host's
-    // mods (APPLY AND JOIN). Read when a session starts.
-    public static void SetLiveChanges(string modsFolder, bool live) => Change(modsFolder, state => state.LiveChanges = live);
-    public static bool LiveChanges(string modsFolder) => Read(modsFolder).LiveChanges;
-
     // Hosting: whether friends play with this player's editor changes instead of their own.
     public static void SetHostStats(string modsFolder, bool host) => Change(modsFolder, state => state.HostStats = host);
 
@@ -1264,8 +1274,10 @@ public static class ModSettings
         // old playWithStrangers key is not written; a legacy value is migrated to "on"/"off" by the next save.
         if (state.PlayWithStrangers is { } chosen) root["strangers"] = chosen ? "on" : "off";
         if (state.LiveChanges) root["liveChanges"] = true;
+        if (!state.SkipIncompatibleLua) root["skipIncompatibleLua"] = false;
         if (state.StrangersWarned) root["strangersWarned"] = true;
         if (state.ForgeCreditChance is { } forgeCredits) root["forgeCreditChance"] = forgeCredits;
+        if (state.ImportDone) root["importDone"] = true;
         var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         File.WriteAllText(path + ".tmp", text);
         LastWritten = text;

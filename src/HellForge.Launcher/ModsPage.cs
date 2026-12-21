@@ -53,6 +53,8 @@ public partial class MainWindow
         AddModsButton.Click += async (_, _) => await PickMods();
         OpenModsButton.IsEnabled = RefreshModsButton.IsEnabled = paths.ModsFolder != null;
         AddModsButton.IsEnabled = paths.InstallRoot != null;
+        InitializeModSelection();
+        InitializeModPresets();
         WatchMods();
     }
 
@@ -134,9 +136,20 @@ public partial class MainWindow
         modsDrawn = DrawnKey();
         modRowsToDraw.Clear();
         modsDrawing++;
+        // Drawn again, the list keeps its place (a switch, a row's details, a move: issues 535 and 553). Emptied, it was
+        // shorter than the view's offset until its rows came back, and the view jumped up: it keeps its height until they
+        // are all drawn (DrawModRows), and the rows down to the view's bottom are drawn at once, so the view is not blank.
+        // The top row in view then goes back where it was (ModsPage.Place.cs).
+        var place = KeepModsPlace();
+        var height = Math.Max(ModsList.MinHeight, ModsList.Bounds.Height);
+        var bottom = ModsScroll.Offset.Y + ModsScroll.Viewport.Height;
+        var inView = modNumbers.Keys.Count(r => r.TranslatePoint(default, ModsList) is { } at && at.Y < bottom);
+        ModsList.MinHeight = 0;
         ModsList.Children.Clear();
         modSwitches.Clear();
         modNumbers.Clear();
+        modRows.Clear();
+        ShowModTools();
         if (paths.ModsFolder == null)
         {
             ModsSummary.Text = "Mods load in installations made with HellForge-Setup, from the installation's mods folder.";
@@ -158,9 +171,11 @@ public partial class MainWindow
         (modStatuses, modStatusesWritten) = (data.Statuses, data.StatusesWritten);
         (premiumOwnership, premiumAccountRead, premiumChecksAtSession) = (data.Premium, true, data.PremiumAtSession);
         var mods = data.Mods;
+        FindModNeeds(mods);
         var active = ModCatalog.Active(mods);
         ModsSummary.Text = ModsSummaryText(mods.Count, active.Count, data.Problems.Count);
         ModsDigestText.Text = data.Compared;
+        ModsList.MinHeight = height;
 
         // the folder's problems, and what the last Add mods refused (until the next one)
         var notices = data.Problems.Concat(modsRefused.Select(p => "Not added: " + p)).ToList();
@@ -188,7 +203,8 @@ public partial class MainWindow
         }
         AddModSyncCard(paths.ModsFolder, data);
         SetModsLocked(modsLocked);
-        DrawModRows(modsDrawing);
+        DrawModRows(modsDrawing, Math.Max(ModRowsAtOnce, inView));
+        ReturnToModsPlace(place);
     }
 
     // The rows still to draw, in order, and the drawing they belong to: a few at a time (DrawModRows), so a long list
@@ -197,11 +213,12 @@ public partial class MainWindow
     int modsDrawing;
     const int ModRowsAtOnce = 20;
 
-    void DrawModRows(int drawing)
+    void DrawModRows(int drawing, int count = ModRowsAtOnce)
     {
         if (drawing != modsDrawing) return; // the page was drawn again since
-        for (var i = 0; i < ModRowsAtOnce && modRowsToDraw.TryDequeue(out var draw); i++) draw();
+        for (var i = 0; i < count && modRowsToDraw.TryDequeue(out var draw); i++) draw();
         if (modRowsToDraw.Count > 0) Dispatcher.UIThread.Post(() => DrawModRows(drawing), DispatcherPriority.Background);
+        else ModsList.MinHeight = 0; // all drawn: the list has its own height again
     }
 
     // Mod sync (ModSyncPlan, docs/mods.md "Playing with other mods"): whether players who join may download this player's
@@ -277,7 +294,7 @@ public partial class MainWindow
             // the host's name without its Steam account id ("Riggs (11000010838EA1C)"), which the tooltip keeps
             var from = System.Text.RegularExpressions.Regex.Replace(trusted.From, @"\s*\([0-9A-Fa-f]{6,}\)$", "");
             var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = $"{trusted.Name} {trusted.Version}", TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(Translation.Kept(new TextBlock { Text = $"{trusted.Name} {trusted.Version}", TextWrapping = TextWrapping.Wrap }));
             text.Children.Add(new TextBlock { Text = $"from {from}{(trusted.Stranger ? " (not a Steam friend; sandbox only)" : trusted.Sandboxed ? " (trusted in a sandboxed game; sandbox only)" : "")}{since}", Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             ToolTip.SetTip(text, $"{trusted.Id}, from {trusted.From}. Content hash {trusted.Hash}");
             row.Children.Add(text);
@@ -404,7 +421,7 @@ public partial class MainWindow
 
     Border ModRow(ModManifest mod, int number, StackPanel panel, List<(ModManifest Mod, Border Row)> rows, List<ModManifest> all)
     {
-        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto,Auto") };
         var row = new Border
         {
             Background = RowFill, BorderBrush = RowEdge, BorderThickness = new(1), CornerRadius = new(4),
@@ -419,12 +436,14 @@ public partial class MainWindow
             Background = Brushes.Transparent
         };
         ToolTip.SetTip(handle, "Drag the mod to change the load order: higher wins.");
+        Selectable(row, mod);
         Draggable(row, mod, panel, rows, all);
-        grid.Children.Add(handle);
+        grid.Children.Add(WithTick(mod, row, handle));
 
         var place = new TextBlock { Text = number.ToString(), Width = 26, FontSize = 12, Foreground = Grey, TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
         modNumbers[row] = place;
+        modRows[mod.Id] = row;
         Grid.SetColumn(place, 1);
         grid.Children.Add(place);
 
@@ -441,8 +460,8 @@ public partial class MainWindow
         var expanded = modsExpanded.Contains(mod.Id) || removeAsked == mod.Id || build?.Colour == Red || mod.Unsupported != null;
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 8, 0), Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand) };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        title.Children.Add(new TextBlock { Text = mod.Name, FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
-        if (mod.Version.Length > 0) title.Children.Add(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(Translation.Kept(new TextBlock { Text = mod.Name, FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center }));
+        if (mod.Version.Length > 0) title.Children.Add(Translation.Kept(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }));
         text.Children.Add(title);
         var summary = mod.Pack is { } p && p.Options.Count > 0 ? $"{p.Options.Count(o => !mod.PackChoice.Off.Contains(o.Name))} of {p.Options.Count} options on" + (mod.Description.Length > 0 ? " · " + mod.Description : "")
             : mod.Description;
@@ -451,6 +470,11 @@ public partial class MainWindow
         if (modStatuses.TryGetValue(mod.Id, out var status))
             text.Children.Add(new TextBlock { Text = (runner.IsRunning ? "In game: " : "Last session: ") + status, FontSize = 12, Foreground = Light,
                 TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        if (luaCompatibilitySkips.TryGetValue(mod.Id, out var skipped))
+        {
+            text.Children.Add(new TextBlock { Text = "Skipped last launch", FontSize = 12, Foreground = Orange });
+            text.Children.Add(Translation.Kept(new TextBlock { Text = skipped.Reason, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Light }));
+        }
         text.Tapped += (_, _) =>
         {
             if (modDragged) { modDragged = false; return; } // the end of a drag, not a click
@@ -483,6 +507,13 @@ public partial class MainWindow
             Grid.SetColumnSpan(details, 3);
             grid.Children.Add(details);
         }
+        if (NeedLines(mod) is { } needs)
+        {
+            Grid.SetRow(needs, 2);
+            Grid.SetColumn(needs, 4);
+            Grid.SetColumnSpan(needs, 3);
+            grid.Children.Add(needs);
+        }
         return row;
     }
 
@@ -501,6 +532,7 @@ public partial class MainWindow
         if (mod.HasDataSpec || mod.DataFiles.Count > 0) tags.Add(("DATA", "#5FD08A"));
         if (mod.Archive != null) tags.Add(("ZIP", "#9AA0A8"));
         if (mod.Premium.Count > 0) tags.Add(PremiumTag(mod));
+        tags.AddRange(NeedTags(mod));
         return tags;
     }
 
@@ -628,7 +660,7 @@ public partial class MainWindow
             link.Click += (_, _) => OpenLink(url);
             details.Children.Add(link);
         }
-        details.Children.Add(new TextBlock { Text = $"{mod.Id}  ·  {mod.Archive ?? Path.GetFileName(mod.Folder)}", FontSize = 11, Classes = { "muted" } });
+        details.Children.Add(Translation.Kept(new TextBlock { Text = $"{mod.Id}  ·  {mod.Archive ?? Path.GetFileName(mod.Folder)}", FontSize = 11, Classes = { "muted" } }));
         if (RemoveConfirmation(mod) is { } confirm) details.Children.Add(confirm);
         return details;
     }
@@ -784,7 +816,7 @@ public partial class MainWindow
         {
             modDragged = false;
             pressed = null;
-            if (modsLocked || paths.ModsFolder == null || rows.Count < 2 || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            if (modsLocked || ModsFiltered || paths.ModsFolder == null || rows.Count < 2 || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
             pressed = e.GetPosition(panel);
         };
         row.PointerMoved += (_, e) =>

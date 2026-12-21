@@ -17,4 +17,6 @@
   <ItemGroup><ProjectReference Include="../HellForge.SteamDownload/HellForge.SteamDownload.csproj" /></ItemGroup>
   <!-- HellForge's icon (scripts/Build-LauncherIcon.ps1): the window's and the sidebar's -->
   <ItemGroup><AvaloniaResource Include="Assets\**" /></ItemGroup>
+  <!-- the launcher's word lists (Translation.cs, docs/launcher-translations.md): app\launcher\translations in an installation -->
+  <ItemGroup><None Include="translations\*.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
 </Project>

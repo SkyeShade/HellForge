@@ -202,6 +202,13 @@ static class DataBuilderTests
             check(layered.Patches[0].Resources[0] is EditResource { Id: 0xF8B2508E99FB9F28, Layers: ["icon.png"] } && layered.Inputs.Contains("icon.png") &&
                 layered.Patches[0].Resources[1] is CopyResource { Lut.Columns: var columns } && columns[21] is [216.625, -1, 1.2, 5], "A layers edit or a four-value LUT cell did not parse.");
             check(DataSpecs.Unchecked(layered) != null, "Adding layers to a game texture is not counted as an edit of the game's data.");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","slots":{"0x1":"m_weapon"}}]}""", "slots is for a unit edit");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"m_weapon","0x2":"0x7C4A4A11"}}]}""", "two slots take one id");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"0x"}}]}""", "a slot is 0x<8 hex digits>");
+            File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0xA6A735ACCB4A327F","slots":{"0x7E928657":"m_weapon"}}]}]}""");
+            var slotted = DataSpecs.Load(folder)!;
+            check(slotted.Patches[0].Resources[0] is EditResource { Slots: { } slots } && slots[0x7E928657] == 0x7C4A4A11 && DataSpecs.Unchecked(slotted) != null,
+                "A slots edit did not parse to m_weapon's id, or is not counted as an edit of the game's data.");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[""" + copy +
                 "," + """{"icon":"icon.png","name":"test/mod/icon","prepare":"auto"}]}]}""");
             var spec = DataSpecs.Load(folder)!;
@@ -686,6 +693,20 @@ static class DataBuilderTests
             check(U(layout) == 0x0AFFFFFF && U(layout + 356) == 36 && U(layout + 420) == U(layout + 352) * 36 && gpu.Length >= U(layout + 428) + U(layout + 424),
                 "The render layout's vertices are not 36 bytes each or overrun the GPU part.");
 
+            // a slots edit: the table stays sorted with each material beside its id, and every mesh names the new id
+            uint bodySlot = EngineHash.Id32("Body"), grip = EngineHash.Id32("Grip"), paintable = EngineHash.Id32("m_weapon");
+            var renamed = UnitSlots.Rename(main, new Dictionary<uint, uint> { [bodySlot] = paintable });
+            uint R(int at) => BinaryPrimitives.ReadUInt32LittleEndian(renamed.AsSpan(at));
+            var slotTable = (int)R(0x70);
+            var slotIds = new[] { R(slotTable + 4), R(slotTable + 8) };
+            check(slotIds.SequenceEqual(new[] { paintable, grip }.Order()) && BitConverter.ToUInt64(renamed, slotTable + 12 + 8 * Array.IndexOf(slotIds, paintable)) == 0x1111,
+                "The renamed slot is not sorted in with its own material.");
+            check(renamed.Length == main.Length && !Enumerable.Range(0, renamed.Length / 4).Any(k => R(4 * k) == bodySlot) &&
+                Enumerable.Range(0, main.Length / 4).Count(k => U(4 * k) == bodySlot) == Enumerable.Range(0, renamed.Length / 4).Count(k => R(4 * k) == paintable),
+                "A mesh still names the old slot.");
+            reject(() => UnitSlots.Rename(main, new Dictionary<uint, uint> { [bodySlot] = grip }));
+            reject(() => UnitSlots.Rename(main, new Dictionary<uint, uint> { [paintable] = bodySlot }));
+
             foreach (var (bad, why) in new (Func<UnitWriter.Model>, string)[] {
                 (() => ModelUnit.Build(nodes, new Dictionary<string, ulong> { ["Body"] = 1 }, null), "no resource for the model's Grip"),
                 (() => ModelUnit.Build(nodes, new Dictionary<string, ulong> { ["Body"] = 1, ["Grip"] = 2 }, [0.5, 0.9]), "smaller than the one before"),
@@ -704,6 +725,45 @@ static class DataBuilderTests
             ModelUnit.CheckAnimations(model, main, bones);
             try { ModelUnit.CheckAnimations(model, baseUnit, bones); throw new Exception("Accepted a bolt at another rest pose."); }
             catch (InvalidDataException error) { check(error.Message.Contains("joint bolt's rest pose"), "Refused for another reason: " + error.Message); }
+        });
+
+        test("A skinned glTF mesh bends: vertices weighted on up to four joints, written as half4 weights", () =>
+        {
+            double[] none = [0, 0, 0], turn = [0, 0, 0, 1], one = [1, 1, 1];
+            // joints 0.5 m apart along glTF's Y; the strip's middle vertex is shared half and half, a stray 1/1000 is dropped
+            double[] Bind(double y) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1];
+            var strip = new Gltf.Primitive("Belt", [[0, 0, 0], [0, 0.25, 0], [0, 0.5, 0], [0.1, 0.25, 0]], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]], [[[0, 0], [0, 0.5], [0, 1], [1, 0.5]]],
+                [[0, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, 0], [0, 1, 2, 0]], [[1, 0, 0, 0], [0.5, 0.5, 0, 0], [1, 0, 0, 0], [0.249, 0.75, 0.001, 0]], [0, 1, 3, 1, 2, 3]);
+            Gltf.Node[] nodes = [
+                new("a", -1, none, turn, one, [], null),
+                new("b", 0, [0, 0.5, 0], turn, one, [], null),
+                new("c", 1, [0, 0.5, 0], turn, one, [], null),
+                new("belt", -1, none, turn, one, [strip], new([0, 1, 2], [Bind(0), Bind(0.5), Bind(1)])),
+            ];
+            var model = ModelUnit.Build(nodes, new Dictionary<string, ulong> { ["Belt"] = 0x3333 }, null);
+            var v = model.Meshes[0].Parts[0].Vertices;
+            check(v[0].Weights == null && v[0].Joint == 1 && v[2].Weights == null && v[2].Joint == 2, "A vertex on one joint is not rigid on it.");
+            check(v[1].Influences.Count == 2 && v[1].Influences.All(i => Math.Abs(i.Weight - 0.5) < 1e-9), "The shared vertex is not half and half.");
+            check(v[3].Influences.Count == 2 && v[3].Joint == 2 && Math.Abs(v[3].Influences[0].Weight - 0.75 / 0.999) < 1e-9, "A tiny weight is not dropped, or the rest not scaled to 1.");
+            check(Math.Abs(v[1].Position[2] - 0.25) < 1e-9 && Math.Abs(v[1].Position[1]) < 1e-9, "The vertex is not at its bind pose, turned Z-up.");
+            var unweighted = strip with { Weights = [[1, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0], [0.249, 0.75, 0.001, 0]] };
+            var loose = ModelUnit.Build([.. nodes[..3], nodes[3] with { Primitives = [unweighted] }], new Dictionary<string, ulong> { ["Belt"] = 0x3333 }, null).Meshes[0].Parts[0].Vertices[1];
+            check(loose.Weights == null && loose.Joint == 1, "A skinned vertex with no weight is not rigid on its first slot's joint.");
+
+            var (main, gpu) = UnitWriter.Write(model);
+            uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(at));
+            var layout = (int)U(0x5C) + (int)U((int)U(0x5C) + 4);
+            check(U(layout + 356) == 40 && U(layout + 8 + 20 * 5) == 7 && U(layout + 12 + 20 * 5) == 35, "The render layout does not hold half4 weights in 40-byte vertices.");
+            var shadow = (int)U(0x5C) + (int)U((int)U(0x5C) + 8);
+            check(U(shadow + 356) == 32 && U(shadow + 12 + 20 * 3) == 35, "The shadow layout does not bend with the mesh.");
+            var second = (int)U(layout + 416) + 40;
+            var weights = Enumerable.Range(0, 4).Select(k => (double)BitConverter.ToHalf(gpu, second + 28 + 2 * k)).ToArray();
+            check(weights.SequenceEqual([0.5, 0.5, 0, 0]) && gpu[second + 36] != gpu[second + 37], "The shared vertex's weights or joint indices are not written.");
+
+            var rigid = UnitWriter.Write(ModelUnit.Build([.. nodes[..3], nodes[3] with { Skin = null }], new Dictionary<string, ulong> { ["Belt"] = 0x3333 }, null)).Main;
+            uint R(int at) => BinaryPrimitives.ReadUInt32LittleEndian(rigid.AsSpan(at));
+            check(R((int)R(0x5C) + (int)R((int)R(0x5C) + 4) + 356) == 36, "A model without weights changed its layout.");
+            reject(() => UnitWriter.Write(model with { Meshes = [model.Meshes[0] with { Parts = [model.Meshes[0].Parts[0] with { Vertices = [.. v.Select(x => x with { Weights = [(1, 0.5), (2, 0.4)] })] }] }] }));
         });
 
         test("A data spec's model builds a unit of the mod's own, with the physics of the game unit it names", () =>
@@ -763,7 +823,7 @@ static class DataBuilderTests
             var mean = (pixels[0] + pixels[4] + pixels[32] + pixels[36] + 2) / 4;
             check(rgba.Gpu.Length == 4 * (64 + 16 + 4 + 1) && rgba.Gpu.AsSpan(0, 256).SequenceEqual(pixels) && rgba.Gpu[256] == mean,
                 "The RGBA8 chain is not the pixels, then box-filtered levels.");
-            foreach (var (format, dxgi, block) in new[] { ("bc1", 71, 8), ("bc3", 77, 16), ("bc4", 80, 8), ("bc5", 83, 16) })
+            foreach (var (format, dxgi, block) in new[] { ("bc1", 71, 8), ("bc3", 77, 16), ("bc4", 80, 8), ("bc5", 83, 16), ("bc7", 98, 16) })
             {
                 var t = TextureImage.Build([png], format);
                 check(U32(t.Main, 0) == 0 && U32(t.Main, 0xC4 + 124) == dxgi && U32(t.Main, 0xC4 + 16) == 0 && t.Gpu.Length == (4 + 1 + 1 + 1) * block, $"{format}: wrong format or chain size.");
@@ -774,7 +834,25 @@ static class DataBuilderTests
             var dot = TextureImage.Build([Png([1, 2, 3, 4], 1)], "rgba8");
             check(U32(dot.Main, 0xC4 + 4) == 0x1007 && U32(dot.Main, 0xC4 + 104) == 0x1000 && dot.Gpu.SequenceEqual(new byte[] { 1, 2, 3, 4 }), "A single level keeps the mip flags.");
             check(TextureImage.MipCount(23, 8) == 5, "The game's 23 x 8 lookups have 5 levels.");
-            reject(() => TextureImage.Build([png], "bc7"));
+            reject(() => TextureImage.Build([png], "bc6h"));
+            var smooth = new byte[16 * 16 * 4];
+            for (var i = 0; i < smooth.Length; i += 4) (smooth[i], smooth[i + 1], smooth[i + 2], smooth[i + 3]) = ((byte)(i / 4 % 16 * 16), (byte)(40 + i / 4 % 16 * 8), 200, (byte)(255 - i / 4 % 16 * 8));
+            var bc7 = Bc7.Level(16, 16, smooth);
+            var worst = 0;
+            for (var b = 0; b < 16; b++)
+            {
+                var decoded = Bc7.DecodeMode6(bc7.AsSpan(16 * b, 16));
+                for (var k = 0; k < 16; k++)
+                    for (var c = 0; c < 4; c++)
+                        worst = Math.Max(worst, Math.Abs(decoded[4 * k + c] - smooth[4 * ((b / 4 * 4 + k / 4) * 16 + b % 4 * 4 + k % 4) + c]));
+            }
+            check(worst <= 3, $"BC7 mode 6 decodes a gradient along one line {worst} levels off (at most 3 expected).");
+            var flat = new int[64];
+            for (var k = 0; k < 16; k++) (flat[4 * k], flat[4 * k + 1], flat[4 * k + 2], flat[4 * k + 3]) = (77, 128, 3, 250);
+            var one = new byte[16];
+            Bc7.EncodeBlock(flat, one);
+            var back = Bc7.DecodeMode6(one);
+            check(back.Select((v, i) => Math.Abs(v - flat[i])).Max() <= 1, "BC7 mode 6 does not keep a flat block within one level.");
             reject(() => TextureImage.Build([png, Png(new byte[4 * 4 * 4], 4)], "rgba8"));
 
             var material = Material(0x2222);
@@ -805,7 +883,7 @@ static class DataBuilderTests
             check(DataSpecs.Unchecked(Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/u","textures":{"base_data":"0x1"}}""")) is { } why && why.Contains("as another type"),
                 "Textures on a unit copy count as checked.");
             foreach (var (bad, reason) in new[] { ("""{"texture":"textures/a.png","name":"test/mod/t"}""", "format"),
-                ("""{"texture":"textures/a.png","name":"test/mod/t","format":"bc7"}""", "format is rgba8"),
+                ("""{"texture":"textures/a.png","name":"test/mod/t","format":"bc6h"}""", "format is rgba8"),
                 ("""{"texture":"../a.png","name":"test/mod/t","format":"bc1"}""", "a .png file in the mod folder"),
                 ("""{"texture":"textures/none.png","name":"test/mod/t","format":"bc1"}""", "is missing"),
                 ("""{"type":"material","copy":"0x1111","name":"test/mod/m","textures":{}}""", "textures is empty") })

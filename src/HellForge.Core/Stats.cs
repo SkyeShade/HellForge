@@ -52,7 +52,7 @@ public sealed record StatsTarget(Dictionary<string, StatsField> Fields, Dictiona
     // file naming one still loads, and that edit is skipped.
     [System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, string> Retired { get; } = new(StringComparer.Ordinal);
 }
-public sealed record StatsSchema(int Format, string Build, string GameDllSha256, Dictionary<string, Dictionary<string, StatsTarget>> Targets)
+public sealed partial record StatsSchema(int Format, string Build, string GameDllSha256, Dictionary<string, Dictionary<string, StatsTarget>> Targets)
 {
     public Dictionary<string, Dictionary<string, string>> TargetAliases { get; init; } = [];
     // references.json's explosion fields: an explosion named by its type, or a mod's, gets its target from these
@@ -101,7 +101,8 @@ public sealed record StatsSchema(int Format, string Build, string GameDllSha256,
         StratagemPayloads(schema);
         Entities(schema);
         EnemyCombat(schema);
-        Director(schema);
+        Director(schema); DeathExplosions(schema); // both join the enemies' pages, after Entities
+        FireTemplates(schema); ShrapnelCones(schema);
         return schema;
     });
 
@@ -431,45 +432,6 @@ public sealed record StatsSchema(int Format, string Build, string GameDllSha256,
         }
     }
 
-    // A round's ricochets (ProjectileSettings +0xB0 / +0xB4 / +0xB8), after its other flight fields, wherever the schema
-    // shows its flight: the grenade launchers' rounds have 1, which is their bounce. SpawnProjectile (game.dll 0x13A9830)
-    // copies the three into the slot's record (+0x9C, +0xA0, +0xA4); the update (0x13AC1F0) bounces a round only while
-    // the first is not 0, it hits at least as flat as the angle (degrees off straight on: 0 any hit, 360 never) or is
-    // still unarmed, and it is faster than the speed. Its fuse comes with them: the lifetime (+0x34) and its variance
-    // (+0x38), which SpawnProjectile turns into the round's own lifetime, and the arming distance (+0xA0, slot +0x3B044):
-    // a round with an impact payload that hits before it has flown that far bounces instead of going off.
-    static readonly (string Leaf, string Name, int Offset, string Storage, string? Unit, string Note)[] RicochetFields =
-    [
-        ("ricochets", "Ricochets", 176, "u32", "count", "Whether its rounds bounce off what they hit: 0 never (a grenade launcher's grenade then goes off or stops at the first hit). The grenade launchers have 1."),
-        ("ricochet_angle", "Ricochet angle", 180, "f32", "degrees", "How flat a hit must be to bounce, in degrees off straight on: 0 bounces at any angle, 360 never (an unarmed grenade bounces anyway)."),
-        ("ricochet_min_speed", "Ricochet minimum speed", 184, "f32", "meters_per_second", "Slower rounds stop instead of bouncing."),
-        ("lifetime", "Lifetime", 52, "f32", "seconds", "Seconds before the round expires and sets off its expiry payload, if it has one. 0: no limit (the grenade launchers' grenades fly until they hit)."),
-        ("lifetime_variance", "Lifetime variance", 56, "f32", "ratio", "How much the lifetime varies at random, as a share of it: 0.5 lives from half to one and a half times the lifetime."),
-        ("arming_distance", "Arming distance", 160, "f32", "meters", "How far a round with an impact payload flies before it arms: one that hits sooner bounces instead of going off. The GL-21 has 7 m, the GP-31 and GL-52 4 m."),
-    ];
-    static void Ricochets(StatsSchema schema)
-    {
-        foreach (var target in schema.Targets.Values.SelectMany(t => t.Values))
-            foreach (var round in target.Fields.Where(f => f.Value.Kind == "ProjectileSettings" && FlightOffsets.Contains(f.Value.Offset))
-                .GroupBy(f => (Prefix: f.Key[..(f.Key.LastIndexOf('.') + 1)], f.Value.Record)).ToList())
-                AddRicochets(target, round.Key.Prefix, round.MaxBy(f => f.Value.Order).Value);
-    }
-
-    // A round's ricochet and fuse fields under its key prefix, after its last flight field, on that field's row, where it
-    // shows none of them yet.
-    static void AddRicochets(StatsTarget target, string prefix, StatsField flight)
-    {
-        var order = flight.Order;
-        var taken = target.Fields.Values.Where(f => f.Kind == "ProjectileSettings" && f.Record == flight.Record).Select(f => f.Offset).ToHashSet();
-        foreach (var (leaf, name, offset, storage, unit, note) in RicochetFields)
-            if (!target.Fields.ContainsKey(prefix + leaf) && !taken.Contains(offset))
-                target.Fields[prefix + leaf] = flight with
-                {
-                    Name = name, Offset = offset, Storage = storage, Min = 0, Max = storage == "u32" ? 255 : null, Unit = unit, Order = ++order, Note = note,
-                    Options = default, LiveId = null, Hd2rKey = null,
-                };
-    }
-
     // Every vanilla stratagem's input code (StratagemCode, by its stable id: native/mod-loader/stratagem_codes.c keeps the
     // codes in arrays of HellForge's and follows the packed value), after its call-in fields. The editor shows and takes
     // it as directions (its "code" format).
@@ -502,25 +464,11 @@ public sealed record StatsSchema(int Format, string Build, string GameDllSha256,
     public const string RearmKey = "stratagem.rearms_after_uses";
     public const string DespawnKey = "difficulty.despawn";
 
-    // An impact payload picker on every stratagem round that has none (the Eagle 110mm Rocket Pods', the orbitals'
-    // shells): the round's ProjectileSettings +0x90, as the hand-held weapons' rounds have it.
-    static void StratagemPayloads(StatsSchema schema)
-    {
-        foreach (var target in schema.Targets["stratagems"].Values)
-            foreach (var round in target.Fields.Where(f => f.Value.Kind == "ProjectileSettings" && FlightOffsets.Contains(f.Value.Offset))
-                .GroupBy(f => (Prefix: f.Key[..(f.Key.LastIndexOf('.') + 1)], f.Value.Record)).ToList())
-            {
-                if (target.Fields.Values.Any(f => f is { Kind: "ProjectileSettings", Offset: 144 } && f.Record == round.Key.Record)) continue;
-                var middle = round.Key.Prefix.Split('.', StringSplitOptions.RemoveEmptyEntries).Skip(1).FirstOrDefault() ?? "primary";
-                AddField(target, $"terminal.{middle}.impact.explosion", new StatsField("Impact payload", "ProjectileSettings", "", "0x0", round.Key.Record, 144, "u32",
-                    null, null, null, true, true) { Order = -100 });
-            }
-    }
-
     // Fields players asked for (the Discord list "Missing stuff from the HellForge's editor"; mappings/editor-requests.json,
     // scripts/ExportEditorRequests.py): records the catalogues never reach, added as the parity fields are (lock-on
     // ranges, the C4 pack's charges, the Grenadier Battlement's gun, the Solo Silo's remote, the Spear's and the silo
-    // missile's payloads); each explosion page's bomblet fuse (its shrapnel projectile's lifetime and arming); a status
+    // missile's payloads, the explosion delay HD2Runtime leaves out, the Helldiver's starting and maximum stims, the
+    // flamethrowers' spool-up, the stratagems' shrapnel cones); each explosion page's bomblet fuse (its shrapnel projectile's lifetime and arming); a status
     // pick beside every status strength that has none; shrapnel counts past HD2R Editor's 64.
     static void EditorRequests(StatsSchema schema)
     {
@@ -588,7 +536,7 @@ public sealed record StatsSchema(int Format, string Build, string GameDllSha256,
     // Where a missile carries the row as its hit row, only the row's flight is retired: the missile is unit-driven and
     // flies by its SeekingMissile record, offered as missile.* (the Spear's fields; on these missiles guidance is never
     // switched on by time, as on the Spear) where the catalogue lacks them.
-    static readonly int[] FlightOffsets = [28, 32, 36, 40, 44, 64, 176, 180, 184, 52, 56, 160]; // pellets, velocity, mass, drag, gravity, penetration slowdown, ricochets, fuse
+    static readonly int[] FlightOffsets = [24, 28, 32, 36, 40, 44, 64, 176, 180, 184, 52, 56, 160]; // caliber, pellets, velocity, mass, drag, gravity, penetration slowdown, ricochets, fuse
     static void FiredEntities(StatsSchema schema)
     {
         using var stream = typeof(StatsSchema).Assembly.GetManifestResourceStream("HellForge.Core.mappings.fired-entities.json")!;
@@ -1031,7 +979,9 @@ public sealed record StatsEdit(string Label, string Kind, string Component, ulon
 public static class StatsData
 {
     public const string FileName = "hellforge-stats.json";
-    public const int MaxEdits = 8192;
+    // The most edits a session takes across every mod and Local Stats (the mod loader's MAX_STATS, stats.c; the editor's
+    // kMaxEdits, local_stats.h). 8192 until #665, which a player's Local Stats passed.
+    public const int MaxEdits = 32768;
     static readonly Lazy<Dictionary<string, long>> Records = new(() => StatsSchema.Current.Targets.Values.SelectMany(c => c.Values)
         .SelectMany(t => t.Fields.Values).Where(f => f.Kind == "component")
         .GroupBy(f => $"{f.Component}:{Resource(f.Resource):X16}")
@@ -1059,7 +1009,9 @@ public static class StatsData
         var retired = 0;
         foreach (var section in root.EnumerateObject())
             if (section.Name != "format") retired += SectionEdits(schema, profile, section, edits);
-        if (edits.Count > MaxEdits || edits.Count == 0 && retired == 0) throw new InvalidDataException($"Stats file needs 1..{MaxEdits} edits.");
+        if (edits.Count > MaxEdits)
+            throw new InvalidDataException($"Stats file holds {edits.Count} edits, over the {MaxEdits} HellForge loads. Reset some in the editor (F8) to load it again.");
+        if (edits.Count == 0 && retired == 0) throw new InvalidDataException("Stats file holds no edits.");
         if (edits.Select(ConflictKey).Distinct(StringComparer.Ordinal).Count() != edits.Count)
             throw new InvalidDataException("Stats file sets the same field more than once (possibly through an alias or shared record).");
         return edits;

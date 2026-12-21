@@ -562,8 +562,10 @@ static void ChannelInstall(uintptr_t game);
 #include "moved_fields.c" /* before events.c: the managers' fields a mod may move, where the game's code addresses them */
 #include "events.c"
 #include "stats.c"
+#include "boosters.c" /* after stats.c (the booster table), before fields.c (content, find) */
 #include "fields.c" /* after stats.c: it reports conflicts with stats edits */
 #include "fields_live.c" /* right after fields.c: its live edits */
+#include "provider.c"    /* the editor's mod-owned settings, after its identity and game-tick state */
 #include "refs.c"
 #include "passives.c"
 #include "perks.c"
@@ -731,6 +733,7 @@ static void WatchLoaded(void)
     StartCrashWorker(); /* crash_notes.c: the thread that notes a stack overflow */
     AddVectoredExceptionHandler(0, CrashNote); /* after other vectored handlers; it only logs and passes the fault on */
     InstallFailFastNote();
+    InstallLuaErrorNote(); /* crash_notes.c: a Lua error's message in its note */
     InstallBehaviours(ApiModuleBase("game.dll", NULL)); /* before the entity data loads: copies name them */
     MoveGenerationBlockEarly(ApiModuleBase("game.dll", NULL)); /* before the mods' handlers: the game makes the block with its world (#422) */
     StartRegistry();
@@ -768,7 +771,7 @@ static void WatchStats(void)
     if ((g_statCount || g_statsProbeCount) && !(g_statsTablesDone[0] && g_statsTablesDone[1] && g_statsTablesDone[2]) && g_fired[HF_EVENT_GAME_LOADED])
         StatsTablesReady(ApiModuleBase("game.dll", NULL));
     if (g_fired[HF_EVENT_PROJECTILES_READY]) StatsExtraReady();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
+    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallBoosters(); StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
 }
 
 static void WatchInstalls(void)
@@ -779,7 +782,7 @@ static void WatchInstalls(void)
     if (g_fired[HF_EVENT_GAME_LOADED]) InstallLoadoutPreview();
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallForgeCreditsColour(); InstallForgeCreditsRoll(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); }
+    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); CustomizeGuardsWatch(); ApiTextsInstall(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
     ExplosionCoverReport();
@@ -894,7 +897,7 @@ static void WatchRunning(void)
     if (g_difficultyState == 1) DifficultyWatch();
     FieldWatchTick(); /* B.4b: off once the watchpoints' log is full, even after the level notes stop */
     if (g_difficultyState == 1) DifficultyArtillery();
-    if (g_difficultyState == 1 && g_game != 0) DifficultyDelta(g_game);
+    if (g_difficultyState == 1 && g_game != 0 && g_tickState != 1) DifficultyDelta(g_game); /* else on the game thread (TickDetour) */
     if (g_difficultyCapPending) DifficultyCapTick(g_game); /* a live level 11 (live_content.c) */
     if (g_fired[HF_EVENT_NETWORK_READY] && g_difficultyState == 1) DifficultyNetwork();
     if (g_fired[HF_EVENT_NETWORK_READY]) NetShieldHealth();
@@ -1087,6 +1090,7 @@ static int ReadPlan(const wchar_t* path)
 #include "netapply.c" /* after live.c: the co-op role */
 #include "lua_bridge.c"
 #include "live_mods.c" /* after lua_bridge.c: it adds mods under the bridge's lock; after netapply.c: live weapons extend its switch */
+#include "world_calls.c" /* SDK 22: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
 #include "netreap.c"
 #include "coop_diag.c" /* after live.c: the co-op role */
 
@@ -1110,22 +1114,7 @@ static void NoteLoadFailure(const HfMod* mod, DWORD loadError)
     Note("%s: not loaded (the DLL could not be loaded: Windows %s)", mod->id, error);
 }
 
-/* The SDK's table of functions, handed to every mod. */
-static void ApiInit(void)
-{
-    g_api = (HfApi){HF_MOD_SDK_VERSION, sizeof(HfApi), ApiLog, ApiBuildId, ApiModId, ApiModFolder, ApiOn, ApiModuleBase, ApiFindPattern,
-        SafeRead, ApiModWrite, ApiModWriteU32If, ApiHook, ApiNetworkFieldType, ApiSetNetworkFieldBits, ApiComponentRecord, ApiAddWeapon, ApiWeaponEntity, ApiAddProjectile, ApiProjectileRow, ApiAddDamage, ApiDamageRow, ApiResourceHash,
-        ApiAddStratagem, ApiStratagemRow, ApiAddEntity, ApiAddBehaviour, ApiAddDifficulty, ApiDifficultyRow,
-        ApiRegisterEntity, ApiCopyField, ApiSetField, ApiSetTag, ApiMount, ApiRecord, ApiFind, ApiEditEntity, ApiSetLive, ApiGetLive, ApiSetPassives, ApiGetPassives,
-        ApiOnGameThread, ApiLoadPackage, ApiLastLog, ApiLogsFolder, ApiGetStat, ApiSession, ApiSubscribe, ApiGameState, ApiContent, ApiAddAbility, ApiAddStratagemCategory, ApiSetStat, ApiCopyRow, ApiMods,
-        ApiHeal, ApiHealLimb, ApiInjure, ActLimbState, ApiApplyStatus, ApiAddVelocity, ApiResupply, ApiSpawnExplosion, ApiSpawnProjectile,
-        ApiCreditToPlayer, ApiFreezeTimer, ApiSpawnPelican, ApiModifyShots, ApiHoming, ApiStopShots, ApiNotice, ApiHookEx, ApiCodeMatches, ApiReadCode, ApiSyncState, ApiSyncMod, ApiSyncAnswer, ApiStatsSource,
-        ApiBrowseState, ApiBrowseLobby, ApiBrowseAsk, ApiFunction, ApiHookFunction, ApiGlobal, ApiSetStatus,
-        ApiIsAuthority, ApiEntityOfNetwork, ApiSend, ApiShareSet, ApiShareGet, ApiShareRow,
-        ApiLoadPhase, ApiUnhook, ApiAddExplosion, ApiExplosionRow, ApiAddBeam, ApiBeamRow, ApiAddArc, ApiArcRow, ApiAddAttachment, ApiAddEnemy, ApiAddEnemySwap, ApiAddEnemySquad, ApiRpcListen, ApiRpcSend,
-        ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose,
-        ApiSpendCurrency, ApiGrantCurrency, ApiCurrencyBalance};
-}
+#include "api_init.h" /* after all functions exposed to code mods */
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
 static void SetupMod(HfMod* mod)
@@ -1152,7 +1141,7 @@ static void SetupMod(HfMod* mod)
     Note("%s: initializing", mod->id);
     mod->loaded = 1;
     g_callingMod = mod;
-    int result = init(&g_api, mod);
+    int result = ProviderBootResult(mod, init(&g_api, mod));
     g_callingMod = NULL;
     if (result != 0)
     {

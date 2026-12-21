@@ -109,8 +109,8 @@ public partial class MainWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (mod.Class == "code") row.Children.Add(ModTag("CODE", "#E05591"));
         else if (mod.Class == "raw") row.Children.Add(ModTag("RAW DATA", "#F2A541"));
-        row.Children.Add(new TextBlock { Text = mod.Name.Length > 0 ? mod.Name : mod.Id, VerticalAlignment = VerticalAlignment.Center });
-        if (mod.Version.Length > 0) row.Children.Add(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(Translation.Kept(new TextBlock { Text = mod.Name.Length > 0 ? mod.Name : mod.Id, VerticalAlignment = VerticalAlignment.Center }));
+        if (mod.Version.Length > 0) row.Children.Add(Translation.Kept(new TextBlock { Text = mod.Version, FontSize = 12, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center }));
         var what = mod.Action switch
         {
             "have" => "you have it",

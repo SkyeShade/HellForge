@@ -8,9 +8,9 @@
 // revocation), terminates the game's TLS and forwards every request unchanged to the real API by IP. It is passive: it
 // never sends a request of its own. After the login it keeps the API's answers to the game's own GET /api/Progression and
 // GET /api/Progression/inventory (CaptureCompletion) and writes them to --progression and --output, and with --catalogue
-// the game catalogues it reads (CaptureCompletion.Catalogues) to that folder, unsealed. With --sign and --steam-account it
-// signs the two account files for that Steam account (SnapshotSeal, SnapshotSigner: elevated or the Linux helper's service
-// only) and says so in its state file (CaptureState), so the launcher takes them; the backend unlocks premium items only from a
+// the game catalogues it reads (CaptureCompletion.Catalogues) to that folder, unsealed. With --steam-account it seals the
+// two account files for that Steam account (SnapshotSeal): --sign on Windows, elevated, with this PC's snapshot signer
+// (SnapshotSigner); --seal-key on native Linux, as the player, with the machine-bound HMAC key in that file. It says so in its state file (CaptureState), so the launcher takes them; the backend unlocks premium items only from a
 // seal. With --close-game it then closes the game the sync opened (CaptureGameEnd), before the game gets the inventory's
 // answer. It keeps forwarding until the game exits, removes the hosts line and the CA, and exits 0 (1 when nothing was
 // captured before the timeout or the seal failed). Nothing else is kept. The log (proxy.log) is detailed but holds no values: for every
@@ -42,12 +42,11 @@ using System.Text;
 using System.Text.Json;
 using HellForge.Core;
 
-const string CaName = "HellForge Capture CA";
 // The redirect stays while the game runs (ForwardUntilGameExits), but never past the certificates' day.
 const int ForwardHoursAtMost = 12;
 var hostsPath = CapturePlatform.HostsPath;
 
-var host = "api.live.prod.thehelldiversgame.com";
+var host = CaptureUpstreamPins.ApiHost;
 var listenPort = 443;
 List<IPAddress>? fixedUpstream = null;
 var outputPath = Path.Combine(AppContext.BaseDirectory, "real-inventory.json");
@@ -60,10 +59,24 @@ var startedUtc = DateTime.UtcNow;
 var hostsAdded = false;
 var timeoutMin = 10;
 var sign = false;
+string? sealKey = null;
 ulong? steamAccount = null;
 // The launcher's Windows account, granted the sync folder beside this one's (it differs on a standard account).
 string? grantSid = null;
 string? caCertificatePath = null;
+
+if (OperatingSystem.IsWindows() && args is ["--recover", var parent, var token, var folder])
+{
+    try
+    {
+        if (!CaptureRecovery.NeedsCleanup(int.Parse(parent, CultureInfo.InvariantCulture), Guid.ParseExact(token, "N"))) return 0;
+    }
+    catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or InvalidOperationException
+        or WaitHandleCannotBeOpenedException or System.ComponentModel.Win32Exception or UnauthorizedAccessException) { return 2; }
+    evidenceDir = folder;
+    Log("the capture exited without confirming cleanup, retrying");
+    return CleanUpSystem() ? 0 : 1;
+}
 
 try
 {
@@ -85,7 +98,7 @@ try
             case "--cleanup": cleanupOnly = true; break;
             case "--close-game": closeGame = true; break;
             case "--sign": sign = true; break;
-            case "--shared-evidence": CapturePlatform.ShareEvidence = true; break;
+            case "--seal-key": sealKey = Next(); break;
             case "--steam-account": steamAccount = ulong.Parse(Next(), NumberStyles.None, CultureInfo.InvariantCulture); break;
             case "--ca-cert": caCertificatePath = Next(); break;
             case "--grant-sid":
@@ -94,21 +107,26 @@ try
                 break;
             case "--help":
                 Console.WriteLine("HellForge.CaptureProxy [--output <file>] [--progression <file>] [--catalogue <dir>] [--evidence <dir>] [--timeout-min <n>]");
-                Console.WriteLine("  [--sign --steam-account <SteamID64>] [--shared-evidence] [--grant-sid <launcher's SID>]");
+                Console.WriteLine("  [--sign | --seal-key <file>] [--steam-account <SteamID64>] [--grant-sid <launcher's SID>]");
                 Console.WriteLine("  [--host <name>] [--listen-port <n>] [--real-ip <ip>]");
                 Console.WriteLine("  [--ca-cert <file>] [--close-game] [--no-hosts] [--no-ca] | --cleanup");
                 return 0;
             default: throw new ArgumentException("Unknown argument: " + args[i]);
         }
     }
-    if (sign != (steamAccount != null)) throw new ArgumentException("--sign and --steam-account go together.");
+    if (sign && sealKey != null) throw new ArgumentException("--sign and --seal-key are two kinds of seal: give one.");
+    if ((sign || sealKey != null) != (steamAccount != null)) throw new ArgumentException("--steam-account goes with --sign or --seal-key.");
+    // Windows signs; a Linux host (native, or this Windows build under Wine) seals with the machine-bound key
+    // (SnapshotSeal), and each verifies only its own kind.
+    if (sign && SnapshotSeal.LinuxHost) throw new ArgumentException("--sign is for Windows; on Linux the capture seals with --seal-key.");
+    if (sealKey != null && !SnapshotSeal.LinuxHost) throw new ArgumentException("--seal-key is for Linux; on Windows the capture signs with --sign.");
     // The pins (CaptureUpstreamPins) are Let's Encrypt's roots: they prove the API only together with its name.
     if (sign && !host.Equals(CaptureUpstreamPins.ApiHost, StringComparison.OrdinalIgnoreCase))
         throw new ArgumentException("A signing capture reads only " + CaptureUpstreamPins.ApiHost + ".");
     if (manageCa && !CapturePlatform.ManagesSystemTrustStore && caCertificatePath == null && !cleanupOnly)
         throw new ArgumentException("On Linux --ca-cert is required when the capture makes its CA.");
     // The seal covers the snapshot's own file names, side by side.
-    if (sign && (Path.GetFileName(outputPath) != SnapshotSeal.InventoryFile ||
+    if ((sign || sealKey != null) && (Path.GetFileName(outputPath) != SnapshotSeal.InventoryFile ||
         progressionPath != null && Path.GetFullPath(progressionPath) != Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, SnapshotSeal.ProgressionFile)))
         throw new ArgumentException("A sealed capture writes " + SnapshotSeal.InventoryFile + " and " + SnapshotSeal.ProgressionFile + " in one folder.");
 }
@@ -122,10 +140,8 @@ if (cleanupOnly)
 {
     try { Directory.CreateDirectory(evidenceDir); }
     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Cannot use " + evidenceDir + ": " + error.Message); }
-    // A capture still running would remove or re-add its lines as it ends.
-    var removed = StartProblems.StopOtherCaptures(Log) == null;
-    removed = Step("hosts cleanup", RemoveHosts) & Step("CA cleanup", () => RemoveCas(null)) & removed;
-    return removed ? 0 : 1;
+    if (StartProblems.OtherCaptures(Log) != null) return CaptureStart.ExitCode(CaptureProblem.LeftoverCapture);
+    return CleanUpSystem() ? 0 : 1;
 }
 
 try { Directory.CreateDirectory(evidenceDir); }
@@ -134,6 +150,7 @@ catch (Exception error) when (error is IOException or UnauthorizedAccessExceptio
     Console.Error.WriteLine("Cannot use " + evidenceDir + ": " + error.Message);
     return CaptureStart.ExitCode(CaptureProblem.EvidenceFolder);
 }
+if (StartProblems.OtherCaptures(Log) is { } stillRunning) return Fail(CaptureProblem.LeftoverCapture, stillRunning);
 var statePath = Path.Combine(evidenceDir, CaptureState.FileName);
 // An exception nothing catches is logged with its cause in proxy.log, and the hosts line and the CA are removed before
 // the process ends (the cleanup below runs only once the listener exists). Set as soon as the log's folder exists: a
@@ -156,11 +173,8 @@ if (OperatingSystem.IsWindows())
     Log($"sync folder private to {(grantSid == null ? "this account only (no launcher account given)" : string.Equals(grantSid, captureSid, StringComparison.OrdinalIgnoreCase) ? "this account, which is the launcher's" : "this account and the launcher's, another account")}" +
         (aclCode == 0 ? "" : $": icacls failed with code {aclCode}"));
 }
-else CapturePlatform.RestrictEvidenceDirectory(evidenceDir);
+else CapturePlatform.RestrictDirectory(evidenceDir);
 
-// What a crashed or abandoned earlier sync left goes first, so a restart of the PC is never what clears it: its capture
-// (still holding port 443, and removing the hosts line when it times out), then its hosts line (below) and its CA.
-if (StartProblems.StopOtherCaptures(Log) is { } stillRunning) return Fail(CaptureProblem.LeftoverCapture, stillRunning);
 // Resolve the real host before the hosts line points it at loopback; clear a line an earlier killed run left first.
 if (manageHosts && HostsStep("hosts cleanup", RemoveHosts) is { } cleanupFailure) return Fail(cleanupFailure.Problem, cleanupFailure.Detail);
 List<IPAddress> upstreamIps;
@@ -181,6 +195,16 @@ Log("upstream " + string.Join(", ", upstreamIps) + ":443");
 var listener = new TcpListener(IPAddress.Loopback, listenPort);
 if (StartListener() is { } portFailure) return Fail(portFailure.Problem, portFailure.Detail);
 
+EventWaitHandle? recovery = null;
+if (OperatingSystem.IsWindows() && manageHosts && manageCa && host == CaptureUpstreamPins.ApiHost)
+{
+    try { recovery = CaptureRecovery.Arm(evidenceDir); }
+    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+    {
+        listener.Stop();
+        return Fail(CaptureProblem.HostsDenied, "Windows could not start the sync cleanup process. " + error.Message);
+    }
+}
 string? caThumbprint = null;
 X509Certificate2 serverCert;
 // Making the certificates can fail as well as installing the CA (a broken crypto provider; Wine's, 2026-10-30): either
@@ -193,7 +217,7 @@ try
         crlListener.Start();
         var cdp = EncodeCdp($"http://127.0.0.1:{((IPEndPoint)crlListener.LocalEndpoint).Port}/ca-{Guid.NewGuid():N}.crl");
         using var caKey = RSA.Create(2048);
-        var caRequest = new CertificateRequest("CN=" + CaName + ", O=HellForge", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var caRequest = new CertificateRequest(CaptureAccess.CertificateSubject, caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         caRequest.CertificateExtensions.Add(new X509Extension("2.5.29.31", cdp, false));
@@ -237,13 +261,17 @@ catch (CryptographicException error)
     return Fail(CaptureProblem.Certificate, error.Message);
 }
 
+var cleanupFailed = false;
 var cleaned = 0;
 void Cleanup()
 {
     if (Interlocked.Exchange(ref cleaned, 1) == 1) return;
     listener.Stop();
-    if (manageHosts) Step("hosts cleanup", RemoveHosts);
-    if (caThumbprint != null && CapturePlatform.ManagesSystemTrustStore) Step("CA cleanup", () => RemoveCas(caThumbprint));
+    var restored = !manageHosts || Step("hosts cleanup", RemoveHosts);
+    if (caThumbprint != null && CapturePlatform.ManagesSystemTrustStore) restored &= Step("CA cleanup", () => RemoveCas(caThumbprint));
+    if (restored) recovery?.Reset();
+    else cleanupFailed = true;
+    recovery?.Dispose();
     Step("state cleanup", () => File.Delete(statePath));
 }
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; Cleanup(); Environment.Exit(1); };
@@ -308,7 +336,7 @@ try
     {
         try
         {
-            signer = SnapshotSigner.Open(Environment.GetEnvironmentVariable("STATE_DIRECTORY"), evidenceDir, out var where);
+            signer = SnapshotSigner.Open(out var where);
             Log("snapshot signer: " + where);
         }
         catch (Exception error) when (error is CryptographicException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -327,7 +355,7 @@ try
     else LogResolution();
     Log($"listening on port {listenPort}");
     CaptureState.Write(evidenceDir, Environment.ProcessId, sealedCapture: false, progression: false);
-    CapturePlatform.RestrictEvidence(statePath);
+    CapturePlatform.RestrictFile(statePath);
     _ = Task.Run(WatchProcesses);
     while (!stop.IsCancellationRequested)
     {
@@ -344,7 +372,9 @@ finally
 }
 Log(captured == 1 ? "capture complete" : "nothing captured");
 LogSummary();
-return captured == 1 && sealOk ? 0 : 1;
+return captured == 1 && sealOk && !cleanupFailed ? 0 : 1;
+
+bool CleanUpSystem() => Step("hosts cleanup", RemoveHosts) & Step("CA cleanup", () => RemoveCas(null));
 
 // Stops before listening: says why in proxy.log and capture-failure.json, for the launcher (CaptureStart).
 int Fail(CaptureProblem problem, string? detail)
@@ -398,7 +428,7 @@ void LogStart()
     var built = exe != null ? File.GetLastWriteTimeUtc(exe).ToString("u", CultureInfo.InvariantCulture) : "unknown";
     Log($"capture built {built}, {Environment.OSVersion.VersionString}, .NET {Environment.Version}, elevated {(CapturePlatform.IsElevated ? "yes" : "no")}");
     Log($"options: host {host}, port {listenPort}, timeout {timeoutMin} min, hosts line {(manageHosts ? "yes" : "no")}, " +
-        $"CA {(manageCa ? "yes" : "no")}, close game {(closeGame ? "yes" : "no")}, progression {(progressionPath != null ? "yes" : "no")}, sign {(sign ? "yes" : "no")}");
+        $"CA {(manageCa ? "yes" : "no")}, close game {(closeGame ? "yes" : "no")}, progression {(progressionPath != null ? "yes" : "no")}, seal {(sign ? "signed" : sealKey != null ? "machine key" : "no")}");
 }
 
 // Where the system now sends the API's name: 127.0.0.1 when the hosts line holds.
@@ -501,24 +531,33 @@ void LogProcessChanges(Dictionary<int, string> seen)
 void CompleteCapture()
 {
     var progression = progressionPath != null && File.Exists(progressionPath);
-    sealOk = !sign || Step("seal", Seal);
-    if (sign && sealOk)
+    var sealing = sign || sealKey != null;
+    sealOk = !sealing || Step("seal", Seal);
+    if (sealing && sealOk)
     {
+        if (sealKey != null) CapturePlatform.RestrictFile(sealKey);
         Log("capture sealed" + (progression ? "" : " without progression"));
         CapturePlatform.RestrictFile(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, SnapshotSeal.FileName));
     }
     Step("state", () => CaptureState.Write(evidenceDir, Environment.ProcessId, sealOk, progression));
-    CapturePlatform.RestrictEvidence(statePath);
+    CapturePlatform.RestrictFile(statePath);
     if (closeGame) EndSyncGame();
     _ = Task.Run(ForwardUntilGameExits);
 }
 
-// Signs the hashes of what the API answered, taken as it arrived, and the API's own time of the inventory reply.
+// Seals the hashes of what the API answered, taken as it arrived, and the API's own time of the inventory reply.
 void Seal()
 {
-    if (signer == null || inventorySha256 == null) throw new IOException("there is no signer or no inventory to seal");
+    if (inventorySha256 == null) throw new IOException("there is no inventory to seal");
     if (inventoryDate is not { } date) throw new IOException("the API's inventory reply had no Date header");
-    SnapshotSeal.Write(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, signer, steamAccount!.Value, date.UtcDateTime, inventorySha256, progressionSha256);
+    var folder = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
+    if (sealKey != null)
+    {
+        SnapshotSeal.WriteMachineSealed(folder, sealKey, steamAccount!.Value, date.UtcDateTime, inventorySha256, progressionSha256);
+        return;
+    }
+    if (signer == null) throw new IOException("there is no signer");
+    SnapshotSeal.Write(folder, signer, steamAccount!.Value, date.UtcDateTime, inventorySha256, progressionSha256);
 }
 
 void EndSyncGame() => Log("close game: " + CaptureGameEnd.Describe(ProcessGame.EndSyncGame(startedUtc, Log)));
@@ -878,7 +917,7 @@ void Log(string message)
     try
     {
         File.AppendAllText(path, line + Environment.NewLine);
-        CapturePlatform.RestrictEvidence(path);
+        CapturePlatform.RestrictFile(path);
     }
     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("log write failed: " + error.Message); }
 }
@@ -933,7 +972,7 @@ void WriteCaCertificate(X509Certificate2 ca)
     var path = Path.GetFullPath(caCertificatePath!);
     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
     File.WriteAllBytes(path, ca.Export(X509ContentType.Cert));
-    CapturePlatform.RestrictEvidence(path);
+    CapturePlatform.RestrictFile(path);
 }
 
 // A failed hosts write: the plain reason, named more exactly where Windows can say who, goes to the log and to the sync
@@ -1039,7 +1078,7 @@ void RemoveCas(string? thumbprint)
         store.Open(OpenFlags.ReadWrite);
         foreach (var certificate in store.Certificates)
         {
-            if (thumbprint != null ? certificate.Thumbprint == thumbprint : certificate.Subject.Contains("CN=" + CaName, StringComparison.Ordinal))
+            if (thumbprint != null ? certificate.Thumbprint == thumbprint : certificate.Subject.Equals(CaptureAccess.CertificateSubject, StringComparison.Ordinal))
             {
                 store.Remove(certificate);
                 Log("CA removed from " + location);

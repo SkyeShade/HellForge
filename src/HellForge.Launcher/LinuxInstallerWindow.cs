@@ -220,7 +220,7 @@ sealed class LinuxInstallerWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose a folder for HellForge's Proton prefix",
+            Title = Translation.T("Choose a folder for HellForge's Proton prefix"),
             AllowMultiple = false
         });
         if (folders.Count == 0) return;
@@ -235,7 +235,7 @@ sealed class LinuxInstallerWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose Steam's folder (the one that holds steamapps)",
+            Title = Translation.T("Choose Steam's folder (the one that holds steamapps)"),
             AllowMultiple = false
         });
         var chosen = folders.Select(folder => folder.Path.LocalPath).FirstOrDefault();
@@ -314,6 +314,9 @@ sealed class LinuxInstallerWindow : Window
                 throw new InvalidDataException("HellForge was installed, but the new launcher could not start: " + error.Message, error);
             }
             await Task.Run(() => LinuxAppInstaller.Commit(install, previousApp));
+            // the offline kit's installer (KeptInstaller): a failure is recorded for Settings, the install stands
+            Status("Keeping a copy of this installer in the installation...");
+            await Task.Run(() => KeptInstaller.KeepLinuxPackage(install, payload, AppVersion.Text));
             installing = false;
             Close();
         }

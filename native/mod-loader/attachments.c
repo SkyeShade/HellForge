@@ -44,6 +44,9 @@ static const uint8_t kPatReaderPin[30] = {0x44, 0x8b, 0x05, 0xe2, 0x0d, 0x53, 0x
 static const uint8_t kAttDeltaPin[30] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x8b, 0x05, 0xcc, 0x6a, 0xf5, 0x02, 0x33, 0xd2, 0x45, 0x33,
     0xc0, 0x4c, 0x8b, 0xd9, 0x48, 0x8b, 0x98, 0x98, 0x2e, 0xf1, 0x00, 0x48, 0x8b, 0xc1};
 
+/* A value an attachment's deltas write (HfAttachment.set): a member of one of the weapon's records and its bytes. */
+typedef struct AttWrite { uint32_t component, offset, size; uint8_t bytes[8]; } AttWrite;
+
 /* One copy of a base's deltas under a new key: an attachment's, or a pattern's (patterns.c). The base's unit becomes
  * `unit` where the Customization delta names it; a pattern's textures take the place of the base's (PatternTexture). */
 typedef struct DeltaCopy
@@ -55,12 +58,15 @@ typedef struct DeltaCopy
     HfMod* log;                          /* the mod told the base's textures, once (a pattern's) */
     const char* name;
     int collection;                      /* a unit pattern's collection, -1 for a weapon's (patterns.c) */
+    const AttWrite* writes;              /* an attachment's own values (writeCount of them) */
+    uint32_t writeCount;
 } DeltaCopy;
 
 typedef struct Attachment
 {
     HfMod* mod;
     char name[96];
+    char title[64];         /* a weapon pattern's name_text, for content() */
     uint32_t id, base, slot;
     uint32_t text[3];
     uint32_t weapons[ATT_WEAPONS];
@@ -70,6 +76,7 @@ typedef struct Attachment
     DeltaCopy copy;
     float colours[HF_PATTERN_COLOURS][3]; /* a pattern's own swatch (colourCount of them), else the base's */
     uint32_t colourCount;
+    AttWrite writes[HF_ATTACHMENT_SETS];  /* copy.writes points here */
 } Attachment;
 static Attachment g_attachments[ATT_MAX];
 static int g_attachmentCount;
@@ -77,6 +84,15 @@ static uint8_t g_attItems[ATT_MAX * ATT_ITEM];
 static struct { uint8_t* items; uint32_t count; uint32_t pad; } g_attBlock = {g_attItems, 0, 0};
 static uint8_t* g_attGrownFrom;   /* the game's delta storage the grown one copies */
 static uint8_t* g_attGrown;       /* HellForge's, swapped in */
+static uint8_t* g_attSeen;        /* the game's storage last made from (AttDeltasTick), grown or not */
+static int g_attProven;           /* AttProven: 0 not checked yet, 1 the lookups as reviewed, -1 not */
+/* The game's data the grown storage copied: {from, to, size} bytes of each data array (AttDeltasMirror). The first is
+ * every byte at its own offset; the others an attachment's with added members, copied after (attachment_extras.c). */
+#define ATT_SPANS 1024
+typedef struct AttSpan { uint32_t from, to, size; } AttSpan;
+static AttSpan g_attSpans[ATT_SPANS];
+static uint32_t g_attSpanCount;
+static ULONGLONG g_attMirrorAt;   /* AttDeltasMirror's next compare */
 
 static uint32_t Thin(const char* text) { return (uint32_t)(Murmur64A(text, strlen(text)) >> 32); }
 
@@ -116,20 +132,42 @@ static const uint32_t* AttDeltaSetting(const uint8_t* s, uint64_t key)
     return NULL;
 }
 
-/* The storage's sizes, from what its keys reach: keys, settings, component settings, deltas and data bytes. */
+/* The storage's sizes, from what its keys reach: keys, settings, component settings, deltas and data bytes. Only the
+ * named settings are followed: the game's rows after its last named one are not settings, and a delta named after them
+ * (difficulty_countdown.c) would send their values past the end of the arrays. */
 typedef struct AttSizes { uint32_t keys, settings, comps, deltas, data; } AttSizes;
+
+/* One named settings entry's component settings, deltas and data, into *z (AttMeasure). */
+static void AttMeasureSetting(const uint8_t* s, const uint32_t* from, AttSizes* z)
+{
+    const uint32_t* comps = *(uint32_t* const*)(s + 0x20);
+    const uint32_t* deltas = *(uint32_t* const*)(s + 0x30);
+    if (from[0] + from[1] > z->comps) z->comps = from[0] + from[1];
+    for (uint32_t c = 0; c < from[0]; c++)
+    {
+        const uint32_t* comp = comps + 3u * (from[1] + c);
+        if (comp[1] + comp[2] > z->deltas) z->deltas = comp[1] + comp[2];
+        for (uint32_t d = 0; d < comp[2]; d++)
+        {
+            const uint32_t* delta = deltas + 3u * (comp[1] + d);
+            if (delta[2] + delta[1] > z->data) z->data = delta[2] + delta[1];
+        }
+    }
+}
+
 static AttSizes AttMeasure(const uint8_t* s)
 {
     AttSizes z = {0};
     const uint8_t* keys = *(uint8_t* const*)s;
     const uint32_t* settings = *(uint32_t* const*)(s + 0x10);
-    const uint32_t* comps = *(uint32_t* const*)(s + 0x20);
-    const uint32_t* deltas = *(uint32_t* const*)(s + 0x30);
     for (uint32_t i = 0; i < *(const uint32_t*)(s + 8); i++)
-        if (*(const uint64_t*)(keys + 16u * i)) { z.keys++; uint32_t x = *(const uint32_t*)(keys + 16u * i + 8) + 1; if (x > z.settings) z.settings = x; }
-    for (uint32_t i = 0; i < z.settings; i++) if (settings[2 * i] + settings[2 * i + 1] > z.comps) z.comps = settings[2 * i] + settings[2 * i + 1];
-    for (uint32_t i = 0; i < z.comps; i++) if (comps[3 * i + 1] + comps[3 * i + 2] > z.deltas) z.deltas = comps[3 * i + 1] + comps[3 * i + 2];
-    for (uint32_t i = 0; i < z.deltas; i++) if (deltas[3 * i + 2] + deltas[3 * i + 1] > z.data) z.data = deltas[3 * i + 2] + deltas[3 * i + 1];
+    {
+        if (!*(const uint64_t*)(keys + 16u * i)) continue;
+        uint32_t index = *(const uint32_t*)(keys + 16u * i + 8);
+        z.keys++;
+        if (index + 1 > z.settings) z.settings = index + 1;
+        AttMeasureSetting(s, settings + 2u * index, &z);
+    }
     return z;
 }
 
@@ -137,6 +175,69 @@ static void PatternTextures(const DeltaCopy* a, uint32_t component, uint32_t at,
 
 /* The arrays of a storage being made: its key map and slot count, settings, component settings, deltas and data. */
 typedef struct AttArrays { uint8_t* keys; uint32_t slots; uint32_t *settings, *comps, *deltas; uint8_t* data; } AttArrays;
+
+/* The base's delta of component c that holds all of w, or NULL: then w is a delta of its own after the base's. */
+static const uint32_t* AttWriteCovered(const uint8_t* s, const uint32_t* setting, const AttWrite* w)
+{
+    const uint32_t* comps = *(uint32_t* const*)(s + 0x20);
+    const uint32_t* deltas = *(uint32_t* const*)(s + 0x30);
+    for (uint32_t c = 0; c < setting[0]; c++)
+    {
+        const uint32_t* comp = comps + 3u * (setting[1] + c);
+        for (uint32_t d = 0; comp[0] == w->component && d < comp[2]; d++)
+        {
+            const uint32_t* delta = deltas + 3u * (comp[1] + d);
+            if (w->offset >= delta[0] && w->offset + w->size <= delta[0] + delta[1]) return delta;
+        }
+    }
+    return NULL;
+}
+
+/* Whether the base's setting has component c. */
+static int AttHasComponent(const uint8_t* s, const uint32_t* setting, uint32_t c)
+{
+    const uint32_t* comps = *(uint32_t* const*)(s + 0x20);
+    for (uint32_t i = 0; i < setting[0]; i++) if (comps[3u * (setting[1] + i)] == c) return 1;
+    return 0;
+}
+
+/* Whether write i is the first of a.writes on its component (a component the base lacks gets one new setting). */
+static int AttFirstOfComponent(const DeltaCopy* a, uint32_t i)
+{
+    for (uint32_t k = 0; k < i; k++) if (a->writes[k].component == a->writes[i].component) return 0;
+    return 1;
+}
+
+/* a's writes of component c that the base's deltas do not hold, as deltas after *z's last: how many. */
+static uint32_t AttWriteDeltas(const uint8_t* s, const uint32_t* setting, const DeltaCopy* a, uint32_t c, const AttArrays* to, AttSizes* z)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < a->writeCount; i++)
+    {
+        const AttWrite* w = &a->writes[i];
+        if (w->component != c || AttWriteCovered(s, setting, w) != NULL) continue;
+        uint32_t* nd = to->deltas + 3u * z->deltas++;
+        nd[0] = w->offset; nd[1] = w->size; nd[2] = z->data;
+        memcpy(to->data + z->data, w->bytes, w->size);
+        z->data += w->size;
+        n++;
+    }
+    return n;
+}
+
+/* a's writes the base's deltas hold, written over the copied bytes of component setting nc. */
+static void AttWriteOver(const DeltaCopy* a, const uint32_t* nc, const AttArrays* to)
+{
+    for (uint32_t i = 0; i < a->writeCount; i++)
+    {
+        const AttWrite* w = &a->writes[i];
+        for (uint32_t d = 0; w->component == nc[0] && d < nc[2]; d++)
+        {
+            const uint32_t* nd = to->deltas + 3u * (nc[1] + d);
+            if (w->offset >= nd[0] && w->offset + w->size <= nd[0] + nd[1]) memcpy(to->data + nd[2] + (w->offset - nd[0]), w->bytes, w->size);
+        }
+    }
+}
 
 /* One component setting of s and its deltas and data, appended to `to` after *z's last: the new component setting. */
 static uint32_t* AttCopyComponent(const uint8_t* s, const uint32_t* oc, const AttArrays* to, AttSizes* z)
@@ -156,26 +257,57 @@ static uint32_t* AttCopyComponent(const uint8_t* s, const uint32_t* oc, const At
     return nc;
 }
 
+/* The copied deltas of component setting nc: the base's unit replaced by the copy's where the Customization record
+ * holds it, a pattern's textures swapped in. */
+static void AttCopyFixups(const DeltaCopy* a, const uint32_t* nc, const AttArrays* to)
+{
+    for (uint32_t d = 0; d < nc[2]; d++)
+    {
+        const uint32_t* nd = to->deltas + 3u * (nc[1] + d);
+        uint8_t* bytes = to->data + nd[2];
+        for (uint32_t b = 0; a->unit && nc[0] == ATT_CUSTOMIZATION && b + 8 <= nd[1]; b++)
+            if ((nd[0] + b) % 8 == 0 && *(const uint64_t*)(bytes + b) == a->baseKey) memcpy(bytes + b, &a->unit, 8);
+        PatternTextures(a, nc[0], nd[0], bytes, nd[1]);
+    }
+}
+
+/* a's writes to components the base's deltas lack, a component setting each after *z's last: how many settings. */
+static uint32_t AttWriteComponents(const uint8_t* s, const uint32_t* from, const DeltaCopy* a, const AttArrays* to, AttSizes* z)
+{
+    uint32_t added = 0;
+    for (uint32_t i = 0; i < a->writeCount; i++)
+    {
+        uint32_t component = a->writes[i].component;
+        if (!AttFirstOfComponent(a, i) || AttHasComponent(s, from, component)) continue;
+        uint32_t* nc = to->comps + 3u * z->comps++;
+        nc[0] = component; nc[1] = z->deltas;
+        nc[2] = AttWriteDeltas(s, from, a, component, to, z);
+        added++;
+    }
+    return added;
+}
+
 /* One copy's deltas under its add_path: its settings entry, component settings, deltas and data appended; the base's
- * unit replaced by the copy's where the Customization record holds it, a pattern's textures swapped in. */
+ * unit replaced by the copy's where the Customization record holds it, a pattern's textures swapped in. The copy's own
+ * values go over the base's bytes that hold them; the others follow their component's deltas (the game copies a
+ * setting's deltas in order), in a component setting of their own when the base has none. */
 static void AttCopyDeltas(const uint8_t* s, const DeltaCopy* a, const AttArrays* to, AttSizes* z)
 {
     const uint32_t* from = AttDeltaSetting(s, a->baseKey);
     const uint32_t* oldComps = *(uint32_t* const*)(s + 0x20);
-    to->settings[2 * z->settings] = from[0];
-    to->settings[2 * z->settings + 1] = z->comps;
+    uint32_t first = z->comps, count = from[0];
     for (uint32_t c = 0; c < from[0]; c++)
     {
-        const uint32_t* nc = AttCopyComponent(s, oldComps + 3u * (from[1] + c), to, z);
-        for (uint32_t d = 0; d < nc[2]; d++)
-        {
-            const uint32_t* nd = to->deltas + 3u * (nc[1] + d);
-            uint8_t* bytes = to->data + nd[2];
-            for (uint32_t b = 0; a->unit && nc[0] == ATT_CUSTOMIZATION && b + 8 <= nd[1]; b++) /* the base's unit, where the record holds it */
-                if ((nd[0] + b) % 8 == 0 && *(const uint64_t*)(bytes + b) == a->baseKey) memcpy(bytes + b, &a->unit, 8);
-            PatternTextures(a, nc[0], nd[0], bytes, nd[1]);
-        }
+        uint32_t* nc = AttCopyComponent(s, oldComps + 3u * (from[1] + c), to, z);
+        AttCopyFixups(a, nc, to);
+        AttWriteOver(a, nc, to);
+        int earlier = 0;
+        for (uint32_t k = 0; k < c; k++) earlier |= oldComps[3u * (from[1] + k)] == nc[0];
+        if (!earlier) nc[2] += AttWriteDeltas(s, from, a, nc[0], to, z);
     }
+    count += AttWriteComponents(s, from, a, to, z);
+    to->settings[2 * z->settings] = count;
+    to->settings[2 * z->settings + 1] = first;
     z->settings++;
 }
 
@@ -201,6 +333,11 @@ static AttSizes AttExtra(const uint8_t* s, const DeltaCopy* a)
         one.comps++;
         for (uint32_t d = 0; d < comp[2]; d++) { one.deltas++; one.data += deltas[3u * (comp[1] + d) + 1]; }
     }
+    for (uint32_t i = 0; i < a->writeCount; i++)
+    {
+        if (AttWriteCovered(s, from, &a->writes[i]) == NULL) { one.deltas++; one.data += a->writes[i].size; }
+        if (AttFirstOfComponent(a, i) && !AttHasComponent(s, from, a->writes[i].component)) one.comps++;
+    }
     return one;
 }
 
@@ -214,6 +351,20 @@ static void AttHeader(uint8_t* g, const uint8_t* s, void* const* pointers, uint3
     const uint32_t before[4] = {old->settings, old->comps, old->deltas, old->data}, after[4] = {now->settings, now->comps, now->deltas, now->data};
     for (int p = 1; p < 5; p++)
         if (*(const uint32_t*)(s + 0x10 * p + 8) == before[p - 1]) memcpy(g + 0x10 * p + 8, &after[p - 1], 4);
+}
+
+/* A span of the game's data copied to `to` (g_attSpans), joined to the last when it follows on from it. */
+static void AttSpanAdd(uint32_t from, uint32_t to, uint32_t size)
+{
+    AttSpan* last = g_attSpanCount ? &g_attSpans[g_attSpanCount - 1] : NULL;
+    if (last != NULL && last->from + last->size == from && last->to + last->size == to) { last->size += size; return; }
+    static int full; /* logged once */
+    if (g_attSpanCount == ATT_SPANS)
+    {
+        if (!full++) Note("attachments: more than %d copied delta spans; edits of the rest reach the game only from the next storage made", ATT_SPANS);
+        return;
+    }
+    g_attSpans[g_attSpanCount++] = (AttSpan){from, to, size};
 }
 
 static AttSizes AttExtrasSize(const uint8_t* s); /* attachment_extras.c */
@@ -238,6 +389,8 @@ static uint8_t* AttGrow(const uint8_t* s, DeltaCopy* const* list, int n)
     memcpy(pointers[2], *(uint8_t* const*)(s + 0x20), 12u * old.comps);
     memcpy(pointers[3], *(uint8_t* const*)(s + 0x30), 12u * old.deltas);
     memcpy(pointers[4], *(uint8_t* const*)(s + 0x40), old.data);
+    g_attSpanCount = 0;
+    AttSpanAdd(0, 0, old.data);
     const uint8_t* keys = *(uint8_t* const*)s;
     for (uint32_t i = 0; i < *(const uint32_t*)(s + 8); i++)
         if (*(const uint64_t*)(keys + 16u * i)) AttPut(pointers[0], slots, *(const uint64_t*)(keys + 16u * i), *(const uint32_t*)(keys + 16u * i + 8));
@@ -315,14 +468,13 @@ static int AttResolve(uintptr_t game, const uint8_t* s, DeltaCopy** ready, int**
 /* Whether the game's item, delta and package lookups read as reviewed (once; logged when not). */
 static int AttProven(uintptr_t game)
 {
-    static int proven;
-    if (!proven)
+    if (!g_attProven)
     {
-        proven = PinMatches(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin) && PinMatches(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin) &&
+        g_attProven = PinMatches(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin) && PinMatches(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin) &&
             PinMatches(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin) && PinMatches(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin) ? 1 : -1;
-        if (proven < 0) Note("attachments: the game's item, delta or package lookup is not the reviewed one; no attachments or patterns");
+        if (g_attProven < 0) Note("attachments: the game's item, delta or package lookup is not the reviewed one; no attachments or patterns");
     }
-    return proven > 0;
+    return g_attProven > 0;
 }
 
 static int PatResolve(uintptr_t game, const uint8_t* s, DeltaCopy** ready, int** states, int n); /* patterns.c */
@@ -358,13 +510,71 @@ static void AttMakeDeltas(uintptr_t game, uint8_t* state, uint8_t* s, int again)
     Note("attachments: %d attachment(s) and pattern(s) added to the entity deltas%s", n, extras ? ", with members added to vanilla attachments" : "");
 }
 
+/* Whether every named row of the storage reads within bounds, as DeltaReach (difficulty_countdown.c) checks the table
+ * with every read guarded: AttMeasure and AttExtra then read it unguarded. */
+static int AttReadable(const uint8_t* s)
+{
+    DeltaTable t = {0};
+    t.table = (uintptr_t)s;
+    if (SafeRead(t.table, t.arrays, sizeof t.arrays) || t.arrays[1] == 0 || t.arrays[1] > 0x100000) return 0;
+    t.slots = (uint32_t)t.arrays[1];
+    return DeltaReach(&t);
+}
+
 static void AttDeltasTick(uintptr_t game, uint8_t* state, uint8_t* s)
 {
-    static uint8_t* seen; /* the game's storage last made from, grown or not */
+    static const uint8_t* unreadable; /* logged once a storage */
+    static ULONGLONG retryAt;
     int again = s == g_attGrown && (PatWaiting(game) || AttExtrasPending());
-    if (!again && (s == g_attGrown || (s == seen && !AttExtrasPending()))) return;
-    seen = again ? g_attGrownFrom : s; /* again: from the game's own, which the grown one copies */
-    AttMakeDeltas(game, state, seen, again);
+    if (!again && (s == g_attGrown || (s == g_attSeen && !AttExtrasPending()))) return;
+    /* A storage with a named row past what can be read is left as it is and read again a second later (#574). */
+    if (!again && s == unreadable && GetTickCount64() < retryAt) return;
+    if (!again && !AttReadable(s))
+    {
+        if (s != unreadable) Note("attachments: a named row of the entity deltas (0x%llx) is unreadable; nothing added until it reads", (unsigned long long)(uintptr_t)s);
+        unreadable = s;
+        retryAt = GetTickCount64() + 1000;
+        return;
+    }
+    unreadable = NULL;
+    g_attSeen = again ? g_attGrownFrom : s; /* again: from the game's own, which the grown one copies */
+    AttMakeDeltas(game, state, g_attSeen, again);
+}
+
+/* Whether the attachment step is done with the entity delta table at `table`, so the level's countdown
+ * (difficulty_countdown.c) may change it: the attachments' grown copy, or the game's storage they last made from; or
+ * there is no attachment step to wait for (nothing added, no game-thread update, the lookups not the reviewed ones). The
+ * step waits for the game's items, the countdown only for the table: when the countdown changed the game's table first,
+ * the attachment step then read past the end of its arrays (#574). */
+static int AttDeltasSettled(uintptr_t table)
+{
+    if ((g_attachmentCount == 0 && g_patternCount == 0 && g_attExtraCount == 0) || g_tickState < 0 || g_attProven < 0) return 1;
+    return table != 0 && ((uint8_t*)table == g_attGrown || (uint8_t*)table == g_attSeen);
+}
+
+/* The game's deltas edited after the grown storage copied them, copied again (#582). Edits of an entity delta (the stats
+ * pass, set_stat, the editor: stats-tables.c StatsDeltaRow) write the game's storage: every reader of the field keeps its
+ * address there, and a storage made again copies them. But the game reads the grown one, so each span it copied is
+ * compared with the game's 4 times a second (the first is the whole data) and copied where an edit changed it; a weapon
+ * takes its deltas when it is next built. The grown data is found through its pointer each time: the level's countdown
+ * (difficulty_countdown.c) moves it to a read-only copy, at the same offsets. On the game thread, with the grown storage
+ * swapped in. */
+static void AttDeltasMirror(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (now < g_attMirrorAt) return;
+    g_attMirrorAt = now + 250;
+    const uint8_t* from = *(uint8_t* const*)(g_attGrownFrom + 0x40);
+    uint8_t* to = *(uint8_t* const*)(g_attGrown + 0x40);
+    for (uint32_t i = 0; i < g_attSpanCount; i++)
+    {
+        const AttSpan* p = &g_attSpans[i];
+        for (uint32_t at = 0; at < p->size; at += 64)
+        {
+            uint32_t n = p->size - at < 64 ? p->size - at : 64;
+            if (memcmp(from + p->from + at, to + p->to + at, n)) ApiWrite((uintptr_t)(to + p->to + at), from + p->from + at, n);
+        }
+    }
 }
 
 /* HellForge's item block appended to g_settings when it is not there (the first time, or after the game's reload). */
@@ -380,17 +590,20 @@ static void AttItemsTick(uintptr_t game, uint32_t count)
 
 static int g_patternCount;                /* patterns.c: unit skins */
 static void PatternsTick(uintptr_t game); /* patterns.c */
+static void ItemPicksTick(uintptr_t game); /* item_picks.c */
 
 /* On the game thread, once the game has its items and entity deltas. */
 static void AttachmentsTick(void)
 {
     uintptr_t game = g_game;
+    if (game != 0) ItemPicksTick(game);
     if ((g_attachmentCount == 0 && g_patternCount == 0 && g_attExtraCount == 0) || game == 0 || !AttProven(game)) return;
     uint8_t* state = EntityState();
     uint8_t* s = StatePointer(state, ATT_DELTAS);
     uint32_t count = *(volatile uint32_t*)(game + ATT_COUNT);
     if (s == NULL || count == 0 || count >= ATT_SLOTS) return;
     AttDeltasTick(game, state, s);
+    if (g_attGrown != NULL && StatePointer(state, ATT_DELTAS) == g_attGrown) AttDeltasMirror();
     AttExtrasLive();
     AttItemsTick(game, count);
     PatternsTick(game);
@@ -440,18 +653,25 @@ static uint32_t AttAdd(HfMod* mod, Attachment* a, const char* nameText, const ch
 {
     if (a->id == 0 || AttTaken(mod, a)) return 0;
     AttText(nameText, description, key, a);
+    snprintf(a->title, sizeof a->title, "%s", nameText ? nameText : "");
     Attachment* slot = &g_attachments[g_attachmentCount];
     *slot = *a;
     slot->copy.name = slot->name;
+    slot->copy.writes = slot->writes;
     MemoryBarrier();
     g_attachmentCount++;
     WriteRegisteredItems();
     return a->id;
 }
 
+static int AttachmentSets(HfMod* mod, const char* what, const HfSet* set, AttWrite* out, uint32_t* count); /* fields.c */
+
+/* The SDK 17 HfAttachment ended before `set`: a mod built then passes that size. */
+#define ATT_SDK17_SIZE offsetof(HfAttachment, set)
+
 static uint32_t ApiAddAttachment(HfMod* mod, const HfAttachment* def)
 {
-    if (mod == NULL || def == NULL || def->size < sizeof(HfAttachment)) { ApiLog(mod, "add_attachment: no attachment, or its size is not set (HfAttachment a = {sizeof a})"); return 0; }
+    if (mod == NULL || def == NULL || def->size < ATT_SDK17_SIZE) { ApiLog(mod, "add_attachment: no attachment, or its size is not set (HfAttachment a = {sizeof a})"); return 0; }
     if (def->name == NULL || def->name[0] == 0 || strlen(def->name) >= sizeof g_attachments[0].name) { ApiLog(mod, "add_attachment: it needs a name (under 96 bytes)"); return 0; }
     if (g_fired[HF_EVENT_ENTITIES_READY]) { ApiLog(mod, "add_attachment(%s): too late; call it from hellforge_mod_init", def->name); return 0; }
     if (g_attachmentCount == ATT_MAX) { ApiLog(mod, "add_attachment(%s): mods added %d attachments and weapon patterns already", def->name, ATT_MAX); return 0; }
@@ -465,9 +685,29 @@ static uint32_t ApiAddAttachment(HfMod* mod, const HfAttachment* def)
     char key[160];
     snprintf(key, sizeof key, "hellforge/attachment/%s", def->name);
     a.copy.addPath = def->unit ? def->unit : Murmur64A(key, strlen(key));
+    const HfSet* set = def->size >= sizeof(HfAttachment) ? def->set : NULL;
+    char what[128];
+    snprintf(what, sizeof what, "add_attachment(%s)", a.name);
+    if (AttachmentSets(mod, what, set, a.writes, &a.copy.writeCount)) return 0;
     if (a.id == 0 || AttWeapons(mod, def, &a) || AttAdd(mod, &a, def->name_text, def->description, key) == 0) return 0;
-    ApiLog(mod, "adding attachment %s (item %08x) as a copy of item %08x on %u weapon(s)", a.name, a.id, a.base, a.weaponCount);
+    ApiLog(mod, "adding attachment %s (item %08x) as a copy of item %08x on %u weapon(s), %u value(s) of its own", a.name, a.id, a.base,
+        a.weaponCount, a.copy.writeCount);
     return a.id;
+}
+
+/* content() (fields.c) after the other kinds: the weapon patterns, for a mod's own picker. */
+static int PatternContent(uint32_t* index, uint32_t size, HfContent* c)
+{
+    for (int i = 0; i < g_attachmentCount; i++)
+    {
+        const Attachment* a = &g_attachments[i];
+        if (!a->pattern || a->state < 0 || (*index)-- != 0) continue;
+        *c = (HfContent){size, HF_KIND_WEAPON_PATTERN, a->id, a->base, 0, a->mod->id, a->mod->folder, a->name, a->title[0] ? a->title : NULL};
+        c->colours = a->colourCount ? (const float (*)[3])a->colours : NULL;
+        c->colour_count = a->colourCount;
+        return 1;
+    }
+    return 0;
 }
 
 /* The attachments for the backend (RegisteredItems.cs): {"mixId", "copyOf", "mod", "weapons"}, the refused left out (weapon
@@ -490,4 +730,5 @@ static int AttachmentItems(char* text, int n, int size)
 }
 
 #include "attachment_extras.c" /* members added to vanilla attachments' deltas (stats edits) */
+#include "item_picks.c" /* SDK 23: an item's customization picks, set through the game's own call */
 #include "patterns.c" /* mods' patterns: weapon paints (as attachments) and unit skins */

@@ -10,6 +10,8 @@
 static int g_failures;
 static void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "  ok  " : "  FAIL", what); if (!ok) g_failures++; }
 
+#include "item_preset_store_fixture.h"
+
 static std::string Read(const std::string& path)
 {
     std::string text;
@@ -31,12 +33,32 @@ static void Write(const std::string& path, const std::string& text)
 
 static bool Exists(const std::string& path) { return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
+static void CopiedDamageSelection(const std::string& mods, const std::string& output, bool sandboxed)
+{
+    constexpr const char* category = "mod:copied-projectile";
+    constexpr const char* target = "mod/projectile/mod.alpha/mod.alpha:cobalt";
+    constexpr const char* key = "damage.source/9:mod.donormod.donor:corrosive";
+    std::string error;
+    localstats::Set(category, target, key, 1, true);
+    Check(localstats::Save(mods, &error) && Read(output).find(key) != std::string::npos,
+        "the copied projectile's named damage source goes into the existing numeric-entry file or journal");
+    Check(localstats::Load(mods, &error), "the editor reloads the saved projectile source");
+    auto entries = localstats::EntriesWithPrefix(category, target, "damage.source/");
+    Check(entries.size() == 1 && entries.front().key == key && entries.front().value == 1,
+        "reload keeps the exact authored identity and no transient ID");
+    if (entries.size() != 1) return;
+    localstats::Remove(category, target, entries.front().key);
+    Check(localstats::Save(mods, &error) && localstats::EntriesWithPrefix(category, target, "damage.source/").empty() &&
+        (sandboxed || Read(output).find(key) == std::string::npos), "reset removes the named damage source");
+}
+
 int main()
 {
     char temp[MAX_PATH];
     GetTempPathA(sizeof temp, temp);
     std::string mods = std::string(temp) + "hellforge-local-stats-test-" + std::to_string(GetCurrentProcessId());
     CreateDirectoryA(mods.c_str(), NULL);
+    ItemPresetFixture(hfjson::Wide(mods) + L"\\presets");
     std::string folder = mods + "\\zz.local.stats", stats = folder + "\\hellforge-stats.json", manifest = folder + "\\hellforge-mod.json";
     std::string error;
 
@@ -106,6 +128,8 @@ int main()
     localstats::Remove("mod:you/mod/sentry", "you/mod/sentry", "stratagem.cooldown");
     Check(localstats::Save(mods, &error) && Read(modFile).find("you/mod") == std::string::npos, "mod entries are removed");
 
+    CopiedDamageSelection(mods, modFile, false);
+
     /* Joined to a friend's lobby: the host's saved changes are what Get and Entries show; this machine's stay in its file
      * and come back with ShowOwn. */
     double own = 0;
@@ -147,6 +171,8 @@ int main()
     Check(localstats::Load(mods, &error) && localstats::Get("weapons", "AR-23 Liberator", "weapon.mag_size", &got) && got == 60 &&
         localstats::Get("mod:you/mod/sentry", "you/mod/sentry", "stratagem.cooldown", &got) && got == 200 &&
         !localstats::Get("weapons", "AR-23 Liberator", "weapon.fire_rate", &got), "sandbox: read again (the editor opens), the saved changes still show");
+    CopiedDamageSelection(mods, journal, true);
+
     /* A change list that cannot be written: the changes wait for the next save. */
     std::string blocker = journal + ".ingame.tmp";
     CreateDirectoryA(blocker.c_str(), NULL);

@@ -59,6 +59,11 @@ if($LASTEXITCODE){throw 'Publishing capture failed.'}
 Write-Output 'Publishing launcher-linux'
 dotnet publish (Join-Path $project 'src/HellForge.Launcher/HellForge.Launcher.csproj') -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:DebugSymbols=false --nologo -v q -o (Join-Path $staging 'launcher-linux')
 if($LASTEXITCODE){throw 'Publishing launcher-linux failed.'}
+# The Linux app-menu icon: setup copies this into the home's hicolor theme. Fail the publish when the source is absent
+# rather than ship an installation whose menu entry has no icon.
+$linuxIcon=Join-Path $project 'native/editor/assets/hellforge-icon.png'
+if(-not(Test-Path -LiteralPath $linuxIcon)){throw ('The Linux app-menu icon is missing: '+$linuxIcon)}
+Copy-Item -LiteralPath $linuxIcon -Destination (Join-Path $staging 'launcher-linux/hellforge-icon.png')
 # app/capture-linux: the same capture logic as a native Linux program. It runs unprivileged; the installed
 # linux/capture-helper.sh owns /etc/hosts and runs the installed root-owned capture-relay for the 127.0.0.1:443 relay, and
 # the supervisor uses Wine's reg.exe only for the game prefix's Root store.
@@ -124,7 +129,7 @@ Copy-Item -LiteralPath (Join-Path $project 'docs/modding') -Destination $sdkDocs
 foreach($name in @('sdk-reference.md','mods.md','lua-bridge.md','external-launchers.md')){Copy-Item -LiteralPath (Join-Path $project ('docs/'+$name)) -Destination $sdkDocs}
 # Example mods to read and copy into mods/ (docs/modding/first-mod.md): their tracked files only (no local builds), with their
 # CMake include pointed at the SDK's own cmake folder. more-voices is left out: it waits for wrapped game functions.
-foreach($name in @('stratagem-compendium','stratagem-categories','blue-sentry','cube-gun','model-carbine','machine-gun-10k-code','talon-liberator','golden-liberator','animated-liberator','hell-forge','hell-swarm','alpha-scavenger','stats-example','machine-gun-10k','vanilla-plus','warbond-example')){
+foreach($name in @('stratagem-compendium','stratagem-categories','booster-example','blue-sentry','cube-gun','model-carbine','machine-gun-10k-code','talon-liberator','golden-liberator','animated-liberator','hell-forge','hell-swarm','alpha-scavenger','stats-example','machine-gun-10k','vanilla-plus','vanilla-plus-megapack','warbond-example')){
     foreach($file in @(git -C $project ls-files ('examples/mods/'+$name))){
         $destination=Join-Path $sdkTarget $file # app/sdk/examples/mods/<name>/...
         New-Item -ItemType Directory (Split-Path -Parent $destination) -Force|Out-Null
@@ -145,14 +150,17 @@ $editorTarget=New-Item -ItemType Directory (Join-Path $staging 'bundled-mods/hel
 foreach($name in @('hellforge_editor.dll','hellforge-mod.json','icon.png','imgui-LICENSE.txt')){Copy-Item -LiteralPath (Join-Path $project ('artifacts/editor/hellforge-editor/'+$name)) -Destination $editorTarget}
 $editorTranslations=Join-Path $project 'artifacts/editor/hellforge-editor/translations'
 if(Test-Path -LiteralPath $editorTranslations){Copy-Item -LiteralPath $editorTranslations -Destination $editorTarget -Recurse}
-# Difficulty 11 (Hell Forge) and Vanilla Plus, bundled built so players need no compiler: their tracked files but src/ (the
-# source ships in app/sdk/examples/mods/<name>), and the DLL their manifest names. Hell Forge's icon is made by its data
-# spec from each player's game copy.
-foreach($name in @('hell-forge','vanilla-plus')){
+# Difficulty 11 (Hell Forge) and CowboyBingus's Vanilla Plus Megapack (0BSD, its LICENSE ships with it), bundled built so
+# players need no compiler: their tracked files but the sources, tests, build scripts and notes (src/, tests/, scripts/,
+# lint/, docs/, dot files: the source ships in app/sdk/examples/mods/<name>), and the DLL their manifest names. Hell
+# Forge's icon is made by its data spec from each player's game copy. The Megapack's Know Your Constellation panel (a Lua
+# part only Bingus Shared Loader starts) is not shipped: the bundled copy needs no loader.
+foreach($name in @('hell-forge','vanilla-plus-megapack')){
     $mod=Join-Path $project ('examples/mods/'+$name)
     & (Join-Path $PSScriptRoot 'Build-Mod.ps1') $mod|Out-Null
     $target=Join-Path $staging ('bundled-mods/'+$name)
-    foreach($file in @(git -C $project ls-files ('examples/mods/'+$name))|Where-Object {$_ -notlike ('examples/mods/'+$name+'/src/*')}){
+    $left='^examples/mods/'+[regex]::Escape($name)+'/(src|tests|scripts|lint|docs)/|/\.[^/]+$'
+    foreach($file in @(git -C $project ls-files ('examples/mods/'+$name))|Where-Object {$_ -notmatch $left}){
         $destination=Join-Path $target $file.Substring(('examples/mods/'+$name+'/').Length)
         New-Item -ItemType Directory (Split-Path -Parent $destination) -Force|Out-Null
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination $destination
@@ -163,8 +171,10 @@ foreach($name in @('hell-forge','vanilla-plus')){
 }
 Copy-Item -LiteralPath (Join-Path $project 'data/profile-templates.json') -Destination $staging
 # app/catalogue-pinned.json: the ids the supported build knows of the game's catalogues, which each player's Sync Inventory
-# provides (HellForge.Core GameCatalog); HellForge ships no catalogue itself.
+# provides (HellForge.Core GameCatalog); app/catalogue-default: 0.4's catalogues, which an installation without a sync
+# plays with until its first one.
 Copy-Item -LiteralPath (Join-Path $project 'data/catalogue-pinned.json') -Destination $staging
+Copy-Item -LiteralPath (Join-Path $project 'data/catalogue-default') -Destination $staging -Recurse
 # app/linux: the Linux (Proton) scripts and their guide (docs/linux*.md: one folder, so its pages link each other).
 $linuxTarget=New-Item -ItemType Directory (Join-Path $staging 'linux')
 Copy-Item -Path (Join-Path $project 'linux/*.sh') -Destination $linuxTarget
@@ -212,6 +222,13 @@ $top=if($InstallRoot){$InstallRoot}else{
     (New-Item -ItemType Directory $PayloadFolder).FullName
 }
 $app=Join-Path $top 'app'
+# An installation keeps the app this replaces in app-versions (KeptVersions), as HellForge-Setup does; the new CLI does it.
+if($InstallRoot -and (Test-Path -LiteralPath $app)){
+    $kept=& (Join-Path $staging 'cli/HellForge.Cli.exe') versions-keep --install $InstallRoot --new-app $staging --fresh-mods no
+    # app/ holds a kept version's programs while it is played with: replacing it then would lose the installed one's
+    if($LASTEXITCODE -and (Test-Path -LiteralPath (Join-Path $InstallRoot 'app-versions/.installed'))){throw ('The installed version could not be put back before the update: '+($kept -join ' '))}
+    if($LASTEXITCODE){Write-Warning ('Keeping the installed version failed: '+($kept -join ' '))}else{Write-Output ((($kept -join "`n")|ConvertFrom-Json).message)}
+}
 if(Test-Path -LiteralPath $app){Remove-Item -LiteralPath $app -Recurse -Force}
 Move-Item -LiteralPath $staging -Destination $app
 $start=Join-Path $top 'HellForge.exe'

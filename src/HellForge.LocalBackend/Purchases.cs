@@ -63,6 +63,7 @@ public sealed class Purchases(ProfileStore profile, Func<uint, JsonElement?> cat
         var medals = own ?? warbond.GetProperty("medalsConsumableMixId").GetUInt32();
         var spent = warbond.GetProperty("medalsSpentMixId").GetUInt32();
         var mixId = item.GetProperty("itemMixId").GetUInt32();
+        var credits = own != null ? modWarbonds!.Credits(itemId) : null;
         var repeatable = item.TryGetProperty("isRepeatable", out var r) && r.ValueKind == JsonValueKind.True;
         var counts = medals == warbond.GetProperty("medalsConsumableMixId").GetUInt32() && !(repeatable && own != null);
         /* unlock-all opens a mod warbond's pages in what the game is served (FillCounters), never in the saved counter */
@@ -85,7 +86,7 @@ public sealed class Purchases(ProfileStore profile, Func<uint, JsonElement?> cat
             if ((!open && ProfileStore.Held(inventory, spent) < page.GetProperty("totalMedalsRequired").GetInt64()) || ProfileStore.Held(inventory, medals) < cost) return false;
             ProfileStore.AddItem(inventory, medals, -cost);
             if (counts) ProfileStore.AddItem(inventory, spent, cost);
-            if (!GrantContents(mixId, granted, inventory)) return false;
+            if (credits is { } amount ? !GrantCredits(amount, granted, inventory) : !GrantContents(mixId, granted, inventory)) return false;
             if (!repeatable) { bought.Add((JsonNode)itemId); progression["purchasedSeasonPassItems"] = bought; }
             return true;
         });
@@ -106,6 +107,16 @@ public sealed class Purchases(ProfileStore profile, Func<uint, JsonElement?> cat
             if (!profile.Grantable(paid, inventory)) return false;
             granted.Add((JsonNode)new JsonObject { ["mixId"] = paid, ["amount"] = ProfileStore.AddItem(inventory, paid, amount) });
         }
+        return true;
+    }
+
+    // A mod's Forge Credits item: its amount into the wallet the client shows, or nothing bought when the wallet cannot hold
+    // it all (AddItem would drop the rest).
+    bool GrantCredits(long amount, JsonArray granted, JsonArray inventory)
+    {
+        const uint Wallet = PaidContentSet.ForgeCreditsWallet;
+        if (!profile.Grantable(Wallet, inventory) || ProfileStore.Held(inventory, Wallet) + amount > ProfileStore.CapOf(Wallet)) return false;
+        granted.Add((JsonNode)new JsonObject { ["mixId"] = Wallet, ["amount"] = ProfileStore.AddItem(inventory, Wallet, amount) });
         return true;
     }
 

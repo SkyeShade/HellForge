@@ -23,7 +23,7 @@ static class ProtonPicker
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose a Proton's proton script",
+            Title = Translation.T("Choose a Proton's proton script"),
             AllowMultiple = false,
             FileTypeFilter = [new FilePickerFileType("proton scripts") { Patterns = ["proton"] },
                 new FilePickerFileType("All files") { Patterns = ["*"] }]

@@ -7,7 +7,7 @@ using HellForge.Core;
 namespace HellForge.Session;
 
 // PlaySession's clean-up: every teardown step runs through Try so one failure is recorded and the rest still run
-// (locks released, stand-ins and GameGuard logs put back, hashes and planted mods checked, a sandbox's data copied back).
+// (locks released, stand-ins put back, hashes and planted mods checked, a sandbox's data copied back).
 sealed partial class PlaySession
 {
     void CleanUp()
@@ -30,7 +30,6 @@ sealed partial class PlaySession
             if (hint != null && File.Exists(hint)) Try("hintError", () => File.Delete(hint));
             Try("releaseHoldsError", ReleaseHolds);
             RestoreStandIns();
-            RestoreGameGuardLogs();
             CheckHashes();
             CheckPlantedMods();
             SandboxCopyBack();
@@ -343,29 +342,6 @@ sealed partial class PlaySession
             });
     }
 
-    void RestoreGameGuardLogs()
-    {
-        if (erlBackup != null && (bool?)result["gameLaunched"] == true && (bool?)result["jobEmpty"] == true)
-            Try("gameGuardLogError", () =>
-            {
-                var output = Directory.CreateDirectory(Path.Combine(run, "gameguard-output")).FullName;
-                var guard = Path.GetFullPath(Path.Combine(copy, "bin", "GameGuard")) + Path.DirectorySeparatorChar;
-                foreach (var file in Directory.GetFiles(guard, "*.erl"))
-                {
-                    Tools.NoLinks(file);
-                    if (!Path.GetFullPath(file).StartsWith(guard, StringComparison.OrdinalIgnoreCase)) throw new SessionFailure("Log cleanup target outside the copied GameGuard directory.");
-                    File.Copy(file, Path.Combine(output, Path.GetFileName(file)));
-                    if (!erlBefore.Contains(Path.GetFileName(file))) File.Delete(file);
-                }
-                foreach (var name in erlBefore)
-                {
-                    File.Copy(Path.Combine(erlBackup, name), Path.Combine(guard, name), overwrite: true);
-                    if (Tools.Sha256(Path.Combine(erlBackup, name)) != Tools.Sha256(Path.Combine(guard, name))) throw new SessionFailure("Copied GameGuard log restoration failed.");
-                }
-                result["copiedGameGuardLogsRestored"] = true;
-            });
-    }
-
     void CheckHashes()
     {
         if (result["gameExeSha256"] != null)
@@ -436,6 +412,20 @@ sealed partial class PlaySession
                 };
                 if (back.Skipped + environment.Skipped > 0)
                     Say($"{back.Skipped + environment.Skipped} file(s) the game wrote were not copied back (links, or over the size limit).");
+                string[] failed = [.. back.Failed, .. environment.Failed];
+                if (failed.Length > 0)
+                {
+                    // The rest came back; these stay only in this session's folder, so the next session starts without them.
+                    result["sandboxCopyBackFailed"] = new JsonArray(failed.Select(line => (JsonNode?)JsonValue.Create(line)).ToArray());
+                    result["sandboxCopyBackError"] = failed[0];
+                    Say($"{failed.Length} file(s) the game saved could not be written back into {install.UserData}, so the next session " +
+                        $"won't have them (first: {failed[0]}). Their copies stay in {SandboxUserData}.");
+                }
+                // Leave the cache in failed or interrupted runs; it may be the only copy of what the game wrote.
+                if (OperatingSystem.IsWindows() && failed.Length == 0 && (string?)result["status"] == "observed" &&
+                    (string?)result["gameExitCode"] == "0x00000000" &&
+                    SandboxShaderCache.RemoveRedundantCopy(install, run, back, environment) is { } bytes)
+                    result["sandboxShaderCacheDiscardedBytes"] = bytes;
             });
         if (options.Sandbox && (bool?)result["jobEmpty"] == true)
             Try("sandboxStatsError", () =>
@@ -448,6 +438,8 @@ sealed partial class PlaySession
                 };
                 if (applied?.Refused > 0) Say($"{applied.Refused} in-game editor change(s) were left out: the stats file would not accept them.");
             });
+        if (options.Sandbox && (bool?)result["jobEmpty"] == true && gameStarted != null)
+            ApplySandboxItemPresets(Path.Combine(gameOut, "sandbox-stats"));
         // The overlay upper/work are outside gameOut and no longer read: remove <run>/sandbox, including work/work.
         if (options.Sandbox && !string.IsNullOrEmpty(run))
             Try("sandboxStateCleanupError", () => SandboxFolders.RemoveSessionState(run));
@@ -485,7 +477,9 @@ sealed partial class PlaySession
                 ["files"] = back.Files + environment.Files, ["bytes"] = back.Bytes + environment.Bytes,
                 ["skipped"] = back.Skipped + environment.Skipped, ["nativeSkipped"] = (int?)receipt["skipped"] ?? 0
             };
-            var applied = SandboxStats.Apply(Path.Combine(staging, "game", "sandbox-stats"), install.Mods, EntityProfile.Current);
+            var editorSaves = Path.Combine(staging, "game", "sandbox-stats");
+            ApplySandboxItemPresets(editorSaves);
+            var applied = SandboxStats.Apply(editorSaves, install.Mods, EntityProfile.Current);
             result["sandboxStats"] = applied == null ? "none" : new JsonObject
             {
                 ["stats"] = applied.Stats, ["modValues"] = applied.ModValues, ["refused"] = applied.Refused,

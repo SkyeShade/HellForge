@@ -26,6 +26,11 @@ public sealed record LinuxUninstallPlan(
     public string? Shortcut { get; init; }
     public string? ShortcutExec { get; init; }
     public bool ShortcutRemovable { get; init; }
+    // The current installer's app-menu entry (~/.local/share/applications/hellforge.desktop) and the icon it names, when
+    // they are this installation's. They are removed before the launcher exits, unlike the Desktop file, which the
+    // helper removes after it.
+    public IReadOnlyList<LinuxUninstallItem> LauncherFiles { get; init; } = [];
+    public LinuxUninstallItem? LauncherIcon { get; init; }
     // Steam's depot download and its state files are removed only when the player ticks the separate Steam box. The plan
     // still scans them when it is off, so the confirmation can show the exact paths ticking the box would delete.
     public bool RemoveSteam { get; init; }
@@ -60,6 +65,15 @@ public static class LinuxUninstall
     public const string OldConfigHeader = "# written by hellforge-linux-install.sh";
     public const string OldScriptHeader =
         "# hellforge-linux-install.sh: guided HellForge setup on Linux (Proton). Experimental helper.";
+    public const string LauncherMenuEntryFile = "hellforge.desktop";
+    public const string LauncherIconName = "hellforge";
+
+    // XDG requires an absolute XDG_DATA_HOME; a relative one is ignored as if it were unset. The removed shell
+    // installer's entry honored it, but the current app menu stays at ~/.local/share: docs and uninstall name that path.
+    public static string DataHome(LinuxUninstallLocations locations) =>
+        !string.IsNullOrWhiteSpace(locations.DataHome) && Path.IsPathRooted(locations.DataHome)
+            ? locations.DataHome
+            : Path.Combine(locations.Home, ".local", "share");
 
     public static string OldConfigPath(LinuxUninstallLocations locations) =>
         Path.Combine(string.IsNullOrWhiteSpace(locations.ConfigHome)
@@ -69,8 +83,55 @@ public static class LinuxUninstall
         Path.Combine(locations.Home, ".local", "bin", "hellforge-linux");
 
     public static string OldMenuEntryPath(LinuxUninstallLocations locations) =>
-        Path.Combine(string.IsNullOrWhiteSpace(locations.DataHome)
-            ? Path.Combine(locations.Home, ".local", "share") : locations.DataHome, "applications", "hellforge-linux.desktop");
+        Path.Combine(DataHome(locations), "applications", "hellforge-linux.desktop");
+
+    // The app-menu entry this installer writes, its icon, and the Exec= line both it and the Desktop file start the
+    // launcher with. Both paths stay under the home even when XDG_DATA_HOME names another data folder.
+    public static string LauncherMenuEntryPath(LinuxUninstallLocations locations) =>
+        Path.Combine(locations.Home, ".local", "share", "applications", LauncherMenuEntryFile);
+
+    public static string LauncherIconThemePath(LinuxUninstallLocations locations) =>
+        Path.Combine(locations.Home, ".local", "share", "icons", "hicolor");
+
+    public static string LauncherIconPath(LinuxUninstallLocations locations) =>
+        Path.Combine(LauncherIconThemePath(locations), "512x512", "apps", LauncherIconName + ".png");
+
+    public static string LauncherExecLine(string launcher)
+    {
+        static string Argument(string value) =>
+            "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("`", "\\`").Replace("%", "%%") + "\"";
+        return "Exec=" + Argument(launcher);
+    }
+
+    // The .desktop file's content. The icon is the theme name setup installs to ~/.local/share/icons, so the menu finds it
+    // without an installation path; no icon argument leaves the key out for an install whose icon is missing.
+    public static string LauncherMenuEntry(string execLine, string? icon)
+    {
+        var entry = new StringBuilder("[Desktop Entry]\nType=Application\nName=HellForge\n")
+            .Append("Comment=HellForge native Linux launcher\n").Append(execLine).Append('\n');
+        if (icon != null) entry.Append("Icon=").Append(DesktopEntryValue(icon)).Append('\n');
+        return entry.Append("Terminal=false\nCategories=Game;\n").ToString();
+    }
+
+    static string DesktopEntryValue(string value) => value
+        .Replace("\\", "\\\\").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+
+    // Which entry is this installation's: the same exact Exec= line uninstall removes, as the Desktop shortcut does.
+    public static bool LauncherMenuEntryBelongs(string text, string execLine) =>
+        Normalize(text).Split('\n').Any(line => line.TrimEnd() == execLine);
+
+    // Setup writes only an absent entry or its own: another installation's entry is left, so a second setup cannot take
+    // over the first installation's menu entry and uninstall it later. A link or unreadable file is also left.
+    public static bool LauncherMenuEntryForeign(string path, string execLine)
+    {
+        if (!Exists(path)) return false;
+        try
+        {
+            if (IsLink(path) || !File.Exists(path)) return true;
+            return !LauncherMenuEntryBelongs(File.ReadAllText(path), execLine);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
+    }
 
     // The old script's settings name the prefix it served; they are this installation's only when that is its prefix.
     // The prefix may have been saved as chosen, with a link above it (Fedora Atomic's /home -> /var/home), so both paths
@@ -280,6 +341,8 @@ public static class LinuxUninstall
         var left = new List<string>();
         var prefix = Prefix(install.Root, left);
         var oldScript = OldScriptFiles(prefix, locations, left);
+        var launcherFiles = LauncherMenuFiles(install, locations, left);
+        var launcherIcon = LauncherIconFile(install, locations, launcherFiles.Count > 0, left);
         var steam = SteamFiles(steamRoot, build, left);
         var profile = Exists(AppArmorProfile);
         var copy = Exists(AppArmorUnshare);
@@ -287,12 +350,65 @@ public static class LinuxUninstall
             AppArmorCommands(profile, copy), logPath)
         {
             RemoveSteam = removeSteam,
+            LauncherFiles = launcherFiles,
+            LauncherIcon = launcherIcon,
             PrefixDeletion = prefix == null ? null : CheckPrefixDeletion(install, prefix, locations, steamRoot)
         };
     }
 
-    // Removes the plan's state patches and old-script files, then Steam's depot folders through SteamDepotDownload when the
-    // Steam box was ticked. Every item is attempted: a failure is added to Failed and the rest still run.
+    // The app-menu entry belongs to this installation only when it still has the same exact Exec= line as the Desktop
+    // shortcut. A changed entry, a link or a file that cannot be read is left and named.
+    static IReadOnlyList<LinuxUninstallItem> LauncherMenuFiles(InstallLayout install, LinuxUninstallLocations locations,
+        List<string> left)
+    {
+        var path = LauncherMenuEntryPath(locations);
+        var entry = ReadOldFile(path, left);
+        if (entry == null) return [];
+        var launcher = LocalInstall.FullPath(Path.Combine(install.App, "launcher-linux", "HellForge.Launcher"));
+        if (!LauncherMenuEntryBelongs(entry.Text, LauncherExecLine(launcher)))
+        {
+            left.Add($"{path} (changed; left)");
+            return [];
+        }
+        return [FileItem(entry, "app-menu entry")];
+    }
+
+    // The icon is removed only by the installation whose entry is removed, so a second installation's uninstall cannot
+    // take away the icon the first one's menu entry uses. Its bytes must still match the installation's copy.
+    static LinuxUninstallItem? LauncherIconFile(InstallLayout install, LinuxUninstallLocations locations, bool ownEntry,
+        List<string> left)
+    {
+        if (!ownEntry) return null;
+        var path = LauncherIconPath(locations);
+        if (!Exists(path)) return null;
+        try
+        {
+            path = LocalInstall.NoLinks(path, path);
+            if (!File.Exists(path)) { left.Add($"{path} (not a regular file)"); return null; }
+            var source = Path.Combine(install.App, "launcher-linux", "hellforge-icon.png");
+            if (!File.Exists(source))
+            {
+                left.Add($"{path} (left: the installation's icon is missing)");
+                return null;
+            }
+            var bytes = File.ReadAllBytes(path);
+            if (!bytes.AsSpan().SequenceEqual(File.ReadAllBytes(source)))
+            {
+                left.Add($"{path} (changed; left)");
+                return null;
+            }
+            return new(path, LinuxUninstallKind.File, "app-menu icon", null, Convert.ToHexString(SHA256.HashData(bytes)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            left.Add($"{path} ({error.Message})");
+            return null;
+        }
+    }
+
+    // Removes the plan's state patches, old-script files and the current app-menu entry and icon, then Steam's depot
+    // folders through SteamDepotDownload when the Steam box was ticked. Every item is attempted: a failure is added to
+    // Failed and the rest still run.
     public static LinuxUninstallResult Remove(LinuxUninstallPlan plan)
     {
         var removed = new List<string>();
@@ -304,6 +420,8 @@ public static class LinuxUninstall
             else NoteSteamLeft(steam, left);
         }
         foreach (var item in plan.OldScript) RemoveItem(item, removed, failed, left);
+        foreach (var item in plan.LauncherFiles) RemoveItem(item, removed, failed, left);
+        if (plan.LauncherIcon is { } icon) RemoveItem(icon, removed, failed, left);
         return new(removed, failed, left);
     }
 

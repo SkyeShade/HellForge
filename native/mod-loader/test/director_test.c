@@ -6,6 +6,48 @@
 static uint8_t* g_dirGame;
 static uintptr_t DirFakeImage(size_t* size) { if (size) *size = DIR_IMAGE; return (uintptr_t)g_dirGame; }
 
+static uint32_t g_deathFired[4];
+static int g_deathCalls;
+static void DeathFired(void* context, uint32_t type, uint32_t node, uint8_t r9)
+{
+    (void)context; (void)node; (void)r9;
+    g_deathFired[g_deathCalls++ & 3] = type;
+}
+
+static void DeathExplosionTest(void)
+{
+    int ready = 0;
+    const DeathSite* hulk = NULL;
+    for (size_t i = 0; i < DTH_SITES; i++) if (kDeathSites[i].type == 40) { hulk = &kDeathSites[i]; break; }
+    assert(hulk != NULL && DTH_SITES > 20);
+    uint32_t* row = (uint32_t*)DirectorRow("EnemyDeathExplosion", hulk->id, &ready);
+    assert(row != NULL && ready && *row == 40 && DirectorRow("EnemyDeathExplosion", DTH_SITES + 1, &ready) == 0 && ready);
+    assert(DirectorStride("EnemyDeathExplosion") == DTH_ROW);
+    uint32_t v = 125;
+    assert(DirectorRefuses("EnemyDeathExplosion", (uintptr_t)row, 0, &v, 4) == NULL && DirectorRefuses("EnemyDeathExplosion", (uintptr_t)row, 4, &v, 4) != NULL);
+    /* the behaviour's context: +0 the entity's descriptor, its resource first */
+    uint64_t descriptor[3] = {hulk->resource, 0, 0}, other[3] = {0x1234567890ABCDEFull, 0, 0};
+    void* context = descriptor;
+    void* stranger = other;
+    g_deathOriginal = DeathFired;
+    g_deathCalls = 0;
+    *row = 125;
+    DeathExplosionDetour(&context, 40, 0x446C84DCu, 1);   /* the Hulk's own: swapped */
+    DeathExplosionDetour(&context, 262, 0x9B115563u, 0);  /* another type it fires: as it was */
+    DeathExplosionDetour(&stranger, 40, 0x446C84DCu, 1);  /* another enemy firing 40: as it was */
+    assert(g_deathCalls == 3 && g_deathFired[0] == 125 && g_deathFired[1] == 262 && g_deathFired[2] == 40);
+    *row = 0;
+    DeathExplosionDetour(&context, 40, 0x446C84DCu, 1);   /* none: nothing fires */
+    assert(g_deathCalls == 3);
+    /* live: None through set_live, and back to the game's */
+    HfField death = HF_FIELD(EnemyDeathExplosion, explosion);
+    HfValue none = HF_U32(0), own = HF_U32(40);
+    *row = 40;
+    assert(ApiSetLive(&g_mods[0], hulk->id, &death, &none, HF_LIVE_SHARED) != 0 && *row == 0);
+    assert(ApiSetLive(&g_mods[0], hulk->id, &death, &own, HF_LIVE_SHARED) != 0 && *row == 40);
+    g_deathOriginal = NULL;
+}
+
 static void DirectorFixture(void)
 {
     g_dirGame = (uint8_t*)VirtualAlloc(NULL, DIR_IMAGE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -221,6 +263,9 @@ static void DirectorFixture(void)
     assert(ApiSetLive(&g_mods[0], 333, &summoned, &lots, HF_LIVE_SHARED) == 0 && g_summonRows[0].count == 6);
     memset(rows[0] + 5 * DIR_ROSTER_ROW, 0, 4);
 
+    /* death explosions: a row per enemy and explosion, the game's type at first; the hook swaps that enemy's only, 0 none */
+    DeathExplosionTest();
+
     /* live: the editor's writes go through the same checks */
     HfMod* mod = &g_mods[0];
     HfField count = HF_FIELD(EnemyComposition, group_0_count), weight = HF_FIELD_AT(EnemyRoster, weights, 4);
@@ -300,6 +345,33 @@ static void DirectorFixture(void)
     g_statCount = saved;
     memset(moved, 0, DIR_ROSTER_ROW);
     memcpy(rows[0] + DIR_ROSTER_ROW + 0x30 + 36, &one_f, 4);
+    /* a file's lines of one composition judged together (#502): in name order a group's count comes before its key and
+     * the lowest tech level may pass the highest the row has, so each against the row as it is refused them. Another
+     * group's count for a key of another faction's goes with that key: no count is left for a group naming no enemies. */
+    v = 20; memcpy(second + 16, &v, 4); /* 5 + 20 of the 32 */
+    v = 3; memcpy(second + 0xF0, &v, 4);
+    StatEdit groupCount = e, groupKey = e, lowest = e, highest = e, strayCount = e, strayKey = e;
+    StatEdit* lines[] = {&groupCount, &groupKey, &lowest, &highest, &strayCount, &strayKey};
+    const uint32_t offsets[] = {28, 24, 0xEC, 0xF0, 40, 36}, values[] = {2, key, 6, 9, 1, automatonKey};
+    for (int i = 0; i < 6; i++)
+    {
+        strcpy(lines[i]->kind, "EnemyComposition"); lines[i]->record = (int64_t)composition;
+        lines[i]->offset = offsets[i]; lines[i]->value = values[i]; snprintf(lines[i]->label, sizeof lines[i]->label, "line %d", i);
+        g_stats[g_statCount++] = *lines[i];
+    }
+    g_directorDone = 0;
+    StatsDirectorReady();
+    for (int i = 0; i < 4; i++) assert(g_stats[saved + i].applied);
+    assert(!g_stats[saved + 4].applied && !g_stats[saved + 5].applied);
+    memcpy(&v, second + 24, 4); assert(v == key);
+    memcpy(&v, second + 28, 4); assert(v == 2);
+    memcpy(&v, second + 0xEC, 4); assert(v == 6);
+    memcpy(&v, second + 0xF0, 4); assert(v == 9);
+    memcpy(&v, second + 36, 4); assert(v == 0);
+    memcpy(&v, second + 40, 4); assert(v == 0);
+    g_statCount = saved;
+    memset(second + 24, 0, 8);
+    memcpy(second + 0xEC, &one, 4); memcpy(second + 0xF0, &ten, 4);
 
     g_editCount = 0;
     g_directorImage = DirectorGame;

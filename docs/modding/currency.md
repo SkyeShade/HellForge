@@ -3,7 +3,7 @@
 <!-- diataxis: how-to -->
 
 A code mod can charge the player for something it sells in its own screen (a kit upgrade, a reroll, a pull) or pay a
-reward. It takes from or adds to the medals, requisition, samples or Forge Credits the game shows. The calls are SDK 21
+reward. It takes from or adds to the medals, requisition, samples or Forge Credits the game shows. The calls are SDK 24
 (`spend_currency`, `grant_currency`, `currency_balance`); the types are in `hellforge_currency.h`, which
 `hellforge_mod.h` includes.
 
@@ -34,7 +34,7 @@ if (hf->spend_currency(mod, HF_CURRENCY_REQUISITION, 5000, "Lenna kit level 2", 
     hf->log(mod, "the spend was refused: %s", hf->last_log(mod));
 ```
 
-The manifest needs `"sdk": 21`. Check `hf->size` before calling, so the mod still loads on an older HellForge.
+The manifest needs `"sdk": 24`. Check `hf->size` before calling, so the mod still loads on an older HellForge.
 
 To show the price against what the player has, read the balance:
 

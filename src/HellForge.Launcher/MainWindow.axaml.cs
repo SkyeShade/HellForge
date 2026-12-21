@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     internal MainWindow(LauncherPaths paths)
     {
         this.paths = paths;
+        playedRuntime = paths.InstallRoot != null ? SessionRuntime.Of(paths) : null;
         InitializeComponent();
         BuildSteps();
         BuildPaths();
@@ -83,6 +84,7 @@ public partial class MainWindow : Window
 
         InitializeMods();
         InitializeWeaponLevels();
+        InitializePlanets();
         InitializeSettingsImport();
         InitializeLanguages();
         InitializeSync();
@@ -131,13 +133,15 @@ public partial class MainWindow : Window
         InitializeSandboxSettings();
         InitializeStrangers();
         InitializeLiveChanges();
+        InitializeLuaCompatibility();
         var war = ProfileStore.LoadWar(paths);
         WarHellForgeRadio.IsChecked = war == ProfileStore.WarHellForge;
         WarLiveRadio.IsChecked = war == ProfileStore.WarLive;
         WarFrozenRadio.IsChecked = war == ProfileStore.WarFrozen;
         WarOpenRadio.IsChecked = war == ProfileStore.WarOpen;
+        WarCustomRadio.IsChecked = war == ProfileStore.WarCustom;
         foreach (var (radio, mode) in new[] { (WarHellForgeRadio, ProfileStore.WarHellForge), (WarLiveRadio, ProfileStore.WarLive),
-                     (WarFrozenRadio, ProfileStore.WarFrozen), (WarOpenRadio, ProfileStore.WarOpen) })
+                     (WarFrozenRadio, ProfileStore.WarFrozen), (WarOpenRadio, ProfileStore.WarOpen), (WarCustomRadio, ProfileStore.WarCustom) })
             radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true) ProfileStore.SaveWar(paths, mode); };
         // the HellForge war's server (WarServer): shown with that war, empty for HellForge's own, saved once it is an address
         // a session may use
@@ -184,13 +188,14 @@ public partial class MainWindow : Window
         };
 
         // Development: HELLFORGE_LAUNCHER_SHOT=<file.png> shows the play page as a session builds its mods (2 of 5), saves
-        // it as a picture and closes (a look at the launcher without a session). HELLFORGE_LAUNCHER_SHOT_PAGE=<1-5> shows that
-        // page instead (3: Mods).
+        // it as a picture and closes (a look at the launcher without a session). HELLFORGE_LAUNCHER_SHOT_PAGE=<1-6> shows that
+        // page instead (3: Mods); HELLFORGE_LAUNCHER_SHOT_PLANET=<index> picks that planet on the Planets page (4).
         if (Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT") is { Length: > 0 } shot)
             Opened += async (_, _) =>
             {
-                if (int.TryParse(Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT_PAGE"), out var page) && page is >= 1 and <= 5)
+                if (int.TryParse(Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT_PAGE"), out var page) && page is >= 1 and <= 6)
                     Nav.SelectedIndex = page - 1;
+                if (int.TryParse(Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT_PLANET"), out var planet)) SelectPlanet(planet);
                 RenderSteps(BuildStep, false, 0.4);
                 SetStatus("Compiling mods (3 of 5)...", Phase.Busy, "Building Stratagem Compendium from its sources.");
                 BootProgress.IsVisible = true;
@@ -218,6 +223,7 @@ public partial class MainWindow : Window
         NewReleaseButton.Click += (_, _) => { if (update != null) OpenLink(update.Url); };
         UpdateCheckBox.IsChecked = ProfileStore.LoadUpdateCheck(paths);
         UpdateCheckBox.IsCheckedChanged += (_, _) => ProfileStore.SaveUpdateCheck(paths, UpdateCheckBox.IsChecked == true);
+        ShowLanguageChoice(paths);
         if (Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT") is not { Length: > 0 })
             Opened += async (_, _) =>
             {
@@ -273,6 +279,7 @@ public partial class MainWindow : Window
     // modSync: start with a host's mods after a mod sync (the backend stopped the last session for it).
     void PlayClicked()
     {
+        if (uninstalling) return;
         if (runner.IsRunning) RequestStop();
         else if (SyncBusy) SetStatus("Inventory sync is running. Play once it finishes.", Phase.Idle);
         else if (!installingRuntimes && VisualCppRuntimes.Needed().Count > 0) _ = InstallRuntimesThenStart();
@@ -339,7 +346,7 @@ public partial class MainWindow : Window
         // both on by default (Settings > Multiplayer): only a switch turned off is worth a line
         if (LocalPlayFabBox.IsChecked != true) Append("Local PlayFab is off (Settings > Multiplayer): co-op with friends needs it.", Orange);
         if (SdkShimsBox.IsChecked != true) Append("Lobby and session through Steam friends is off (Settings > Multiplayer): co-op with friends needs it.", Orange);
-        AppendCoopRelaysLine();
+        AppendCoopRelaysLine(); AppendModNeeds(modSync);
         List<string> gameOptions;
         try { gameOptions = HellForge.Core.GameLaunchOptions.Parse(LaunchOptionsBox.Text); }
         catch (InvalidDataException error)
@@ -350,6 +357,7 @@ public partial class MainWindow : Window
         if (gameOptions.Count > 0) Append("Launch options: " + HellForge.Core.GameLaunchOptions.CommandLine(gameOptions), LauncherLine);
         foreach (var warning in HellForge.Core.GameLaunchOptions.Warnings(gameOptions)) Append(warning, Orange);
         AppendSandboxLine();
+        AppendRuntimeLines();
         var appControl = HellForge.Core.SmartAppControl.Current;
         if (HellForge.Core.SmartAppControl.Warning(appControl) is { } blockWarning) Append(blockWarning, Orange);
         try
@@ -374,6 +382,7 @@ public partial class MainWindow : Window
             SetStatus("Could not start the session runner.", Phase.Failed, failure: error.Message);
             return;
         }
+        ResetLuaCompatibility();
         RenderSteps(BuildStep, false);
         SetStatus("Preparing the session...", Phase.Busy, "Building mods that ship their sources, then checking the copied game.");
         UpdateButton();
@@ -395,12 +404,12 @@ public partial class MainWindow : Window
                     failure: paths.InstallRoot != null ? "Reinstall HellForge: " + file + " is missing." : "Sessions run in installations made with HellForge-Setup.");
                 return false;
             }
-        // None ships, so the session runner would stop at once; on Linux only after Steam and Proton had started.
-        if (paths.InstallRoot != null && HellForge.Core.GameCatalog.Missing(paths.InstallRoot))
-        {
-            SetStatus("Sync your inventory before the first session.", Phase.Attention, HellForge.Core.GameCatalog.SyncFirst);
-            return false;
-        }
+        // No sync yet: the session plays with HellForge's own fallback catalogue (GameCatalog.Fallback); a sync adds the rest.
+        if (paths.InstallRoot != null && playedRuntime is not { NeedsCatalogue: false } && HellForge.Core.GameCatalog.Missing(paths.InstallRoot))
+            Append(HellForge.Core.GameCatalog.WithoutSync, Orange);
+        // A sync's catalogue that could not be used: the same fallback, and a sync again replaces it.
+        else if (paths.InstallRoot != null && playedRuntime is not { NeedsCatalogue: false } && HellForge.Core.GameCatalog.SyncUnusable(paths.InstallRoot))
+            Append(HellForge.Core.GameCatalog.UnusableSync, Orange);
         // A finished sync's capture still forwards the normal game until it closes; ending it would cut the game off.
         if (SyncCaptureId != null)
         {
@@ -559,17 +568,6 @@ public partial class MainWindow : Window
         if (runPathText != null) runPathText.Text = run;
     }
 
-    // Mods the session left out (did not compile, data not built, the compiler not installed...): once, in the console,
-    // so a player sees why a mod is missing in game.
-    void ShowModProblems(JsonElement state)
-    {
-        if (modProblemsShown || !state.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Object ||
-            !mods.TryGetProperty("problems", out var problems) || problems.ValueKind != JsonValueKind.Array) return;
-        modProblemsShown = true;
-        foreach (var problem in problems.EnumerateArray())
-            if (problem.ValueKind == JsonValueKind.String) Append("Mod left out of this session: " + problem.GetString(), Orange);
-    }
-
     // A sandboxed game's controllers that Steam Input handles cannot reach it (SteamInputNote): in the console each time
     // the note changes, and under the status while the game runs (ShowObserving).
     void ShowSteamInput(JsonElement state)
@@ -585,6 +583,7 @@ public partial class MainWindow : Window
         SetLiveBackend(stopped ? null : SessionFiles.Text(state, "backendOrigin"));
         var status = SessionFiles.Text(state, "status");
         ShowModProblems(state);
+        ShowLuaCompatibility(state);
         ShowSteamInput(state);
         if (stopped && !state.TryGetProperty("completedUtc", out _))
         {
@@ -1008,7 +1007,7 @@ public partial class MainWindow : Window
         {
             PathsGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var label = new TextBlock { Text = rows[i].Label, Foreground = Grey, Margin = new Thickness(0, 4) };
-            var value = new SelectableTextBlock { Text = rows[i].Value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4), FontSize = 13 };
+            var value = Translation.Kept(new SelectableTextBlock { Text = rows[i].Value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4), FontSize = 13 });
             Grid.SetRow(label, i);
             Grid.SetRow(value, i);
             Grid.SetColumn(value, 1);
@@ -1021,14 +1020,15 @@ public partial class MainWindow : Window
 
     void ShowPage(int index)
     {
-        Control[] pages = [PlayPage, ProfilePage, ModsPage, ConsolePage, SettingsPage];
+        Control[] pages = [PlayPage, ProfilePage, ModsPage, PlanetsPage, ConsolePage, SettingsPage];
         for (var i = 0; i < pages.Length; i++) pages[i].IsVisible = i == index;
         SetupPage.IsVisible = false;
         if (index == 0) UpdateSyncStatus();  // Steam may have signed in to another account since
         if (index == 2) RefreshMods(onlyIfChanged: true); // shows the page as drawn, then what changed
 
-        if (index == 3) QueueScroll();
-        if (index == 4) UpdateLanguages();  // Steam may have downloaded a pack since
+        if (index == 3) ShowPlanets(); // the file and the war as they are now
+        if (index == 4) QueueScroll();
+        if (index == 5) UpdateLanguages();  // Steam may have downloaded a pack since
     }
 
     // The HellForge Discord server: support, news and mods (the sidebar's Discord button).

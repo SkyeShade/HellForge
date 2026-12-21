@@ -20,7 +20,7 @@
  * The director reads them when a mission is set up, so a change applies from the next mission; only the host's tables
  * decide what spawns. A composition's group counts may total at most 32 (the AI squad queue's capacity: a 33rd entry
  * overwrote its count and crashed the game, HD2Runtime research spawn-capacity), and its lowest tech level and player
- * count may not exceed its highest: DirectorRefuses checks every write against the row as it is.
+ * count may not exceed its highest: DirectorRefuses checks a write against the row as it is (DirectorLinesRefuse: as it will be).
  *
  * Without level 11 the difficulty table is not moved and its 19 copies are the game's: a DifficultySettings edit is
  * written to the copy HD2Runtime edits (0x328D2A0) and to every other copy that held the same bytes (DifficultyMirror). */
@@ -45,6 +45,7 @@ static uintptr_t (*g_directorImage)(size_t* size) = DirectorGame;
 
 #include "enemy_summons.c" /* what summoning enemies call up */
 #include "enemy_limits.c"  /* the spawn gates and the despawn pass */
+#include "death_explosions.c" /* what enemies fire as they die */
 
 /* Whether the roster weights sit at +0x2C (level 11 added: difficulty.c moved them), from the first reader's displacement:
  * 1 moved, 0 not, -1 neither (not as reviewed). */
@@ -111,6 +112,7 @@ static uintptr_t DirectorRow(const char* kind, uint64_t id, int* ready)
     if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438")) { *ready = game == 0; return 0; }
     if (!strcmp(kind, "DemolitionTemplate")) return DirectorDemolitionRow(game, id, ready);
     if (!strcmp(kind, "EnemySummon")) return SummonRowOf(game, id, ready);
+    if (!strcmp(kind, "EnemyDeathExplosion")) return DeathRowOf(id, ready);
     if (!strcmp(kind, "EnemyLimits")) return LimitsRowOf(game, id, ready);
     if (g_difficultyAdded && g_difficultyState == 0) { *ready = 0; return 0; } /* the weights are about to move */
     if (EnemyRostersPending()) { *ready = 0; return 0; } /* the rows are about to move to larger copies */
@@ -126,7 +128,7 @@ static uintptr_t DirectorRow(const char* kind, uint64_t id, int* ready)
 static int DirectorKind(const char* kind)
 {
     return !strcmp(kind, "EnemyRoster") || !strcmp(kind, "EnemyRosterLevel11") || !strcmp(kind, "EnemyComposition") ||
-        !strcmp(kind, "DemolitionTemplate") || !strcmp(kind, "EnemySummon") || !strcmp(kind, "EnemyLimits");
+        !strcmp(kind, "DemolitionTemplate") || !strcmp(kind, "EnemySummon") || !strcmp(kind, "EnemyLimits") || !strcmp(kind, "EnemyDeathExplosion");
 }
 
 static const char* DirectorDemolitionRefuses(uint32_t offset, uint32_t bits)
@@ -303,11 +305,17 @@ static const char* DirectorRangeRefuses(const uint8_t* now)
     return NULL;
 }
 
-/* A composition's field, judged against the row as it would be. */
-static const char* DirectorCompositionRefuses(uintptr_t row, uint32_t offset, const void* bytes, uint32_t bits, float value)
+/* A stats file's line of the row being judged (the boot pass's, stats-tables.c): its offset and 4 bytes. */
+typedef struct { uint32_t offset, bits; } DirectorLine;
+
+/* A composition's field, judged against the row as it would be: lines (count of them, NULL for a live edit) written in
+ * first, in order, then the field's own bytes. */
+static const char* DirectorCompositionRefuses(uintptr_t row, uint32_t offset, const void* bytes, uint32_t bits, float value,
+    const DirectorLine* lines, int count)
 {
     uint8_t now[DIR_COMPOSITION_ROW];
     if (offset > DIR_COMPOSITION_ROW - 4 || SafeRead(row, now, sizeof now)) return "the composition is unreadable";
+    for (int i = 0; i < count; i++) if (lines[i].offset <= DIR_COMPOSITION_ROW - 4) memcpy(now + lines[i].offset, &lines[i].bits, 4);
     memcpy(now + offset, bytes, 4); /* the row as it would be */
     if (offset < DIR_GROUPS * 12 && offset % 12 == 0) return DirectorKeyRefuses(row, now, offset, bits);
     if (offset < DIR_GROUPS * 12 && offset % 12 == 4) return DirectorGroupRefuses(now, offset, bits);
@@ -316,8 +324,10 @@ static const char* DirectorCompositionRefuses(uintptr_t row, uint32_t offset, co
     return "not a field HellForge edits in a composition";
 }
 
-/* Why a write of `bytes` at row + offset is refused (NULL: allowed), judged against the row as it is now. */
-static const char* DirectorRefuses(const char* kind, uintptr_t row, uint32_t offset, const void* bytes, uint32_t size)
+/* Why a write of `bytes` at row + offset is refused (NULL: allowed), judged against the row as it is now with lines
+ * (count of them) written in: a composition's only, the other kinds' checks reading no other field of their row. */
+static const char* DirectorLinesRefuse(const char* kind, uintptr_t row, uint32_t offset, const void* bytes, uint32_t size,
+    const DirectorLine* lines, int count)
 {
     if (!DirectorKind(kind)) return NULL;
     uint32_t bits = 0;
@@ -327,13 +337,20 @@ static const char* DirectorRefuses(const char* kind, uintptr_t row, uint32_t off
     memcpy(&value, bytes, 4);
     if (!strcmp(kind, "DemolitionTemplate")) return DirectorDemolitionRefuses(offset, bits);
     if (!strcmp(kind, "EnemySummon")) return SummonRefuses(offset, bits);
+    if (!strcmp(kind, "EnemyDeathExplosion")) return DeathRefuses(offset);
     if (!strcmp(kind, "EnemyLimits")) return LimitsRefuses(offset, bits);
     if (strcmp(kind, "EnemyComposition"))
     {
         const char* why = DirectorWeightRefuses(value);
         return why != NULL || value > 0 ? why : DirectorFamilyRefuses(kind, row, offset);
     }
-    return DirectorCompositionRefuses(row, offset, bytes, bits, value);
+    return DirectorCompositionRefuses(row, offset, bytes, bits, value, lines, count);
+}
+
+/* A live edit's (set_live, the editor's APPLY) or one line's: against the row as it is now. */
+static const char* DirectorRefuses(const char* kind, uintptr_t row, uint32_t offset, const void* bytes, uint32_t size)
+{
+    return DirectorLinesRefuse(kind, row, offset, bytes, size, NULL, 0);
 }
 
 /* A DifficultySettings row while the table is the game's own (no level 11): the copy HD2Runtime edits. */
@@ -368,7 +385,7 @@ static void DifficultyMirror(uintptr_t row, uint32_t offset, const void* before,
 static uint32_t DirectorStride(const char* kind)
 {
     return !strcmp(kind, "EnemyRoster") ? 40u : !strcmp(kind, "EnemyRosterLevel11") ? 4u : !strcmp(kind, "EnemyComposition") ? DIR_COMPOSITION_ROW :
-        !strcmp(kind, "DemolitionTemplate") ? DIR_DEMOLITION_ROW : !strcmp(kind, "EnemySummon") ? SUM_ROW : !strcmp(kind, "EnemyLimits") ? EL_ROW :
+        !strcmp(kind, "DemolitionTemplate") ? DIR_DEMOLITION_ROW : !strcmp(kind, "EnemySummon") ? SUM_ROW : !strcmp(kind, "EnemyLimits") ? EL_ROW : !strcmp(kind, "EnemyDeathExplosion") ? DTH_ROW :
         !strcmp(kind, "DifficultySettings") ? DIF_ROW : 0u;
 }
 

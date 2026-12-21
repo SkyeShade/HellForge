@@ -16,6 +16,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var paths = LauncherPaths.Find(out var problem);
+            Translation.Start(paths != null ? HellForge.Core.ProfileStore.LoadLanguage(paths) : HellForge.Core.ProfileStore.LanguageAuto);
             var installerPayload = OperatingSystem.IsLinux()
                 ? Environment.GetEnvironmentVariable("HELLFORGE_INSTALLER_PAYLOAD") ??
                     HellForge.Core.LinuxAppInstaller.FindPackage(AppContext.BaseDirectory)

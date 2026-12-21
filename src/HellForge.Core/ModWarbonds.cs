@@ -17,6 +17,10 @@ public static class ModWarbonds
     public const string FileName = "hellforge-warbonds.json";
     public const int Format = 1, MaxPages = 15, MaxItemsPerPage = 10, GridWidth = 5, GridHeight = 3;
     public const long MaxCost = 1_000_000;
+    // The Forge Credits an item may give, and the game's Super Credits item each is shown as: a page draws an item's name
+    // from a fixed table by its mixId (game.dll 0x17888A0, table 0x32F6580), never from what a purchase pays, so only
+    // these amounts are labelled right.
+    public static IReadOnlyDictionary<long, uint> CreditItems { get; } = new Dictionary<long, uint> { [50] = 0xE7DA6878, [100] = 0xFB78DE78, [300] = 0x680AFB04 };
     // A mod item's id is in [FirstItemId, FirstItemId + ItemIdSpan): above the game's own, within a signed 32-bit number.
     public const uint FirstItemId = 0x10000000, ItemIdSpan = 0x70000000;
 
@@ -81,12 +85,16 @@ public static class ModWarbonds
         public bool CountsAsSpent(uint warbondCurrency) => !Repeatable && (CurrencyMixId == 0 || CurrencyMixId == warbondCurrency);
     }
 
-    // What an item sells: a catalogue item by its mixId (Kind "item"), or a weapon or stratagem a code mod registers this
-    // session, by its name and that mod's id, resolved by the backend from registered-items.json.
+    // What an item sells: a catalogue item by its mixId (Kind "item"), a weapon or stratagem a code mod registers this
+    // session, by its name and that mod's id, resolved by the backend from registered-items.json, or an amount of Forge
+    // Credits (Kind CreditsKind), paid into the wallet when bought.
     public sealed record Ref(string Kind, uint MixId, string Name, string Mod)
     {
-        public override string ToString() => Kind == "item" ? "item " + MixId : $"{Kind} {Name} ({Mod})";
+        public long Credits { get; init; }
+        public override string ToString() => Kind switch { "item" => "item " + MixId, CreditsKind => Credits + " Forge Credits", _ => $"{Kind} {Name} ({Mod})" };
     }
+
+    public const string CreditsKind = "forge-credits";
 
     // The warbonds of the mods in load order, and the problems: a warbond with a mistake is left out whole and its
     // mod's other warbonds still load.
@@ -228,7 +236,7 @@ public static class ModWarbonds
     static readonly string[] PageFields = ["requirement", "items"];
     static readonly string[] UnlockFields = ["currency", "cost"];
     static readonly string[] ArtFields = ["image", "from"];
-    static readonly string[] ItemFields = ["mixId", "weapon", "stratagem", "mod", "cost", "currency", "position", "size", "repeatable", "key"];
+    static readonly string[] ItemFields = ["mixId", "weapon", "stratagem", "forgeCredits", "mod", "cost", "currency", "position", "size", "repeatable", "key"];
 
     // Refuses a field the object does not take: `what` names it in the message.
     static void OnlyFields(JsonElement json, string what, string[] fields)
@@ -322,7 +330,7 @@ public static class ModWarbonds
             throw new InvalidDataException($"{at} needs {requirement} spent, but the pages before it cost {spentBefore} in the warbond's currency in all, so it could never open");
         if (!pageJson.TryGetProperty("items", out var itemsJson) || itemsJson.ValueKind != JsonValueKind.Array || itemsJson.GetArrayLength() is 0 or > MaxItemsPerPage)
             throw new InvalidDataException($"{at} holds 1 to {MaxItemsPerPage} items");
-        var parsed = itemsJson.EnumerateArray().Select((json, i) => ParseItem(modId, json, $"{at} item {i + 1}", itemKeys)).ToList();
+        var parsed = itemsJson.EnumerateArray().Select((json, i) => ParseItem(modId, currencyMixId, json, $"{at} item {i + 1}", itemKeys)).ToList();
         // Items with a position take their cells first; the others fill the first free cells, row by row.
         var grid = new bool[GridWidth, GridHeight];
         var cells = parsed.Select(item => item.Position is { } position ? Place(grid, item, position) : (X: -1, Y: -1)).ToArray();
@@ -335,7 +343,7 @@ public static class ModWarbonds
     // An item as its file gives it, before its cell is known.
     sealed record ParsedItem(Ref Sells, string Key, long Cost, int W, int H, bool Repeatable, (int X, int Y)? Position, string At, string Currency);
 
-    static ParsedItem ParseItem(string modId, JsonElement json, string at, HashSet<string> itemKeys)
+    static ParsedItem ParseItem(string modId, uint warbondCurrency, JsonElement json, string at, HashSet<string> itemKeys)
     {
         if (json.ValueKind != JsonValueKind.Object) throw new InvalidDataException(at + " is not an object");
         OnlyFields(json, at, ItemFields);
@@ -351,15 +359,29 @@ public static class ModWarbonds
         var currency = json.TryGetProperty("currency", out var c) ? c.ValueKind == JsonValueKind.String ? c.GetString()! : "?" : "";
         if (currency.Length > 0 && !Currencies.ContainsKey(currency)) throw new InvalidDataException($"{at}'s \"currency\" is one of {string.Join(", ", Currencies.Keys)}");
         var repeatable = Flag(json, "repeatable", at);
-        if (repeatable && sells.Kind != "item") throw new InvalidDataException($"{at} is a {sells.Kind}: only a game item (a consumable) can be \"repeatable\"");
+        CheckSells(sells.Kind, repeatable, currency.Length > 0 ? Currencies[currency] : warbondCurrency, at);
         return new ParsedItem(sells, key, cost, w, h, repeatable, position, at, currency);
+    }
+
+    // Only a game item (a consumable) sells again. A "forgeCredits" item is bought once, never for Forge Credits: sold
+    // again, it would turn requisition or medals into the currency every mod's warbond unlock is priced in.
+    static void CheckSells(string kind, bool repeatable, uint currencyMixId, string at)
+    {
+        if (kind == CreditsKind && repeatable) throw new InvalidDataException(at + " gives Forge Credits: it is bought once and cannot be \"repeatable\"");
+        if (kind == CreditsKind && currencyMixId == Currencies["forge-credits"]) throw new InvalidDataException(at + " gives Forge Credits, so its \"currency\" is not forge-credits");
+        if (repeatable && kind is not ("item" or CreditsKind)) throw new InvalidDataException($"{at} is a {kind}: only a game item (a consumable) can be \"repeatable\"");
     }
 
     // An item's key within its warbond: its own, or what it sells.
     static string ItemKey(JsonElement json, Ref sells, string at)
     {
         if (!json.TryGetProperty("key", out var key))
-            return sells.Kind + ":" + (sells.Kind == "item" ? sells.MixId.ToString(System.Globalization.CultureInfo.InvariantCulture) : sells.Mod + "/" + sells.Name);
+            return sells.Kind + ":" + sells.Kind switch
+            {
+                "item" => sells.MixId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                CreditsKind => sells.Credits.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => sells.Mod + "/" + sells.Name,
+            };
         return key.ValueKind == JsonValueKind.String && key.GetString()!.Length is > 0 and <= 64 ? key.GetString()!
             : throw new InvalidDataException(at + "'s \"key\" is 1 to 64 characters");
     }
@@ -381,13 +403,21 @@ public static class ModWarbonds
 
     static Ref ParseRef(string modId, JsonElement json, string at)
     {
-        var named = new[] { "mixId", "weapon", "stratagem" }.Where(name => json.TryGetProperty(name, out _)).ToList();
-        if (named.Count != 1) throw new InvalidDataException(at + " names exactly one of \"mixId\", \"weapon\" or \"stratagem\"");
+        var named = new[] { "mixId", "weapon", "stratagem", "forgeCredits" }.Where(name => json.TryGetProperty(name, out _)).ToList();
+        if (named.Count != 1) throw new InvalidDataException(at + " names exactly one of \"mixId\", \"weapon\", \"stratagem\" or \"forgeCredits\"");
         var mod = json.TryGetProperty("mod", out var m) ? m.ValueKind == JsonValueKind.String && m.GetString()!.Length > 0 ? m.GetString()!
             : throw new InvalidDataException(at + "'s \"mod\" is a mod id") : modId;
+        if (named[0] is "mixId" or "forgeCredits" && json.TryGetProperty("mod", out _))
+            throw new InvalidDataException(at + "'s \"mod\" goes with \"weapon\" or \"stratagem\" only");
+        if (named[0] == "forgeCredits")
+        {
+            var credits = Whole(json.GetProperty("forgeCredits"), at + " \"forgeCredits\"");
+            if (!CreditItems.ContainsKey(credits))
+                throw new InvalidDataException($"{at}'s \"forgeCredits\" is {string.Join(", ", CreditItems.Keys.SkipLast(1))} or {CreditItems.Keys.Last()}: the amounts the game has an item for");
+            return new Ref(CreditsKind, 0, "", "") { Credits = credits };
+        }
         if (named[0] == "mixId")
         {
-            if (json.TryGetProperty("mod", out _)) throw new InvalidDataException(at + "'s \"mod\" goes with \"weapon\" or \"stratagem\" only");
             var mixId = json.GetProperty("mixId");
             if (!mixId.TryGetUInt32(out var id) || id == 0) throw new InvalidDataException(at + "'s \"mixId\" is a catalogue item's id");
             return new Ref("item", id, "", "");
@@ -474,7 +504,7 @@ public static class ModWarbonds
                     ["requirement"] = p.Requirement,
                     ["items"] = new JsonArray([.. p.Items.Select(i => (JsonNode)new JsonObject
                     {
-                        ["id"] = i.Id, ["kind"] = i.Sells.Kind, ["mixId"] = i.Sells.MixId, ["name"] = i.Sells.Name, ["mod"] = i.Sells.Mod,
+                        ["id"] = i.Id, ["kind"] = i.Sells.Kind, ["mixId"] = i.Sells.MixId, ["name"] = i.Sells.Name, ["mod"] = i.Sells.Mod, ["credits"] = i.Sells.Credits,
                         ["cost"] = i.Cost, ["currency"] = i.Currency, ["currencyMixId"] = i.CurrencyMixId, ["x"] = i.X, ["y"] = i.Y, ["width"] = i.Width, ["height"] = i.Height, ["repeatable"] = i.Repeatable,
                     })]),
                 })]),
@@ -494,7 +524,8 @@ public static class ModWarbonds
             w.GetProperty("id32").GetUInt32(), w.GetProperty("spent").GetUInt32(), w.GetProperty("currency").GetString()!, w.GetProperty("currencyMixId").GetUInt32(),
             [.. w.GetProperty("pages").EnumerateArray().Select(p => new Page(p.GetProperty("requirement").GetInt64(),
                 [.. p.GetProperty("items").EnumerateArray().Select(i => new Item(i.GetProperty("id").GetUInt32(),
-                    new Ref(i.GetProperty("kind").GetString()!, i.GetProperty("mixId").GetUInt32(), i.GetProperty("name").GetString()!, i.GetProperty("mod").GetString()!),
+                    new Ref(i.GetProperty("kind").GetString()!, i.GetProperty("mixId").GetUInt32(), i.GetProperty("name").GetString()!, i.GetProperty("mod").GetString()!)
+                        { Credits = i.GetProperty("credits").GetInt64() },
                     i.GetProperty("cost").GetInt64(), i.GetProperty("x").GetInt32(), i.GetProperty("y").GetInt32(),
                     i.GetProperty("width").GetInt32(), i.GetProperty("height").GetInt32(), i.GetProperty("repeatable").GetBoolean())
                     { Currency = i.GetProperty("currency").GetString()!, CurrencyMixId = i.GetProperty("currencyMixId").GetUInt32() })]))])

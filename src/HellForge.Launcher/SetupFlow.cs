@@ -28,7 +28,7 @@ public partial class MainWindow
 
     readonly List<(Border Dot, TextBlock Detail)> setupRows = [];
     CancellationTokenSource? setupCancel;
-    bool setupRunning;
+    bool setupRunning, uninstalling;
     // The latest Steam/Proton lookup; a result from an earlier one is ignored.
     int protonDiscovery;
     DispatcherTimer? downloadTimer;
@@ -62,6 +62,9 @@ public partial class MainWindow
             SetupSteps.Children.Add(row);
             setupRows.Add((dot, detail));
         }
+        InitializeDownpatch(install);
+        InitializeKeptVersions(install);
+        InitializeKeptInstaller(install);
         SetupStartButton.Click += async (_, _) => await RunSetup();
         SetupPauseButton.Click += (_, _) => setupCancel?.Cancel();
         SetupBackButton.Click += (_, _) => LeaveSetup();
@@ -97,6 +100,12 @@ public partial class MainWindow
     void EnterSetup(bool repair, string? reason = null)
     {
         if (runner.IsRunning) return;
+        // repair puts this launcher's engine and game files in place, and app/ holds the older version's now
+        if (repair && playedRuntime is { IsCurrent: false } older)
+        {
+            SetStatus(older.Lacks("Check and repair"), Phase.Attention);
+            return;
+        }
         InstallLayout? install = null;
         var discovery = 0;
         if (OperatingSystem.IsLinux() && paths.InstallRoot != null)
@@ -470,43 +479,6 @@ public partial class MainWindow
         return process.ExitCode == 0;
     }
 
-    void CreateLinuxDesktopShortcut(InstallLayout install)
-    {
-        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Linux desktop shortcuts are only supported on Linux.");
-        var launcher = Path.Combine(install.App, "launcher-linux", "HellForge.Launcher");
-        if (!File.Exists(launcher)) throw new SetupStopped("The native Linux launcher is missing: " + launcher);
-        var executable = LocalInstall.FullPath(launcher);
-        try
-        {
-            if (executable.Contains('\n') || executable.Contains('\r'))
-                throw new InvalidDataException("The launcher path cannot be represented in a desktop shortcut.");
-            var desktop = Path.GetDirectoryName(LinuxDesktopShortcutPath())!;
-            Directory.CreateDirectory(desktop);
-            var shortcut = LinuxDesktopShortcutPath();
-            try
-            {
-                if ((File.GetAttributes(shortcut) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("The desktop shortcut path is a link; remove it and run setup again.");
-            }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
-            File.WriteAllText(shortcut,
-                "[Desktop Entry]\nType=Application\nName=HellForge\nComment=HellForge native Linux launcher\n" +
-                LinuxDesktopExecLine(executable) + "\nTerminal=false\nCategories=Game;\n");
-            File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            // The installation is complete and usable without a shortcut: report the shortcut on its own row and let setup finish.
-            SetRow(SetupStep.Shortcuts, false, "The desktop shortcut could not be created: " + Privacy.Scrub(error.Message) +
-                " HellForge is installed; start it from " + Privacy.Scrub(executable) + ".");
-            Append("Could not create the desktop shortcut: " + error.Message, Red);
-            return;
-        }
-        SetRow(SetupStep.Shortcuts, true, "Desktop shortcut created. Your desktop may ask you to allow launching it.");
-    }
-
     // Finds HELLDIVERS 2 for setup: the installed supported build or Steam's console download of it; else the download
     // from Steam's servers, copying from Steam's installed game when there is one. Stops while that game is busy.
     async Task<SetupSource> FindGameStep(InstallLayout install)
@@ -796,7 +768,7 @@ public partial class MainWindow
             $"{build.TotalBytes / 1e9:0} GB into {SteamDepotDownload.TargetText(steamRoot, build, OperatingSystem.IsLinux() || LinuxNetworkBlock.UnderWine)} (your normal game is not touched). " +
             "Steam shows no progress in its library for this; the bar below does.";
         if (OperatingSystem.IsLinux())
-            DownloadIntro.Text += " Native Linux setup reads the Steam download directly from where Steam puts it; there is no move into the Proton prefix.";
+            DownloadIntro.Text = Translation.Source(DownloadIntro) + " Native Linux setup reads the Steam download directly from where Steam puts it; there is no move into the Proton prefix.";
         DownloadCommands.Children.Clear();
         foreach (var command in SteamDepotDownload.Commands(build))
         {
@@ -813,7 +785,7 @@ public partial class MainWindow
             row.Children.Add(text);
             DownloadCommands.Children.Add(row);
         }
-        _ = ShowDownloadSpace(steamRoot, DownloadIntro.Text);
+        _ = ShowDownloadSpace(steamRoot, Translation.Source(DownloadIntro));
         downloadTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) => await CheckDownload());
         downloadTimer.Start();
         _ = CheckDownload();
@@ -831,7 +803,7 @@ public partial class MainWindow
             var (states, folders) = await Task.Run(() => (SteamDepotDownload.Status(root, SupportedBuild.Current),
                 SteamDepotDownload.DownloadFolders(root, SupportedBuild.Current)));
             ShowDepotProgress(states, "Steam");
-            CopyText.Text += SteamDepotDownload.FoundText(folders);
+            CopyText.Text = Translation.Source(CopyText) + SteamDepotDownload.FoundText(folders);
             if (states.All(s => s.Complete))
             {
                 downloadTimer?.Stop();
@@ -854,7 +826,7 @@ public partial class MainWindow
         CopyText.Text = $"{who} downloads: " + string.Join("   ", states.Select(s => $"depot {s.Depot.Id}: {(s.Complete ? "done" : $"{s.Done / 1e9:0.0} of {s.Total / 1e9:0.0} GB")}"));
         var left = states.Where(s => !s.Complete).SelectMany(s => s.Waiting).ToList();
         if (left.Count is > 0 and <= 5)
-            CopyText.Text += "\nWaiting for " + string.Join(", ", left.Select(f => f.Path + (f.Have < 0 ? " (not there yet)"
+            CopyText.Text = Translation.Source(CopyText) + "\nWaiting for " + string.Join(", ", left.Select(f => f.Path + (f.Have < 0 ? " (not there yet)"
                 : f.Have > f.Size ? $" ({f.Have:N0} bytes, larger than this build's {f.Size:N0}: another build's file; delete it and run the download_depot command again)"
                 : $" ({f.Have:N0} of {f.Size:N0} bytes)")));
     }
@@ -868,7 +840,7 @@ public partial class MainWindow
             var build = SupportedBuild.Current;
             var note = await Task.Run(() => SteamDepotDownload.SpaceNote(DiskSpace.ForFolder(SteamDepotDownload.DownloadTarget(steamRoot, build)),
                 build.TotalBytes - SteamDepotDownload.Status(steamRoot, build).Sum(depot => depot.Done), OfferedChoices.Count > 1));
-            if (note != null && DownloadIntro.Text == intro) DownloadIntro.Text = intro + " " + note;
+            if (note != null && Translation.Source(DownloadIntro) == intro) DownloadIntro.Text = intro + " " + note;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
     }
@@ -907,7 +879,8 @@ public partial class MainWindow
     static Task<bool> NetworkBlockInPlace(InstallLayout install) => Task.FromResult(LinuxNetworkBlock.InPlace(install.Root));
 
     // The mods HellForge ships (BundledMods: the in-game editor, Hell Forge) are in mods/ from the start, not only once a
-    // session has run. In the background: the editor's catalogue takes a moment to write.
+    // session has run, and GameGuard's unused files go (GameGuardFiles), so a new version cleans up as soon as it starts.
+    // In the background: the editor's catalogue takes a moment to write.
     // PLAY waits for it: the session's own sync would write the same files.
     bool bundledSyncing;
 
@@ -921,9 +894,11 @@ public partial class MainWindow
             try { return BundledMods.Sync(install); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { return [error.Message]; }
         });
+        var gameGuard = await Task.Run(() => GameGuardFiles.Clean(install, SteamLocator.SteamRoot(install)));
         bundledSyncing = false;
         UpdateButton();
         foreach (var problem in problems) Append(problem, Orange);
+        foreach (var line in gameGuard) Append(line.Text, line.Problem ? Orange : Grey);
         if (ModsPage.IsVisible) RefreshMods();
     }
 
@@ -969,16 +944,17 @@ public partial class MainWindow
         }
         // Under Wine, Windows PowerShell is a stub that does nothing.
         if (LinuxNetworkBlock.UnderWine) { UninstallText.Text = "On Linux, use the native launcher to uninstall HellForge."; return; }
-        var running = Process.GetProcesses().Where(p => p.Id != Environment.ProcessId && IsFrom(p, install.Root)).Select(p => p.ProcessName).Distinct().ToList();
+        var running = Process.GetProcesses().Select(p => InstallationProcess(p, install.Root)).OfType<string>().Distinct().ToList();
         if (running.Count > 0) { UninstallText.Text = "Close these first: " + string.Join(", ", running) + "."; return; }
         try { UninstallSafety(install.Root); }
         catch (InvalidDataException refused) { UninstallText.Text = Privacy.Scrub(refused.Message); return; }
-        UninstallButton.IsEnabled = false;
+        if (!await RestoreBeforeUninstall(install)) return;
         UninstallText.Text = "Removing the network block: Windows asks for permission...";
         try { await InstallNetworkBlock(install, uninstall: true); }
         catch (Exception error) when (error is SetupStopped or IOException or Win32Exception or InvalidOperationException or JsonException)
         {
-            UninstallText.Text = (error is Win32Exception ? "Windows did not give permission" : Privacy.Scrub(error.Message)) + ": nothing was removed.";
+            UninstallText.Text = (error is Win32Exception ? "Windows did not give permission" : Privacy.Scrub(error.Message)) + ". The installation was kept.";
+            uninstalling = false;
             UninstallButton.IsEnabled = true;
             return;
         }
@@ -995,19 +971,31 @@ public partial class MainWindow
         Close();
     }
 
+    async Task<bool> RestoreBeforeUninstall(InstallLayout install)
+    {
+        if (uninstalling || syncStarting || syncProxy != null)
+        {
+            UninstallText.Text = "Wait for the sync or cleanup to finish first.";
+            return false;
+        }
+        uninstalling = true;
+        UninstallButton.IsEnabled = false;
+        UninstallText.Text = "Checking for an interrupted sync. Windows may ask for permission to clean up.";
+        var failure = await Task.Run(() => WindowsSyncCleanup.Restore(install));
+        UpdateSyncStatus();
+        if (failure == null) return true;
+        UninstallText.Text = "Uninstall stopped before deleting any files. Sync cleanup failed: " + Privacy.Scrub(failure);
+        uninstalling = false;
+        UninstallButton.IsEnabled = true;
+        return false;
+    }
+
     static string LinuxDesktopShortcutPath()
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (string.IsNullOrWhiteSpace(desktop))
             desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
         return Path.Combine(desktop, "HellForge.desktop");
-    }
-
-    static string LinuxDesktopExecLine(string launcher)
-    {
-        static string ExecArgument(string value) =>
-            "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("`", "\\`").Replace("%", "%%") + "\"";
-        return "Exec=" + ExecArgument(launcher);
     }
 
     // Deletes only a HellForge installation: its marker, no links in its path, and never a drive, the user's folder or
@@ -1043,10 +1031,14 @@ public partial class MainWindow
         }
     }
 
-    static bool IsFrom(Process process, string root)
+    static string? InstallationProcess(Process process, string root)
     {
-        try { return process.MainModule?.FileName is { } file && LocalInstall.Within(file, root); }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return false; }
+        try
+        {
+            return process.Id != Environment.ProcessId && process.MainModule?.FileName is { } file && LocalInstall.Within(file, root)
+                ? process.ProcessName : null;
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return null; }
         finally { process.Dispose(); }
     }
 

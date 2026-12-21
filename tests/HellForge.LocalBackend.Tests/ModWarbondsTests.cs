@@ -208,6 +208,7 @@ static class ModWarbondsTests
         Tokens(check, fixtures, mobilize);
         ItemCurrencies(check, fixtures, mobilize);
         LeftOut(check, fixtures, mobilize, steeled);
+        ForgeCreditsItems(check, fixtures, mobilize);
     }
 
     // Items left out for the session: a later page's requirement stays within what the pages before it sell, and paid
@@ -444,6 +445,85 @@ static class ModWarbondsTests
         check(new ModWarbondService(parsed) { Source = Fixture, UnlockAll = true, Log = _ => { } }.Owns(paid.Id32, _ => false), "Unlock-all does not own a priced warbond.");
     }
 
+    // A "forgeCredits" item: shown as the game's own Super Credits item of its amount, sold once in another currency, its amount paid into
+    // the Forge Credits wallet unless that would pass what the wallet holds; never shown claimed; Super Credits by mixId never.
+    static void ForgeCreditsItems(Action<bool, string> check, IReadOnlyDictionary<string, JsonElement> fixtures, List<uint> mobilize)
+    {
+        const uint Wallet = PaidContentSet.ForgeCreditsWallet;
+        var spec = JsonDocument.Parse($$"""
+            {"format":1,"warbonds":[{"key":"credits","name":"Credits","currency":"requisition","pages":[
+              {"items":[{"forgeCredits":100,"cost":500},{"forgeCredits":100,"cost":50,"currency":"medals","key":"cheap"},{"mixId":{{mobilize[0]}},"cost":500}]},
+              {"requirement":1000,"items":[{"forgeCredits":300,"cost":2000}]}]},
+              {"key":"sold","name":"Sold","pages":[{"items":[{"mixId":{{ModWarbonds.CreditItems[100]}},"cost":5}]}]}]}
+            """);
+        var problems = new List<string>();
+        var parsed = ModWarbonds.Parse("test", "Test", spec.RootElement, problems);
+        var credits = parsed[0];
+        var (hundred, cheap, later) = (credits.Pages[0].Items[0], credits.Pages[0].Items[1], credits.Pages[1].Items[0]);
+        check(problems.Count == 0 && parsed.Count == 2 && hundred.Sells.Kind == ModWarbonds.CreditsKind && hundred.Sells.Credits == 100 &&
+            hundred.Id == ModWarbonds.ItemId("test", "credits", "forge-credits:100") && cheap.Id == ModWarbonds.ItemId("test", "credits", "cheap"),
+            "A Forge Credits item was not read, or its id does not come from its amount or key: " + string.Join(" | ", problems));
+        var file = Path.Combine(Path.GetTempPath(), "hellforge-credits-" + Guid.NewGuid().ToString("N") + ".json");
+        ModWarbonds.Write(file, parsed);
+        var read = ModWarbonds.Read(file);
+        File.Delete(file);
+        check(read[0].Pages[1].Items[0].Sells == later.Sells && read[0].Pages[1].Items[0].Sells.Credits == 300, "A Forge Credits item does not read back from the session's file.");
+
+        var logged = new List<string>();
+        var service = new ModWarbondService(read) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = logged.Add };
+        var served = service.Resolve().Single();
+        check(served.Sells[hundred.Id] == 0xFB78DE78 && served.Sells[cheap.Id] == 0xFB78DE78 && served.Sells[later.Id] == 0x680AFB04 && served.TotalCost == 3000 &&
+            (long)served.Detail["seasonPassPages"]![1]!["totalMedalsRequired"]! == 1000, "A Forge Credits item is not sold as the game's Super Credits item of its amount, or does not count towards a page.");
+        check(logged.Any(l => l.Contains("\"sold\"") && l.Contains("\"forgeCredits\"")), "Super Credits sold by mixId were not left out: " + string.Join(" | ", logged));
+        // Held already means nothing: Forge Credits add up, so the item is sold, not shown claimed.
+        var holder = new ModWarbondService(read) { Source = service.Source, Holds = () => new HashSet<uint> { 0xFB78DE78, 0x680AFB04, Wallet }, Log = _ => { } };
+        check(holder.Resolve().Single().Claimed.Count == 0, "A Forge Credits item was shown claimed.");
+
+        var catalogue = service.Apply("/Progression/items", fixtures["/Progression/items"]).EnumerateArray()
+            .Where(i => i.TryGetProperty("mixId", out var m) && m.TryGetUInt32(out _)).GroupBy(i => i.GetProperty("mixId").GetUInt32()).ToDictionary(g => g.Key, g => g.First());
+        using var store = ProfileStore.Open(null, "starter");
+        store.TryChange((_, inventory) => ProfileStore.AddItem(inventory, Requisition, 5000 - ProfileStore.Held(inventory, Requisition)) >= 0 &
+            ProfileStore.AddItem(inventory, 0x4C19589F, 100 - ProfileStore.Held(inventory, 0x4C19589F)) >= 0 & ProfileStore.AddItem(inventory, Wallet, 7 - ProfileStore.Held(inventory, Wallet)) >= 0);
+        var purchases = new Purchases(store, id => catalogue.TryGetValue(id, out var item) ? item : null, service);
+        (int Status, string Reply) Buy(ModWarbonds.Item item, uint currency)
+        {
+            using var json = JsonDocument.Parse("{\"seasonPassItemId\":" + item.Id + ",\"warId\":801,\"expectedCost\":[{\"mixId\":" + currency + ",\"amount\":" + item.Cost + "}]}");
+            var (status, reply, _) = purchases.Handle("/SeasonPass/item/buy", json.RootElement);
+            return (status, reply?.ToJsonString() ?? "");
+        }
+        long Holds(uint mixId)
+        {
+            long amount = 0;
+            store.TryChange((_, inventory) => { amount = ProfileStore.Held(inventory, mixId); return false; });
+            return amount;
+        }
+        var bought = Buy(hundred, Requisition);
+        using (var reply = JsonDocument.Parse(bought.Reply.Length > 0 ? bought.Reply : "{}"))
+            check(bought.Status == 200 && reply.RootElement.GetProperty("items").EnumerateArray().Any(i => i.GetProperty("mixId").GetUInt32() == Wallet && i.GetProperty("amount").GetInt64() == 100) &&
+                reply.RootElement.GetProperty("items").EnumerateArray().All(i => i.GetProperty("mixId").GetUInt32() != 0xFB78DE78),
+                "A Forge Credits item did not pay 100 into the wallet: " + bought.Reply);
+        check(Holds(Wallet) == 107 && Holds(Requisition) == 4500 && Holds(credits.Spent) == 500 && Holds(0xFB78DE78) == 0,
+            "A Forge Credits item did not take 500 requisition, count it as spent and give 100 Forge Credits alone.");
+        using (var saved = JsonDocument.Parse(store.TryGetResponse("/Progression", out var progression) ? progression.GetRawText() : "{}"))
+            check(saved.RootElement.GetProperty("purchasedSeasonPassItems").EnumerateArray().Any(i => i.GetInt64() == hundred.Id), "A bought Forge Credits item is not saved as bought.");
+        check(Buy(hundred, Requisition).Status != 200 && Holds(Wallet) == 107, "A Forge Credits item was sold twice.");
+        check(Buy(cheap, 0x4C19589F).Status == 200 && Holds(Wallet) == 207 && Holds(0x4C19589F) == 50 && Holds(credits.Spent) == 500,
+            "A Forge Credits item in its own currency did not pay, or counted as spent.");
+        // A wallet that cannot take it all buys nothing: no requisition taken, nothing saved as bought.
+        store.TryChange((_, inventory) => ProfileStore.AddItem(inventory, Wallet, ProfileStore.CapOf(Wallet) - 200 - ProfileStore.Held(inventory, Wallet)) >= 0 &
+            ProfileStore.AddItem(inventory, credits.Spent, 1000) >= 0);
+        check(Buy(later, Requisition).Status != 200 && Holds(Wallet) == ProfileStore.CapOf(Wallet) - 200 && Holds(Requisition) == 4500,
+            "A Forge Credits item was sold past what the wallet holds.");
+        store.TryChange((_, inventory) => ProfileStore.AddItem(inventory, Wallet, -100) < 0);
+        check(Buy(later, Requisition).Status == 200 && Holds(Wallet) == ProfileStore.CapOf(Wallet), "A Forge Credits item that just fits the wallet was not sold.");
+
+        // Unlock-all has bought it, as every item, and gives no Forge Credits for it.
+        var all = new ModWarbondService(read) { Source = service.Source, UnlockAll = true, Log = _ => { } };
+        var shown = all.Apply("/Progression", JsonSerializer.SerializeToElement(new { purchasedSeasonPassItems = Array.Empty<long>() }))
+            .GetProperty("purchasedSeasonPassItems").EnumerateArray().Select(i => i.GetInt64()).ToHashSet();
+        check(shown.Contains(hundred.Id) && shown.Contains(later.Id), "Unlock-all has not bought a Forge Credits item.");
+    }
+
     static List<string> Problems(string warbond)
     {
         var problems = new List<string>();
@@ -515,6 +595,15 @@ static class ModWarbondsTests
             ("{\"key\":\"a\",\"name\":\"A\",\"art\":{\"from\":\"x\"},\"pages\":[{\"items\":[{\"mixId\":1,\"cost\":1}]}]}", "art from a string"),
             ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"weapon\":\"x\",\"cost\":1,\"repeatable\":true}]}]}", "a repeatable weapon"),
             ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"mixId\":1,\"mod\":\"x\",\"cost\":1}]}]}", "a mod named on a game item"),
+            /* Forge Credits: an amount the game has an item for, bought once, never for Forge Credits */
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":0,\"cost\":1}]}]}", "no Forge Credits"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":99,\"cost\":1}]}]}", "an amount of Forge Credits the game has no item for"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":\"100\",\"cost\":1}]}]}", "Forge Credits as a string"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":100,\"cost\":1,\"repeatable\":true}]}]}", "repeatable Forge Credits"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":100,\"cost\":1,\"currency\":\"forge-credits\"}]}]}", "Forge Credits priced in Forge Credits"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"currency\":\"forge-credits\",\"pages\":[{\"items\":[{\"forgeCredits\":100,\"cost\":1}]}]}", "Forge Credits on a Forge Credits warbond"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":100,\"mod\":\"x\",\"cost\":1}]}]}", "a mod named on Forge Credits"),
+            ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"forgeCredits\":100,\"mixId\":1,\"cost\":1}]}]}", "Forge Credits and a game item"),
             /* a misspelt field is a mistake, never ignored */
             ("{\"key\":\"a\",\"name\":\"A\",\"curency\":\"requisition\",\"pages\":[{\"items\":[{\"mixId\":1,\"cost\":1}]}]}", "a misspelt warbond field"),
             ("{\"key\":\"a\",\"name\":\"A\",\"pages\":[{\"items\":[{\"mixId\":1,\"cost\":3}]},{\"requirment\":3,\"items\":[{\"mixId\":2,\"cost\":1}]}]}", "a misspelt page field"),

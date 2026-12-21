@@ -235,6 +235,9 @@ static DWORD WINAPI SaveThread(void*)
     std::string error;
     bool saved = localstats::Save(g_modsFolder, &error);
     snprintf(g_saveStatus, sizeof g_saveStatus, saved ? "saved to Local Stats" : "Local Stats not saved: %s", error.c_str());
+    /* Saved, but the next session would refuse the whole file (#665): shown like a failed save, without the retry. */
+    std::string over = saved ? localstats::OverLimit() : std::string();
+    if (!over.empty()) { snprintf(g_saveStatus, sizeof g_saveStatus, "%s", over.c_str()); InterlockedExchange(&g_saveFailed, 1); }
     g_api->log(g_mod, "editor: %s", g_saveStatus);
     if (!saved) { InterlockedExchange(&g_saveFailed, 1); g_saveAt = GetTickCount64() + 1000; } /* tried again in a second */
     InterlockedExchange(&g_saving, 0);
@@ -280,7 +283,7 @@ static LRESULT SoundMessage()
     return 0;
 }
 
-/* F8: the window opens or closes. */
+/* The settings' key (F8 unless changed): the window opens or closes. */
 static void ToggleWindow()
 {
     LONG open = !g_open;
@@ -305,10 +308,37 @@ static void MouseAt(HWND window, UINT message, LPARAM l)
     }
 }
 
+/* A key the editor took (the toggle, or the one SETTINGS waited for): the character it types goes too, so a letter
+ * doesn't land in a search box or the game's chat. */
+static bool g_keyTaken;
+
+/* A key press the editor takes: SETTINGS' new key when it waits for one, else the toggle (held, its repeats go
+ * nowhere). */
+static bool TakeKey(UINT message, WPARAM w, LPARAM l)
+{
+    if (message != WM_KEYDOWN && message != WM_SYSKEYDOWN) return false;
+    bool repeat = (l & 0x40000000) != 0;
+    if (g_open && editorapp::KeyWanted() && !repeat) { editorapp::KeyPressed((unsigned)w); return true; }
+    if ((unsigned)w != editorapp::ToggleKey()) return false;
+    if (!repeat) ToggleWindow();
+    return true;
+}
+
+/* The character of the key the editor just took: swallowed. Any other key message ends the wait for it. */
+static bool TakenKeyChar(UINT message)
+{
+    bool character = message == WM_CHAR || message == WM_SYSCHAR || message == WM_DEADCHAR || message == WM_SYSDEADCHAR;
+    if (!character && (message < WM_KEYFIRST || message > WM_KEYLAST)) return false;
+    bool taken = character && g_keyTaken;
+    g_keyTaken = false;
+    return taken;
+}
+
 static LRESULT CALLBACK EditorProc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_EDITOR_SOUND) return SoundMessage();
-    if (message == WM_KEYDOWN && w == VK_F8 && !(l & 0x40000000)) { ToggleWindow(); return 0; }
+    if (TakeKey(message, w, l)) { g_keyTaken = true; return 0; }
+    if (TakenKeyChar(message)) return 0;
     if ((g_open || g_modal) && g_ready)
     {
         EnterCriticalSection(&g_lock);
@@ -1144,6 +1174,14 @@ static bool FindMethods11(void** present, void** present1, void** resize)
 
 static void ModsChanged(HfMod* mod, HfEvent event, void* user) { editorapp::ModsChanged(); }
 
+/* Mods' explosions, beams and arcs are content once the projectile list is in, which the loader may see after the entity
+ * data: then the content is read again on the next frame. */
+static volatile LONG g_started;
+static void ProjectilesReady(HfMod* mod, HfEvent event, void* user)
+{
+    if (g_started) editorapp::ModsChanged();
+}
+
 /* The hooked methods kept first, should an overlay hook their code over the editor's later (Watchdog). */
 static void WatchHooks(void* present, void* present1, void* resize)
 {
@@ -1166,7 +1204,8 @@ static void HookD3D11(HfMod* mod, void* present, void* present1, void* resize)
 
 static void Start(HfMod* mod, HfEvent event, void* user)
 {
-    editorapp::AddModContent(); /* every mod has registered its content by now; before the first frame */
+    InterlockedExchange(&g_started, 1);
+    editorapp::AddModContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
     /* game.dll runs by now (its code is unpacked once it starts): the menu sounds can be checked */
     g_api->log(mod, "editor: menu sounds %s", sounds::Init(g_api, mod) ? "on (the game's UI sound function checked)" : "off");
     void *present, *present1, *resize, *execute;
@@ -1208,6 +1247,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     editorapp::Init(host);
     /* SDK 16: a live change of the session's mods brings content of its own */
     if (hf->version >= 16 && hf->on(mod, HF_EVENT_MODS_CHANGED, ModsChanged, NULL)) hf->log(mod, "editor: live mod changes are not followed");
+    if (hf->on(mod, HF_EVENT_PROJECTILES_READY, ProjectilesReady, NULL)) hf->log(mod, "editor: mods' explosions may be missing from the pickers");
     /* Once the game runs and has its device: entity data loads after the renderer is up. */
     return hf->on(mod, HF_EVENT_ENTITIES_READY, Start, NULL);
 }

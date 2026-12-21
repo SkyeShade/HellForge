@@ -413,6 +413,10 @@ public sealed class ProfileStore : IDisposable
         return caps;
     });
 
+    // The most of an item an inventory holds: its catalogue maxCap, else the client's int32 (game.dll 0x136EF80, which
+    // stops adding there).
+    public static long CapOf(uint mixId) => Caps.Value.TryGetValue(mixId, out var cap) ? cap : int.MaxValue;
+
     // How many of an item an inventory list holds.
     public static long Held(JsonArray inventory, uint mixId) =>
         inventory.OfType<JsonObject>().FirstOrDefault(e => e["mixId"] is JsonNode id && Number(id) == mixId) is { } entry ? Number(entry["amount"]!) : 0;
@@ -429,7 +433,7 @@ public sealed class ProfileStore : IDisposable
             inventory.Add((JsonNode?)(entry = new JsonObject { ["mixId"] = mixId, ["amount"] = 0, ["isDiscovered"] = true }));
         }
         var before = Number(entry["amount"]!);
-        var after = Math.Clamp(before + amount, 0, Caps.Value.TryGetValue(mixId, out var cap) ? cap : uint.MaxValue);
+        var after = Math.Clamp(before + amount, 0, CapOf(mixId));
         entry["amount"] = after;
         return after - before;
     }

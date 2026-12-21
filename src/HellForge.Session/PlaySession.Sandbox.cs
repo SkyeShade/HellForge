@@ -17,6 +17,34 @@ sealed partial class PlaySession
     Timer? sandboxHeartbeat;
     string sandboxNonce = "";
     SandboxPipeRelayHost? sandboxPipeRelay;
+    SandboxItemPresets.Seeded? sandboxItemPresets;
+
+    void CopySandboxInputs()
+    {
+        var copiedIn = SandboxFolders.Copy(install.UserData, SandboxUserData, SandboxFolders.UserDataParts(profileName));
+        result["sandboxCopiedIn"] = new JsonObject { ["files"] = copiedIn.Files, ["bytes"] = copiedIn.Bytes, ["skipped"] = copiedIn.Skipped };
+        Try("sandboxItemPresetSeedError", () =>
+        {
+            var seeded = SandboxItemPresets.Seed(install.Mods, Path.Combine(gameOut, "sandbox-stats"));
+            sandboxItemPresets = seeded;
+            result["sandboxItemPresetsSeeded"] = new JsonObject { ["files"] = seeded.Files.Count, ["refused"] = seeded.Refused };
+            if (seeded.Refused > 0) Say($"{seeded.Refused} saved item preset(s) could not be copied into this sandbox session.");
+        });
+    }
+
+    void ApplySandboxItemPresets(string folder)
+    {
+        if (sandboxItemPresets is not { } seeded) return;
+        Try("sandboxItemPresetCopyBackError", () =>
+        {
+            var applied = SandboxItemPresets.Apply(folder, install.Mods, seeded);
+            result["sandboxItemPresets"] = new JsonObject
+            {
+                ["saved"] = applied.Saved, ["deleted"] = applied.Deleted, ["refused"] = applied.Refused
+            };
+            if (applied.Refused > 0) Say($"{applied.Refused} item preset change(s) were not copied back.");
+        });
+    }
 
     static string HostEnvironment(params string[] names)
     {

@@ -19,7 +19,7 @@ if (args.Contains("--help"))
     Console.WriteLine("HellForge.LocalBackend fetch-live-war <cache file>   fetches the live war once into the cache file, for a session with no network (HELLFORGE_LINUX_NETNS=1 serves it without refreshing).");
     Console.WriteLine("--war hellforge --war-cache <cache file> [--war-server <url>] follows the HellForge war (default " + HellForge.Core.WarServer.Default + ", or " + HellForge.Core.WarServer.EnvironmentVariable + "): its snapshot fetched before ready, then every minute, the cache used offline; the game's missions are reported to it.");
     Console.WriteLine("HellForge.LocalBackend fetch-hellforge-war <installation> [<server>]   fetches the HellForge war once into the installation's cache for that server (the installation's saved server without one), for a session with no network.");
-    Console.WriteLine("--war open serves the all-planets war instead: the frozen war with every planet but Super Earth an enemy's, each with a liberation campaign (no --live-war).");
+    Console.WriteLine("--war open serves the all-planets war instead: the frozen war with every planet but Super Earth an enemy's, each with a liberation campaign, and Super Earth's mega cities attacked by the Illuminate (no --live-war).");
     Console.WriteLine("--pipe <name> serves the game's lobby stand-in on that named pipe; --link none|steam:<steam_api64.dll>|udp:<id>:<port>:<peer>=<port>,... reaches friends' backends; --mod-digest <text> must match theirs; --mod-list <file> names its mods, so a refused join says which differ; --modset <file> is the session's mod set, which joiners lacking its mods may download; --directory <folder> lists public lobbies in a folder (the loopback harness; Steam's directory otherwise); --rejoin <file> (after a mod sync, a ModSyncSession) invites the game back into that host's lobby once it is on the ship.");
     Console.WriteLine("--live-run <run id> serves the game's live pipe in a solo session (a multiplayer session's comes with stats sharing); with --mods, --modset and --session-mods <file> (the mods the session runs), the launcher can change the session's mods without a restart (POST /hellforge/live-mods). --cli <HellForge.Cli.exe> builds a change's source mods and game data first (mods-live).");
     return 0;
@@ -182,8 +182,8 @@ try
     // --war open: the all-planets war (OpenWar); --war hellforge: the HellForge war (HellForgeWar). Either takes the
     // place of the live war.
     var war = options.GetValueOrDefault("--war");
-    if (war is not (null or OpenWar.Mode or HellForgeWar.Mode)) throw new ArgumentException("--war takes \"" + OpenWar.Mode + "\" or \"" + HellForgeWar.Mode + "\".");
-    var openWar = war == OpenWar.Mode;
+    if (war is not (null or HellForge.Core.OpenWar.Mode or HellForgeWar.Mode)) throw new ArgumentException("--war takes \"" + HellForge.Core.OpenWar.Mode + "\" or \"" + HellForgeWar.Mode + "\".");
+    var openWar = war == HellForge.Core.OpenWar.Mode;
     // --war-seed <n>: the all-planets war's subfaction seed (0 the default layout)
     var warSeed = options.GetValueOrDefault("--war-seed") is { } seedText
         ? uint.TryParse(seedText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed
@@ -219,12 +219,19 @@ try
         : null;
     var liveMods = new LiveModsHub();
     var browse = new HellForge.LocalBackend.Multiplayer.BrowseApi();
+    // --planet-modifiers <file>: the player's planet modifiers (PlanetOverrides), read again as it changes; a host's
+    // replace them while this machine is joined to it (PlanetShare)
+    var planetLog = Path.Combine(evidence, "planet-modifiers.log");
+    var planets = new PlanetOverrides(options.GetValueOrDefault("--planet-modifiers") is { } planetFile ? Path.GetFullPath(planetFile) : null, message =>
+    {
+        lock (planetLog) File.AppendAllText(planetLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
+    });
     await using var app = LocalBackend.Create(new BackendSettings(port, evidence, mode)
     {
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
         FixtureOverride = options.GetValueOrDefault("--fixture-override"), CaptureMissionBodies = options.GetValueOrDefault("--capture-mission-bodies") == "true",
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
-        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse,
+        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets,
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null
     });
@@ -239,7 +246,7 @@ try
             WarClock = warClock, AccountKeys = accountKeys, Presence = presence, ModsFolder = options.GetValueOrDefault("--mods"), ModList = modList,
             ModSetFile = options.GetValueOrDefault("--modset"), DirectoryFolder = options.GetValueOrDefault("--directory"), RejoinFile = options.GetValueOrDefault("--rejoin"),
             SandboxStats = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null, Sandboxed = sandboxed,
-            Pickups = pickups
+            Pickups = pickups, Planets = planets
         })
         : null;
     // The game's live pipe: a multiplayer session's comes with stats sharing (StatsShare); a solo session's is served here

@@ -1,4 +1,4 @@
-/* A code mod's spend or grant of the player's currency (SDK 21; hellforge_currency.h, docs/modding/currency.md). The
+/* A code mod's spend or grant of the player's currency (SDK 24; hellforge_currency.h, docs/modding/currency.md). The
  * backend holds the saved balance, so a change asks it first (CurrencySpend.cs) on a worker thread, and only then does
  * the game thread change the game's copy the same way with the game's own remove or add (ownership.c): the HUD shows it
  * at once and the shown and saved balances never part. Included by live_content.c after paid_guard_step.c (the backend's port,

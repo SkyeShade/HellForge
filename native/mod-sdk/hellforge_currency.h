@@ -1,4 +1,4 @@
-/* HellForge mod SDK 21: the player's currency (spend_currency, grant_currency, currency_balance; docs/modding/currency.md).
+/* HellForge mod SDK 24: the player's currency (spend_currency, grant_currency, currency_balance; docs/modding/currency.md).
  *
  * A mod's own shop or reward: it takes from or adds to the same balances the game shows. The session's backend holds the
  * saved balance, so every change goes through it first and the game's copy follows. Super Credits are never among them,

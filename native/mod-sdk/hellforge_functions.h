@@ -88,6 +88,27 @@ static inline int hf_hook_ActivateStratagemBeacon(HfMod* mod, HfFn_ActivateStrat
     return hf_hook_function_(mod, "ActivateStratagemBeacon", (void*)detour, (void**)original, priority);
 }
 
+/* SetStratagemBallStratagem (game.dll+0x6A3560; call only). Sets the stratagem a stratagem ball holds. The ball's
+ * stratagems record (76 bytes) gets the three values as given, and its records entry (40 bytes) the type at +8, the row
+ * at +0x18 and at +0x10 the peer id the engine gives for the player entity's network id (0 when it has none).
+ *   unused     not read (its caller leaves whatever the register holds)
+ *   ball       the ball's entity, one hf_global_StratagemBallManager holds (not checked: another entity writes outside
+ *              its arrays)
+ *   stratagem  three u32: the StratagemType, its row in the player's in-mission stratagem list, and the player's entity
+ * From game.dll: its code and its one caller (0xA8F372), read in IDA (build 25480438). */
+typedef void (*HfFn_SetStratagemBallStratagem)(uint64_t unused, uint32_t ball, const uint32_t* stratagem);
+static inline HfFn_SetStratagemBallStratagem hf_fn_SetStratagemBallStratagem(HfMod* mod) { return (HfFn_SetStratagemBallStratagem)hf_function_(mod, "SetStratagemBallStratagem"); }
+
+/* ListRowHasStratagemBall (game.dll+0x69FC60; call only). Whether a stratagem ball holds that row of that player's
+ * list: 1 if one of hf_global_StratagemBallManager's records below its +0x1C has that peer id at +0x10 and that row at
+ * +0x18, with its +1 clear. The HUD's stratagem row update (0x1836510) asks it about its row.
+ *   unused  not read (its caller passes the player's in-mission stratagem list)
+ *   peer    the player's peer id (the list's +0x9E8)
+ *   row     the row in the player's in-mission stratagem list
+ * From game.dll: its code and its one caller, the HUD's stratagem row (0x1836C15), read in IDA (build 25480438). */
+typedef uint8_t (*HfFn_ListRowHasStratagemBall)(uint64_t unused, uint64_t peer, uint32_t row);
+static inline HfFn_ListRowHasStratagemBall hf_fn_ListRowHasStratagemBall(HfMod* mod) { return (HfFn_ListRowHasStratagemBall)hf_function_(mod, "ListRowHasStratagemBall"); }
+
 /* SpawnEntity (game.dll+0xFDC140; hook or call). Spawns an entity into this machine's world, remote spawns included.
  * HF_ON_SPAWN comes from it, after the original returns.
  *   manager   the entity manager
@@ -876,6 +897,149 @@ static inline HfFn_SetWidgetVisible hf_fn_SetWidgetVisible(HfMod* mod) { return 
  * From HellForge's warbond prices (warbonds.c WarbondPriceColour). */
 typedef void (*HfFn_SetElementColour)(void* element, const float* rgb);
 static inline HfFn_SetElementColour hf_fn_SetElementColour(HfMod* mod) { return (HfFn_SetElementColour)hf_function_(mod, "SetElementColour"); }
+
+/* InitElement (game.dll+0x1446840; call only). Sets up a new UI element of a kind with its defaults. Add it to a parent
+ * with AddChildElement.
+ *   element  zeroed memory for the element, which the caller allocates and keeps (272 bytes for kind 1, 280 for kind 5)
+ *   kind     its kind: 1 a box that holds other elements, 5 a filled rectangle, 9 text (InitTextElement passes it)
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_InitElement)(void* element, uint32_t kind);
+static inline HfFn_InitElement hf_fn_InitElement(HfMod* mod) { return (HfFn_InitElement)hf_function_(mod, "InitElement"); }
+
+/* InitTextElement (game.dll+0x143D390; call only). Sets up a new UI text element that draws its own string
+ * (InitElement's kind 9; +0 & 0x3C0000 is 0x240000), empty. The string is UTF-8 at +0x11C, at most 804 bytes; after
+ * writing it, call MarkElementTextChanged. It is not the text-id element SetElementText takes.
+ *   element  zeroed memory for the element, which the caller allocates and keeps (1152 bytes)
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_InitTextElement)(void* element);
+static inline HfFn_InitTextElement hf_fn_InitTextElement(HfMod* mod) { return (HfFn_InitTextElement)hf_function_(mod, "InitTextElement"); }
+
+/* AddChildElement (game.dll+0x144C5C0; call only). Adds a UI element to a parent element's children, so it is drawn
+ * with the parent and placed relative to it.
+ *   parent  the element to add it to
+ *   child   the element to add: it is drawn and placed in the parent from then on
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_AddChildElement)(void* parent, void* child);
+static inline HfFn_AddChildElement hf_fn_AddChildElement(HfMod* mod) { return (HfFn_AddChildElement)hf_function_(mod, "AddChildElement"); }
+
+/* SetElementPosition (game.dll+0x14476A0; call only). Moves a UI element in its parent. The point its pivot names is
+ * put at this distance from the point its anchor names.
+ *   element  the UI element
+ *   xy       its position in its parent, from the anchor, in pixels: two floats packed: x in the low 32 bits, y in the
+ *            high 32
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_SetElementPosition)(void* element, uint64_t xy);
+static inline HfFn_SetElementPosition hf_fn_SetElementPosition(HfMod* mod) { return (HfFn_SetElementPosition)hf_function_(mod, "SetElementPosition"); }
+
+/* SetElementSize (game.dll+0x1447160; call only). Sets a UI element's size.
+ *   element  the UI element
+ *   xy       its width and height in pixels: two floats packed: x in the low 32 bits, y in the high 32
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_SetElementSize)(void* element, uint64_t xy);
+static inline HfFn_SetElementSize hf_fn_SetElementSize(HfMod* mod) { return (HfFn_SetElementSize)hf_function_(mod, "SetElementSize"); }
+
+/* SetElementPivot (game.dll+0x144F160; call only). Sets which point of a UI element its position places.
+ *   element  the UI element
+ *   xy       the point of the element its position places, as a fraction of its size (0, 0 its top left; 0.5, 0.5 its
+ *            centre): two floats packed: x in the low 32 bits, y in the high 32
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_SetElementPivot)(void* element, uint64_t xy);
+static inline HfFn_SetElementPivot hf_fn_SetElementPivot(HfMod* mod) { return (HfFn_SetElementPivot)hf_function_(mod, "SetElementPivot"); }
+
+/* SetElementAnchor (game.dll+0x144F0D0; call only). Sets which point of its parent a UI element's position is measured
+ * from.
+ *   element  the UI element
+ *   xy       the point of the parent its position is measured from, as a fraction of the parent's size (0, 0 its top
+ *            left; 1, 1 its bottom right): two floats packed: x in the low 32 bits, y in the high 32
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_SetElementAnchor)(void* element, uint64_t xy);
+static inline HfFn_SetElementAnchor hf_fn_SetElementAnchor(HfMod* mod) { return (HfFn_SetElementAnchor)hf_function_(mod, "SetElementAnchor"); }
+
+/* SetElementAlpha (game.dll+0x1448AD0; call only). Sets a UI element's opacity.
+ *   element  the UI element
+ *   alpha    its opacity, 0 to 1
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_SetElementAlpha)(void* element, float alpha);
+static inline HfFn_SetElementAlpha hf_fn_SetElementAlpha(HfMod* mod) { return (HfFn_SetElementAlpha)hf_function_(mod, "SetElementAlpha"); }
+
+/* SetElementLayer (game.dll+0x14491F0; call only). Sets the layer a UI element is drawn in. Returns 1 if the layer
+ * changed, 0 if it already had it.
+ *   element  the UI element
+ *   layer    its draw layer: a higher layer is drawn over a lower one
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef uint8_t (*HfFn_SetElementLayer)(void* element, uint16_t layer);
+static inline HfFn_SetElementLayer hf_fn_SetElementLayer(HfMod* mod) { return (HfFn_SetElementLayer)hf_function_(mod, "SetElementLayer"); }
+
+/* MarkElementTextChanged (game.dll+0x143DE70; call only). Marks a UI text element's string as changed
+ * (InitTextElement's kind), so the game lays it out and draws it again. It does not free the element's cached layout
+ * (+0x110, u64): the game frees that first on a change of string.
+ *   element  the UI text element
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_MarkElementTextChanged)(void* element);
+static inline HfFn_MarkElementTextChanged hf_fn_MarkElementTextChanged(HfMod* mod) { return (HfFn_MarkElementTextChanged)hf_function_(mod, "MarkElementTextChanged"); }
+
+/* LayoutElement (game.dll+0x144E1A0; call only). Lays out a UI element for its kind now. A text element measures its
+ * text and takes that as its size, which its pivot then uses.
+ *   element  the UI element
+ * From a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from
+ * its code. */
+typedef void (*HfFn_LayoutElement)(void* element);
+static inline HfFn_LayoutElement hf_fn_LayoutElement(HfMod* mod) { return (HfFn_LayoutElement)hf_function_(mod, "LayoutElement"); }
+
+/* InitOutlineElement (game.dll+0x17909F0; call only). Sets up a rectangular outline: a box whose six images draw its
+ * sides. Give it a size with SetElementSize, then LayoutOutlineElement; SetElementColour on the outline colours it. A
+ * loadout slot's outline is one (InitLoadoutSlot).
+ *   outline  zeroed memory for the outline (2456 bytes), which the caller keeps. It becomes a box element
+ *            (InitElement's kind 1) with six images: two lines across at +0x110 and +0x268 and four half sides at
+ *            +0x3C0, +0x518, +0x670 and +0x7C8. Its line thickness at +0x980 (float, 3) and the gap in the middle of
+ *            its left and right sides at +0x984 (float, 16)
+ *   layer    the layer its images are drawn in (a loadout slot's outline is 15)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_InitOutlineElement)(void* outline, uint16_t layer);
+static inline HfFn_InitOutlineElement hf_fn_InitOutlineElement(HfMod* mod) { return (HfFn_InitOutlineElement)hf_function_(mod, "InitOutlineElement"); }
+
+/* LayoutOutlineElement (game.dll+0x1791380; call only). Sizes and places an outline's six images for its size, its line
+ * thickness (+0x980) and its side gap (+0x984). Call it after changing any of them.
+ *   outline  the outline (InitOutlineElement's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_LayoutOutlineElement)(void* outline);
+static inline HfFn_LayoutOutlineElement hf_fn_LayoutOutlineElement(HfMod* mod) { return (HfFn_LayoutOutlineElement)hf_function_(mod, "LayoutOutlineElement"); }
+
+/* InputActionIndex (game.dll+0x585B80; call only). An input action's index into the input state's actions (32 bytes
+ * each from +0x328, whose first byte the loadout card tests): the action's high 32 bits, or 0xFFFFFFFF when its class
+ * is above 12.
+ *   action  the input action: a class (0 to 12) in the low 32 bits and a number in the high 32. The loadout card's
+ *           select is 0xA00000000, its directions 0x100000000 to 0x800000000
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_InputActionIndex)(uint64_t action);
+static inline HfFn_InputActionIndex hf_fn_InputActionIndex(HfMod* mod) { return (HfFn_InputActionIndex)hf_function_(mod, "InputActionIndex"); }
+
+/* InputNavDirection (game.dll+0x178E020; call only). Which way the menu input goes now: 0 none, 3 left, 4 right, 1 and
+ * 2 the vertical ones (on the loadout card 1 goes from the stratagems to the equipment row and 2 back). From the input
+ * state's actions 1 to 4, or 5 to 8 through a second test.
+ *   input  the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_InputNavDirection)(uint8_t* input);
+static inline HfFn_InputNavDirection hf_fn_InputNavDirection(HfMod* mod) { return (HfFn_InputNavDirection)hf_function_(mod, "InputNavDirection"); }
+
+/* CursorOverElement (game.dll+0x178F970; call only). Whether the menu cursor is over a UI element's rect: 1 if so, 0 if
+ * not.
+ *   cursor   the cursor element: hf_global_MenuStack + 0x5F0, as the game passes it
+ *   element  the UI element to test
+ *   where    NULL, or two floats that receive where in the element the cursor is, x then y, each 0 to 1
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_CursorOverElement)(void* cursor, void* element, float* where);
+static inline HfFn_CursorOverElement hf_fn_CursorOverElement(HfMod* mod) { return (HfFn_CursorOverElement)hf_function_(mod, "CursorOverElement"); }
 
 /* SetPickerHeading (game.dll+0x18CEC00; call only). Fills a stratagem picker section heading (its title and its
  * available and total counts). HellForge redirects its call in the list's realize pass (0x18D2E85) to title mods'
@@ -1986,6 +2150,203 @@ static inline HfFn_CloseStratagemSelector hf_fn_CloseStratagemSelector(HfMod* mo
 static inline int hf_hook_CloseStratagemSelector(HfMod* mod, HfFn_CloseStratagemSelector detour, HfFn_CloseStratagemSelector* original, int32_t priority)
 {
     return hf_hook_function_(mod, "CloseStratagemSelector", (void*)detour, (void**)original, priority);
+}
+
+/* BuildLoadoutPanel (game.dll+0x1893F30; hook or call). Builds a lobby card's loadout panel once: the stratagem slots
+ * 85 px apart from (30, 30), the booster box at (-35, 30) and the equipment row of the expanded part. It shows nothing
+ * until RefreshLoadoutPanel.
+ *   panel  the panel's memory (lobby card + 0x5B78), which it sets up. Its box at +0, the expanded part at +0x110 with
+ *          the 7 equipment slot widgets from +0x858, the booster box at +0x8AF8 and the 4 stratagem slot widgets from
+ *          +0x8EC0 (0x12A8 bytes each, InitLoadoutSlot's). Then the record shown at +0xD960 (u64), the hovered slot at
+ *          +0xD968 and the focused one at +0xD96C (u32: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none), the
+ *          focus before at +0xD970 (u32) and whether it is expanded at +0xD978 (u8)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_BuildLoadoutPanel)(uint8_t* panel);
+static inline HfFn_BuildLoadoutPanel hf_fn_BuildLoadoutPanel(HfMod* mod) { return (HfFn_BuildLoadoutPanel)hf_function_(mod, "BuildLoadoutPanel"); }
+static inline int hf_hook_BuildLoadoutPanel(HfMod* mod, HfFn_BuildLoadoutPanel detour, HfFn_BuildLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "BuildLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* RefreshLoadoutPanel (game.dll+0x1895A20; hook or call). Shows a loadout record on a lobby card's loadout panel: its
+ * stratagems in the four slot widgets in order (a type without flag 2 at its info row's +0x80 is skipped, and the
+ * Health Pack Racks while a galactic war effect of type 52 is on, which 0x11DF110 checks), its booster and, expanded,
+ * the equipment row. The panel remembers the record at +0xD960.
+ *   panel     the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   record    the loadout record to show, or NULL to empty the four stratagem slots. Its stratagem entries from +0x188,
+ *             0x30 bytes each with the StratagemType at +0 (32 at most), their count at +0x788 (u32), the booster at
+ *             +0x130 (u32) and the player's peer id at +0x9E8 (u64)
+ *   expanded  nonzero: the expanded panel, 113 px taller, which also shows the equipment row
+ *   force     nonzero: refresh even when the panel already shows this record this way
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_RefreshLoadoutPanel)(uint8_t* panel, uint8_t* record, uint8_t expanded, uint8_t force);
+static inline HfFn_RefreshLoadoutPanel hf_fn_RefreshLoadoutPanel(HfMod* mod) { return (HfFn_RefreshLoadoutPanel)hf_function_(mod, "RefreshLoadoutPanel"); }
+static inline int hf_hook_RefreshLoadoutPanel(HfMod* mod, HfFn_RefreshLoadoutPanel detour, HfFn_RefreshLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "RefreshLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* CommitLoadoutPanel (game.dll+0x18966A0; hook or call). Writes a lobby card's four stratagem slots into a loadout
+ * record, empty slots left out. CommitLobbyCard calls it for the card's record and for the copy it sends. Its return
+ * value is incidental (what its last call left): a detour passes it on.
+ *   panel   the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   record  the loadout record to write: its stratagem entries (+0x188, 0x30 bytes each) are cleared, then each slot
+ *           holding a stratagem gives one in order, its StratagemType at +0 and at +4 a count worked out from its info
+ *           row's +0x50; their count at +0x788 (u32). It reads the player's peer id at +0x9E8 (u64)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_CommitLoadoutPanel)(uint8_t* panel, uint8_t* record);
+static inline HfFn_CommitLoadoutPanel hf_fn_CommitLoadoutPanel(HfMod* mod) { return (HfFn_CommitLoadoutPanel)hf_function_(mod, "CommitLoadoutPanel"); }
+static inline int hf_hook_CommitLoadoutPanel(HfMod* mod, HfFn_CommitLoadoutPanel detour, HfFn_CommitLoadoutPanel* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CommitLoadoutPanel", (void*)detour, (void**)original, priority);
+}
+
+/* InitLoadoutSlot (game.dll+0x1892DB0; call only). Sets up a loadout card's slot widget: the box that shows a stratagem
+ * or an item with its background, icon and outline. Add it to a parent with AddChildElement; SetLoadoutSlotType gives
+ * it a stratagem.
+ *   widget  zeroed memory for the widget (0x12A8 bytes), which it sets up. Its box at +0, a filled rectangle at +0x110
+ *           (10 px smaller, at (5, 5), layer 12), images at +0x228 (layer 13) and +0x380 (the stratagem's icon, layer
+ *           14), an element at +0x4D8 (layer 15), its outline at +0x798 (InitOutlineElement's, layer 15, the widget's
+ *           size), an image at +0x1130 (layer 16), its state bits at +0x1288 (u16: 1 hovered, 2 focused, 4 unavailable,
+ *           which the navigation skips, 8 while the stratagem selection is open) and its StratagemType at +0x128C (u32)
+ *   unused  not read
+ *   small   nonzero: 55 x 55 px (the equipment row's), 0: 80 x 80 (the stratagems')
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_InitLoadoutSlot)(uint8_t* widget, uint64_t unused, uint8_t small);
+static inline HfFn_InitLoadoutSlot hf_fn_InitLoadoutSlot(HfMod* mod) { return (HfFn_InitLoadoutSlot)hf_function_(mod, "InitLoadoutSlot"); }
+
+/* SetLoadoutSlotType (game.dll+0x1893600; call only). Sets the stratagem a slot widget shows: the type at +0x128C and
+ * the icon (+0x380) from the type's info row. It does not change the loadout.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ *   type    the StratagemType to show, or 0 for none
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_SetLoadoutSlotType)(uint8_t* widget, uint32_t type);
+static inline HfFn_SetLoadoutSlotType hf_fn_SetLoadoutSlotType(HfMod* mod) { return (HfFn_SetLoadoutSlotType)hf_function_(mod, "SetLoadoutSlotType"); }
+
+/* ApplyLoadoutSlotState (game.dll+0x18932F0; call only). Redraws a slot widget from its state bits (+0x1288). Its
+ * outline is 3 px and white when hovered, 3 px and yellow when focused and not hovered, else 2 px and 0.4 grey, and it
+ * lays the outline out again (LayoutOutlineElement). Call it after changing the bits.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_ApplyLoadoutSlotState)(uint8_t* widget);
+static inline HfFn_ApplyLoadoutSlotState hf_fn_ApplyLoadoutSlotState(HfMod* mod) { return (HfFn_ApplyLoadoutSlotState)hf_function_(mod, "ApplyLoadoutSlotState"); }
+
+/* UpdateLoadoutSlotHover (game.dll+0x1893550; call only). Tests whether the menu cursor is over a slot widget
+ * (CursorOverElement) and sets its hover bit to match, redrawing it on a change. An unavailable widget (state bit 4)
+ * loses its hover, and one waiting for its layout is skipped. Returns the hover bit.
+ *   widget  the slot widget (InitLoadoutSlot's)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_UpdateLoadoutSlotHover)(uint8_t* widget);
+static inline HfFn_UpdateLoadoutSlotHover hf_fn_UpdateLoadoutSlotHover(HfMod* mod) { return (HfFn_UpdateLoadoutSlotHover)hf_function_(mod, "UpdateLoadoutSlotHover"); }
+
+/* UpdateLoadoutPanelHover (game.dll+0x1894BC0; hook or call). As a lobby card updates: works out which of its loadout
+ * panel's slots the menu cursor is over (+0xD968: 0-3 stratagems, 4 the booster, 5-11 equipment, -1 none) and sets the
+ * slots' hover bits. Its return value is incidental (what its last call left): a detour passes it on.
+ *   panel      the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   unused     not read: the game's caller leaves whatever the register holds
+ *   no_cursor  nonzero: clear every slot's hover instead of testing the cursor
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_UpdateLoadoutPanelHover)(uint8_t* panel, uint64_t unused, uint8_t no_cursor);
+static inline HfFn_UpdateLoadoutPanelHover hf_fn_UpdateLoadoutPanelHover(HfMod* mod) { return (HfFn_UpdateLoadoutPanelHover)hf_function_(mod, "UpdateLoadoutPanelHover"); }
+static inline int hf_hook_UpdateLoadoutPanelHover(HfMod* mod, HfFn_UpdateLoadoutPanelHover detour, HfFn_UpdateLoadoutPanelHover* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UpdateLoadoutPanelHover", (void*)detour, (void**)original, priority);
+}
+
+/* HandleLoadoutPanelNav (game.dll+0x18950B0; hook or call). A loadout panel's input: moves its focus with the
+ * directions (InputNavDirection) and takes select on a stratagem slot or the booster. Returns 0 nothing, 1 select on
+ * the focused slot, 2 a click on the hovered slot (the focus moves to it), 3 the focus moved, 4 the focus left past the
+ * first slot, 5 past the booster. A 1 or 2 opens the selection (OpenStratagemSelector).
+ *   panel   the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   input   the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ *   unused  not read
+ *   nav     nonzero: take the directions; 0: only select
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_HandleLoadoutPanelNav)(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav);
+static inline HfFn_HandleLoadoutPanelNav hf_fn_HandleLoadoutPanelNav(HfMod* mod) { return (HfFn_HandleLoadoutPanelNav)hf_function_(mod, "HandleLoadoutPanelNav"); }
+static inline int hf_hook_HandleLoadoutPanelNav(HfMod* mod, HfFn_HandleLoadoutPanelNav detour, HfFn_HandleLoadoutPanelNav* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "HandleLoadoutPanelNav", (void*)detour, (void**)original, priority);
+}
+
+/* SetLoadoutPanelFocus (game.dll+0x1895770; hook or call). Moves a loadout panel's focus (+0xD96C), keeping the one
+ * before at +0xD970, and sets the focus bit of both slots. Its return value is incidental (what its last call left): a
+ * detour passes it on.
+ *   panel  the card's loadout panel (lobby card + 0x5B78; BuildLoadoutPanel's)
+ *   index  the slot to focus: 0-3 stratagems, 4 the booster, 5-11 the equipment row, -1 none
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_SetLoadoutPanelFocus)(uint8_t* panel, uint32_t index);
+static inline HfFn_SetLoadoutPanelFocus hf_fn_SetLoadoutPanelFocus(HfMod* mod) { return (HfFn_SetLoadoutPanelFocus)hf_function_(mod, "SetLoadoutPanelFocus"); }
+static inline int hf_hook_SetLoadoutPanelFocus(HfMod* mod, HfFn_SetLoadoutPanelFocus detour, HfFn_SetLoadoutPanelFocus* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetLoadoutPanelFocus", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemTypeFromStableId (game.dll+0x11F2490; call only). The StratagemType whose info row has this stable id, from
+ * type 1 up, or else through the player's catalogue, an item of that id that stands for another stratagem; 0 when there
+ * is none.
+ *   stable  the stratagem's stable id (its info row's +4)
+ * From a mod's calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint32_t (*HfFn_StratagemTypeFromStableId)(uint32_t stable);
+static inline HfFn_StratagemTypeFromStableId hf_fn_StratagemTypeFromStableId(HfMod* mod) { return (HfFn_StratagemTypeFromStableId)hf_function_(mod, "StratagemTypeFromStableId"); }
+
+/* SetLobbyCardStratagem (game.dll+0x189D050; hook or call). Puts a stratagem in one of a lobby card's four slot widgets
+ * by its stable id; on an expanded card it also sends rpc_loadout_set_stratagem_in_slot (to targets -2 and -4). The
+ * loadout record changes with CommitLobbyCard, which the stratagem selection calls next. Its return value is incidental
+ * (what its last call left): a detour passes it on.
+ *   card    the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout
+ *           panel at +0x5B78, its loadout record at +0x1EDF0 (u64)
+ *   slot    the stratagem slot, 0-3; 4 or more does nothing
+ *   stable  the stratagem's stable id (StratagemTypeFromStableId gives its type)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_SetLobbyCardStratagem)(uint8_t* card, uint32_t slot, uint32_t stable);
+static inline HfFn_SetLobbyCardStratagem hf_fn_SetLobbyCardStratagem(HfMod* mod) { return (HfFn_SetLobbyCardStratagem)hf_function_(mod, "SetLobbyCardStratagem"); }
+static inline int hf_hook_SetLobbyCardStratagem(HfMod* mod, HfFn_SetLobbyCardStratagem detour, HfFn_SetLobbyCardStratagem* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetLobbyCardStratagem", (void*)detour, (void**)original, priority);
+}
+
+/* CommitLobbyCard (game.dll+0x189D120; hook or call). Commits a lobby card's stratagem slots (CommitLoadoutPanel) into
+ * its loadout record (+0x1EDF0) and into a copy it sends as rpc_sync_stratagem_changes, with each stratagem's uses and
+ * cooldown. Its return value is incidental (what its last call left): a detour passes it on.
+ *   card    the lobby card: the loadout UI's cards from +0x53A78, 0x1EE18 bytes each, this machine's first. Its loadout
+ *           panel at +0x5B78, its loadout record at +0x1EDF0 (u64)
+ *   target  -1, as the stratagem selection passes: the loadout is applied on this machine first and sent to targets -2
+ *           and -4. Any other value is the one target it is sent to
+ * From a mod's hooks and calls by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_CommitLobbyCard)(uint8_t* card, int64_t target);
+static inline HfFn_CommitLobbyCard hf_fn_CommitLobbyCard(HfMod* mod) { return (HfFn_CommitLobbyCard)hf_function_(mod, "CommitLobbyCard"); }
+static inline int hf_hook_CommitLobbyCard(HfMod* mod, HfFn_CommitLobbyCard detour, HfFn_CommitLobbyCard* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CommitLobbyCard", (void*)detour, (void**)original, priority);
+}
+
+/* OpenStratagemSelector (game.dll+0x146E9D0; hook or call). Opens the selection for the focused slot of this machine's
+ * lobby card on the loadout screen: a stratagem slot (focus 0-3) the stratagem selection for that slot, the booster (4)
+ * the boosters'. Other modes serve the card's other view (its +0x1B818 = 1). CloseStratagemSelector closes it.
+ *   ui  the loadout UI (CloseStratagemSelector's): its selection's mode at +0x2818 (u32: 10 stratagems, 5 boosters, 0
+ *       none) and slot at +0x281C (u32), its lobby cards from +0x53A78 (0x1EE18 bytes each, this machine's first)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_OpenStratagemSelector)(uint8_t* ui);
+static inline HfFn_OpenStratagemSelector hf_fn_OpenStratagemSelector(HfMod* mod) { return (HfFn_OpenStratagemSelector)hf_function_(mod, "OpenStratagemSelector"); }
+static inline int hf_hook_OpenStratagemSelector(HfMod* mod, HfFn_OpenStratagemSelector detour, HfFn_OpenStratagemSelector* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "OpenStratagemSelector", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemSelectorInput (game.dll+0x146E0A0; hook or call). The loadout screen's input while a selection is open. A
+ * pick in the stratagem selection (mode 10) goes in its slot, or in the slot of a stratagem sharing one of the info
+ * row's +0x104 flags 0x100000, 0x200000 and 0x400000 with it (SetLobbyCardStratagem), is committed (CommitLobbyCard,
+ * -1), saves the loadout and moves the focus to the first empty slot, or closes the selection when the four are full.
+ * Back (action 0x900000000) closes it. Returns 1 when it took the input.
+ *   ui     the loadout UI (CloseStratagemSelector's)
+ *   input  the input state: its actions are 32 bytes each from +0x328 (InputActionIndex gives an action's index)
+ * From a mod's hooks by address on the loadout screen (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_StratagemSelectorInput)(uint8_t* ui, uint8_t* input);
+static inline HfFn_StratagemSelectorInput hf_fn_StratagemSelectorInput(HfMod* mod) { return (HfFn_StratagemSelectorInput)hf_function_(mod, "StratagemSelectorInput"); }
+static inline int hf_hook_StratagemSelectorInput(HfMod* mod, HfFn_StratagemSelectorInput detour, HfFn_StratagemSelectorInput* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StratagemSelectorInput", (void*)detour, (void**)original, priority);
 }
 
 /* SetStratagemCardEnabled (game.dll+0x18D1440; hook or call). Greys or un-greys one stratagem card: finds the card with
@@ -3775,6 +4136,209 @@ static inline int hf_hook_StratagemPackages(HfMod* mod, HfFn_StratagemPackages d
  * From HellForge's loadout scrub (loadout_scrub.c). */
 typedef void (*HfFn_ReleaseUnusedSharedStratagems)(void* rcx);
 static inline HfFn_ReleaseUnusedSharedStratagems hf_fn_ReleaseUnusedSharedStratagems(HfMod* mod) { return (HfFn_ReleaseUnusedSharedStratagems)hf_function_(mod, "ReleaseUnusedSharedStratagems"); }
+
+/* AppendGameStratagems (game.dll+0xB4EEC0; hook or call). Appends the game's own stratagems to a loadout record after
+ * the player's picks: each of the game's systems of kinds 15, 94, 143, 246 and 260 (the system list at
+ * [game.dll+0x3326E68] + 0x8C8) adds its entries and raises the count. Its return value is incidental (what its last
+ * call left): a detour passes it on.
+ *   record  a loadout record (0x9F0 bytes): its stratagem entries from +0x188, 0x30 bytes each, their count at +0x788
+ *           (u32). The record holds 32, and the appends don't check it
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_AppendGameStratagems)(uint8_t* record);
+static inline HfFn_AppendGameStratagems hf_fn_AppendGameStratagems(HfMod* mod) { return (HfFn_AppendGameStratagems)hf_function_(mod, "AppendGameStratagems"); }
+static inline int hf_hook_AppendGameStratagems(HfMod* mod, HfFn_AppendGameStratagems detour, HfFn_AppendGameStratagems* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AppendGameStratagems", (void*)detour, (void**)original, priority);
+}
+
+/* ResetPlayerStratagems (game.dll+0x66EFD0; hook or call). Empties a player's in-mission stratagem list in
+ * hf_global_PlayerHistory (its count to 0) and, with preset, fills it from a preset group. Then it syncs the list
+ * (game.dll 0x66FBF0).
+ *   unused  not read
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8). It must be a player of the session: an
+ *           unknown one is read out of range
+ *   preset  nonzero: fill the list from the preset group afterwards
+ *   group   the preset group: 6 StratagemTypes (u32) at game.dll+0x213F550 + 24 group, 0 for none. Each one goes in
+ *           with its full uses
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_ResetPlayerStratagems)(uint64_t unused, uint32_t player, uint8_t preset, uint32_t group);
+static inline HfFn_ResetPlayerStratagems hf_fn_ResetPlayerStratagems(HfMod* mod) { return (HfFn_ResetPlayerStratagems)hf_function_(mod, "ResetPlayerStratagems"); }
+static inline int hf_hook_ResetPlayerStratagems(HfMod* mod, HfFn_ResetPlayerStratagems detour, HfFn_ResetPlayerStratagems* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "ResetPlayerStratagems", (void*)detour, (void**)original, priority);
+}
+
+/* LoadPlayerLoadout (game.dll+0x1364C00; hook or call). Loads a player's loadout for a load type. Unless the loadout is
+ * already loaded at that type, it releases the loaded copy (+0xA28), loads the loadout (+0x38) for the type and copies
+ * it to +0xA28, which the release walks later.
+ *   record    a player's record in hf_global_PlayerHistory (0x1690 bytes): the peer id at +0, the loadout at +0x38 and
+ *             its loaded copy at +0xA28, the type it is loaded at +0xA1C (u32)
+ *   type      the load type, as the game logs it. 2 in a mission: each list entry's packages are requested
+ *             (StratagemPackages, hf_global_PackageSystem)
+ *   ack       nonzero: the loading is to be acknowledged (kept at +0x1688)
+ *   ack_peer  the peer id that asked for the acknowledgement (kept at +0x1680), or 0
+ *   request   kept at +0x168C with the acknowledgement (0xFFFFFFFF from a caller that asks none); not reviewed further:
+ *             pass it on
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_LoadPlayerLoadout)(uint8_t* record, uint32_t type, uint8_t ack, uint64_t ack_peer, uint32_t request);
+static inline HfFn_LoadPlayerLoadout hf_fn_LoadPlayerLoadout(HfMod* mod) { return (HfFn_LoadPlayerLoadout)hf_function_(mod, "LoadPlayerLoadout"); }
+static inline int hf_hook_LoadPlayerLoadout(HfMod* mod, HfFn_LoadPlayerLoadout detour, HfFn_LoadPlayerLoadout* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "LoadPlayerLoadout", (void*)detour, (void**)original, priority);
+}
+
+/* UseListStratagem (game.dll+0x66E6D0; hook or call). Uses an entry of a player's in-mission stratagem list as its
+ * beacon activates: the entry's uses go down and its cooldown starts on every PlayerHistory (game.dll 0xB9AAB0, through
+ * StartStratagemCooldown), and the use goes to the other machines. After a type whose info row's +0x3C is 0, when the
+ * player can use Eagle Rearm (49) and AllEagleUsesSpent gives 1, it uses the list's Eagle Rearm entries too.
+ *   unused  not read
+ *   peer    the player's peer id (a record's +0 in hf_global_PlayerHistory). Nothing happens without a record
+ *   use     three u32: the StratagemType, the row (the entry in the player's list that is used) and the player's entity
+ *   where   where it is used (3 floats), which the use and its message carry
+ *   flag    the game's callers pass 1, one a variable. For type 124 it counts a second stat when nonzero
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_UseListStratagem)(uint64_t unused, uint64_t peer, const uint32_t* use, const float* where, uint8_t flag);
+static inline HfFn_UseListStratagem hf_fn_UseListStratagem(HfMod* mod) { return (HfFn_UseListStratagem)hf_function_(mod, "UseListStratagem"); }
+static inline int hf_hook_UseListStratagem(HfMod* mod, HfFn_UseListStratagem detour, HfFn_UseListStratagem* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UseListStratagem", (void*)detour, (void**)original, priority);
+}
+
+/* SetHudStratagemListOpen (game.dll+0x1835630; hook or call). Opens or closes the HUD's in-mission stratagem list.
+ * Nothing changes when it already is so. Closing resets the colour and alpha of each row's elements.
+ *   list  the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at +0x37710
+ *         (u8)
+ *   open  nonzero to open it, 0 to close it
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_SetHudStratagemListOpen)(uint8_t* list, uint8_t open);
+static inline HfFn_SetHudStratagemListOpen hf_fn_SetHudStratagemListOpen(HfMod* mod) { return (HfFn_SetHudStratagemListOpen)hf_function_(mod, "SetHudStratagemListOpen"); }
+static inline int hf_hook_SetHudStratagemListOpen(HfMod* mod, HfFn_SetHudStratagemListOpen detour, HfFn_SetHudStratagemListOpen* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetHudStratagemListOpen", (void*)detour, (void**)original, priority);
+}
+
+/* UpdateHudStratagemList (game.dll+0x1834A10; hook or call). Updates the HUD's in-mission stratagem list each frame for
+ * a player: it finds their record in hf_global_PlayerHistory and updates the 16 rows from their list, or hides the list
+ * (SetWidgetVisible) when there is no record.
+ *   list    the HUD's in-mission stratagem list: 16 rows of 0x3760 bytes from +0x110, and whether it is open at
+ *           +0x37710 (u8)
+ *   step    the frame's time step in seconds, which the HUD's update passes on
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): whose list it shows
+ *   fade    how far the list has faded in, 0 to 1 (list + 0x3772C, which the HUD moves by ten times the time step each
+ *           frame)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_UpdateHudStratagemList)(uint8_t* list, float step, uint32_t player, float fade);
+static inline HfFn_UpdateHudStratagemList hf_fn_UpdateHudStratagemList(HfMod* mod) { return (HfFn_UpdateHudStratagemList)hf_function_(mod, "UpdateHudStratagemList"); }
+static inline int hf_hook_UpdateHudStratagemList(HfMod* mod, HfFn_UpdateHudStratagemList detour, HfFn_UpdateHudStratagemList* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UpdateHudStratagemList", (void*)detour, (void**)original, priority);
+}
+
+/* CopyPlayerLoadout (game.dll+0x1361F40; hook or call). Copies a player's loadout (their record's +0x38) out of
+ * hf_global_PlayerHistory by peer id. Returns out.
+ *   unused  not read
+ *   out     receives the copy (0x9F8 bytes): +0 whether the player was found (u8), +8 their loadout record (0x9F0
+ *           bytes: stratagem entries from +0x188, 0x30 each, their count at +0x788), cleared when not found
+ *   peer    the player's peer id (a record's +0 in hf_global_PlayerHistory)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t* (*HfFn_CopyPlayerLoadout)(uint64_t unused, uint8_t* out, uint64_t peer);
+static inline HfFn_CopyPlayerLoadout hf_fn_CopyPlayerLoadout(HfMod* mod) { return (HfFn_CopyPlayerLoadout)hf_function_(mod, "CopyPlayerLoadout"); }
+static inline int hf_hook_CopyPlayerLoadout(HfMod* mod, HfFn_CopyPlayerLoadout detour, HfFn_CopyPlayerLoadout* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "CopyPlayerLoadout", (void*)detour, (void**)original, priority);
+}
+
+/* StartStratagemCooldown (game.dll+0x135C2C0; hook or call). Starts a list entry's cooldown: its end becomes +0x20 plus
+ * the cooldown. An Eagle (a type whose info row's +0xC8 is 49, Eagle Rearm) gives the list's other Eagles the same end,
+ * and Eagle Rearm also refills their uses. A type whose info row's +0x94 is set gets the same cooldown in every
+ * player's list. HellForge's rearms after uses hooks it.
+ *   history   a PlayerHistory (hf_global_PlayerHistory's, or another the game runs): records of 0x1690 bytes from +0,
+ *             their count at +0x2D200 (u32)
+ *   peer      the player's peer id (a record's +0)
+ *   slot      the entry in the player's list (record + 0x1C0 + 0x30 slot): when its cooldown started at +0x10, when it
+ *             ends at +0x18 and the time the end counts from at +0x20 (u64 each, microseconds on hf_global_Clock)
+ *   stamp     nonzero: the start (+0x10) becomes now
+ *   cooldown  seconds; 0 or less for the game's own for the player and type
+ * From HellForge's rearms after uses (stratagem_rearm.c) and a mod's hook by address (build 25480438); its arguments
+ * read from its code. */
+typedef void (*HfFn_StartStratagemCooldown)(void* history, uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+static inline HfFn_StartStratagemCooldown hf_fn_StartStratagemCooldown(HfMod* mod) { return (HfFn_StartStratagemCooldown)hf_function_(mod, "StartStratagemCooldown"); }
+static inline int hf_hook_StartStratagemCooldown(HfMod* mod, HfFn_StartStratagemCooldown detour, HfFn_StartStratagemCooldown* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StartStratagemCooldown", (void*)detour, (void**)original, priority);
+}
+
+/* StartStratagemCooldownAll (game.dll+0xB9A6D0; hook or call). StartStratagemCooldown's work for one player on every
+ * PlayerHistory the game runs (the systems of kind 277 in its system list at [game.dll+0x3326E68] + 0x6F68). Its return
+ * value is incidental (what its last call left): a detour passes it on.
+ *   peer      the player's peer id (a record's +0 in hf_global_PlayerHistory)
+ *   slot      the entry in the player's list, as StartStratagemCooldown's
+ *   stamp     nonzero: the start (+0x10) becomes now
+ *   cooldown  seconds; 0 or less for the game's own for the player and type
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint64_t (*HfFn_StartStratagemCooldownAll)(uint64_t peer, uint32_t slot, uint8_t stamp, float cooldown);
+static inline HfFn_StartStratagemCooldownAll hf_fn_StartStratagemCooldownAll(HfMod* mod) { return (HfFn_StartStratagemCooldownAll)hf_function_(mod, "StartStratagemCooldownAll"); }
+static inline int hf_hook_StartStratagemCooldownAll(HfMod* mod, HfFn_StartStratagemCooldownAll detour, HfFn_StartStratagemCooldownAll* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StartStratagemCooldownAll", (void*)detour, (void**)original, priority);
+}
+
+/* AllEagleUsesSpent (game.dll+0x66E580; hook or call). 1 when no Eagle (a type whose info row's +0xC8 is 49, Eagle
+ * Rearm) in the player's in-mission list has uses left, and when the player or their list isn't found; 0 when one has.
+ * UseListStratagem then uses Eagle Rearm itself.
+ *   stratagems  the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by
+ *               entity
+ *   player      the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_AllEagleUsesSpent)(const void* stratagems, uint32_t player);
+static inline HfFn_AllEagleUsesSpent hf_fn_AllEagleUsesSpent(HfMod* mod) { return (HfFn_AllEagleUsesSpent)hf_function_(mod, "AllEagleUsesSpent"); }
+static inline int hf_hook_AllEagleUsesSpent(HfMod* mod, HfFn_AllEagleUsesSpent detour, HfFn_AllEagleUsesSpent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AllEagleUsesSpent", (void*)detour, (void**)original, priority);
+}
+
+/* AnyEagleUseSpent (game.dll+0x66D650; hook or call). 1 when an Eagle (a type whose info row's +0xC8 is 49, Eagle
+ * Rearm) in the list has fewer uses left than its full count for the player, 0 when none has. ListStratagemUsable lets
+ * Eagle Rearm be used only then.
+ *   unused  not read
+ *   list    a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in
+ *           hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the
+ *           uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_AnyEagleUseSpent)(uint64_t unused, const uint8_t* list);
+static inline HfFn_AnyEagleUseSpent hf_fn_AnyEagleUseSpent(HfMod* mod) { return (HfFn_AnyEagleUseSpent)hf_function_(mod, "AnyEagleUseSpent"); }
+static inline int hf_hook_AnyEagleUseSpent(HfMod* mod, HfFn_AnyEagleUseSpent detour, HfFn_AnyEagleUseSpent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AnyEagleUseSpent", (void*)detour, (void**)original, priority);
+}
+
+/* StratagemBeaconEnded (game.dll+0x66EE10; hook or call). A thrown stratagem's beacon goes without activating (the
+ * beacon's other end, beside UseListStratagem): it plays a sound, stamps now on the entry's +0x28 on every
+ * PlayerHistory and sends the row to the other machines.
+ *   unused  not read
+ *   player  the player's entity (hf_global_PlayerManager's [+0xE8 + 8 i] + 8): the thrower
+ *   beacon  three u32: the StratagemType, the row (the entry in the player's list) and the player's entity. Only the
+ *           row is read
+ * From a mod's hooks by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef void (*HfFn_StratagemBeaconEnded)(uint64_t unused, uint32_t player, const uint32_t* beacon);
+static inline HfFn_StratagemBeaconEnded hf_fn_StratagemBeaconEnded(HfMod* mod) { return (HfFn_StratagemBeaconEnded)hf_function_(mod, "StratagemBeaconEnded"); }
+static inline int hf_hook_StratagemBeaconEnded(HfMod* mod, HfFn_StratagemBeaconEnded detour, HfFn_StratagemBeaconEnded* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "StratagemBeaconEnded", (void*)detour, (void**)original, priority);
+}
+
+/* ListStratagemUsable (game.dll+0x66C920; call only). Whether an entry of a player's in-mission stratagem list can be
+ * used now: 1 if so. The HUD's rows and the stratagem input ask it. Among its tests: Eagle Rearm (49) only while
+ * AnyEagleUseSpent gives 1, and no type the first argument blocks. A different question from StratagemAvailable.
+ *   stratagems  the object in the pointer cell at game.dll+0x33266D0, as the game passes it: it keeps the players by
+ *               entity. While its +0x14 is set, the types at +0x90 (u32 each, their count at +0xB8) can't be used
+ *   list        a player's in-mission stratagem list, laid out as a loadout record (a record's +0x38 in
+ *               hf_global_PlayerHistory): its entries from +0x188, 0x30 bytes each with the StratagemType at +0 and the
+ *               uses left at +4, their count at +0x788 (u32) and the player's peer id at +0x9E8 (u64)
+ *   row         the entry, below the list's count
+ * From a mod's calls by address on the in-mission stratagem list (build 25480438); its arguments read from its code. */
+typedef uint8_t (*HfFn_ListStratagemUsable)(const void* stratagems, const uint8_t* list, uint32_t row);
+static inline HfFn_ListStratagemUsable hf_fn_ListStratagemUsable(HfMod* mod) { return (HfFn_ListStratagemUsable)hf_function_(mod, "ListStratagemUsable"); }
 
 /* LoadStratagemSettings (game.dll+0x11F2080; hook or call). Loads generated_stratagem_settings.dl_bin into the
  * stratagem list: clears exactly 150 slots (0x4B0 bytes), sets table[row +0] = row and counts the vanilla rows (game +
@@ -6682,6 +7246,236 @@ static inline HfFn_UnitAnimationBoneMode hf_fn_UnitAnimationBoneMode(HfMod* mod)
 static inline int hf_hook_UnitAnimationBoneMode(HfMod* mod, HfFn_UnitAnimationBoneMode detour, HfFn_UnitAnimationBoneMode* original, int32_t priority)
 {
     return hf_hook_function_(mod, "UnitAnimationBoneMode", (void*)detour, (void**)original, priority);
+}
+
+/* TriggerAnimationEvent (game.dll+0x808810; hook or call). Sends an event to an entity's animation state machine. The
+ * entity's unit gets it only while the unit is alive and its state machine has the event (UnitAnimationHasEvent),
+ * queued with the world's animation commands (UnitAnimationEventQueued). Most of the game's gameplay code fires its
+ * animation events through it (289 calls). Events with a start or a speed go through TriggerUnitAnimationEventArgs,
+ * TriggerAnimationEventSpeed, TriggerAnimationEventPercent or UnitAnimationEventArgs instead: the Helldiver's ability
+ * animations (reloads, draws) through AbilityAnimationEvent, and a few go to the unit directly.
+ *   manager    the AnimationManager (hf_global_AnimationManager)
+ *   entity     the entity; one without an animation record is ignored
+ *   event      the event's name hash, as the state machine stores it (the top 32 bits of MurmurHash64A of the name)
+ *   behaviour  1 also hands the event to the entity's behaviour, when it has one: BehaviourEvent (0x4966D0), through
+ *              0xFDD750 and the BehaviourManager's 0x843930. It is also the bool rpc_animation_event carries
+ *   mode       0 this machine only; 1 or 2 also send it to the other machines (rpc_animation_event, through 0xBEDB90)
+ * From its code (build 25480438): every argument and the lack of a return read there, the callers load the manager from
+ * the AnimationManager's cell; a HellForge mod hooking it saw the local Helldiver's events in 76 recordings. */
+typedef void (*HfFn_TriggerAnimationEvent)(void* manager, uint32_t entity, uint32_t event, uint8_t behaviour, int32_t mode);
+static inline HfFn_TriggerAnimationEvent hf_fn_TriggerAnimationEvent(HfMod* mod) { return (HfFn_TriggerAnimationEvent)hf_function_(mod, "TriggerAnimationEvent"); }
+static inline int hf_hook_TriggerAnimationEvent(HfMod* mod, HfFn_TriggerAnimationEvent detour, HfFn_TriggerAnimationEvent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "TriggerAnimationEvent", (void*)detour, (void**)original, priority);
+}
+
+/* SetAnimationVariable (game.dll+0x808AD0; hook or call). Sets a variable of an entity's animation state machine by its
+ * name hash, when the state machine has it. The value is queued with the world's animation commands (the Unit table's
+ * +0x3D0), so UnitAnimationGetVariable reads the old value until the world's next animation update;
+ * UnitAnimationSetVariable (+0x3C8) sets it at once.
+ *   manager          not read: the function loads the AnimationManager itself (its callers pass it)
+ *   entity           the entity, which must have an animation record: for one without, it reads far past the records
+ *                    (the game's callers only pass entities that have one)
+ *   variable         the variable's name hash, as the state machine stores it
+ *   value            the value
+ *   mode             1 also sends it to the other machines (rpc_animation_variable, through 0xBE6A80); any other value,
+ *                    this machine only
+ *   only_if_changed  1 leaves the variable alone when it already holds the value
+ * From its code (build 25480438): every argument and the lack of a return read there, and a caller's. */
+typedef void (*HfFn_SetAnimationVariable)(void* manager, uint32_t entity, uint32_t variable, float value, int32_t mode, uint8_t only_if_changed);
+static inline HfFn_SetAnimationVariable hf_fn_SetAnimationVariable(HfMod* mod) { return (HfFn_SetAnimationVariable)hf_function_(mod, "SetAnimationVariable"); }
+static inline int hf_hook_SetAnimationVariable(HfMod* mod, HfFn_SetAnimationVariable detour, HfFn_SetAnimationVariable* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SetAnimationVariable", (void*)detour, (void**)original, priority);
+}
+
+/* UnitAnimationHasEvent (helldivers2.exe+0x201710; hook or call). 1 when the unit's animation state machine has an
+ * event of that name, else 0 (also 0 for a unit without a state machine). The answer fills eax, whose callers test all
+ * of it: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x350.
+ *   unit   the unit's handle
+ *   event  the event's name hash, as the state machine stores it
+ * From the Unit table's slot 106 (+0x350); the arguments and the return from its code, and TriggerAnimationEvent's call
+ * (build 25480438). */
+typedef uint32_t (*HfFn_UnitAnimationHasEvent)(uint32_t unit, uint32_t event);
+static inline HfFn_UnitAnimationHasEvent hf_fn_UnitAnimationHasEvent(HfMod* mod) { return (HfFn_UnitAnimationHasEvent)hf_function_(mod, "UnitAnimationHasEvent"); }
+static inline int hf_hook_UnitAnimationHasEvent(HfMod* mod, HfFn_UnitAnimationHasEvent detour, HfFn_UnitAnimationHasEvent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UnitAnimationHasEvent", (void*)detour, (void**)original, priority);
+}
+
+/* UnitAnimationEvent (helldivers2.exe+0x201860; call only). Plays an event in a unit's animation state machine at once.
+ * For a unit without a state machine it logs the game's "UnitApi animation_trigger_event failed" error.
+ * Unit.animation_event calls it: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x368.
+ *   unit   the unit's handle
+ *   event  the event's name hash, as the state machine stores it
+ * From the Unit table's slot 109 (+0x368) and its Lua twin Unit.animation_event; the arguments from the code (build
+ * 25480438). Call only: its result comes from 0x552470, which is not reviewed. */
+typedef void (*HfFn_UnitAnimationEvent)(uint32_t unit, uint32_t event);
+static inline HfFn_UnitAnimationEvent hf_fn_UnitAnimationEvent(HfMod* mod) { return (HfFn_UnitAnimationEvent)hf_function_(mod, "UnitAnimationEvent"); }
+
+/* UnitAnimationEventQueued (helldivers2.exe+0x201900; call only). Queues an event for a unit's animation state machine
+ * with its world's animation commands (0x12FD00), which the world runs before its next animation update.
+ * TriggerAnimationEvent sends entities' events this way: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x370.
+ *   unit   the unit's handle
+ *   event  the event's name hash, as the state machine stores it
+ * From the Unit table's slot 110 (+0x370); the arguments from the code, and TriggerAnimationEvent's call (build
+ * 25480438). Call only: it ends in the world's queue (0x12FD00), whose result is not reviewed. */
+typedef void (*HfFn_UnitAnimationEventQueued)(uint32_t unit, uint32_t event);
+static inline HfFn_UnitAnimationEventQueued hf_fn_UnitAnimationEventQueued(HfMod* mod) { return (HfFn_UnitAnimationEventQueued)hf_function_(mod, "UnitAnimationEventQueued"); }
+
+/* UnitAnimationSetStates (helldivers2.exe+0x201EE0; call only). Switches layers of a unit's animation state machine
+ * straight to a state, without an event or a transition. For a unit without a state machine it logs the game's "UnitApi
+ * animation_set_states failed" error. Unit.animation_set_state calls the same code (0x554440): the Unit table's
+ * (EngineApi +0x18, 0x27C8F10) +0x3D8.
+ *   unit    the unit's handle
+ *   states  0x84 bytes, as UnitAnimationGetStates fills them: per layer, the index of the state to switch it to among
+ *           the layer's states (0xFFFFFFFF leaves the layer as it is); at +0x80 how many layers to go through. Neither
+ *           is checked: a state past its layer's count (the state machine resource's layer +8) or a count past the
+ *           layers reads past the resource and crashes the game
+ *   unused  not read: the count comes from states +0x80
+ *   blend   the blend time in seconds: the clips playing fade out over it; 0 cuts them at once
+ * From the Unit table's slot 123 (+0x3D8) and Unit.animation_set_state's binding; the arguments from the code, the
+ * blend time from 0x54B490, which hands it to 0x55B5C0 (0: the playing clips stop at once, else their fade-out is cut
+ * to it) and keeps it in the layer's record (build 25480438). Call only: its result comes from 0x554440, which is not
+ * reviewed. */
+typedef void (*HfFn_UnitAnimationSetStates)(uint32_t unit, const uint32_t* states, uint64_t unused, float blend);
+static inline HfFn_UnitAnimationSetStates hf_fn_UnitAnimationSetStates(HfMod* mod) { return (HfFn_UnitAnimationSetStates)hf_function_(mod, "UnitAnimationSetStates"); }
+
+/* UnitAnimationSetVariableQueued (helldivers2.exe+0x201EA0; call only). Sets an animation state machine variable
+ * through the world's animation commands (0x1301D0), so it applies in the world's next animation update;
+ * UnitAnimationSetVariable (+0x3C8) sets it at once. SetAnimationVariable sets entities' variables this way: the Unit
+ * table's (EngineApi +0x18, 0x27C8F10) +0x3D0.
+ *   unit   the unit's handle
+ *   index  the variable's index (UnitAnimationFindVariable)
+ *   value  the value
+ * From the Unit table's slot 122 (+0x3D0); the arguments from the code, and SetAnimationVariable's call (build
+ * 25480438). Call only: it ends in the world's queue, whose result is not reviewed. */
+typedef void (*HfFn_UnitAnimationSetVariableQueued)(uint32_t unit, int32_t index, float value);
+static inline HfFn_UnitAnimationSetVariableQueued hf_fn_UnitAnimationSetVariableQueued(HfMod* mod) { return (HfFn_UnitAnimationSetVariableQueued)hf_function_(mod, "UnitAnimationSetVariableQueued"); }
+
+/* UnitAnimationGetStates (helldivers2.exe+0x201F70; hook or call). Reads the current state of each layer of a unit's
+ * animation state machine into out, and returns out. Call it only on a unit whose UnitHasAnimationStateMachine is 1: it
+ * reads the state machine without checking for one: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x3E0.
+ *   out   0x84 bytes: per layer, the index of its current state among the layer's states (0xFFFFFFFF for none), for up
+ *         to 32 layers; then at +0x80 the state machine's layer count
+ *   unit  the unit's handle
+ * From the Unit table's slot 124 (+0x3E0); the arguments and the return from its code and 0x5542D0's, which fills out
+ * (build 25480438). */
+typedef uint32_t* (*HfFn_UnitAnimationGetStates)(uint32_t* out, uint32_t unit);
+static inline HfFn_UnitAnimationGetStates hf_fn_UnitAnimationGetStates(HfMod* mod) { return (HfFn_UnitAnimationGetStates)hf_function_(mod, "UnitAnimationGetStates"); }
+static inline int hf_hook_UnitAnimationGetStates(HfMod* mod, HfFn_UnitAnimationGetStates detour, HfFn_UnitAnimationGetStates* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UnitAnimationGetStates", (void*)detour, (void**)original, priority);
+}
+
+/* UnitAnimationEventArgs (helldivers2.exe+0x201930; hook or call). Queues an event for a unit's animation state machine
+ * with a start and a speed, with the world's animation commands (0x12FDC0, command 4). In the world's next animation
+ * update the event plays (0x552AE0), and each layer it switched to a state with a length gets its time set to start
+ * times that length (0x551F80) and its speed set. For a unit without a state machine it logs the game's "UnitApi
+ * animation_trigger_event_args failed" error. TriggerUnitAnimationEventArgs, TriggerAnimationEventSpeed and
+ * TriggerAnimationEventPercent send their events this way, and AbilityAnimationEvent the first-person unit's: the Unit
+ * table's (EngineApi +0x18, 0x27C8F10) +0x378.
+ *   unit         the unit's handle, of a unit that exists (UnitAlive): for a stale handle it reads through a null unit
+ *                and crashes the game
+ *   event        the event's name hash, as the state machine stores it
+ *   start        where the states the event switches to start, as a share of their length (0.5 halfway); 0 leaves them
+ *                where the switch puts them
+ *   rate         with is_duration 0, the speed those states play at (1 as made; 1 and anything below 0 leave the speed
+ *                alone); with is_duration 1, how many seconds they should take: the speed is then the longest one's
+ *                length over it, and 0 is not checked (an infinite speed)
+ *   is_duration  1: rate is a duration in seconds; 0: a speed
+ * From the Unit table's slot 111 (+0x378); the arguments from its code, from 0x12FDC0's, which stores them in the
+ * command, and from the world's command loop (0x12EA20), which reads them back. No return: eax only holds the flag
+ * 0x12FDC0 stores, and the callers looked at don't read it (build 25480438). */
+typedef void (*HfFn_UnitAnimationEventArgs)(uint32_t unit, uint32_t event, float start, float rate, uint8_t is_duration);
+static inline HfFn_UnitAnimationEventArgs hf_fn_UnitAnimationEventArgs(HfMod* mod) { return (HfFn_UnitAnimationEventArgs)hf_function_(mod, "UnitAnimationEventArgs"); }
+static inline int hf_hook_UnitAnimationEventArgs(HfMod* mod, HfFn_UnitAnimationEventArgs detour, HfFn_UnitAnimationEventArgs* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UnitAnimationEventArgs", (void*)detour, (void**)original, priority);
+}
+
+/* TriggerUnitAnimationEventArgs (game.dll+0x8084D0; hook or call). Sends an event to a unit's animation state machine
+ * with a start and a speed, when the unit has a state machine (UnitHasAnimationStateMachine) and the state machine has
+ * the event (UnitAnimationHasEvent): UnitAnimationEventArgs with is_duration 0, queued. This machine only.
+ * AbilityAnimationEvent sends the Helldiver's third-person unit its ability animations this way, and a weapon's reload
+ * code (0x11C2980) sends the weapon two: 0xC05E089F (reload_done) from the start at speed 1, then the weapon's reload
+ * event at the ability's speed (15 calls in the game's code).
+ *   unused  not read: the game's callers leave whatever the register holds
+ *   unit    the unit's handle, of a unit that exists (UnitAlive)
+ *   event   the event's name hash, as the state machine stores it
+ *   start   where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start)
+ *   speed   the speed they play at (1 as made)
+ * From its code (build 25480438): every argument read there, the first never read; no return, as
+ * UnitAnimationEventArgs, and its callers looked at don't read one; the reload code's two calls. In the game (a hook by
+ * name): a rifle's reload sent reload_fast at speed 1.11 to the held weapon's unit and reload_rifle_fast at 1.11 to the
+ * Helldiver's. */
+typedef void (*HfFn_TriggerUnitAnimationEventArgs)(void* unused, uint32_t unit, uint32_t event, float start, float speed);
+static inline HfFn_TriggerUnitAnimationEventArgs hf_fn_TriggerUnitAnimationEventArgs(HfMod* mod) { return (HfFn_TriggerUnitAnimationEventArgs)hf_function_(mod, "TriggerUnitAnimationEventArgs"); }
+static inline int hf_hook_TriggerUnitAnimationEventArgs(HfMod* mod, HfFn_TriggerUnitAnimationEventArgs detour, HfFn_TriggerUnitAnimationEventArgs* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "TriggerUnitAnimationEventArgs", (void*)detour, (void**)original, priority);
+}
+
+/* TriggerAnimationEventSpeed (game.dll+0x809120; hook or call). Sends an event to an entity's animation state machine
+ * at a speed, when the state machine has the event (UnitAnimationHasEvent): UnitAnimationEventArgs with start 0 and
+ * is_duration 0, queued. Unlike TriggerAnimationEvent it checks neither the record nor that the unit is alive (5 calls
+ * in the game's code).
+ *   manager    the AnimationManager (hf_global_AnimationManager), whose records it reads
+ *   entity     the entity, which must have an animation record and a unit that exists: neither is checked (for an
+ *              entity without a record it reads far past the records)
+ *   event      the event's name hash, as the state machine stores it
+ *   speed      the speed the states the event switches to play at (1 as made)
+ *   behaviour  1 also hands the event to the entity's behaviour (0xFDD750), as TriggerAnimationEvent does
+ *   mode       1 also sends it to the other machines (rpc_animation_event_speed); any other value, this machine only
+ * From its code (build 25480438): every argument read there, the RPC's hash (0x10722849) and its arguments; no return,
+ * as UnitAnimationEventArgs, and its callers looked at don't read one. */
+typedef void (*HfFn_TriggerAnimationEventSpeed)(void* manager, uint32_t entity, uint32_t event, float speed, uint8_t behaviour, int32_t mode);
+static inline HfFn_TriggerAnimationEventSpeed hf_fn_TriggerAnimationEventSpeed(HfMod* mod) { return (HfFn_TriggerAnimationEventSpeed)hf_function_(mod, "TriggerAnimationEventSpeed"); }
+static inline int hf_hook_TriggerAnimationEventSpeed(HfMod* mod, HfFn_TriggerAnimationEventSpeed detour, HfFn_TriggerAnimationEventSpeed* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "TriggerAnimationEventSpeed", (void*)detour, (void**)original, priority);
+}
+
+/* TriggerAnimationEventPercent (game.dll+0x808F70; hook or call). Sends an event to an entity's animation state machine
+ * starting part of the way into the states it switches to, when the state machine has the event
+ * (UnitAnimationHasEvent): UnitAnimationEventArgs with that start, speed 1 and is_duration 0, queued. It checks neither
+ * the record nor that the unit is alive (4 calls in the game's code).
+ *   manager  the AnimationManager (hf_global_AnimationManager), whose records it reads
+ *   entity   the entity, which must have an animation record and a unit that exists: neither is checked (for an entity
+ *            without a record it reads far past the records)
+ *   event    the event's name hash, as the state machine stores it
+ *   start    where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start).
+ *            0 or less: the event is not played on this machine at all, only sent
+ *   mode     1 also sends it to the other machines (rpc_animation_event_percent); any other value, this machine only
+ * From its code (build 25480438): every argument read there, the RPC's hash (0x6AFC3074) and its arguments; no return,
+ * as UnitAnimationEventArgs, and its callers looked at don't read one. */
+typedef void (*HfFn_TriggerAnimationEventPercent)(void* manager, uint32_t entity, uint32_t event, float start, int32_t mode);
+static inline HfFn_TriggerAnimationEventPercent hf_fn_TriggerAnimationEventPercent(HfMod* mod) { return (HfFn_TriggerAnimationEventPercent)hf_function_(mod, "TriggerAnimationEventPercent"); }
+static inline int hf_hook_TriggerAnimationEventPercent(HfMod* mod, HfFn_TriggerAnimationEventPercent detour, HfFn_TriggerAnimationEventPercent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "TriggerAnimationEventPercent", (void*)detour, (void**)original, priority);
+}
+
+/* AbilityAnimationEvent (game.dll+0x11C2E10; hook or call). Sends one event to a Helldiver's two animation state
+ * machines, at the speed of the ability running on it (its AbilityManager record's +0x0C): to the third-person unit
+ * (ctx +0xC, while it is alive and has the event) through TriggerUnitAnimationEventArgs, and to the first-person unit
+ * (AvatarManager's first_person_unit, when it has a state machine and the event) through UnitAnimationEventArgs. This
+ * machine only. The Helldiver's ability animations, reloads and draws among them, go this way (45 calls in the game's
+ * code). Call it only with an ability's context while that ability runs: for an entity with no running ability it reads
+ * far past the AbilityManager's records.
+ *   ctx    the ability's context, as AbilityTick has it: +8 the entity it runs on, +0xC that entity's unit
+ *   event  the event's name hash, as the state machine stores it
+ *   start  where the states the event switches to start, as a share of their length (UnitAnimationEventArgs' start)
+ * From its code (build 25480438): every argument read there, 0x1168EB0 for the speed, the first-person unit as 0x81BE70
+ * spawns it (fp_cha_avatar) and stores it; no return, as UnitAnimationEventArgs, and its callers looked at don't read
+ * one. In the game (hooks by name on TriggerUnitAnimationEventArgs and UnitAnimationEventArgs): a rifle's reload sent
+ * reload_rifle_fast at speed 1.11 to the Helldiver's third-person unit and, straight through UnitAnimationEventArgs, to
+ * a second unit. */
+typedef void (*HfFn_AbilityAnimationEvent)(void* ctx, uint32_t event, float start);
+static inline HfFn_AbilityAnimationEvent hf_fn_AbilityAnimationEvent(HfMod* mod) { return (HfFn_AbilityAnimationEvent)hf_function_(mod, "AbilityAnimationEvent"); }
+static inline int hf_hook_AbilityAnimationEvent(HfMod* mod, HfFn_AbilityAnimationEvent detour, HfFn_AbilityAnimationEvent* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "AbilityAnimationEvent", (void*)detour, (void**)original, priority);
 }
 
 /* UnitNumSceneGraphItems (helldivers2.exe+0x2047B0; hook or call). How many scene graph nodes a unit has: the Unit

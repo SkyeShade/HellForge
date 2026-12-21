@@ -226,7 +226,7 @@ are held, and none is loaded when the game's reference map is 3/4 full. Residenc
 A mod's `load_package` is per client, and nothing it loads is advertised to other players. In co-op the loader also
 tells the session's backend which packages it holds for this machine's own edits, mods and actions (the live pipe's
 `packages` line). It loads the lobby's other packages when the backend asks (`preload`). A friend's packages may not
-take the last 16 of the 64 ([Co-op in game](multiplayer-in-game.md#assets-in-co-op)).
+take the last 64 of the 256 ([Co-op in game](multiplayer-in-game.md#assets-in-co-op)).
 
 ### The game thread
 
@@ -403,14 +403,15 @@ off another explosion, its own explosion's rows are hidden. The chosen explosion
 editor has them, and edits land on their own item. Status slots fill in order and are applied in that order. A slot
 shows IN ORDER until the slot before holds a status, and a slot with later ones filled is not emptied.
 
-Presets live in the PRESETS tab (F6 or Shift+Tab): HD2R Editor presets (`.hd2rpreset.json`, its format 1) in the
-editor's `presets` folder. Every catalogue row carries HD2R Editor's row keys on its bytes (`mappings/hd2r-keys.json`,
+The PRESETS tab (F6 or Shift+Tab) holds HD2R Editor presets (`.hd2rpreset.json`, its format 1) from the editor's
+`presets` folder. Every catalogue row carries HD2R Editor's row keys on its bytes (`mappings/hd2r-keys.json`,
 rebuilt from HD2Runtime's tables by `scripts/ExportHd2rKeys.py`).
 
-- IMPORT stages each value HellForge has a row for, and skips the rest with a count per family. Swaps come first, and a
-  weapon's own round is left out while the preset swaps it. Values are checked as typed ones are.
-- EXPORT writes the changes saved in Local Stats, and the armor perks, in the same format. References are written as
-  HD2R Editor stores them (status ids, `{ref:"explosion"}`, `{ref:"output"}`, `"unlimited"`).
+- IMPORT stages each value HellForge has a row for, checked as typed ones are, and counts the rest per family. Swaps
+  come first; a weapon's own round is left out while the preset swaps it.
+- EXPORT writes the changes saved in Local Stats, and the armor perks, with references as HD2R Editor stores them
+  (status ids, `{ref:"explosion"}`, `{ref:"output"}`, `"unlimited"`). Rows with no HD2R Editor key (enemy family
+  swaps, patrols) go under `hf|<category>|<target>|<key>`.
 
 The Armor perks category edits each perk's values (`native/mod-loader/perks.c`), and the Boosters category every
 booster's fields. Two Advanced categories (Projectiles, Damage Types) reach rows by type id.

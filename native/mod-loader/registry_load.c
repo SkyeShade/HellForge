@@ -2,6 +2,8 @@
  * it, their network types, the armory's list, the hooks that run these, and the unit copies' destructible entries.
  * Included by hellforge_modloader.c right after registry.c. */
 
+#include "registry_paints.c" /* the vanilla secondaries' and support weapons' paint slot, before the mods' weapons */
+
 /* One load of the entity data as RegisterWeapons (or a live change's registration: live_registry.c) fills it:
  * HellForge's copies of the loadout table and of the short ids, and how far they are filled. late: the game runs
  * meanwhile, so a row's key goes in after the rest of it. */
@@ -15,10 +17,13 @@ typedef struct WeaponLoad
     uint32_t recordCount, recordCapacity; /* its records, and the most it has room for */
     uint8_t* newList; /* the short ids' copy (its header) */
     uint32_t listCount, lastShort, appended, listCapacity; /* listCapacity: the entries it has room for */
+    uint32_t typeless; /* entities registered with no short id (AppendEntity), which take no place in the list */
     int late;
     int cardsCounted;                 /* cards below is filled */
     uint32_t cards[REG_ARMORY_TYPES]; /* the armory cards of each type so far (ArmoryCards) */
 } WeaponLoad;
+
+#include "registry_own_all.c" /* an entity copy's own records in every component, and its paint package */
 
 /* A row of the game's entity data (the key its first 8 bytes): at once while the entity data loads; for a live change
  * the rest first, then the key that makes it found. */
@@ -257,15 +262,20 @@ static int RemoveDefaultAmmunition(uint8_t* customization)
     return removed;
 }
 
-/* Its own projectile: its own ProjectileWeapon record names it, and no default ammunition names another. */
+/* Its own projectile: its own ProjectileWeapon record names it, and no default ammunition names another. An added type
+ * the projectile list does not hold yet waits: the record keeps its base's until PointWeaponProjectiles (#544). The
+ * record is known here before the list's state is read, and the watch thread sets the state before it reads the
+ * records, so one of the two names the type (if both do, they write the same value). */
 static void OwnProjectile(Weapon* w, uint8_t* record, uint8_t* customization)
 {
     memcpy(&w->baseProjectile, record, 4);
     w->projectileRecord = record;
-    if (ProjectileUsable(w->projectile)) memcpy(record, &w->projectile, 4);
+    MemoryBarrier();
+    int now = ProjectileReadable(w->projectile);
+    if (now) memcpy(record, &w->projectile, 4);
     int removed = customization != NULL ? RemoveDefaultAmmunition(customization) : 0;
-    ApiLog(w->mod, "%s: fires projectile %u (its base fires %u)%s", w->name, w->projectile, w->baseProjectile,
-        removed ? "; its default ammunition is removed" : "");
+    ApiLog(w->mod, "%s: fires projectile %u (its base fires %u)%s%s", w->name, w->projectile, w->baseProjectile,
+        removed ? "; its default ammunition is removed" : "", now || !ProjectileUsable(w->projectile) ? "" : "; its base's until the projectile list moves");
 }
 
 /* Its own encyclopedia record when it has text of its own. */
@@ -329,26 +339,6 @@ static void OwnNamedRecords(uint8_t* state, const Weapon* w, uint64_t baseEntity
     }
 }
 
-/* A record of its own in every component (HfEntity.own_all): nothing it shares changes with its base. */
-static void OwnAllRecords(uint8_t* state, const Weapon* w, uint64_t baseEntity, const uint16_t* components, uint64_t componentCount)
-{
-    int own = 0, shared = 0;
-    char sharedList[160] = "";
-    for (uint64_t k = 0; k < componentCount; k++)
-    {
-        uint32_t c = components[k];
-        if (c == REG_LOADOUT || StatePointer(state, REG_TABLES + 8 * c) == NULL) continue;
-        uint32_t stride = ComponentStride(state, c);
-        if (stride != 0 && OwnRecord(state, c, stride, Donor(w, c, baseEntity), w->entity) != NULL) { own++; continue; }
-        size_t at = strlen(sharedList);
-        if (at + 8 < sizeof sharedList) snprintf(sharedList + at, sizeof sharedList - at, "%s%u", shared ? ", " : "", c);
-        shared++;
-    }
-    if (shared) ApiLog(w->mod, "%s: records of its own in %d component(s); it still shares %d with its base (record size unknown: %s)",
-        w->name, own, shared, sharedList);
-    else ApiLog(w->mod, "%s: records of its own in all %d component(s); it shares none with its base", w->name, own);
-}
-
 /* What it has of its own beside its base's shared rows, in this order. */
 static void GiveOwnRecords(WeaponLoad* L, Weapon* w, uint64_t baseEntity, const uint16_t* components, uint64_t componentCount)
 {
@@ -359,6 +349,7 @@ static void GiveOwnRecords(WeaponLoad* L, Weapon* w, uint64_t baseEntity, const 
     uint8_t* fireRecord = OwnFireRecord(state, w, baseEntity);
     if (fireRecord != NULL && w->soundFrom != 0) TakeSounds(L, w, fireRecord);
     if (fireRecord != NULL && w->projectile != 0) OwnProjectile(w, fireRecord, customization);
+    OwnAmmunition(w, customization);
     OwnBeamArc(state, w, baseEntity, &kFiredBeam, BeamTypeUsable(w->beam), w->beam);
     OwnBeamArc(state, w, baseEntity, &kFiredArc, ArcTypeUsable(w->arc), w->arc);
     OwnSpray(state, w, baseEntity);
@@ -366,7 +357,7 @@ static void GiveOwnRecords(WeaponLoad* L, Weapon* w, uint64_t baseEntity, const 
     if (w->modelFrom != 0 && !KeepsGroundModel(state, w, baseEntity)) TakeModel(state, w, baseEntity);
     if (w->behaviour != 0) OwnBehaviour(state, w, Donor(w, REG_BEHAVIOUR, baseEntity));
     OwnNamedRecords(state, w, baseEntity);
-    if (w->ownAll) OwnAllRecords(state, w, baseEntity, components, componentCount);
+    if (w->ownAll) OwnAllRecords(L, w, baseEntity, components, componentCount);
 }
 
 /* The armory's weapon picker holds 256 cards of a type (game.dll 0x18D43A0, guard 0x18D43B3 drops the rest, unsaid) and the
@@ -431,15 +422,17 @@ static uint32_t OwnLoadoutRecord(WeaponLoad* L, const Weapon* w, int baseRecord,
     return record;
 }
 
-/* Its short id and map row (naming its base's components). */
+/* Its short id and map row (naming its base's components). A copy of a type the engine gives no short id (no network
+ * type: a vertical grip) has none either, as its base: the in-hand spawn (0x748F60 -> 0xFDC140 -> 0x581320) looks any
+ * other up in the engine's templates and read null, and the short ids' order is the network types' (index-aligned), so
+ * a place in the list with no type of its own moved every entity after it by one on the other machines (#548). */
 static uint32_t AppendEntity(WeaponLoad* L, Weapon* w, const uint8_t* baseRow, uint8_t* mapRow, uint16_t* components, uint64_t componentCount)
 {
-    uint32_t shortId = L->lastShort + 1 + L->appended;
-    uint32_t mapIndex = (uint32_t)((mapRow - L->map) / 32);
-    memcpy(L->newList + 32 + (size_t)(L->listCount + L->appended) * 8, &shortId, 4);
-    memcpy(L->newList + 32 + (size_t)(L->listCount + L->appended) * 8 + 4, &mapIndex, 4);
-    L->appended++;
     memcpy(&w->baseShortId, baseRow + 24, 4);
+    uint32_t shortId = w->baseShortId == REG_NO_SHORT_ID ? REG_NO_SHORT_ID : L->lastShort + 1 + L->appended;
+    uint32_t place[2] = {shortId, (uint32_t)((mapRow - L->map) / 32)}; /* its short id's entry: {short id, map row} */
+    if (shortId == REG_NO_SHORT_ID) L->typeless++;
+    else memcpy(L->newList + 32 + (size_t)(L->listCount + L->appended++) * 8, place, 8);
     w->shortId = shortId;
     uint8_t row[32] = {0};
     memcpy(row, &w->entity, 8);
@@ -491,9 +484,9 @@ static int RegisterWeapon(WeaponLoad* L, Weapon* w)
     uint32_t record = w->plain ? 0 : OwnLoadoutRecord(L, w, baseRecord, loadoutRow);
     uint32_t shortId = AppendEntity(L, w, netRow, mapRow, components, componentCount);
     w->state = 1;
-    if (w->plain)
-        ApiLog(w->mod, "%s registered: entity %016llx, short id %u, %llu components", w->name, (unsigned long long)w->entity,
-            shortId, (unsigned long long)componentCount);
+    if (w->plain) /* short id -1: none, and no network type, as its base */
+        ApiLog(w->mod, "%s registered: entity %016llx, short id %d, %llu components", w->name, (unsigned long long)w->entity,
+            (int)shortId, (unsigned long long)componentCount);
     else
         ApiLog(w->mod, "%s registered: entity %016llx, loadout record %u (id %08x), short id %u, %llu shared components",
             w->name, (unsigned long long)w->entity, record, w->id, shortId, (unsigned long long)componentCount - 1);
@@ -605,18 +598,20 @@ static void RegisterWeapons(void)
     if (loadout == g_loadoutTable) return; /* already done for this load */
     int pending = 0;
     for (int i = 0; i < g_weaponCount; i++) if (g_weapons[i].state == 0) pending++;
-    if (pending == 0) return;
+    if (pending == 0) { NoteNoPaintSlot(); return; }
     GrowForPending(state, map, loadout, vanillaRecords);
     loadout = LoadoutTable(state, &vanillaRecords); /* table 29 grown: the new one */
     WeaponLoad L = {state, map};
     if (!CopyLoadoutAndList(&L, loadout, list)) return;
+    PaintWeapons(L.state, L.records, L.index, L.recordCount);
     int* order = WeaponOrder();
     for (int k = 0; order != NULL && k < g_weaponCount; k++)
         if (g_weapons[order[k]].state == 0) RegisterWeapon(&L, &g_weapons[order[k]]);
     free(order);
-    if (L.appended == 0) { VirtualFree(L.table, 0, MEM_RELEASE); VirtualFree(L.newList, 0, MEM_RELEASE); return; }
+    if (L.appended + L.typeless == 0) { VirtualFree(L.table, 0, MEM_RELEASE); VirtualFree(L.newList, 0, MEM_RELEASE); return; }
     PublishWeaponLoad(&L, 1);
-    Note("registry: %u weapon(s) added (loadout records %u, entities %u)", L.appended, L.recordCount, L.listCount + L.appended);
+    Note("registry: %u weapon(s) added, %u of them with no short id (loadout records %u, entities %u)", L.appended + L.typeless,
+        L.typeless, L.recordCount, L.listCount + L.appended);
     WriteRegisteredItems(); /* what was refused here is not for the backend to serve */
 }
 
@@ -835,7 +830,7 @@ static uint32_t AddNetworkTypesInOrder(const NetworkConfig* n, const NetworkType
     for (int k = 0; order != NULL && k < g_weaponCount; k++)
     {
         Weapon* w = &g_weapons[order[k]];
-        if (w->state != 1) continue;
+        if (w->state != 1 || w->shortId == REG_NO_SHORT_ID) continue; /* none, as its base (AppendEntity) */
         if (added == wanted) ApiLog(w->mod, "%s: no network type (the type index is full); joining games with it may fail", w->name);
         else if (AddNetworkType(n, to, w, n->count + added, lastKey)) { added++; lastKey = w->shortId; }
     }
@@ -846,7 +841,7 @@ static uint32_t AddNetworkTypesInOrder(const NetworkConfig* n, const NetworkType
 static void AddNetworkTypes(const NetworkConfig* n)
 {
     uint32_t count = n->count, wanted = 0;
-    for (int k = 0; k < g_weaponCount; k++) if (g_weapons[k].state == 1) wanted++;
+    for (int k = 0; k < g_weaponCount; k++) if (g_weapons[k].state == 1 && g_weapons[k].shortId != REG_NO_SHORT_ID) wanted++;
     int widen;
     wanted = NetworkTypesToAdd(count, wanted, &widen);
     if (wanted == 0) return;
@@ -1217,6 +1212,7 @@ static int RegistryHook(void)
 /* At GAME_LOADED: hook the entity loader and the armory builder when weapons are registered and the build matches. */
 static void StartRegistry(void)
 {
+    if (g_weaponCount == 0) NoteNoPaintSlot();
     if ((g_weaponCount == 0 && !StatsHasComponents()) || g_registryHooked) return;
     /* Entity data that loaded before the hook still gets the weapons. */
     if (RegistryHook() && StatePointer(EntityState(), REG_MAP) != NULL)

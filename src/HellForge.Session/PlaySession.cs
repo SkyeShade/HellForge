@@ -37,8 +37,7 @@ sealed partial class PlaySession(PlayOptions options)
     // Linux it is the Z: path of <hostRun>/game: the overlay masks the installation through C:, so only Z: exposes it.
     string profileName = "";
     string gameOut = "", run = "", copy = "", exe = "", gameDll = "", bundle = "", shimOriginals = "", app = "";
-    string? normal, hint, erlBackup, profileFolder;
-    string[] erlBefore = [];
+    string? normal, hint, profileFolder;
     FileStream? lease;
     HostBoundedProcess? job;
     SessionEndSignal? endSignal; // SDK 16: the mods hear the session's end before a stop takes the game down
@@ -84,7 +83,7 @@ sealed partial class PlaySession(PlayOptions options)
     {
         install = new InstallLayout(Path.GetFullPath(options.Install));
         if (!install.Exists) throw new SessionFailure("Not a HellForge installation: " + install.Root);
-        if (GameCatalog.Ensure(install.Root) is { } noCatalogue) throw new SessionFailure(noCatalogue); // none ships: a sync gives it
+        if (GameCatalog.Ensure(install.Root) is { } noCatalogue) throw new SessionFailure(noCatalogue); // the default, a sync's or why neither
         ConfigureLinuxSandbox();
         // Without Local PlayFab the session clears the platform matchmaking selector, which points the game's own lobby
         // search at Steam's lobbies, where vanilla games list theirs under the same build string (docs/multiplayer.md step
@@ -390,6 +389,8 @@ sealed partial class PlaySession(PlayOptions options)
         {
             ["loaded"] = new JsonArray(loadedMods.Select(m => (JsonNode?)JsonValue.Create(m)).ToArray()),
             ["problems"] = plan["problems"]?.DeepClone() ?? new JsonArray(),
+            ["notices"] = plan["notices"]?.DeepClone() ?? new JsonArray(),
+            ["compatibilitySkips"] = plan["compatibilitySkips"]?.DeepClone() ?? new JsonArray(),
             ["stagedFiles"] = (plan["staged"] as JsonArray)?.Count ?? 0,
             ["codeMods"] = plan["codeMods"]?.DeepClone(),
             ["digest"] = modDigest,
@@ -401,7 +402,15 @@ sealed partial class PlaySession(PlayOptions options)
             if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
         }
         SayMods(loadedMods);
+        SayStageNotices(plan);
+    }
+
+    void SayStageNotices(JsonObject plan)
+    {
         foreach (var problem in plan["problems"] as JsonArray ?? []) Say("Mod not loaded: " + (string?)problem);
+        foreach (var notice in plan["notices"] as JsonArray ?? []) Say("Mod notice: " + (string?)notice);
+        foreach (var skipped in (plan["compatibilitySkips"] as JsonArray ?? []).OfType<JsonObject>())
+            Say($"Lua mod skipped for this launch: {(string?)skipped["name"]}: {(string?)skipped["reason"]}");
     }
 
     // Every game file (the build's, and everything in data/: staged mods and the player's own patches) is held
@@ -440,8 +449,7 @@ sealed partial class PlaySession(PlayOptions options)
         RecordShaderCacheAtStart();
         if (options.Sandbox)
         {
-            var copiedIn = SandboxFolders.Copy(install.UserData, SandboxUserData, SandboxFolders.UserDataParts(profileName));
-            result["sandboxCopiedIn"] = new JsonObject { ["files"] = copiedIn.Files, ["bytes"] = copiedIn.Bytes, ["skipped"] = copiedIn.Skipped };
+            CopySandboxInputs();
             prepare = [.. prepare, "--user-data", SandboxUserData];
         }
         var prepared = Tools.ParseJson(HellForgeCli(prepare) ?? "")
@@ -746,7 +754,6 @@ sealed partial class PlaySession(PlayOptions options)
     void Play()
     {
         ThrowIfStopRequested();
-        BackUpGameGuard();
         var build = Tools.ReadJson(Path.Combine(Shims, "build.json"))!;
         result["sdkShims"] = options.Multiplayer;
         if (options.Multiplayer) SwapInShims(build);
@@ -789,19 +796,6 @@ sealed partial class PlaySession(PlayOptions options)
         Save();
         Say($"The game is running against the local backend (PID {job!.Process.Id}).");
         Observe(playFab, clearMatchmaking, requestLog, blockRules);
-    }
-
-    // Only copies made before HellForge stopped copying the GameGuard files have this folder; without it there are no
-    // logs to keep.
-    void BackUpGameGuard()
-    {
-        var guardFolder = Path.Combine(copy, "bin", "GameGuard");
-        if (Directory.Exists(guardFolder))
-        {
-            erlBackup = Directory.CreateDirectory(Path.Combine(run, "gameguard-originals")).FullName;
-            erlBefore = Directory.GetFiles(guardFolder, "*.erl").Select(Path.GetFileName).ToArray()!;
-            foreach (var name in erlBefore) File.Copy(Path.Combine(guardFolder, name), Path.Combine(erlBackup, name));
-        }
     }
 
     void SwapInShims(JsonNode build)
@@ -1177,17 +1171,13 @@ sealed partial class PlaySession(PlayOptions options)
 
     // Follows the HellForge war (its server's snapshot), or the live galactic war read-only through the community mirror;
     // either is fetched before the backend is ready.
-    // The all-planets war (every planet but Super Earth a liberation) takes the live war's place.
+    // The all-planets war (every planet but Super Earth a liberation, Super Earth attacked) takes the live war's place.
+    // Custom planets: the all-planets war with the installation's planet modifiers (planet-modifiers.json, HellForge.Core
+    // PlanetModifiers); the backend reads the file whenever it changes, so it is passed whether it is there yet or not.
     void WarArguments(ProcessStartInfo start)
     {
         if (options.WarScript != null) { start.ArgumentList.Add("--war-script"); start.ArgumentList.Add(Path.GetFullPath(options.WarScript)); result["warScript"] = true; }
-        if (options.OpenWar)
-        {
-            start.ArgumentList.Add("--war"); start.ArgumentList.Add("open"); result["war"] = "open";
-            if (options.WarSeed != 0) { start.ArgumentList.Add("--war-seed"); start.ArgumentList.Add(options.WarSeed.ToString(System.Globalization.CultureInfo.InvariantCulture)); result["warSeed"] = options.WarSeed; }
-            if (!options.DealSubfactions) { start.ArgumentList.Add("--war-subfactions"); start.ArgumentList.Add("no"); result["warSubfactions"] = false; }
-            if (!options.DealSeaf) { start.ArgumentList.Add("--war-seaf"); start.ArgumentList.Add("no"); result["warSeaf"] = false; }
-        }
+        if (options.OpenWar) OpenWarArguments(start);
         else if (options.HellForgeWar != null)
         {
             start.ArgumentList.Add("--war"); start.ArgumentList.Add("hellforge"); result["war"] = "hellforge";
@@ -1195,6 +1185,15 @@ sealed partial class PlaySession(PlayOptions options)
             if (options.WarServer != null) { start.ArgumentList.Add("--war-server"); start.ArgumentList.Add(options.WarServer); result["warServer"] = options.WarServer; }
         }
         else if (options.LiveWar != null) { start.ArgumentList.Add("--live-war"); start.ArgumentList.Add(Path.GetFullPath(options.LiveWar)); result["liveWar"] = true; }
+    }
+
+    void OpenWarArguments(ProcessStartInfo start)
+    {
+        start.ArgumentList.Add("--war"); start.ArgumentList.Add("open"); result["war"] = options.CustomPlanets ? "custom" : "open";
+        if (options.CustomPlanets) { start.ArgumentList.Add("--planet-modifiers"); start.ArgumentList.Add(HellForge.Core.PlanetModifiers.PathFor(Path.GetFullPath(options.Install))); }
+        if (options.WarSeed != 0) { start.ArgumentList.Add("--war-seed"); start.ArgumentList.Add(options.WarSeed.ToString(System.Globalization.CultureInfo.InvariantCulture)); result["warSeed"] = options.WarSeed; }
+        if (!options.DealSubfactions) { start.ArgumentList.Add("--war-subfactions"); start.ArgumentList.Add("no"); result["warSubfactions"] = false; }
+        if (!options.DealSeaf) { start.ArgumentList.Add("--war-seaf"); start.ArgumentList.Add("no"); result["warSeaf"] = false; }
     }
 
     void MultiplayerArguments(ProcessStartInfo start, string realSteamApi)

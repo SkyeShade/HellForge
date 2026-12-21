@@ -32,16 +32,18 @@ namespace HellForge.LocalBackend;
 public sealed partial class RegisteredItems(string path)
 {
     // Name: the name its mod registered it by (a weapon's "unit", a stratagem's "name"), which a mod's warbond names it by.
-    public sealed record Item(uint MixId, uint CopyOf, uint Stable = 0, bool IsDifficulty = false, uint Level = 0, string Mod = "", string Name = "")
+    public sealed record Item(uint MixId, uint CopyOf, uint Stable = 0, bool IsDifficulty = false, uint Level = 0, string Mod = "", string Name = "",
+        bool IsBooster = false)
     {
         public bool IsStratagem => Stable != 0;
         // Weapons: the items with children, mastery packages and progress of their own.
-        public bool IsWeapon => !IsStratagem && !IsDifficulty;
+        public bool IsWeapon => !IsStratagem && !IsDifficulty && !IsBooster;
+        public string Kind => IsDifficulty ? "difficulty" : IsStratagem ? "stratagem" : IsBooster ? "booster" : "weapon";
     }
 
     // An attachment a mod added (native/mod-loader/attachments.c): a copy of a vanilla customization item (CopyOf) offered
     // on weapons mods registered. Each weapon gets a child for it, a copy of a vanilla child of the base item, under
-    // WeaponChild(attachment, weapon), held whenever the weapon is.
+    // WeaponChild(attachment, weapon), held whenever the weapon is and a level 1 reward in its mastery package.
     public sealed record ModAttachment(uint MixId, uint CopyOf, IReadOnlyList<uint> Weapons, string Mod = "");
 
     // The file's "attachments" (none in an older file).
@@ -138,6 +140,7 @@ public sealed partial class RegisteredItems(string path)
         public readonly Dictionary<uint, (uint MixId, uint? Parent)> Skins = []; // a unit skin (progressionCategory 4) by its id
         public readonly HashSet<uint> SkinParents = [];
         public readonly HashSet<uint> Ids = [];                       // every item's mixId
+        public readonly HashSet<uint> Boosters = [];                  // every booster's item (BoosterCategory)
         public readonly Dictionary<uint, List<uint>> ChildIds = [];   // parent -> its children's mixIds
         public readonly Dictionary<uint, List<uint>> ItemChildren = [];  // a child's itemId -> the children with it
 
@@ -160,6 +163,7 @@ public sealed partial class RegisteredItems(string path)
                 if (Field(entry, "parentId") is { } skinParent) SkinParents.Add(skinParent);
             }
             if (Field(entry, "mixId") is { } id) Ids.Add(id);
+            if (Field(entry, "progressionCategory") == BoosterCategory && Field(entry, "mixId") is { } booster) Boosters.Add(booster);
             if (Field(entry, "parentId") is not { } parent) return;
             if (Field(entry, "itemId") is { } item) (Offering.TryGetValue(item, out var on) ? on : Offering[item] = []).Add(parent);
             Children[parent] = Children.GetValueOrDefault(parent) + 1;
@@ -186,7 +190,7 @@ public sealed partial class RegisteredItems(string path)
     // A registered-items.json as read, and what follows from it. The mod loader adds to the file during a session (and it
     // may hold it open, so its timestamp can lag): the bytes say whether it changed.
     sealed record Session(byte[] File, List<Item> Loaded, IReadOnlyList<Item> Admitted, Dictionary<uint, MasteryTrack> Tracks, Dictionary<uint, MasteryTrack> ByWeapon, Capacity Keeps,
-        IReadOnlyList<PatternPlan> Patterns, IReadOnlyList<ModAttachment> Attachments);
+        IReadOnlyList<PatternPlan> Patterns, IReadOnlyList<ModAttachment> Attachments, IReadOnlyList<uint> Painted);
 
     // Where the mod loader writes them: the game's log folder, which is the session's run (the backend evidence folder's
     // parent) or, sandboxed, the run's game folder, the one the game may write (PlaySession's gameOut). Read from the run,
@@ -243,9 +247,12 @@ public sealed partial class RegisteredItems(string path)
                         tracks[track.Package] = track;
                         byWeapon[item.MixId] = track;
                     }
+            // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
             var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
+            var patterns = Checked(Patterns(bytes), admitted);
+            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, patterns, out var paintItems);
             return session = new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
-                PlanPatterns(Checked(Patterns(bytes), admitted), admitted, keeps, attachmentItems, PatternsPerWeaponIn(bytes)), attachments);
+                PlanPatterns(patterns, admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
         }
     }
 
@@ -268,7 +275,7 @@ public sealed partial class RegisteredItems(string path)
         List<ModAttachment> kept = [];
         foreach (var a in attachments)
         {
-            var cost = game == null || !game.ItemChildren.ContainsKey(a.CopyOf) ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
+            var cost = game == null ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
             if (cost > room - used)
             {
                 ReportEntry(a.Mod, "attachment", a.MixId, $"the game keeps {keeps.Items} catalogue items, and it needs {cost} more where {room - used} are left");
@@ -283,7 +290,8 @@ public sealed partial class RegisteredItems(string path)
     // The patterns that fit, in the order mods added them: a weapon pattern on each weapon it goes on that takes another
     // (perWeaponCap), a unit pattern whose base skin the catalogue has; each whole within the catalogue's room after
     // the items and the attachments. Without the vanilla catalogue (Source) only weapons named outright.
-    List<PatternPlan> PlanPatterns(IReadOnlyList<ModPattern> patterns, IReadOnlyList<Item> admitted, Capacity keeps, int attachmentItems, int perWeaponCap)
+    List<PatternPlan> PlanPatterns(IReadOnlyList<ModPattern> patterns, IReadOnlyList<Item> admitted, Capacity keeps, int attachmentItems, int perWeaponCap,
+        IReadOnlyList<uint> painted)
     {
         if (patterns.Count == 0) return [];
         var game = Game();
@@ -292,7 +300,7 @@ public sealed partial class RegisteredItems(string path)
         List<PatternPlan> plans = [];
         foreach (var p in patterns)
         {
-            if (Plan(p, game, admitted, perWeapon, perWeaponCap) is not { } plan) continue;
+            if (Plan(p, game, admitted, perWeapon, perWeaponCap, painted) is not { } plan) continue;
             var cost = p.IsWeapon ? plan.Weapons.Count : 1;
             if (cost > room) { ReportPattern(p, $"the game keeps {keeps.Items} catalogue items, and it needs {cost} more where {room} are left"); continue; }
             room -= cost;
@@ -303,18 +311,21 @@ public sealed partial class RegisteredItems(string path)
     }
 
     // One pattern's plan, or null when it goes nowhere (said).
-    PatternPlan? Plan(ModPattern p, Vanilla? game, IReadOnlyList<Item> admitted, Dictionary<uint, int> perWeapon, int perWeaponCap)
+    PatternPlan? Plan(ModPattern p, Vanilla? game, IReadOnlyList<Item> admitted, Dictionary<uint, int> perWeapon, int perWeaponCap, IReadOnlyList<uint> painted)
     {
         if (!p.IsWeapon) return UnitItem(p, game) is not 0 and var unit ? new(p, [], unit) : null;
-        var on = WeaponsFor(p, game, admitted, perWeapon, perWeaponCap);
+        var on = WeaponsFor(p, game, admitted, perWeapon, perWeaponCap, painted);
         return on.Count > 0 ? new(p, on) : null;
     }
 
     // The weapons a weapon pattern goes on: those it names that offer its base (all that do when it names none), each
     // while it takes another mod's pattern.
-    List<uint> WeaponsFor(ModPattern p, Vanilla? game, IReadOnlyList<Item> admitted, Dictionary<uint, int> perWeapon, int perWeaponCap)
+    List<uint> WeaponsFor(ModPattern p, Vanilla? game, IReadOnlyList<Item> admitted, Dictionary<uint, int> perWeapon, int perWeaponCap, IReadOnlyList<uint> painted)
     {
-        var offering = Offering(game, p.CopyOf, admitted);
+        // A support weapon only with its paints: its pattern children follow them (AddPatterns), and without that run a
+        // reward would have no item, an empty customize card.
+        var offering = Offering(game, p.CopyOf, admitted).Concat(PaintedOffering(p.CopyOf, painted))
+            .Where(w => game?.StratagemItems.ContainsKey(w) != true || painted.Contains(w)).Distinct().ToList();
         var candidates = p.Weapons.Count == 0 ? offering : game == null ? p.Weapons : [.. p.Weapons.Where(offering.Contains)];
         foreach (var w in p.Weapons.Where(w => game != null && !offering.Contains(w)))
             ReportPattern(p, $"weapon {w} does not offer its base paint {p.CopyOf}");
@@ -419,19 +430,21 @@ public sealed partial class RegisteredItems(string path)
     // Purchases and earning refuse what it leaves out.
     public bool IsLeftOut(Item item) => Locked(item, Current()) || Withheld?.Invoke().Contains(item.MixId) == true;
 
-    // One entry of the file: a weapon, a stratagem or a difficulty, or null for one that is malformed or waits (copyOf 0).
+    // One entry of the file: a weapon, a stratagem, a booster or a difficulty, or null for one that is malformed or waits (copyOf 0).
     static Item? Read(JsonElement item)
     {
         if (!item.TryGetProperty("mixId", out var id) || !id.TryGetUInt32(out var mixId) || mixId == 0 ||
             !item.TryGetProperty("copyOf", out var copy) || !copy.TryGetUInt32(out var copyOf))
             return null;
-        if (item.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "stratagem")
-            return copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
-                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        if (item.TryGetProperty("kind", out kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "difficulty")
-            return copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
-                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null;
-        return new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit"));
+        return NameOf(item, "kind") switch
+        {
+            "stratagem" => copyOf != 0 && item.TryGetProperty("stable", out var stable) && stable.TryGetUInt32(out var stableId) && stableId != 0
+                ? new Item(mixId, copyOf, stableId, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "booster" => copyOf != 0 ? new Item(mixId, copyOf, IsBooster: true, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            "difficulty" => copyOf != 0 && item.TryGetProperty("level", out var level) && level.TryGetUInt32(out var levelValue) && levelValue is > 10 and <= 15
+                ? new Item(mixId, copyOf, IsDifficulty: true, Level: levelValue, Mod: ModOf(item), Name: NameOf(item, "name")) : null,
+            _ => new Item(mixId, copyOf, Mod: ModOf(item), Name: NameOf(item, "unit")),
+        };
     }
 
     // The client's ids (HellForge.Core WeaponIds).
@@ -453,12 +466,12 @@ public sealed partial class RegisteredItems(string path)
         public static readonly Capacity Game = new(CatalogueCap, InventoryCap, PackageCap);
     }
 
-    // The order the items are added in: difficulties and stratagems (one or two catalogue items each) before weapons (the
+    // The order the items are added in: difficulties, stratagems and boosters (one or two catalogue items each) before weapons (the
     // base's item and every one of its children: 57 for the AR-23 Liberator), each kind in the order mods registered it.
     // Weapons register as mods load and stratagems only once the game has loaded its own, so in registration order a large
     // weapon pack pushed out every stratagem and level 11; in this order, only its last weapons.
     public static IReadOnlyList<Item> Prioritized(IReadOnlyList<Item> items) =>
-        [.. items.OrderBy(i => i.IsDifficulty ? 0 : i.IsStratagem ? 1 : 2)];
+        [.. items.OrderBy(i => i.IsDifficulty ? 0 : i.IsStratagem || i.IsBooster ? 1 : 2)];
 
     // Where a line goes when a registered item does not fit (the backend's log); each item is reported once.
     public Action<string> Log { get; set; } = line => Console.Error.WriteLine("[registered items] " + line);
@@ -489,15 +502,14 @@ public sealed partial class RegisteredItems(string path)
         return admitted;
     }
 
-    // The catalogue items an item adds: a stratagem's two, a weapon and its base's children.
-    static int Cost(Vanilla game, Item item) => item.IsStratagem ? 2 : 1 + game.Children.GetValueOrDefault(item.CopyOf);
+    // The catalogue items an item adds: a stratagem's two, a booster's one, a weapon and its base's children.
+    static int Cost(Vanilla game, Item item) => item.IsStratagem ? 2 : item.IsBooster ? 1 : 1 + game.Children.GetValueOrDefault(item.CopyOf);
 
     void Report(Item item, string why)
     {
         lock (reported)
-            if (!reported.Add(item.MixId ^ (item.IsDifficulty ? 0xD1F0u : item.IsStratagem ? 0x57A7u : 0))) return;
-        var kind = item.IsDifficulty ? "difficulty" : item.IsStratagem ? "stratagem" : "weapon";
-        Log($"{(item.Mod.Length > 0 ? item.Mod + "'s " : "")}{kind} {item.MixId} is left out: {why}.");
+            if (!reported.Add(item.MixId ^ (item.IsDifficulty ? 0xD1F0u : item.IsStratagem ? 0x57A7u : item.IsBooster ? 0xB005u : 0))) return;
+        Log($"{(item.Mod.Length > 0 ? item.Mod + "'s " : "")}{item.Kind} {item.MixId} is left out: {why}.");
     }
 
     // The response body for a startup path, with the registered items added where they belong.
@@ -508,7 +520,7 @@ public sealed partial class RegisteredItems(string path)
             return body;
         var current = Current();
         var items = current.Admitted;
-        if (items.Count == 0 && current.Patterns.Count == 0) return body;
+        if (items.Count == 0 && current.Patterns.Count == 0 && current.Painted.Count == 0) return body;
         // The catalogue and the packages change only with the file, and each is a long body: the same answer is kept.
         var cached = path is "/Progression/items" or "/Progression/ProgressionPackages";
         var raw = body.GetRawText();
@@ -520,14 +532,18 @@ public sealed partial class RegisteredItems(string path)
         {
             case "/Progression/items" when node is JsonArray catalogue:
                 AddCatalogue(catalogue, items, current.Attachments);
+                AddPaints(catalogue, current.Painted, items);
                 AddPatterns(catalogue, current.Patterns);
                 break;
             case "/Progression/ProgressionPackages" when node is JsonArray packages:
                 AddPackages(packages, items);
+                AddPaintPackages(packages, current.Painted);
                 AddPatternRewards(packages, current.Patterns);
+                AddAttachmentRewards(packages, current.Attachments);
                 break;
             case "/Progression" when node is JsonObject progression:
                 AddProgress(progression, current);
+                AddPaintProgress(progression, current.Painted);
                 break;
             case "/Progression/inventory" when node is JsonObject inventory && inventory["items"] is JsonArray held:
                 AddInventory(held, current);
@@ -556,6 +572,7 @@ public sealed partial class RegisteredItems(string path)
         var index = new CatalogueIndex(catalogue);
         foreach (var item in items.Where(i => !known.Contains(i.MixId)))
             if (item.IsStratagem) AddStratagem(catalogue, item, known, index.Stratagems, index.Parents);
+            else if (item.IsBooster) AddBooster(catalogue, item, known, index.Parents);
             else
             {
                 AddWeapon(catalogue, item, known, index);
@@ -564,13 +581,17 @@ public sealed partial class RegisteredItems(string path)
     }
 
     // After the weapon's own children (the client links a child to the run of its parent): a copy of a vanilla child of
-    // each attachment's base, as the attachment's child of this weapon.
+    // each attachment's base, as the attachment's child of this weapon. A base no weapon offers in the catalogue (a
+    // fixed underbarrel such as the Arbitrator's shotgun or the Stoker's flamethrower) takes one of the weapon's base's
+    // own children as its pattern, so its child is still there, as its mastery reward and its holding name it.
     static void AddAttachmentChildren(JsonArray catalogue, Item item, HashSet<uint?> known, CatalogueIndex index, IReadOnlyList<ModAttachment> attachments)
     {
         foreach (var a in attachments.Where(a => a.Weapons.Contains(item.MixId)))
         {
             var mixId = WeaponChild(a.MixId, item.MixId);
-            if (!index.ChildOfItem.TryGetValue(a.CopyOf, out var template) || !known.Add(mixId)) continue;
+            var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
+                index.ChildrenOf.GetValueOrDefault(item.CopyOf)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
+            if (template == null || !known.Add(mixId)) continue;
             var child = template.DeepClone().AsObject();
             child["itemId"] = a.MixId;
             child["mixId"] = mixId;
@@ -639,6 +660,22 @@ public sealed partial class RegisteredItems(string path)
         known.Add(item.MixId);
         known.Add(WeaponChild(item.Stable, item.MixId));
     }
+
+    // A booster a mod adds (boosters.c, {"kind":"booster","mixId","copyOf"}): its base's item (progressionCategory 5, no
+    // parent or children) under the new id, which is its row's id (BoosterSettings +0): the client keeps a booster item
+    // only when a row has its id. Held as the base is when the player may hold the base.
+    static void AddBooster(JsonArray catalogue, Item item, HashSet<uint?> known, Dictionary<uint, JsonObject> parents)
+    {
+        if (!parents.TryGetValue(item.CopyOf, out var baseItem) || Id(baseItem, "progressionCategory") != BoosterCategory) return;
+        var copy = baseItem.DeepClone().AsObject();
+        copy["itemId"] = item.MixId;
+        copy["mixId"] = item.MixId;
+        catalogue.Add((JsonNode?)copy);
+        known.Add(item.MixId);
+    }
+
+    // The catalogue's category of boosters (progressionCategory).
+    public const int BoosterCategory = 5;
 
     void AddPackages(JsonArray packages, IReadOnlyList<Item> items)
     {
@@ -722,6 +759,7 @@ public sealed partial class RegisteredItems(string path)
                 if (have.Add(mixId)) held.Add((JsonNode?)new JsonObject { ["mixId"] = mixId, ["amount"] = 1, ["isDiscovered"] = true });
             AddMirrored(held, have, mirrored, item);
         }
+        AddPaintsHeld(held, have, current.Painted, keeps, Game(), current.Admitted);
         AddPatternsHeld(held, have, current.Patterns, keeps);
     }
 
@@ -731,7 +769,7 @@ public sealed partial class RegisteredItems(string path)
     {
         foreach (var plan in plans.Where(p => !PatternLocked(p)))
         {
-            List<uint> own = plan.Pattern.IsWeapon ? [.. plan.Weapons.Where(w => have.Contains(w)).Select(w => WeaponChild(plan.Pattern.MixId, w))] : [plan.UnitMixId];
+            List<uint> own = plan.Pattern.IsWeapon ? [.. plan.Weapons.Where(w => Holds(have, w)).Select(w => WeaponChild(plan.Pattern.MixId, w))] : [plan.UnitMixId];
             own.RemoveAll(m => have.Contains(m));
             if (held.Count + own.Count > keeps)
             {
@@ -743,6 +781,10 @@ public sealed partial class RegisteredItems(string path)
         }
     }
 
+    // A weapon the inventory holds; a support weapon is held with its stratagem.
+    bool Holds(HashSet<uint?> have, uint weapon) =>
+        have.Contains(weapon) || Game()?.StratagemItems.TryGetValue(weapon, out var stratagem) == true && have.Contains(stratagem);
+
     // Mods' patterns in the catalogue: a weapon pattern's child at the end of each weapon's run (the client links a child
     // to the run before it), a unit pattern's item right after its base skin's.
     static void AddPatterns(JsonArray catalogue, IReadOnlyList<PatternPlan> plans)
@@ -751,9 +793,10 @@ public sealed partial class RegisteredItems(string path)
         var known = catalogue.Select(i => Id(i, "mixId")).ToHashSet();
         var index = new CatalogueIndex(catalogue);
         var (runEnd, skinAt) = Places(catalogue);
+        var supports = SupportPlaces(catalogue, runEnd);
         List<(int After, JsonObject Entry)> inserts = [];
         foreach (var plan in plans)
-            if (plan.Pattern.IsWeapon) inserts.AddRange(PatternChildren(plan, index, runEnd, known));
+            if (plan.Pattern.IsWeapon) inserts.AddRange(PatternChildren(plan, index, runEnd, supports, known));
             else if (skinAt.TryGetValue(plan.Pattern.CopyOf, out var at) && known.Add(plan.UnitMixId)) inserts.Add((at, SkinCopy(catalogue[at]!, plan)));
         // from the end, so the places found stay right; entries after one place keep the order they were made in
         foreach (var group in inserts.Select((x, n) => (x.After, x.Entry, n)).GroupBy(x => x.After).OrderByDescending(g => g.Key))
@@ -774,18 +817,21 @@ public sealed partial class RegisteredItems(string path)
         return (runEnd, skinAt);
     }
 
-    // A weapon pattern's children, each a copy of a vanilla child of its base paint, to go after its weapon's run.
-    static IEnumerable<(int, JsonObject)> PatternChildren(PatternPlan plan, CatalogueIndex index, Dictionary<uint, int> runEnd, HashSet<uint?> known)
+    // A weapon pattern's children, each a copy of a vanilla child of its base paint, to go after its weapon's run. A
+    // support weapon's go after its paints, children of its own entry as they are (AddPaints).
+    static IEnumerable<(int, JsonObject)> PatternChildren(PatternPlan plan, CatalogueIndex index, Dictionary<uint, int> runEnd,
+        Dictionary<uint, (int After, uint Parent)> supports, HashSet<uint?> known)
     {
         if (!index.ChildOfItem.TryGetValue(plan.Pattern.CopyOf, out var template)) yield break;
         foreach (var w in plan.Weapons)
         {
             var mixId = WeaponChild(plan.Pattern.MixId, w);
-            if (!runEnd.TryGetValue(w, out var end) || !known.Add(mixId)) continue;
+            var parent = runEnd.ContainsKey(w) || !supports.TryGetValue(w, out var support) ? w : support.Parent;
+            if (!runEnd.TryGetValue(parent, out var end) || !known.Add(mixId)) continue;
             var child = template.DeepClone().AsObject();
             child["itemId"] = plan.Pattern.MixId;
             child["mixId"] = mixId;
-            child["parentId"] = w;
+            child["parentId"] = parent;
             yield return (end, child);
         }
     }
@@ -808,6 +854,17 @@ public sealed partial class RegisteredItems(string path)
         foreach (var plan in plans.Where(p => p.Pattern.IsWeapon))
             foreach (var w in plan.Weapons)
                 if (mastery.TryGetValue(w, out var package) && FirstLevel(package) is { } level) AddReward(level, WeaponChild(plan.Pattern.MixId, w));
+    }
+
+    // An attachment's child as a reward of the first level of each of its weapons' mastery packages, as a pattern's: the
+    // customize screen lists only rewards and unlockables, so without it an attachment never shows on a weapon with one.
+    static void AddAttachmentRewards(JsonArray packages, IReadOnlyList<ModAttachment> attachments)
+    {
+        if (attachments.Count == 0) return;
+        var mastery = MasteryByWeapon(packages);
+        foreach (var a in attachments)
+            foreach (var w in a.Weapons)
+                if (mastery.TryGetValue(w, out var package) && FirstLevel(package) is { } level) AddReward(level, WeaponChild(a.MixId, w));
     }
 
     // Each weapon's mastery package (type 2, naming the weapon in requiredItems).

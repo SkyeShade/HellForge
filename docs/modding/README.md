@@ -44,7 +44,7 @@ friends compare in co-op.
 | change an existing weapon or stratagem in code | [Content: changing existing content](content.md#changing-existing-content) |
 | add a new stratagem, weapon or entity | [Content](content.md), after [your first mod](first-mod.md) |
 | give a weapon its own projectile, damage, explosion, beam, arc or spray | [Projectiles and damage](projectiles.md) |
-| put your stratagems under a heading of their own | [Content: selection headings](content.md#selection-headings) |
+| put your stratagems under a heading of their own | [Selection headings](selection-headings.md) |
 | make the game spawn an enemy of your own beside the vanilla ones | [New enemies](enemies.md) |
 | add a pattern for weapons, vehicles, the hellpod or the Pelican | [Patterns](patterns.md) |
 | sell items on a warbond of your own, in a currency you choose | [Warbonds](warbonds.md) |
@@ -56,6 +56,7 @@ friends compare in co-op.
 | make a menu or panel in the game's own look, with buttons | [Screens in the game's own UI](ui.md) |
 | charge the player's currency in your own shop, or pay rewards | [Spending and granting the player's currency](currency.md) |
 | draw a screen of your own over the game, such as a map | [Screens over the game](overlay.md) |
+| show an effect on a player every player sees, find nearby enemies or allies, or read the armory's weapon | [Effects, entities and the armory](world.md) |
 | change something the SDK does not cover yet | [Hooks and game memory](hooks.md) |
 | find out why a mod does not load or crashes | [Debugging](debugging.md) |
 | let your mod change while the game runs (mod sync without a restart) | [Mods that change while the game runs](live.md) |
@@ -108,16 +109,18 @@ The example mods:
 | `blue-sentry` | a new sentry stratagem with a recoloured model |
 | `stratagem-compendium` | eleven stratagems, one file per family: Pelicans with turrets and a behaviour, a sentry, barrages, expendables, a silo with a countdown ability |
 | `stratagem-categories` | stratagem selection headings and their order ([how headings work](../stratagem-categories.md)) |
+| `booster-example` | two boosters in the loadout: one whose effect is the mod's code, one with its base's effect |
 | `alpha-scavenger` | a new enemy tied to no vanilla one: an entity, its roster row, its squads and a replacement rule |
 | `vehicle-variants` | two new vehicles, an exosuit and an FRV, each a copy of a vanilla one with a Pelican drop stratagem |
 | `hell-forge` | difficulty 11 |
 | `hell-swarm` | a difficulty's settings row, changed directly |
 | `vanilla-plus` | live edits of every stratagem's settings, and code patches: game code checked against the build, then changed (a branch, a jump to a stub of its own) |
+| `vanilla-plus-megapack` | CowboyBingus's 25 mods in one DLL (0BSD, with its own tests and lint): hooks shared with other mods, components switched on and off in game, options and key bindings in the game's menus |
 | `more-voices` | calling a function the game's Wwise plugin exports (in the repository only) |
 | `machine-gun-10k` | the same as `machine-gun-10k-code` without code: the manifest's `native` edits |
 | `stats-example` | a stats mod without code |
 
-To try an example, copy its folder into the installation's `mods` folder. `hell-forge` and `vanilla-plus` come
+To try an example, copy its folder into the installation's `mods` folder. `hell-forge` and `vanilla-plus-megapack` come
 installed already, built and without their sources. To work on one of them, replace its folder in `mods` with the
 example's folder instead of adding a second copy, since two mods with one id load neither.
 

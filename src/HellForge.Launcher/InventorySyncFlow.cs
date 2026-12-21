@@ -23,7 +23,7 @@ public partial class MainWindow
     // before listening take well under half of this.
     static readonly TimeSpan SyncReadyWarning = TimeSpan.FromSeconds(60);
     // What the launcher saw of the game since it asked Steam to open it, for a message that says which step stopped.
-    bool syncGameSeen, syncFolderHidden;
+    bool syncGameSeen, syncFolderHidden, showingCleanup;
     DateTime syncAskedUtc, syncGameSeenUtc, syncStallReadUtc;
     string? syncProblem, syncStall;
     // proxy.log is read for a stall (CaptureStall) at most this often while the capture waits.
@@ -93,10 +93,18 @@ public partial class MainWindow
         // While this launcher's capture still keeps the game connected, its hosts line is its own, not an earlier sync's leftover.
         if (SyncBusy || syncProxy != null) return;
         var leftover = InventorySync.HasLeftoverRedirect();
+        if (showingCleanup && !leftover) SetSyncStatus("", Text);
+        showingCleanup = leftover;
+        SyncButton.IsEnabled = leftover || playedRuntime is not { IsCurrent: false };
         SyncButton.Content = leftover ? "Clean up" : "Sync Inventory";
         if (!leftover) return;
+        PlaySyncTitle.Text = "Restore the normal game's connection";
+        PlaySyncTitle.Foreground = PlaySyncCard.BorderBrush = Orange;
+        PlaySyncText.Text = "Sync Inventory still points HELLDIVERS 2 at this PC. After the sync and game close, choose Clean up before playing through Steam.";
         PlaySyncButton.Content = "Clean up";
-        SetSyncStatus("An earlier sync did not finish: the normal game cannot reach its servers until you clean up.", Orange);
+        PlaySyncButton.Classes.Set("primary", true);
+        PlaySyncButton.Classes.Set("ghost", false);
+        SetSyncStatus("An interrupted sync can block the normal game. Choose Clean up after the game closes.", Orange, "");
     }
 
     // The Play page's card: premium content stays locked in the game until the profile has a sync that holds for the Steam
@@ -143,7 +151,7 @@ public partial class MainWindow
 
     async Task StartSync()
     {
-        if (SyncBusy || syncClosing || paths.InstallRoot == null) return;
+        if (SyncBusy || syncClosing || uninstalling || paths.InstallRoot == null) return;
         if (InventorySync.FindCaptureProxy(paths.InstallRoot) is not { } proxy)
         {
             // There when the launcher started, gone now: a security program's quarantine.
@@ -155,9 +163,16 @@ public partial class MainWindow
             SetSyncStatus("The last sync still keeps HELLDIVERS 2 connected: close the game first.", Orange);
             return;
         }
-        if (InventorySync.HasLeftoverRedirect())
+        // A recovery process can finish between drawing the button and clicking it. Never start a sync on a cleanup click.
+        if (showingCleanup || InventorySync.HasLeftoverRedirect())
         {
-            await CleanUpSync(proxy);
+            await CleanUpSync();
+            return;
+        }
+        // an older version's snapshot takes only its own seal, which this launcher's sync would replace
+        if (playedRuntime is { IsCurrent: false } older)
+        {
+            SetSyncStatus(older.Lacks("Inventory sync"), Orange);
             return;
         }
         if (SyncRefusal() is { } refusal)
@@ -368,7 +383,6 @@ public partial class MainWindow
     void RefreshSync()
     {
         if (syncProxy == null || syncProfile == null || syncDir == null || syncSnapshotDir == null) return;
-        syncProxy.Refresh();
         if (!syncProxy.HasExited)
         {
             WatchCapture(syncProfile, syncDir, syncSnapshotDir);
@@ -615,35 +629,18 @@ public partial class MainWindow
         Close();
     }
 
-    async Task CleanUpSync(string proxy)
+    async Task CleanUpSync()
     {
+        if (paths.InstallRoot is not { } root) return;
         syncStarting = true;
         SyncButton.IsEnabled = false;
-        string? failure = null, folder = null;
-        bool declined = false;
-        if (NativeLinux)
-        {
-            SetSyncStatus("Cleaning up the Linux capture...", Gold);
-            var root = paths.InstallRoot;
-            failure = root == null ? "The installation folder is missing." : await Task.Run(() => InventorySync.CleanupLinux(root));
-        }
-        else
-        {
-            SetSyncStatus("Waiting for the administrator prompt...", Gold);
-            var logs = Path.Combine(new InstallLayout(paths.InstallRoot!).Logs, "sync-cleanup-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-            folder = logs;
-            using var cleanup = await Task.Run(() => InventorySync.StartCleanup(proxy, logs));
-            if (cleanup != null) await cleanup.WaitForExitAsync();
-            else declined = true;
-        }
+        SetSyncStatus(NativeLinux ? "Cleaning up the Linux capture..." : "Waiting for the administrator prompt...", Gold);
+        var failure = await Task.Run(() => NativeLinux ? InventorySync.CleanupLinux(root) : WindowsSyncCleanup.Restore(new InstallLayout(root)));
         syncStarting = false;
         SyncButton.IsEnabled = true;
         UpdateSyncStatus();
-        if (declined) SetSyncStatus("Clean up needs the administrator prompt.", Orange);
-        else if (failure != null) SetSyncStatus("Clean up failed: " + failure, Red);
-        else if (InventorySync.HasLeftoverRedirect())
-            SetSyncStatus("Clean up failed: " + (folder == null ? "remove the HellForge-CaptureProxy lines from the hosts file."
-                : CaptureHosts.ReadFailure(folder) ?? "see " + Path.Combine(folder, "proxy.log") + "."), Red);
-        else SetSyncStatus("Cleaned up: the normal game reaches its servers again.", Green);
+        if (failure != null) SetSyncStatus("Clean up failed: " + failure, Red);
+        else if (InventorySync.HasLeftoverRedirect()) SetSyncStatus("Clean up failed. The sync entry is still in the hosts file.", Red);
+        else SetSyncStatus("Sync cleanup finished. Start HELLDIVERS 2 from Steam.", Green);
     }
 }
