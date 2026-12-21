@@ -260,6 +260,10 @@ On `dev`, since 0.5.0-beta.
   ([ammunition](docs/modding/content.md#ammunition-of-your-own)) (#601).
 - **Buttons over the game's menus.** `take_clicks` (in `HfDraw`) gives a screen that is not modal a box where it takes
   the mouse's clicks, so a mod can put a button over a game menu ([click boxes](docs/modding/overlay.md#click-boxes)) (#601).
+- **A mod's own shop can charge the player, or pay a reward (SDK 24).** `spend_currency` and `grant_currency` take or
+  add medals, requisition, samples or Forge Credits on the ship: the session's backend changes the saved profile, then
+  the game shows the new balance at once. `currency_balance` reads what the player has. Super Credits are never
+  among them ([spending and granting the player's currency](docs/modding/currency.md), #526, #527).
 
 ### For launcher developers
 
