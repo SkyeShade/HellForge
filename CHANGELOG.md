@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).

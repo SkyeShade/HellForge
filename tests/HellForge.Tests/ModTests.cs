@@ -23,6 +23,14 @@ static class ModTests
             check(EngineHash.Id32("remaining") == 0x69889752 && EngineHash.Id32("deposit_value") == 0x48B393D0, "IdString32 differs from the engine's.");
             var profile = EntityProfile.Current;
             var deposit = profile.Components["DepositComponentData"];
+            var lines = ModLoaderPlan.Text([], root, profile, "25480438").Split('\n');
+            foreach (var (name, index, stride) in new[] { ("InteractableComponentData", 244, 1104), ("InteractableMinigameComponentData", 101, 10424) })
+            {
+                var c = profile.Components[name];
+                check(c.Index == index && c.Stride == stride && c.RecordOffset == c.Indices * 16 &&
+                    lines.Contains($"component\t{name}\t{c.Offset}\t{c.Header}\t{index}\t{c.Indices}\t{c.Records}\t{c.RecordOffset}\t{stride}"),
+                    $"The loader needs the pinned component number and record size for {name}.");
+            }
             check(profile.ExeSha256 == SupportedBuild.Current.ExeSha256 && profile.EntityRegionSize == 46616576 &&
                 deposit.Index == 177 && deposit.RecordOffset == deposit.Indices * 16 && deposit.Stride == 152, "Entity profile not as exported.");
         });
