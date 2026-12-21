@@ -1,11 +1,29 @@
-name: Windows recovery smoke
+name: Windows sync recovery
+
 on:
+  pull_request:
+    branches: [dev]
+    paths: &sync_paths
+      - .github/workflows/test-windows-recovery.yml
+      - tests/WindowsRecoverySmoke/**
+      - src/HellForge.CaptureProxy/**
+      - src/HellForge.Core/Capture*.cs
+      - src/HellForge.Core/InventorySync.cs
+      - src/HellForge.Core/WindowsSyncCleanup.cs
+      - src/HellForge.Launcher/InventorySyncFlow.cs
+      - src/HellForge.Launcher/SetupFlow.cs
   push:
-    branches: [test/windows-sync-recovery-674]
+    branches: [dev]
+    paths: *sync_paths
+
 permissions:
   contents: read
+
 jobs:
   recovery:
+    name: Restore Windows after an interrupted sync
+    if: github.repository == 'SkyeShade/HellForge'
+    # This job changes the VM's hosts file and machine trust store. Keep it separate from every other test.
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

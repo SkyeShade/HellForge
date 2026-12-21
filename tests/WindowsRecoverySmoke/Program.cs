@@ -11,9 +11,19 @@ static void Require(bool condition, string message)
 }
 
 static string? Env(string name) => Environment.GetEnvironmentVariable(name);
-Require(OperatingSystem.IsWindows() && Env("GITHUB_ACTIONS") == "true" && Env("RUNNER_ENVIRONMENT") == "github-hosted"
-    && Env("GITHUB_REF") == "refs/heads/test/windows-sync-recovery-674" && Env("GITHUB_REPOSITORY") == "SkyeShade/HellForge",
-    "Run only in this test branch's disposable Windows job.");
+// The helper touches real Windows settings. Local builds and self-hosted runners must never run this test.
+var targetsDev = Env("GITHUB_EVENT_NAME") switch
+{
+    "pull_request" => Env("GITHUB_BASE_REF") == "dev",
+    "push" => Env("GITHUB_REF") == "refs/heads/dev",
+    _ => false
+};
+if (!OperatingSystem.IsWindows() || Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted"
+    || Env("GITHUB_REPOSITORY") != "SkyeShade/HellForge" || Env("GITHUB_JOB") != "recovery" || !targetsDev)
+{
+    Console.Error.WriteLine("Run only in HellForge's disposable Windows recovery job for dev.");
+    return 2;
+}
 using var identity = WindowsIdentity.GetCurrent();
 Require(new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator), "The disposable runner needs admin rights.");
 var install = new InstallLayout(Path.GetFullPath("artifacts/smoke"));
@@ -155,3 +165,4 @@ finally
     Require(problem == null, "Final cleanup failed: " + problem);
     Restored("teardown");
 }
+return 0;
