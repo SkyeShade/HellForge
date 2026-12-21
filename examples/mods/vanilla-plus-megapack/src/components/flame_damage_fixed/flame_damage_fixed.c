@@ -73,6 +73,8 @@ typedef struct Weapon
 {
     int used;
     uintptr_t address;   /* its spray instance */
+    uintptr_t entity;
+    uint32_t spray_index, resource_low, resource_high;
     uint32_t handle;     /* its unit */
     const char* name;
     uint32_t state;      /* the state word read last frame (the Lua's last[address], kept per address) */
@@ -83,8 +85,10 @@ typedef struct Weapon
     int job_ok;          /* a body scan completed */
     double next_try;
     uint32_t group;      /* its private group, 0 for none */
-    int marked, destroyed, awaiting, flames, announced;
+    int marked, destroyed, awaiting, burst_valid, flames, announced;
     uint32_t instance;   /* its burst's flame instance id once found, 0 before */
+    uint32_t observed_instance;
+    uintptr_t flame_data, flame_row;
 } Weapon;
 
 static struct
@@ -96,7 +100,10 @@ static struct
     int tracked[MAX_TRACKED];        /* weapons by spray order */
     int tracked_n;
     Weapon* scanning;                /* the weapon whose bodies are being scanned */
-    uintptr_t slot, data, patched, filter;
+    uintptr_t patched, effect_row;
+    uint32_t effect_writes;
+    int effect_verified;
+    int filter_ready;
     FdfReason self_hit_off;          /* why the self-hit fix is off for the session (FDF_OK: on) */
     uint32_t told[TOLD_MAX];
     int told_n;
@@ -177,11 +184,15 @@ static int Release(Weapon* w, FdfReason* why)
 }
 
 /* Flame systems of live instances still in the weapon's group go back to plain layer 11: 1, or 0 with *why. */
-static int RestoreFlames(Weapon* w, uintptr_t slot, FdfReason* why)
+static int RestoreFlames(Weapon* w, FdfReason* why)
 {
-    if (!(w->flames && w->group != 0 && slot != 0 && s.data != 0)) return 1;
+    if (!w->flames || !w->group) return 1;
+    uintptr_t data = 0, row = 0;
+    if (!fdf_resolve_effect(&data, &row, why) || data != w->flame_data || row != w->flame_row) return 1;
+    uintptr_t slot = fdf_flame_slot();
+    if (!slot) return 1;
     FdfRegion region = {0, 0};
-    int restored = fdf_restore_flames(slot, s.data, &region, FLAME, FLAME + (w->group << FDF_GROUP_SHIFT), why);
+    int restored = fdf_restore_flames(slot, data, &region, FLAME, FLAME + (w->group << FDF_GROUP_SHIFT), why);
     if (restored >= 0) w->flames = 0;
     return restored >= 0;
 }
@@ -216,7 +227,7 @@ static int DropGroup(Weapon* w, FdfReason why)
     uint32_t g = w->group;
     FdfReason reason = FDF_OK, failure = FDF_OK;
     int released = Release(w, &reason);
-    int restored = RestoreFlames(w, w->flames && s.data != 0 ? fdf_flame_slot() : 0, &failure);
+    int restored = RestoreFlames(w, &failure);
     w->group = 0;
     if (!(released && restored))
     {
@@ -250,13 +261,20 @@ static void RescanIfStale(Weapon* w, const FdfCounts* c)
     if (c->stale > 0 && s.scanning == NULL && s.clock >= w->next_try) BeginFamily(w);
 }
 
+static int VerifyBodies(Weapon* w, FdfCounts* counts)
+{
+    if (fdf_verify(Job(w), w->group, counts)) return 1;
+    if (s.scanning == NULL && s.clock >= w->next_try) BeginFamily(w);
+    return 0;
+}
+
 /* A grouped weapon's bodies and group, on the weapon scan: a body the game moved to another layer means the vehicle was
  * destroyed (its wreck leaves the group); a group no longer this mod's alone is left; a rebuilt body starts a new scan. */
 static void CheckMarks(Weapon* w)
 {
     FdfCounts c;
     FdfReason why = FDF_OK;
-    if (!fdf_verify(Job(w), w->group, &c)) return;
+    if (!VerifyBodies(w, &c)) return;
     if (c.moved > 0)
     {
         (void)Release(w, &why);
@@ -284,56 +302,74 @@ static int FreeWeapon(void)
 }
 
 /* A new weapon record at the slot, keeping the state word last read at its address. */
-static void NewWeapon(Weapon* w, uintptr_t address, uint32_t handle, uint32_t hi, uint32_t state)
+static void NewWeapon(Weapon* w, uintptr_t address, uint32_t index, uintptr_t entity, const uint32_t* words, uint32_t state)
 {
     memset(w, 0, sizeof *w);
     w->used = 1;
     w->address = address;
-    w->handle = handle;
+    w->spray_index = index;
+    w->entity = entity;
+    w->handle = words[3];
+    w->resource_low = words[0];
+    w->resource_high = words[1];
     w->state = state;
-    w->name = hi == ARM_HI ? "Lumberer" : hi == SENTRY_HI ? "Flame Sentry" : "weapon";
+    w->name = words[1] == ARM_HI ? "Lumberer" : words[1] == SENTRY_HI ? "Flame Sentry" : "weapon";
+}
+
+static int SameWeapon(const Weapon* w, uintptr_t entity, const uint32_t* words)
+{
+    return w->entity == entity && w->handle == words[3] && w->resource_low == words[0] && w->resource_high == words[1];
 }
 
 /* A tracked spray weapon this scan: its record, a new one when the address is new or holds another unit now. */
-static void Track(uintptr_t address, uint32_t handle, uint32_t hi, uint8_t* seen)
+static void Track(uintptr_t address, uint32_t index, uintptr_t entity, const uint32_t* words, uint8_t* seen)
 {
     int i = FindWeapon(address);
-    if (i >= 0 && s.weapons[i].handle != handle)
+    if (i >= 0 && (s.weapons[i].spray_index != index || !SameWeapon(&s.weapons[i], entity, words)))
     {
         FdfReason why = FDF_OK;
         (void)Release(&s.weapons[i], &why);
         if (s.scanning == &s.weapons[i]) s.scanning = NULL;
-        NewWeapon(&s.weapons[i], address, handle, hi, s.weapons[i].state);
+        NewWeapon(&s.weapons[i], address, index, entity, words, s.weapons[i].state);
     }
     else if (i < 0)
     {
         i = FreeWeapon();
         if (i < 0) return;
-        NewWeapon(&s.weapons[i], address, handle, hi, 0);
+        NewWeapon(&s.weapons[i], address, index, entity, words, 0);
     }
     s.tracked[s.tracked_n++] = i;
     seen[i] = 1;
 }
 
-/* The tracked spray weapons (Lumberer arms, Flame Sentries) in the spray manager, at most MAX_TRACKED. */
-static void FindSprays(uint8_t* seen)
+typedef struct SprayTable { uint32_t count; uintptr_t entities, instances; } SprayTable;
+
+static int ReadSprayTable(SprayTable* out)
 {
     uintptr_t manager = (uintptr_t)vpm_game_u64(FDF_SPRAY_MANAGER);
     uint8_t head[0x40];
-    if (!vpm_plausible(manager) || !vpm_read(manager + SPRAY_FIELDS, head, sizeof head)) return;
+    if (!vpm_plausible(manager) || !vpm_read(manager + SPRAY_FIELDS, head, sizeof head)) return 0;
     uint32_t count;
     uint64_t entities, instances;
     memcpy(&count, head, 4);
     memcpy(&entities, head + 0x28, 8);
     memcpy(&instances, head + 0x38, 8);
-    if (count == 0 || count > MAX_SPRAYS || !vpm_plausible((uintptr_t)entities) || !vpm_plausible((uintptr_t)instances)) return;
-    if (!vpm_read((uintptr_t)entities, g_entities, 8u * count)) return;
-    for (uint32_t index = 0; index < count && s.tracked_n < MAX_TRACKED; index++)
+    if (count == 0 || count > MAX_SPRAYS || !vpm_plausible((uintptr_t)entities) || !vpm_plausible((uintptr_t)instances)) return 0;
+    *out = (SprayTable){count, (uintptr_t)entities, (uintptr_t)instances};
+    return 1;
+}
+
+/* The tracked spray weapons (Lumberer arms, Flame Sentries) in the spray manager, at most MAX_TRACKED. */
+static void FindSprays(uint8_t* seen)
+{
+    SprayTable table;
+    if (!ReadSprayTable(&table) || !vpm_read(table.entities, g_entities, 8u * table.count)) return;
+    for (uint32_t index = 0; index < table.count && s.tracked_n < MAX_TRACKED; index++)
     {
         uint32_t entity[4]; /* resource lo, hi, -, unit handle */
         if (!vpm_plausible((uintptr_t)g_entities[index]) || !vpm_read((uintptr_t)g_entities[index], entity, sizeof entity)) continue;
         if ((entity[0] != ARM_LO && entity[0] != SENTRY_LO) || (entity[1] != ARM_HI && entity[1] != SENTRY_HI)) continue;
-        Track((uintptr_t)instances + SPRAY_RECORD * (uintptr_t)index, entity[3], entity[1], seen);
+        Track(table.instances + SPRAY_RECORD * (uintptr_t)index, index, (uintptr_t)g_entities[index], entity, seen);
     }
 }
 
@@ -405,32 +441,43 @@ static int FirstWordFixed(uintptr_t data)
     return vpm_read_u32(data + fdf_patches[0].offset, &word) && word == fdf_patches[0].fixed;
 }
 
+static void PrepareBurstFilter(FdfReason why)
+{
+    s.filter_ready = 0;
+    if (s.self_hit_off != FDF_OK) return;
+    uintptr_t filter = 0;
+    s.filter_ready = fdf_check_filter(&filter, &why);
+    if (s.filter_ready) return;
+    if (why == FDF_FILTER_UNAVAILABLE) TellOnce(why, "Self-hit fix skipped for this burst: ");
+    else Disable(why);
+}
+
 /* The effect fix (once per burst start of any tracked weapon). The full lookup runs every burst start: the effect is
  * reloaded with each mission, and a stale shortcut could leave a mission's flame unfixed. */
 static void BurstStart(void)
 {
     FdfReason why = FDF_OK;
-    uintptr_t data = 0;
-    if (!fdf_resolve_effect(&data, &why)) data = 0;
-    s.data = data;
+    uintptr_t data = 0, row = 0;
+    if (!fdf_resolve_effect(&data, &row, &why)) data = 0;
     if (data == 0) TellOnce(why, "Flame effect not fixed: ");
-    else if (!(s.patched == data && FirstWordFixed(data)))
+    else
     {
-        int writes = 0;
-        if (!fdf_apply_effect(data, &writes, &why)) TellOnce(why, "Flame effect not fixed: ");
-        else
+        if (s.patched != data || s.effect_row != row)
         {
             s.patched = data;
-            if (writes > 0) vpm_log(s.self, "Flame effect fixed (%d words).", writes);
+            s.effect_row = row;
+            s.effect_writes = 0;
+            s.effect_verified = 0;
+        }
+        if (!s.effect_verified || !FirstWordFixed(data))
+        {
+            int writes = 0;
+            s.effect_verified = fdf_apply_effect(data, &s.effect_writes, &writes, &why);
+            if (!s.effect_verified) TellOnce(why, "Flame effect not fixed: ");
+            else if (writes > 0) vpm_log(s.self, "Flame effect fixed (%d words).", writes);
         }
     }
-    if (s.filter == 0 && s.self_hit_off == FDF_OK)
-    {
-        uintptr_t filter = 0;
-        if (fdf_check_filter(&filter, &why)) s.filter = filter;
-        else Disable(why);
-    }
-    s.slot = fdf_flame_slot();
+    PrepareBurstFilter(why);
 }
 
 /* The self-hit fix for one weapon's new burst: its bodies stay grouped from the first burst until it is gone; a burst
@@ -441,9 +488,9 @@ static void WeaponBurst(Weapon* w)
     FdfCounts c;
     FdfReason why = FDF_OK;
     w->instance = 0;
-    w->awaiting = 1;
-    if (!(s.filter != 0 && s.self_hit_off == FDF_OK && w->job_ok && !w->destroyed)) return;
-    if (!fdf_verify(Job(w), w->group, &c)) return;
+    w->awaiting = w->burst_valid = 0;
+    if (!(s.filter_ready && s.self_hit_off == FDF_OK && w->job_ok && !w->destroyed)) return;
+    if (!VerifyBodies(w, &c)) return;
     if (c.moved > 0)
     {
         (void)Release(w, &why);
@@ -454,22 +501,25 @@ static void WeaponBurst(Weapon* w)
     if (w->group != 0 && !StillOwn(w, &why)) regroup = DropGroup(w, why);
     if (regroup && !GroupBodies(w)) return;
     RescanIfStale(w, &c);
+    w->awaiting = w->burst_valid = s.self_hit_off == FDF_OK && w->group && w->marked && (regroup || c.own > 0);
 }
 
 /* Firing and briefly after: the weapon's burst instance (spray record +0x24) joins its group. lint: per-frame */
 static void FindBurstInstance(Weapon* w)
 {
-    uint32_t id = 0;
+    uint32_t id = w->observed_instance;
+    if (!id || id == w->instance) return;
     uintptr_t sim = 0;
-    if (s.slot == 0) s.slot = fdf_flame_slot();
-    if (!vpm_read_u32(w->address + SPRAY_INSTANCE, &id)) id = 0;
-    if (s.slot == 0 || id == 0 || id == w->instance || !fdf_find_instance(s.slot, id, &sim)) return;
+    uintptr_t slot = fdf_flame_slot();
+    if (!slot || !fdf_find_instance(slot, id, &sim)) return;
     w->instance = id;
     w->awaiting = 0;
-    if (!w->marked || s.data == 0) return;
+    if (!w->marked || !sim) return;
     FdfRegion region = {0, 0};
     FdfReason why = FDF_OK;
-    int moved = sim != 0 ? fdf_retarget(sim, s.data, &region, FLAME + (w->group << FDF_GROUP_SHIFT), FLAME, &why) : 0;
+    uintptr_t data = 0, row = 0;
+    if (!fdf_resolve_effect(&data, &row, &why)) return;
+    int moved = fdf_retarget(sim, data, &region, FLAME + (w->group << FDF_GROUP_SHIFT), FLAME, &why);
     if (moved < 0)
     {
         Disable(why);
@@ -478,6 +528,8 @@ static void FindBurstInstance(Weapon* w)
     else if (moved > 0)
     {
         w->flames = 1;
+        w->flame_data = data;
+        w->flame_row = row;
     }
 }
 
@@ -494,17 +546,32 @@ static void ScanDone(Weapon* w)
     if (w->group != 0 && Job(w)->foreign[w->group - FDF_GROUP_LOW]) (void)DropGroup(w, FDF_ON_BODIES);
 }
 
-/* Each tracked weapon's state word: firing (1 or 2) and a burst start (from neither). 1 when any burst started.
+static int LiveSpray(const SprayTable* table, const Weapon* w, uint32_t* words)
+{
+    uint64_t entity;
+    uint32_t identity[4];
+    return w->spray_index < table->count && w->address == table->instances + SPRAY_RECORD * (uintptr_t)w->spray_index &&
+        vpm_read(table->entities + 8u * (uintptr_t)w->spray_index, &entity, sizeof entity) && entity == w->entity &&
+        vpm_read(w->entity, identity, sizeof identity) && SameWeapon(w, (uintptr_t)entity, identity) &&
+        vpm_read(w->address, words, SPRAY_INSTANCE + 4);
+}
+
+/* Each tracked weapon's live state and burst instance: firing (1 or 2), and a burst start (from neither).
  * lint: per-frame */
 static int ReadStates(int* firing)
 {
     int started = 0;
     *firing = 0;
+    SprayTable table = {0};
+    (void)ReadSprayTable(&table);
     for (int i = 0; i < s.tracked_n; i++)
     {
         Weapon* w = &s.weapons[s.tracked[i]];
-        uint32_t state = 0, previous = w->state;
-        if (!vpm_read_u32(w->address, &state)) state = 0;
+        uint32_t words[SPRAY_INSTANCE / 4 + 1];
+        int live = LiveSpray(&table, w, words);
+        uint32_t state = live ? words[0] : 0, previous = w->state;
+        w->observed_instance = live ? words[SPRAY_INSTANCE / 4] : 0;
+        if (!live) w->awaiting = w->burst_valid = 0;
         w->state = state;
         w->firing = state == 1 || state == 2;
         w->started = w->firing && previous != 1 && previous != 2;
@@ -524,11 +591,11 @@ static void Watch(int firing)
     }
     int watching = s.watch && s.clock <= s.watch_until;
     if (s.watch && !watching) s.watch = 0;
-    if (!watching) return;
+    if (!watching || !s.filter_ready || s.self_hit_off != FDF_OK) return;
     for (int i = 0; i < s.tracked_n; i++)
     {
         Weapon* w = &s.weapons[s.tracked[i]];
-        if (w->firing || w->awaiting) FindBurstInstance(w);
+        if (w->burst_valid && (w->firing || w->awaiting)) FindBurstInstance(w);
     }
 }
 
@@ -589,13 +656,14 @@ static void Tick(VpmComponent* self, float dt)
 static void UnfixEffect(VpmComponent* self)
 {
     FdfReason why = FDF_OK;
-    uintptr_t data = 0;
+    uintptr_t data = 0, row = 0;
     int writes = 0;
     char text[64];
-    if (s.patched == 0 || !fdf_resolve_effect(&data, &why) || data != s.patched) return;
-    if (!fdf_unapply_effect(data, &writes, &why)) vpm_log(self, "Flame effect not put back: %s", fdf_reason_text(why, text, sizeof text));
+    if (!s.effect_writes || !fdf_resolve_effect(&data, &row, &why) || data != s.patched || row != s.effect_row) return;
+    if (!fdf_unapply_effect(data, s.effect_writes, &writes, &why))
+        vpm_log(self, "Flame effect not put back: %s", fdf_reason_text(why, text, sizeof text));
     else if (writes > 0) vpm_log(self, "Flame effect put back (%d words).", writes);
-    s.patched = 0;
+    s.effect_writes = 0;
 }
 
 /* Puts this mod's group stores back (the Lua's reset, run by its update guard's stop): every weapon's bodies leave its
@@ -603,21 +671,19 @@ static void UnfixEffect(VpmComponent* self)
  * forgotten. Then the effect fix (UnfixEffect). */
 static void Stop(VpmComponent* self)
 {
-    uintptr_t slot = s.data != 0 ? fdf_flame_slot() : 0;
     FdfReason failure = FDF_OK;
     for (int i = 0; i < 2 * MAX_TRACKED; i++)
     {
         Weapon* w = &s.weapons[i];
         FdfReason why = FDF_OK, reason = FDF_OK;
         if (!w->used) continue;
-        int released = Release(w, &why), restored = RestoreFlames(w, slot, &reason);
+        int released = Release(w, &why), restored = RestoreFlames(w, &reason);
         if (failure == FDF_OK) failure = !released ? why : !restored ? reason : FDF_OK;
         w->used = 0;
     }
     s.tracked_n = 0;
     s.scanning = NULL;
     s.watch = 0;
-    s.slot = 0;
     s.since_scan = SCAN_SECONDS;
     char text[64];
     if (failure != FDF_OK) vpm_log(self, "Self-hit group writes not restored: %s", fdf_reason_text(failure, text, sizeof text));

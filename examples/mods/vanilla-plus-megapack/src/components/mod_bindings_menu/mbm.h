@@ -94,14 +94,18 @@ typedef struct MbmAlternative
 typedef struct MbmRecord
 {
     VpmBinding* binding;
+    uint8_t session_external;
+    VpmComponent* external_owner;
+    uint32_t external_generation;
     char id[MBM_ID_SIZE];             /* "<component>.<binding id>" */
     char text[MBM_TEXT_SIZE];         /* the row's label, upper case */
     char category[MBM_CATEGORY_SIZE]; /* its section, upper case */
+    uint32_t label_id;               /* existing localization ID for native clients */
     uint32_t requested;               /* the slot asked for, 0 automatic */
     uint32_t slot;                    /* the fixed slot it got, 0 automatic */
     uint32_t code;                    /* group * 65536 + action */
     uint8_t group, action;
-    uint8_t extended, defaults_ready, plan;
+    uint8_t extended, defaults_ready, plan, legacy_checked;
     uint32_t swept_count;             /* the mapping count the sweep left, UINT32_MAX none */
     /* extended bindings */
     int position;
@@ -143,6 +147,7 @@ extern MbmState mbm;
 /* mod_bindings_menu.c */
 int mbm_code_index(uint32_t code);       /* the dormant action's index, -1 none */
 uint32_t mbm_code_at(int index);
+unsigned mbm_legacy_mapping(const char* id, uint32_t out[16][5]);
 int mbm_pointer(uint64_t value);         /* a user-mode pointer, as the Lua's word_pointer */
 uintptr_t mbm_active_screen(void);
 uintptr_t mbm_input_owner(void);
@@ -155,7 +160,7 @@ uintptr_t mbm_map_cached(uint32_t map, uint32_t code);
 void mbm_map_forget(uint32_t map, uint32_t code);
 uintptr_t mbm_live_header(MbmRecord* record, uint32_t* count);
 int mbm_native_down(MbmRecord* record);
-int mbm_maps_writable(uintptr_t bucket); /* the map holding bucket was found writable */
+int mbm_maps_writable(uintptr_t bucket, uint32_t code); /* current owner/map/action and writable record */
 int mbm_in_mission(void);
 
 /* mbm_sweep.c */

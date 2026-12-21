@@ -257,7 +257,7 @@ static int Apply(void)
     g_active = 0;
     return swd_apply(&g_reason, &g_active);
 }
-static int Restore(void) { const char* why = NULL; return swd_restore(0, &why); }
+static int Restore(void) { const char* why = NULL; return swd_restore(&why); }
 static int Reason(const char* expected) { return g_reason != NULL && strcmp(g_reason, expected) == 0; }
 static int Dive(int on) { Put32(w.ctl + 0xF8C, on ? 0x20u : 0); return 1; }
 
@@ -852,8 +852,7 @@ static void PageChecksFollowTheTable(void)
     Global(0x3326A80, w.drown);
     CHECK_EQ(Apply(), 1);
     CHECK_EQ(DiveIn(w.water), 1);
-    swd.write_check.high = swd.write_check.low + 28 + 8;
-    CHECK_EQ(DiveIn(w.water), 1); /* a record outside the approved span */
+    CHECK_EQ(DiveIn(w.water), 1); /* keep using the current record after rechecking its page */
     PutF(w.water + 16, 0.011f);
     Dive(1);
     ChangeAfter(w.water + 8, 0, TearOffset);

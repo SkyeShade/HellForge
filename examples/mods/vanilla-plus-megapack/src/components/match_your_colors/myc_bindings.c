@@ -75,8 +75,9 @@ int myc_controller_check(MycController* c)
     if (c->probes == 0) return 1;
     c->turn = c->turn % c->probes + 1;
     const MycBinding* b = &c->bindings[c->probe_list[c->turn - 1]];
+    if (c->native->alive(b->unit) == 0) return 1;
     uint64_t bound = myc_binding(b->material, b->slot);
-    return !(bound == b->vanilla && c->native->alive(b->unit) != 0);
+    return bound != b->vanilla;
 }
 
 static void MycCtlMesh(MycMeshes* m, uint64_t mesh)
@@ -567,12 +568,21 @@ int myc_controller_report(const MycController* c, char* out, size_t size)
 
 /* ---- settle ---------------------------------------------------------------------------------------------------------- */
 
+/* A unit can still be alive after a loadout rebuild detached the material from its mesh. */
+static int MycCtlStillAttached(const MycController* c, const MycWaiting* e)
+{
+    int count = myc_unit_materials(c->native, e->unit, myc_ctl_meshes, myc_ctl_materials);
+    for (int i = 0; i < count; i++)
+        if (myc_ctl_meshes[i] == e->mesh && myc_ctl_materials[i] == e->material) return 1;
+    return 0;
+}
+
 /* One waiting slot read again: done (bound, its unit gone, or one of ours there); *bound whether it bound. */
 static int MycCtlRetrySlot(MycBindCtx* x, const MycWaiting* e, int* bound)
 {
     MycController* c = x->c;
     *bound = 0;
-    if (c->native->alive(e->unit) == 0) return 1;
+    if (!MycCtlStillAttached(c, e)) return 1;
     uint64_t array;
     int held = myc_bindings(e->material, myc_ctl_big, &array);
     uint64_t object = held > 0 ? myc_binding_in(myc_ctl_big, held, e->slot) : 0;
@@ -580,6 +590,7 @@ static int MycCtlRetrySlot(MycBindCtx* x, const MycWaiting* e, int* bound)
     if (index < 0) return object != 0 && MycCtlOwned(c, object);
     MycTexture* t = MycCtlTexture(c, e->patterns, index, x->why, x->why_size);
     if (t == NULL) { x->error |= x->why[0] != 0; return 0; }
+    if (!MycCtlStillAttached(c, e)) return 1;
     c->native->set_resource(e->material, e->slot, t->object);
     MycBinding b = {e->unit, e->mesh, e->material, e->slot, object, t->object, 0};
     MycCtlAdd(c, &b);

@@ -45,6 +45,7 @@ static struct
     int dropAt;   /* this set_live is taken but not written (an edit left waiting for its table), 0 never */
     int touchAt;  /* at this set_live another writer sets 0x80 in the 10th changed row's byte, 0 never */
     int gets, sets, undos;
+    uint32_t added_base, added_count, foreign;
     uint32_t order[256]; /* the types set_live took, in order */
     LiveEdit edits[256];
 } t;
@@ -68,6 +69,15 @@ static uint8_t* Row(uint64_t type)
     return row != 0 && Get32((const uint8_t*)(uintptr_t)row) == type ? (uint8_t*)(uintptr_t)row : NULL;
 }
 
+static uintptr_t TestStratagemRow(uint32_t type) { return (uintptr_t)Row(type); }
+
+static int TestContent(HfMod* mod, uint32_t index, HfContent* out)
+{
+    if (index >= t.added_count) return 0;
+    *out = (HfContent){.size = sizeof *out, .kind = HF_KIND_STRATAGEM, .id = 150 + index, .base = t.added_base};
+    return 1;
+}
+
 static int IsFlags(const HfField* field)
 {
     return strcmp(field->component, "StratagemDefinition") == 0 && field->layout == 25480438u && field->offset == AT_FLAGS &&
@@ -80,6 +90,7 @@ static int TestGetLive(HfMod* mod, HfRef target, const HfField* field, HfLiveVal
     memset(out, 0, sizeof *out);
     uint8_t* row = t.ready && IsFlags(field) ? Row(target) : NULL;
     if (row == NULL) return 0;
+    if (target == t.foreign) out->mod = "other-mod";
     out->now = (HfValue)HF_U8(row[AT_FLAGS]);
     out->base = target < 256 && t.edits[target].held ? (HfValue)HF_U8(t.edits[target].original) : out->now;
     return HF_APPLIES_MISSION;
@@ -274,11 +285,43 @@ static void FollowsHellForgesMovedList(void)
     CHECK(memcmp(w.data, g_expected, DATA_SIZE) == 0);
     CHECK_EQ(added[0][AT_FLAGS], OWNED);
     CHECK_EQ(added[1][AT_FLAGS], OWNED);
-    CHECK_LOG("the stratagem list was moved by HellForge (game.dll +67108864): 2 stratagem(s) mods added (types 150 and up) "
-        "keep the beacon flags of the stratagem each copies");
+    CHECK_LOG("the stratagem list was moved by HellForge (game.dll +67108864)");
     CHECK_LOG("navigation_settings_ready: 103 flags; executable code unchanged");
     CHECK_EQ(fake_counts().read, 4);
     CHECK_EQ(t.sets, 103);
+}
+
+static void ClearedAddedRowsInheritOnlyFromAnUnmodifiedEligibleBase(void)
+{
+    MakeWorld(MOVED_LIST);
+    t.api.stratagem_row = TestStratagemRow;
+    t.api.content = TestContent;
+    uint32_t base = 1;
+    while (base <= NAVIGATION_TYPES && !Owned(base)) base++;
+    CHECK(base <= NAVIGATION_TYPES);
+    const uint8_t flags = kNavigationFlags[base - 1];
+    uint8_t* added[3];
+    t.added_base = base;
+    t.added_count = 3;
+    t.foreign = 152;
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        added[i] = fake_heap(400);
+        Put32(added[i], 150 + i);
+        added[i][AT_FLAGS] = flags;
+        Put64(Game() + MOVED_LIST + (150 + i) * 8, (uint64_t)(uintptr_t)added[i]);
+    }
+    added[1][AT_FLAGS] ^= 0x80;
+    Started();
+    fake_fire(HF_EVENT_ENTITIES_READY);
+    CHECK_EQ(added[0][AT_FLAGS], flags & ~OWNED);
+    CHECK_EQ(added[1][AT_FLAGS], flags ^ 0x80);
+    CHECK_EQ(added[2][AT_FLAGS], flags);
+    CHECK_EQ(t.sets, 104);
+    vpm_core_stop(fake_component(0), "test");
+    CHECK_EQ(added[0][AT_FLAGS], flags);
+    CHECK_EQ(added[1][AT_FLAGS], flags ^ 0x80);
+    CHECK_EQ(added[2][AT_FLAGS], flags);
 }
 
 static void GroupCount(void) { Put32(w.data, 12); }
@@ -641,6 +684,7 @@ int main(void)
     RUN(FlagsAreTheReviewedOnes);
     RUN(ClearsTheOwnedBitOnce);
     RUN(FollowsHellForgesMovedList);
+    RUN(ClearedAddedRowsInheritOnlyFromAnUnmodifiedEligibleBase);
     RUN(RefusesMalformedSettings);
     RUN(RefusesReadOnlySettings);
     RUN(PartialWriteRecovers);

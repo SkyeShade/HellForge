@@ -9,10 +9,9 @@
 typedef struct MbmMap
 {
     uint32_t offset;            /* MBM_BINDING_MAP or MBM_DEFAULTS_MAP */
+    uintptr_t owner;            /* the input owner whose header supplied these records */
     uintptr_t buckets;          /* its records as last indexed */
     uintptr_t cache[MBM_ACTIONS]; /* each dormant action's record, 0 unknown */
-    uintptr_t checked;          /* the records the page check below was made for */
-    int writable;
 } MbmMap;
 
 static struct
@@ -32,9 +31,29 @@ void mbm_maps_reset(void)
 
 static MbmMap* MbmMapOf(uint32_t offset) { return offset == MBM_BINDING_MAP ? &s_maps.maps[0] : &s_maps.maps[1]; }
 
+/* Cached records belong to one input owner and one exact fixed-size map header. */
+static int MbmMapCurrent(MbmMap* map)
+{
+    uintptr_t owner = mbm_input_owner();
+    uint8_t header[12];
+    uint64_t buckets = 0;
+    uint32_t count = 0;
+    if (owner != 0 && owner == map->owner && vpm_read(owner + map->offset, header, sizeof header))
+    {
+        memcpy(&buckets, header, 8);
+        memcpy(&count, header + 8, 4);
+        if (map->buckets != 0 && buckets == map->buckets && count == MBM_MAP_RECORDS) return 1;
+    }
+    map->owner = map->buckets = 0;
+    memset(map->cache, 0, sizeof map->cache);
+    return 0;
+}
+
 /* Finds every dormant action's record in a map, 32 records per read: 1 + 8 reads. 0 when the map cannot be read. */
 static int MbmIndexMap(MbmMap* map)
 {
+    map->owner = map->buckets = 0;
+    memset(map->cache, 0, sizeof map->cache);
     uintptr_t owner = mbm_input_owner();
     uint8_t header[12];
     if (owner == 0 || !vpm_read(owner + map->offset, header, sizeof header)) return 0;
@@ -43,12 +62,17 @@ static int MbmIndexMap(MbmMap* map)
     memcpy(&buckets, header, 8);
     memcpy(&count, header + 8, 4);
     if (!mbm_pointer(buckets) || count != MBM_MAP_RECORDS) return 0;
-    memset(map->cache, 0, sizeof map->cache);
+    map->owner = owner;
     map->buckets = (uintptr_t)buckets;
     for (uint32_t first = 0; first < MBM_MAP_RECORDS; first += MBM_SCAN_RECORDS)
     {
         uintptr_t address = map->buckets + (uintptr_t)first * MBM_RECORD_SIZE;
-        if (!vpm_read(address, g_mbmScan, sizeof g_mbmScan)) return 0;
+        if (!vpm_read(address, g_mbmScan, sizeof g_mbmScan))
+        {
+            map->owner = map->buckets = 0;
+            memset(map->cache, 0, sizeof map->cache);
+            return 0;
+        }
         for (uint32_t i = 0; i < MBM_SCAN_RECORDS; i++)
         {
             uint32_t code;
@@ -57,13 +81,14 @@ static int MbmIndexMap(MbmMap* map)
             if (index >= 0) map->cache[index] = address + (uintptr_t)i * MBM_RECORD_SIZE;
         }
     }
-    return 1;
+    return MbmMapCurrent(map);
 }
 
 uintptr_t mbm_map_cached(uint32_t offset, uint32_t code)
 {
     int index = mbm_code_index(code);
-    return index >= 0 ? MbmMapOf(offset)->cache[index] : 0;
+    MbmMap* map = MbmMapOf(offset);
+    return index >= 0 && MbmMapCurrent(map) ? map->cache[index] : 0;
 }
 
 void mbm_map_forget(uint32_t offset, uint32_t code)
@@ -72,42 +97,42 @@ void mbm_map_forget(uint32_t offset, uint32_t code)
     if (index >= 0) MbmMapOf(offset)->cache[index] = 0;
 }
 
-/* The record of code in a map: the cached one while it still holds the code (1 read), else the map indexed again. */
+/* The record of code in the current owner's map, reindexed when its header or action changes. */
 uintptr_t mbm_map_bucket(uint32_t offset, uint32_t code)
 {
     int index = mbm_code_index(code);
     if (mbm.base == 0 || index < 0) return 0;
     MbmMap* map = MbmMapOf(offset);
     uint32_t now = 0;
-    if (map->cache[index] != 0 && vpm_read_u32(map->cache[index], &now) && now == code) return map->cache[index];
+    if (MbmMapCurrent(map) && map->cache[index] != 0 && vpm_read_u32(map->cache[index], &now) && now == code)
+        return map->cache[index];
     if (!MbmIndexMap(map)) return 0;
     return map->cache[index];
 }
 
-/* Whether the map holding bucket is committed read-write memory: checked once per records array (VirtualQuery),
- * before the first store into it. */
-int mbm_maps_writable(uintptr_t bucket)
+/* Revalidate the current map, action and page protection immediately before a store. */
+int mbm_maps_writable(uintptr_t bucket, uint32_t code)
 {
+    int index = mbm_code_index(code);
+    if (index < 0) return 0;
     for (int m = 0; m < 2; m++)
     {
         MbmMap* map = &s_maps.maps[m];
-        if (map->buckets == 0 || bucket < map->buckets || bucket >= map->buckets + MBM_MAP_RECORDS * MBM_RECORD_SIZE) continue;
-        if (map->checked != map->buckets)
-        {
-            map->checked = map->buckets;
-            map->writable = vpm_writable(map->buckets, MBM_MAP_RECORDS * MBM_RECORD_SIZE);
-        }
-        if (!map->writable && !s_maps.unwritable_logged)
+        if (!MbmMapCurrent(map) || bucket == 0 || map->cache[index] != bucket) continue;
+        uint32_t now = 0;
+        if (!vpm_read_u32(bucket, &now) || now != code) { map->cache[index] = 0; return 0; }
+        int writable = vpm_writable(bucket, MBM_RECORD_SIZE);
+        if (!writable && !s_maps.unwritable_logged)
         {
             s_maps.unwritable_logged = 1;
             vpm_log(mbm.self, "A binding map is not writable; its records are left as they are.");
         }
-        return map->writable;
+        return writable;
     }
     return 0;
 }
 
-/* A native binding's live record and its mapping count, from one 8-byte read of the record's {code, count} header.
+/* A native binding's live record and mapping count, after validating the current owner's map header.
  * lint: per-frame */
 uintptr_t mbm_live_header(MbmRecord* record, uint32_t* count)
 {
@@ -125,7 +150,7 @@ uintptr_t mbm_live_header(MbmRecord* record, uint32_t* count)
 
 /* The game evaluates every action once per frame; byte 0 of its state is set while any of its mappings satisfies its
  * own trigger. A config re-parse or a Revert may restore inherited defaults: the sweep cleans them first, and the
- * frame reads as up. 2 reads. lint: per-frame */
+ * frame reads as up. The current map header is checked before the record and action state. lint: per-frame */
 int mbm_native_down(MbmRecord* record)
 {
     if (!mbm.ready) return -1;

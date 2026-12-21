@@ -4,6 +4,76 @@ static class BundledModsTests
 {
     public static void Register(Action<string, Action> test, Action<bool, string> check, Action<Action> reject, string root)
     {
+
+        test("Megapack native and opt-in Lua menus stage independently", () =>
+        {
+            const string nativeId = "cowboybingus.vanilla-plus-megapack";
+            const string companionId = "cowboybingus.vpm-lua-menus";
+            const string nativeName = "Vanilla Plus Megapack";
+            const string companionName = "Vanilla Plus Megapack Lua Menus";
+            const string patch = "9ba626afa44a3aa3.patch_0";
+            var install = new InstallLayout(Path.Combine(root, "megapack-optional-lua"));
+            install.Create(SupportedBuild.Current.BuildId);
+            Directory.CreateDirectory(install.Mods);
+
+            var shipped = Directory.CreateDirectory(Path.Combine(BundledMods.Folder(install), "vanilla-plus-megapack")).FullName;
+            File.WriteAllText(Path.Combine(shipped, "hellforge-mod.json"),
+                """{"format":1,"id":"cowboybingus.vanilla-plus-megapack","name":"Vanilla Plus Megapack","version":"0.2.8","code":{"dll":"vanilla_plus_megapack.dll","sdk":15}}""");
+            File.WriteAllText(Path.Combine(shipped, "vanilla_plus_megapack.dll"), "fixture");
+
+            static byte[] LuaHeader()
+            {
+                var bytes = new byte[104];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes, 0xF0000011);
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), 1);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(80), HellForge.Core.GameData.ResourceTypes.Lua);
+                return bytes;
+            }
+            static void LuaZip(string path, string id, string name, string version)
+            {
+                using var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+                using (var writer = new StreamWriter(archive.CreateEntry("hellforge-mod.json").Open()))
+                    writer.Write(System.Text.Json.JsonSerializer.Serialize(new { format = 1, id, name, version, gameplay = false }));
+                using var data = archive.CreateEntry("data/9ba626afa44a3aa3.patch_0").Open();
+                data.Write(LuaHeader());
+            }
+            var shippedOptional = Directory.CreateDirectory(Path.Combine(install.App, "optional-mods")).FullName;
+            var companion = Path.Combine(shippedOptional, "vanilla-plus-megapack-lua-menus.zip");
+            LuaZip(companion, companionId, companionName, "0.2.8");
+            var older = Path.Combine(install.Mods, "standalone-megapack.zip");
+            LuaZip(older, nativeId, nativeName, "0.2.7");
+
+            check(BundledMods.Sync(install).Count == 0, "Native bundle sync succeeds.");
+            check(!File.Exists(older) && Directory.EnumerateFiles(Path.Combine(install.Root, BundledMods.RetiredFolder)).Count() == 1,
+                "The earlier standalone Lua+native Megapack is retired rather than staged in duplicate.");
+            var baseOnly = ModCatalog.Load(install.Mods);
+            check(baseOnly.Problems.Count == 0 && baseOnly.Mods.Single() is { Id: nativeId, Lua: false, CodeDll: not null },
+                "Native install is active without BSL, and the optional ZIP is not installed automatically.");
+            check(ModStaging.Stage(install, ModCatalog.Active(baseOnly.Mods)).Count == 0, "No Lua patch is staged by default.");
+
+            File.Copy(companion, Path.Combine(install.Mods, Path.GetFileName(companion)));
+            var noBsl = ModCatalog.Load(install.Mods);
+            check(noBsl.Mods.Single(m => m.Id == nativeId).CodeDll is not null &&
+                noBsl.Mods.Single(m => m.Id == companionId) is { Lua: true, Gameplay: false, CodeDll: null },
+                "The companion is independently classified; the native mod remains available.");
+            check(noBsl.Problems.Single().StartsWith(companionName + " needs Bingus Shared Loader", StringComparison.Ordinal),
+                "Only the opted-in companion reports its missing runtime.");
+
+            var loader = Directory.CreateDirectory(Path.Combine(install.Mods, "test-bsl")).FullName;
+            File.WriteAllText(Path.Combine(loader, "hellforge-mod.json"),
+                """{"format":1,"id":"test.bsl","name":"Test loader","version":"1","gameplay":false}""");
+            File.WriteAllText(Path.Combine(loader, "BingusSharedLoader-manifest.json"), "{}");
+            var dataFolder = Directory.CreateDirectory(Path.Combine(loader, "data")).FullName;
+            const string loaderPatch = "0123456789abcdef.patch_0";
+            File.WriteAllBytes(Path.Combine(dataFolder, loaderPatch), LuaHeader());
+            var withBsl = ModCatalog.Load(install.Mods);
+            check(withBsl.Problems.Count == 0 && ModCatalog.Active(withBsl.Mods).Count == 3,
+                "The recognized provider clears only the companion warning.");
+            var staged = ModStaging.Stage(install, ModCatalog.LoadOrder(ModCatalog.Active(withBsl.Mods)));
+            check(staged.Count == 2 && staged.Count(n => n.StartsWith(patch.Split('.')[0], StringComparison.Ordinal)) == 1,
+                "Only one companion patch is staged alongside the existing loader.");
+        });
+
         test("Bundled mods (the in-game editor) are put into mods before a session, updated with the app, and keep what the player saved", () =>
         {
             var install = new InstallLayout(Path.Combine(root, "bundled-install"));

@@ -57,7 +57,7 @@ static struct
     uintptr_t appliedConfig;       /* what the last attempt saw */
     uint32_t appliedChecksum, appliedSynced;
     int appliedOwn;
-    uintptr_t checkedConfig, badConfig, writableConfig;
+    uintptr_t checkedConfig, badConfig;
     char lastWait[64];
     char status[64];
 } s;
@@ -241,15 +241,11 @@ static int MakePlan(Plan* plan, uintptr_t main, uintptr_t synced, const Row* row
     return 1;
 }
 
-/* The table's stores, its page checked once per config object (the Lua checked before every write). */
+/* Write a plan only while the current config still owns the writable table. */
 static int Store(uintptr_t config, const Word* words, int count)
 {
     uintptr_t main = config + TABLE;
-    if (s.writableConfig != config)
-    {
-        if (!blm_writable(main, SPAN)) return 0;
-        s.writableConfig = config;
-    }
+    if (config == 0 || (uintptr_t)blm_global(CONFIG_PTR) != config || !blm_writable(main, SPAN)) return 0;
     for (int i = 0; i < count; i++) memcpy((void*)(main + words[i].at), &words[i].value, 4);
     return 1;
 }

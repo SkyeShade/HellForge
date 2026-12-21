@@ -23,9 +23,11 @@ under its own licence ([LICENSE](LICENSE), 0BSD), with these changes for HellFor
   count and rows where the game's code has them (`vpm_catalogue`).
 - **Hellpod Deployment is F9.** F8 opens HellForge's in-game editor, so Ship Station Hotkeys' Hellpod shortcut and Mod
   Bindings Menu's keyboard default for it are F9 (a key a player bound themselves stays).
-- **Know Your Constellation's panel** (the Lua part in `data/`, which only Bingus Shared Loader starts) is not shipped:
-  the bundled copy needs no loader. Its forecasts are still computed and logged.
 - A core test read HellForge's live functions as the last ones in the API table; SDK 20's table goes on past them.
+
+The bundled `0.2.8+hf-bundle.1` brings in the standalone 0.2.8 checks for replaced game objects and menu pages,
+as well as support for eligible added stratagems, the built-in Forecast renderer, and the keyboard-only overflow panel.
+Your mod ID and component settings keys do not change. See the [port notes](docs/NIGHTLY_CUMULATIVE_PORT.md).
 
 HellForge builds it with `scripts/Build-Mod.ps1`, as every mod; `scripts/build.ps1 -Test -HellForge <HellForge-Open>`
 here runs the pack's own tests. HellForge's lints skip this folder: the pack has its own (`scripts/lint.ps1`).
@@ -33,13 +35,26 @@ here runs the pack's own tests. HellForge's lints skip this folder: the pack has
 ## Requirements
 
 - HellForge with mod SDK 15 or newer, on game build 25480438.
-- **Bingus Shared Loader**, only for Know Your Constellation's forecast panel on the war table and the briefing. The
-  panel's drawing is a small Lua part shipped in the pack (`data/`), and that loader is what starts it: HellForge does
-  not. Without the loader every component still runs, the forecasts are still computed and logged, and the log says
-  `panel off: the pack's Lua part has not started`. HellForge's Mods page shows the pack as needing the loader because
-  of that Lua part.
+- No additional loader for the bundled copy. Know Your Constellation logs forecasts even when it cannot draw the panel.
 - Don't run the Lua Vanilla Plus Megapack alongside this pack: both would change the same things, and Know Your
   Constellation would draw two panels.
+
+## Overflow bindings
+
+The native MODS bindings keep their 36 actions. The overflow panel adds up to 352 keyboard bindings when the screen
+host is available. Press F4 to open it. Inside, press Backspace and choose a function key to change the opener. The
+new key is saved and takes effect when you next start the game. If the host refuses that key at startup, the panel
+tries F4 without overwriting your preference.
+
+## Optional Lua menus
+
+The native Megapack works without a Lua loader. To let Lua mods use its Options and Bindings menus, enable Bingus
+Shared Loader. In **Mods > Add mods...**, select `<installation>/app/optional-mods/vanilla-plus-megapack-lua-menus.zip`.
+Keep the native Megapack enabled. The ZIP ships with HellForge but is not installed automatically.
+
+If you use a standalone Megapack that already includes these Lua clients, leave the companion ZIP off.
+The companion uses the native Megapack's settings and menus. Lua can register up to 64 options per category, but the
+stock menu displays the first 32.
 
 ## Switching components
 

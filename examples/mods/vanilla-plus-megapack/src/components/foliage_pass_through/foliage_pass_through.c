@@ -43,6 +43,7 @@
 
 static struct
 {
+    uintptr_t buffer;
     uintptr_t rows[FOLIAGE_TARGET_COUNT];
     uint8_t changed[FOLIAGE_TARGET_COUNT]; /* this session set it from 0 to 2 */
     float waited;
@@ -64,18 +65,18 @@ static uint32_t U32(const uint8_t* row, uint32_t at)
     return value;
 }
 
-/* The list the game reads now, from its reader's displacement (relative to game.dll's base), or 0. The reader's code
- * was checked before (CodeReady). */
-static uintptr_t CurrentList(VpmComponent* self)
+/* The list the game reads now, from the reviewed reader's current displacement, or 0. */
+static uintptr_t CurrentList(int32_t* displacement)
 {
-    int32_t displacement;
-    if (!vpm_game_read(LIST_SITE + 4, &displacement, 4))
-    {
-        vpm_fail(self, "the projectile list's reader at game.dll 0x%X is not the reviewed one", LIST_SITE);
-        return 0;
-    }
-    if ((uint32_t)displacement != VANILLA_LIST) vpm_log(self, "the projectile list was moved by HellForge (game.dll %+d)", displacement);
-    return vpm_game() + (uintptr_t)(intptr_t)displacement;
+    if (!vpm_game_code_matches(kPins[0].rva, kPins[0].pattern)) return 0;
+    if (!vpm_game_read(LIST_SITE + 4, displacement, sizeof *displacement)) return 0;
+    return vpm_game() + (uintptr_t)(intptr_t)*displacement;
+}
+
+static int MatchesTarget(const uint8_t* row, const FoliageTarget* target)
+{
+    return U32(row, AT_TYPE) == target->type && U32(row, AT_NAME) == target->name &&
+        U32(row, AT_EXPLOSION) == target->explosion;
 }
 
 /* Checks one target's row; 1 with s.rows[i] set, or 0 after vpm_fail. */
@@ -86,7 +87,7 @@ static int CheckRow(VpmComponent* self, int i, uint32_t* template)
     uintptr_t at = t->type < SLOTS ? (uintptr_t)g_list[t->type] : 0;
     if (at == 0) { vpm_fail(self, "No projectile settings for %s", t->label); return 0; }
     if (!vpm_read(at, row, sizeof row)) { vpm_fail(self, "Projectile settings unreadable: %s", t->label); return 0; }
-    if (U32(row, AT_TYPE) != t->type || U32(row, AT_NAME) != t->name || U32(row, AT_EXPLOSION) != t->explosion)
+    if (!MatchesTarget(row, t))
     {
         vpm_fail(self, "Unexpected projectile settings for %s (type %u)", t->label, t->type);
         return 0;
@@ -141,41 +142,55 @@ static int StoreAll(VpmComponent* self, const uint32_t* templates)
     return 1;
 }
 
-/* Every row checked, then one page check over the span of the templates to change, the stores and their read-backs. */
-static void Apply(VpmComponent* self)
+enum { APPLY_WAIT, APPLY_ATTEMPTED };
+
+/* Once the buffer is available, check every row and page before writing. Keep waiting if the buffer moves. */
+static int Apply(VpmComponent* self)
 {
-    uintptr_t list = CurrentList(self);
-    if (list == 0) return;
-    if (!vpm_read(list, g_list, sizeof g_list)) { vpm_fail(self, "Projectile index unreadable"); return; }
+    uintptr_t buffer = (uintptr_t)vpm_game_u64(BUFFER_RVA);
+    if (!buffer) return APPLY_WAIT;
+    int32_t displacement;
+    uintptr_t list = CurrentList(&displacement);
+    if (list == 0)
+    {
+        vpm_fail(self, "the projectile list's reader at game.dll 0x%X is not the reviewed one", LIST_SITE);
+        return APPLY_ATTEMPTED;
+    }
+    if (!vpm_read(list, g_list, sizeof g_list))
+    {
+        vpm_fail(self, "Projectile index unreadable");
+        return APPLY_ATTEMPTED;
+    }
     uint32_t templates[FOLIAGE_TARGET_COUNT];
     uintptr_t low, high;
     int pending = CheckAll(self, templates, &low, &high);
-    if (pending < 0) return;
+    if (pending < 0) return APPLY_ATTEMPTED;
     if (pending > 0 && !vpm_writable(low + AT_TEMPLATE, high - low + 4))
     {
         vpm_fail(self, "Projectile settings write refused or failed");
-        return;
+        return APPLY_ATTEMPTED;
     }
-    if (!StoreAll(self, templates)) return;
+    if ((uintptr_t)vpm_game_u64(BUFFER_RVA) != buffer || CurrentList(&displacement) != list) return APPLY_WAIT;
+    s.buffer = buffer;
+    if (!StoreAll(self, templates)) return APPLY_ATTEMPTED;
     s.applied = 1;
+    if ((uint32_t)displacement != VANILLA_LIST) vpm_log(self, "the projectile list was moved by HellForge (game.dll %+d)", displacement);
     vpm_set_status(self, "applied");
     vpm_log(self, "applied: %d projectile types use the no-foliage query (%d changed now, %d already changed)",
         FOLIAGE_TARGET_COUNT, pending, FOLIAGE_TARGET_COUNT - pending);
+    return APPLY_ATTEMPTED;
 }
-
-static int SettingsLoaded(void) { return vpm_game_u64(BUFFER_RVA) != 0; }
 
 /* The fallback while the settings are not loaded yet: one plain load per frame. lint: per-frame */
 static void Wait(VpmComponent* self, float dt)
 {
-    if (!SettingsLoaded())
+    if (Apply(self) == APPLY_WAIT)
     {
         s.waited += dt;
         if (s.waited >= WAIT_SECONDS) vpm_fail(self, "gave up after %.0f s: the projectile settings are not loaded yet", WAIT_SECONDS);
         return;
     }
     vpm_tick_stop(self);
-    Apply(self);
     if (s.applied) vpm_log(self, "applied after %.1f s of waiting", s.waited);
 }
 
@@ -183,30 +198,50 @@ static void ProjectilesReady(VpmComponent* self, HfEvent event)
 {
     if (s.applied) return;
     if (!s.code_ready) { s.projectiles_ready = 1; return; }
-    if (SettingsLoaded()) { Apply(self); return; }
+    if (Apply(self) == APPLY_ATTEMPTED)
+    {
+        if (vpm_ticking(self)) vpm_tick_stop(self);
+        return;
+    }
     vpm_log(self, "Waiting for the game: the projectile settings are not loaded yet.");
     vpm_set_status(self, "waiting: the projectile settings are not loaded yet");
     vpm_tick_start(self, Wait);
 }
 
-/* Puts the vanilla template back on the rows this start changed (a switch-off, or the core stopping the component):
- * every changed row that still holds the no-foliage template, after one page check over their span, as Apply's (a
- * switch-off runs on a game frame: one VirtualQuery per row would be up to 99). */
+static int OwnTemplate(int index)
+{
+    const FoliageTarget* target = &kFoliageTargets[index];
+    uint8_t row[ROW_SIZE];
+    return s.changed[index] && target->type < SLOTS && (uintptr_t)g_list[target->type] == s.rows[index] &&
+        vpm_read(s.rows[index], row, sizeof row) && MatchesTarget(row, target) && U32(row, AT_TEMPLATE) == NO_FOLIAGE;
+}
+
+static int WritableRestoreRange(uintptr_t low, uintptr_t high, uintptr_t list)
+{
+    int32_t displacement;
+    return high != 0 && vpm_writable(low + AT_TEMPLATE, high - low + 4) &&
+        (uintptr_t)vpm_game_u64(BUFFER_RVA) == s.buffer && CurrentList(&displacement) == list;
+}
+
+/* Restore only after resolving the current list and checking the row identity and template again. */
 static void Stop(VpmComponent* self)
 {
+    if (!s.buffer || (uintptr_t)vpm_game_u64(BUFFER_RVA) != s.buffer) return;
+    int32_t displacement;
+    uintptr_t list = CurrentList(&displacement);
+    if (!list || !vpm_read(list, g_list, sizeof g_list)) return;
     const uint32_t value = VANILLA;
     int back[FOLIAGE_TARGET_COUNT];
     uintptr_t low = UINTPTR_MAX, high = 0;
     for (int i = 0; i < FOLIAGE_TARGET_COUNT; i++)
     {
-        uint32_t now;
-        back[i] = s.changed[i] && vpm_read_u32(s.rows[i] + AT_TEMPLATE, &now) && now == NO_FOLIAGE;
+        back[i] = OwnTemplate(i);
         s.changed[i] = 0;
         if (!back[i]) continue;
         if (s.rows[i] < low) low = s.rows[i];
         if (s.rows[i] > high) high = s.rows[i];
     }
-    if (high == 0 || !vpm_writable(low + AT_TEMPLATE, high - low + 4)) return;
+    if (!WritableRestoreRange(low, high, list)) return;
     for (int i = 0; i < FOLIAGE_TARGET_COUNT; i++)
         if (back[i]) memcpy((void*)(s.rows[i] + AT_TEMPLATE), &value, 4);
 }
