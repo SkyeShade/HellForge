@@ -1,0 +1,21 @@
+name: Windows recovery smoke
+on:
+  push:
+    branches: [test/windows-sync-recovery-674]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the Windows sync helper
+        run: dotnet publish src/HellForge.CaptureProxy -f net10.0-windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/smoke/app/capture
+      - name: Test recovery on this disposable VM with no game, login or upstream traffic
+        run: dotnet run --project tests/WindowsRecoverySmoke -c Release
