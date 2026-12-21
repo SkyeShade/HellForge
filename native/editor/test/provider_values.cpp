@@ -15,8 +15,66 @@ static Snapshot make(uint64_t generation, uint64_t revision)
     };
 }
 
+static void BoundedOverrides()
+{
+    auto snapshot = make(1, 1);
+    auto& field = snapshot.fields[0];
+    constexpr uint64_t exact = 9007199254740993ULL;
+    field.definition.min = uint64_t(0);
+    field.definition.max = exact;
+    field.effective = exact + 20;
+    Group group;
+    assert(group.Observe(snapshot));
+    assert(Text(group.Get("damage")->effective) == "9007199254741013");
+    assert(group.Stage("damage", exact));
+    assert(!group.Stage("damage", exact + 1));
+    assert(std::get<uint64_t>(group.Drafts().at("damage")) == exact);
+    assert(group.Stage("damage", uint64_t(0)));
+    const auto request = group.Submit();
+    assert(request && std::get<uint64_t>(request->edits.at("damage")) == 0);
+    const Definition signedLimits{"signed", Type::Signed, false, "", "", Value(INT64_MIN), Value(INT64_C(-1))};
+    assert(AcceptsEdit(signedLimits, INT64_MIN));
+    assert(!AcceptsEdit(signedLimits, int64_t(0)));
+    const Definition realLimits{"real", Type::Real, false, "", "", Value(-0.25), Value(0.5)};
+    assert(AcceptsEdit(realLimits, 0.5));
+    assert(!AcceptsEdit(realLimits, 0.50001));
+}
+
+static void UnreportedChoice()
+{
+    const Definition def{"mode", Type::Enum, true, "", "", {}, {}, {{0, "First"}, {7, "Second"}}};
+    assert(ChoiceIndex(def, uint64_t(7)) == 2);
+    assert(ChoiceIndex(def, Unavailable{}) == -1);
+}
+
+static void FieldValues()
+{
+    auto snapshot = make(1, 1);
+    auto& number = snapshot.fields[0];
+    number.effective = uint64_t(1500);
+    assert(Text(ControlValue(number)) == "1500");
+    number.configured = uint64_t(24);
+    assert(Text(ControlValue(number)) == "1500");
+    Value zero = uint64_t(0), reset = Automatic{};
+    assert(Text(ControlValue(number, &zero)) == "0");
+    assert(Text(ControlValue(number, &reset)) == "45");
+    number.base = Unavailable{};
+    assert(Text(ControlValue(number, &reset)) == "Unavailable");
+    number.effective = Unavailable{};
+    assert(Text(ControlValue(number)) == "24");
+    number.configured = Automatic{};
+    assert(Text(ControlValue(number)) == "Unavailable");
+    const auto& toggle = snapshot.fields[2];
+    assert(std::get<bool>(ControlValue(toggle)));
+    assert(!ChoiceAt(toggle.definition, ChoiceIndex(toggle.definition, Unavailable{})));
+    assert(std::get<bool>(*ChoiceAt(toggle.definition, 2)));
+}
+
 int main()
 {
+    BoundedOverrides();
+    UnreportedChoice();
+    FieldValues();
     Group g;
     assert(g.Observe(make(7, 8)));
     assert(Text(g.Get("damage")->configured) == "Auto");

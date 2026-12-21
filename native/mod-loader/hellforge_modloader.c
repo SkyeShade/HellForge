@@ -121,9 +121,9 @@ static void SetupOrder(int order[MAX_MODS])
 static Callback g_callbacks[MAX_CALLBACKS];
 static int g_callbackCount;
 static SRWLOCK g_callbacksLock = SRWLOCK_INIT; /* a live change takes a mod's callbacks out (live_code.c) */
-static volatile LONG g_fired[HF_EVENT_SESSION_END + 1];
+static volatile LONG g_fired[HF_EVENT_ENTITY_DELTA_UNAVAILABLE + 1];
 /* The load events in the order they fired (a mod set up while the game runs hears them in it: live_code.c). */
-static HfEvent g_fireOrder[4];
+static HfEvent g_fireOrder[5]; /* four load events and one of the two EntityDelta outcomes */
 static volatile LONG g_fireCount;
 /* The mod a live change is setting up (live_code.c): on() calls it back after its init, not inside it. */
 static HfMod* g_liveSetup;
@@ -613,7 +613,9 @@ static void Fire(HfEvent event)
     if (event == HF_EVENT_ENTITIES_READY) StratagemPayloadsCheck(); /* nothing calls in an entity that is not there */
     if (event == HF_EVENT_ENTITIES_READY) ApplyFieldEdits(); /* SDK 6 deferred edits, before any mod hears of it */
     LONG at = g_fireCount; /* the load events only: a live set-up hears them again, never the session's end */
-    if (!g_fired[event] && event <= HF_EVENT_PROJECTILES_READY && at < 4) { g_fireOrder[at] = event; InterlockedExchange(&g_fireCount, at + 1); }
+    int load = event <= HF_EVENT_PROJECTILES_READY || event >= HF_EVENT_ENTITY_DELTA_READY;
+    if (!g_fired[event] && load && at < (LONG)(sizeof g_fireOrder / sizeof *g_fireOrder))
+    { g_fireOrder[at] = event; InterlockedExchange(&g_fireCount, at + 1); }
     InterlockedExchange(&g_fired[event], 1);
     if (event == HF_EVENT_ENTITIES_READY) OverlayStartIfReady();
     Deliver(event);
@@ -623,7 +625,7 @@ static uint64_t ApiResourceHash(const char* name) { return name != NULL ? Murmur
 
 static int ApiOn(HfMod* mod, HfEvent event, HfEventCallback callback, void* user)
 {
-    if (mod == NULL || callback == NULL || event < HF_EVENT_GAME_LOADED || event > HF_EVENT_SESSION_END || ModGone(mod)) return 1;
+    if (mod == NULL || callback == NULL || event < HF_EVENT_GAME_LOADED || event > HF_EVENT_ENTITY_DELTA_UNAVAILABLE || ModGone(mod)) return 1;
     AcquireSRWLockExclusive(&g_callbacksLock);
     int ok = g_callbackCount < MAX_CALLBACKS;
     if (ok) g_callbacks[g_callbackCount++] = (Callback){mod, event, callback, user};
@@ -765,12 +767,21 @@ static void WatchDifficulty(void)
     InstallDifficultyPolled(game, GetTickCount64() - difficultySeen >= 20000);
 }
 
+static void WatchEntityDelta(void)
+{
+    if (g_fired[HF_EVENT_ENTITY_DELTA_READY] || g_fired[HF_EVENT_ENTITY_DELTA_UNAVAILABLE]) return;
+    const int delta = StatsExtraKind("EntityDelta");
+    /* The pass marks a timeout as done too. Only its validated allocation is a readiness signal. */
+    if (delta >= 0 && g_statsExtraDone[delta])
+        Fire(g_statsAllocations[delta] ? HF_EVENT_ENTITY_DELTA_READY : HF_EVENT_ENTITY_DELTA_UNAVAILABLE);
+}
+
 /* The stats passes over the game's tables, and the per-player shots. */
 static void WatchStats(void)
 {
     if ((g_statCount || g_statsProbeCount) && !(g_statsTablesDone[0] && g_statsTablesDone[1] && g_statsTablesDone[2]) && g_fired[HF_EVENT_GAME_LOADED])
         StatsTablesReady(ApiModuleBase("game.dll", NULL));
-    if (g_fired[HF_EVENT_PROJECTILES_READY]) StatsExtraReady();
+    if (g_fired[HF_EVENT_PROJECTILES_READY]) { StatsExtraReady(); WatchEntityDelta(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallBoosters(); StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
 }
 

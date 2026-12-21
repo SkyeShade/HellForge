@@ -43,8 +43,13 @@ static int CheckOverlayItemPresets(HWND window, UINT width, UINT height, Frames 
     };
     auto popup = [&]() { click(1168, 102); frames(2); };
 
-    edit("1201");
     int documents = CountOverlayItemSnapshots();
+    g_refuseItemEdit = true;
+    edit("1257");
+    g_refuseItemEdit = false;
+    popup(); Type(window, "Refused"); frames(4); click(955, 364); frames(4);
+    check(CountOverlayItemSnapshots() == documents, "SAVE included a value the loader refused");
+    key(VK_ESCAPE); edit("1201");
     popup(); Type(window, "Overlay item"); frames(4); click(955, 364); frames(4);
     check(CountOverlayItemSnapshots() == documents + 1, "SAVE did not capture the manually applied field");
     key(VK_ESCAPE); edit("1301");

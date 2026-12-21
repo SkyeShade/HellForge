@@ -63,6 +63,10 @@ typedef enum HfEvent
      * call nothing of the game's. Once per session; not after a crash, and not when the game crashes as it quits (on build
      * 25480438 it does: docs/modding/debugging.md). An older loader's `on` refuses it: check hf->version >= 16. */
     HF_EVENT_SESSION_END = 6,
+    /* The boot stats pass finished. A validated EntityDelta table is available, or the pass could not find one.
+     * Neither outcome says whether a particular row is valid. Check on()'s return on older loaders. */
+    HF_EVENT_ENTITY_DELTA_READY = 7,
+    HF_EVENT_ENTITY_DELTA_UNAVAILABLE = 8,
 } HfEvent;
 
 /* SDK 16: why hellforge_mod_unload is called, and load_phase's answers. */

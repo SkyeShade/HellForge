@@ -96,7 +96,7 @@ public sealed class AssetShare : IAsyncDisposable
         {
             var sites = StatsSchema.Current.ProjectileSwaps;
             var swaps = StatsData.Parse(stats, EntityProfile.Current)
-                .Where(e => !e.Own && e.Value != 0 && e.Value <= 0xFFFF)
+                .Where(e => !e.Own && e.Value != 0 && e.Value < StatsData.FirstModProjectile)
                 .SelectMany(e => sites.TryGetValue(StatsSchema.SwapSite(e.Kind, e.Component, e.Resource, e.Offset), out var list)
                     ? list.Select(site => (Edit: e, Site: site)) : [])
                 // one swap per round of a weapon: its slot ("" / "/r" are its normal round, "/f" its programmable one, a

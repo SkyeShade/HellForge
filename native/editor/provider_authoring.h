@@ -32,6 +32,9 @@ struct AuthoredGroup
     std::string title, section;
     int order, fieldCountDelta;
     std::vector<AuthoredRow> rows;
+    std::string categoryKey = {};
+    CategoryPosition categoryPosition = CategoryPosition::None;
+    std::string categoryAnchor = {};
 };
 
 class AuthorPage
@@ -57,14 +60,53 @@ public:
     static const catalog::Category* Section(const Snapshot& snapshot,
         const catalog::Object& page, const PageTarget& selected)
     {
-        for (const auto& category : page.page)
-            if (!category.plain && Attached(snapshot.placement, selected, page.id, category.key)) return &category;
-        return nullptr;
+        return FindSection(snapshot.placement, page, selected);
+    }
+
+    static std::optional<std::string> CategoryAnchor(const Snapshot& snapshot,
+        const catalog::Object& page, const PageTarget& selected)
+    {
+        const auto& placement = snapshot.placement;
+        if (!TargetMatches(placement, selected)) return {};
+        if (placement.position == CategoryPosition::First || placement.position == CategoryPosition::Last)
+            return placement.anchor.empty() ? std::optional<std::string>{""} : std::nullopt;
+        if (placement.position != CategoryPosition::Before && placement.position != CategoryPosition::After) return {};
+        auto target = placement;
+        target.section = placement.anchor;
+        if (const auto* section = FindSection(target, page, selected)) return section->key;
+        return {};
+    }
+
+    static AuthorLayout RegisteredLayout(const Snapshot& snapshot)
+    {
+        AuthorLayout layout{snapshot.id, snapshot.title, 0, {}};
+        for (const auto& field : snapshot.fields) layout.fields.emplace_back(field.definition.key, std::nullopt);
+        return layout;
     }
 
     static bool LayoutFits(const AuthorLayout& layout, const Snapshot& snapshot)
     {
+        if (snapshot.placement.position != CategoryPosition::None && std::any_of(layout.fields.begin(), layout.fields.end(),
+            [](const AuthorField& field) { return field.native || !field.reference.empty(); })) return false;
         return !layout.title.empty() && layout.title.size() <= 128 && WholeGroup(layout, snapshot);
+    }
+
+    static std::string CategoryKey(const Snapshot& snapshot)
+    {
+        if (snapshot.placement.position == CategoryPosition::None) return {};
+        /* Stock and older authored header keys contain a pipe. This key belongs to neither namespace. */
+        std::string key = "hf-authored-category:v1";
+        for (const auto* part : {&snapshot.placement.category, &snapshot.placement.id, &snapshot.id.owner, &snapshot.id.group})
+        {
+            key += ':';
+            for (unsigned char byte : *part)
+            {
+                constexpr char hex[] = "0123456789abcdef";
+                key += hex[byte >> 4];
+                key += hex[byte & 15];
+            }
+        }
+        return key;
     }
 
     bool Moves(const std::vector<AuthoredGroup>& groups, const catalog::Row* row) const
@@ -125,7 +167,25 @@ private:
         const AuthorLayout* layout;
         const catalog::Category* section;
         Group* group;
+        std::string categoryAnchor = {};
     };
+
+    static const catalog::Category* FindSection(const Placement& placement, const catalog::Object& page,
+        const PageTarget& selected)
+    {
+        if (!TargetMatches(placement, selected) || placement.section.empty()) return nullptr;
+        const catalog::Category* match = nullptr;
+        for (const auto& category : page.page)
+        {
+            if (category.plain) continue;
+            const bool fits = category.providerSection.empty() ? Attached(placement, selected, page.id, category.key) :
+                placement.section == category.providerSection;
+            if (!fits) continue;
+            if (match) return nullptr;
+            match = &category;
+        }
+        return match;
+    }
 
     static std::tuple<std::string, std::string, uint64_t, std::string> Key(const Identity& id,
         const std::string& field) { return {id.owner, id.group, id.generation, field}; }
@@ -164,7 +224,12 @@ private:
             { return other.identity.SameGroup(id) && other.identity.generation == id.generation; });
             if (duplicate != 1) continue;
             const auto& placement = group->Read()->placement;
-            if (!placement.id.empty() && placement.section.empty() && TargetMatches(placement, selected))
+            if (placement.position != CategoryPosition::None)
+            {
+                if (auto anchor = CategoryAnchor(*group->Read(), page, selected))
+                    out.push_back({&layout, nullptr, group, std::move(*anchor)});
+            }
+            else if (!placement.id.empty() && placement.section.empty() && TargetMatches(placement, selected))
                 out.push_back({&layout, nullptr, group});
             else if (const auto* section = Section(*group->Read(), page, selected))
                 out.push_back({&layout, section, group});
@@ -236,7 +301,8 @@ private:
         const auto& id = p.group->Read()->id;
         /* Legacy entity sections already counted the provider's fields; exact-page groups add them here. */
         const int extra = p.group->Read()->placement.id.empty() ? 0 : (int)p.group->Read()->fields.size();
-        AuthoredGroup out{id, p.layout->title, p.section ? p.section->key : std::string{}, p.layout->order, extra, {}};
+        AuthoredGroup out{id, p.layout->title, p.section ? p.section->key : std::string{}, p.layout->order, extra, {},
+            CategoryKey(*p.group->Read()), p.group->Read()->placement.position, p.categoryAnchor};
         for (const auto& member : p.layout->fields)
         {
             if (!member.reference.empty())

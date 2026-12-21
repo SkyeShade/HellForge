@@ -47,6 +47,8 @@ inline std::optional<Value> Parse(Type type, const std::string& text)
     }
 }
 
+struct ApplyIssues { int refusedGroups = 0, expiredDrafts = 0, unsavedGroups = 0; };
+
 class Panel
 {
 public:
@@ -66,6 +68,7 @@ public:
         if (watched != target) attachedOwners.clear();
         watched = target;
     }
+    void RefreshForReset(std::set<std::string> ids) { resetOwners = std::move(ids); }
     std::vector<const Snapshot*> Snapshots() const
     {
         std::vector<const Snapshot*> out;
@@ -79,10 +82,31 @@ public:
         const auto it = groups.find({owner, group});
         return it != groups.end() && it->second.Read() ? &it->second : nullptr;
     }
-    bool DraftsPending() const
+    int DraftCount() const
     {
-        return std::any_of(groups.begin(), groups.end(), [](const auto& entry) { return !entry.second.Drafts().empty(); });
+        int count = 0;
+        for (const auto& [key, group] : groups) count += (int)group.Drafts().size();
+        return count;
     }
+    bool HasEditableDrafts() const
+    {
+        return std::any_of(groups.begin(), groups.end(), [](const auto& item)
+        {
+            return item.second.CanEdit() && !item.second.Drafts().empty();
+        });
+    }
+    void DiscardDrafts()
+    {
+        for (auto& [key, group] : groups) group.DiscardDrafts();
+    }
+    std::vector<Identity> DraftGroups() const
+    {
+        std::vector<Identity> ids;
+        for (const auto& [key, group] : groups)
+            if (group.Read() && !group.Drafts().empty()) ids.push_back(group.Read()->id);
+        return ids;
+    }
+    ApplyIssues TakeApplyIssues() { return std::exchange(issues, {}); }
     bool Bound() const { return static_cast<bool>(transport); }
     bool Available(const std::string& id) const { return owners.count(id) != 0; }
     const std::string& Owner() const { return owner; }
@@ -128,13 +152,16 @@ public:
         for (auto& receipt : transport.poll(transport.context)) Deliver(std::move(receipt));
         RefreshWatched();
         if (!owner.empty()) ReadOwner(owner);
+        for (const auto& id : std::exchange(resetOwners, {}))
+            if (Available(id) && id != owner && !attachedOwners.count(id)) ReadOwner(id);
         for (const auto& next : std::exchange(outgoing, {})) Dispatch(next);
     }
 
 private:
-    static void Retire(Group& group)
+    void Retire(Group& group)
     {
-        if (const auto* snapshot = group.Read()) group.Remove(snapshot->id);
+        const int drafts = (int)group.Drafts().size();
+        if (const auto* snapshot = group.Read(); snapshot && group.Remove(snapshot->id)) issues.expiredDrafts += drafts;
     }
     Group* Match(const Identity& id)
     {
@@ -159,20 +186,36 @@ private:
             if (snapshot.id.owner != owner) continue;
             auto& group = groups[{owner, snapshot.id.group}];
             seen.insert(snapshot.id.group);
-            group.Observe(std::move(snapshot));
+            const auto* current = group.Read();
+            /* Our callback can commit after Poll and before this read. Take its receipt before interpreting a new revision. */
+            if (current && !group.CanEdit() && current->id.generation == snapshot.id.generation &&
+                current->id.revision != snapshot.id.revision) continue;
+            const int drafts = (int)group.Drafts().size();
+            if (group.Observe(std::move(snapshot)) && group.Drafts().empty()) issues.expiredDrafts += drafts;
         }
         for (auto& [key, group] : groups)
             if (key.first == owner && !seen.count(key.second)) Retire(group);
+    }
+    void Finish(Group& group, Result result)
+    {
+        const Outcome outcome = result.outcome;
+        const auto persistence = result.persistence;
+        const int drafts = (int)group.Drafts().size();
+        if (!group.Finish(std::move(result))) return;
+        if (outcome == Outcome::Refused) ++issues.refusedGroups;
+        if (outcome == Outcome::Stale) issues.expiredDrafts += drafts;
+        if (outcome == Outcome::Applied && persistence == Persistence::Failed) ++issues.unsavedGroups;
     }
     void Deliver(Receipt receipt)
     {
         if (auto* result = std::get_if<Result>(&receipt))
         {
-            if (auto* group = Match(result->expected)) group->Finish(std::move(*result));
+            if (auto* group = Match(result->expected)) Finish(*group, std::move(*result));
             return;
         }
         auto& saved = std::get<SaveReceipt>(receipt);
-        if (auto* group = Match(saved.id)) group->FinishSave(saved.ticket, saved.id, saved.state);
+        if (auto* group = Match(saved.id); group && group->FinishSave(saved.ticket, saved.id, saved.state) &&
+            saved.state == Persistence::Failed) ++issues.unsavedGroups;
     }
     void Dispatch(const Request& request)
     {
@@ -182,19 +225,20 @@ private:
         if (dispatchGuard && !dispatchGuard(request))
         {
             refusal = "A reused field is now locked or no longer belongs to this provider.";
-            group->Finish({request.ticket, request.expected, Outcome::Refused, Timing::Unknown, Persistence::NotRequested, {}, std::move(refusal)});
+            Finish(*group, {request.ticket, request.expected, Outcome::Refused, Timing::Unknown, Persistence::NotRequested, {}, std::move(refusal)});
             return;
         }
         if (!transport.submit(transport.context, request, refusal))
-            group->Finish({request.ticket, request.expected, Outcome::Refused, Timing::Unknown, Persistence::NotRequested, {}, std::move(refusal)});
+            Finish(*group, {request.ticket, request.expected, Outcome::Refused, Timing::Unknown, Persistence::NotRequested, {}, std::move(refusal)});
     }
 
     Transport transport;
     std::function<bool(const Request&)> dispatchGuard;
     std::string owner;
     PageTarget watched;
-    std::set<std::string> owners, attachedOwners;
+    std::set<std::string> owners, attachedOwners, resetOwners;
     std::map<std::pair<std::string, std::string>, Group> groups;
     std::vector<Request> outgoing;
+    ApplyIssues issues;
 };
 }

@@ -11,13 +11,14 @@ static class SandboxItemPresetTests
     public static void Register(Action<string, Action> test, Action<bool, string> check, string root)
     {
         test("Sandboxed item preset saves and explicit deletes survive normal restart handoffs", () => RoundTrip(check, root));
-        test("A locked item preset store does not block unrelated sandbox saves", () => LockedItem(check, root));
+        test("A locked item preset store does not block unrelated sandbox saves", () => UnavailableItem(check, root, locked: true));
+        test("A failed writer open does not abort unrelated item copy-back", () => UnavailableItem(check, root, locked: false));
         test("Sandboxed item presets refuse unsafe copy-back without touching protected saved files", () => Refusals(check, root));
     }
 
-    static void LockedItem(Action<bool, string> check, string root)
+    static void UnavailableItem(Action<bool, string> check, string root, bool locked)
     {
-        var install = new InstallLayout(Path.Combine(root, "item-preset-locked"));
+        var install = new InstallLayout(Path.Combine(root, locked ? "item-preset-locked" : "item-preset-busy-directory"));
         install.Create(SupportedBuild.Current.BuildId);
         var persistent = Path.Combine(install.Mods, BundledMods.EditorFolder);
         var existing = Preset(persistent, Item, 'p', First);
@@ -26,14 +27,15 @@ static class SandboxItemPresetTests
         var seeded = SandboxItemPresets.Seed(install.Mods, run.Folder);
         Write(Preset(run.Folder, Item, 'p', Second), Document(Item, "Locked", 150));
         Write(Preset(run.Folder, Other, 'p', Third), Document(Other, "Unrelated", 200));
-        using var held = File.Open(Path.Combine(Path.GetDirectoryName(existing)!, "write.lock"),
-            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var writer = Path.Combine(Path.GetDirectoryName(existing)!, "write.lock");
+        if (!locked) Directory.CreateDirectory(writer);
+        using var held = locked ? File.Open(writer, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null;
 
         var result = Finish(install, run, seeded);
-        check(result is { Saved: 1, Deleted: 0, Refused: 1 }, "Only the locked item's change was refused.");
+        check(result is { Saved: 1, Deleted: 0, Refused: 1 }, "Only the unavailable item's change was refused.");
         check(File.Exists(Preset(persistent, Other, 'p', Third)), "The unrelated item's preset was saved.");
-        check(!File.Exists(Preset(persistent, Item, 'p', Second)), "The locked item's new preset was not saved.");
-        check(File.ReadAllText(existing) == Document(Item, "Existing", 125), "Lock contention did not change the existing preset.");
+        check(!File.Exists(Preset(persistent, Item, 'p', Second)), "The unavailable item's new preset was not saved.");
+        check(File.ReadAllText(existing) == Document(Item, "Existing", 125), "Writer failure did not change the existing preset.");
     }
 
     static void RoundTrip(Action<bool, string> check, string root)

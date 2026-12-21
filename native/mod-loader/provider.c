@@ -146,15 +146,40 @@ static int ProviderHasTarget(const HfProviderDef* def)
     return def->size >= offsetof(HfProviderDef, target_section) + sizeof def->target_section;
 }
 
+static int ProviderPageKind(uint32_t kind)
+{
+    return kind == HF_PROVIDER_TARGET_EDITOR_PAGE || kind == HF_PROVIDER_TARGET_EDITOR_CATEGORY;
+}
+
+static int ProviderCategoryValid(const HfProviderDef* def)
+{
+    if (def->size < offsetof(HfProviderDef, category_reserved) + sizeof def->category_reserved || def->category_reserved) return 0;
+    switch (def->category_position)
+    {
+        case HF_PROVIDER_CATEGORY_FIRST: case HF_PROVIDER_CATEGORY_LAST: return !def->target_section[0];
+        case HF_PROVIDER_CATEGORY_BEFORE: case HF_PROVIDER_CATEGORY_AFTER: return ProviderSectionKey(def->target_section);
+        default: return 0;
+    }
+}
+
+static int ProviderPageTargetValid(const HfProviderDef* def, int hasPage)
+{
+    if (!hasPage || def->target || !ProviderText(def->target_category, sizeof def->target_category) ||
+        !ProviderText(def->target_page, sizeof def->target_page)) return 0;
+    return def->target_kind == HF_PROVIDER_TARGET_EDITOR_CATEGORY ? ProviderCategoryValid(def) :
+        (!def->target_section[0] || ProviderSectionKey(def->target_section));
+}
+
 static int ProviderTargetValid(const HfProviderDef* def)
 {
-    if (!ProviderHasTarget(def)) return 1;
+    if (!ProviderHasTarget(def))
+    {
+        const size_t kindEnd = offsetof(HfProviderDef, target_kind) + sizeof def->target_kind;
+        return def->size < kindEnd || def->target_kind != HF_PROVIDER_TARGET_EDITOR_CATEGORY;
+    }
     if (def->target_reserved) return 0;
     const int hasPage = def->size >= offsetof(HfProviderDef, target_page) + sizeof def->target_page;
-    if (def->target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE)
-        return hasPage && !def->target && ProviderText(def->target_category, sizeof def->target_category) &&
-            ProviderText(def->target_page, sizeof def->target_page) &&
-            (!def->target_section[0] || ProviderSectionKey(def->target_section));
+    if (ProviderPageKind(def->target_kind)) return ProviderPageTargetValid(def, hasPage);
     if (hasPage && (def->target_category[0] || def->target_page[0])) return 0;
     if (!def->target_kind) return !def->target && !def->target_section[0];
     return def->target_kind == HF_KIND_ENTITY && def->target &&
@@ -269,7 +294,8 @@ static int ProviderLayoutMemberValid(const HfProviderDef* def, const HfProviderL
 {
     const HfProviderLayoutMember* member = &layout->members[index];
     if (member->size != sizeof *member || !ProviderText(member->key, sizeof member->key)) return 0;
-    if (member->kind == HF_PROVIDER_LAYOUT_NATIVE) return ProviderLayoutNativeOnce(layout->members, index);
+    if (member->kind == HF_PROVIDER_LAYOUT_NATIVE)
+        return def->target_kind != HF_PROVIDER_TARGET_EDITOR_CATEGORY && ProviderLayoutNativeOnce(layout->members, index);
     return member->kind == HF_PROVIDER_LAYOUT_FIELD && ProviderLayoutFieldOnce(def, member->key, seen);
 }
 
@@ -280,7 +306,7 @@ static int ProviderLayoutCopy(const HfProviderDef* def, HfProviderLayoutMember**
     if (def->size < offsetof(HfProviderDef, layout) + sizeof def->layout || !def->layout) return 0;
     const HfProviderLayoutDef* layout = def->layout;
     if (layout->size < sizeof *layout || layout->reserved || !def->target_kind ||
-        (!def->target_section[0] && def->target_kind != HF_PROVIDER_TARGET_EDITOR_PAGE) ||
+        (!def->target_section[0] && !ProviderPageKind(def->target_kind)) ||
         layout->count < def->field_count || layout->count > HF_PROVIDER_LAYOUT_MAX_MEMBERS || !layout->members) return -1;
     uint64_t seen = 0;
     for (uint32_t i = 0; i < layout->count; i++)
@@ -319,10 +345,11 @@ static void ProviderInstall(ProviderGroup* p, HfMod* mod, const HfProviderDef* d
         p->view.target_kind = def->target_kind;
         p->view.target = def->target;
         snprintf(p->view.target_section, sizeof p->view.target_section, "%s", def->target_section);
-        if (def->target_kind == HF_PROVIDER_TARGET_EDITOR_PAGE)
+        if (ProviderPageKind(def->target_kind))
         {
             snprintf(p->view.target_category, sizeof p->view.target_category, "%s", def->target_category);
             snprintf(p->view.target_page, sizeof p->view.target_page, "%s", def->target_page);
+            if (def->target_kind == HF_PROVIDER_TARGET_EDITOR_CATEGORY) p->view.category_position = def->category_position;
         }
     }
 }

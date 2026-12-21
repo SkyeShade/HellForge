@@ -9,6 +9,7 @@ static uint32_t status = HF_PROVIDER_QUEUED;
 static bool ownerPresent = true, assigned = true;
 static uint32_t submitted;
 static uint32_t flags;
+static uint32_t targetKind = HF_KIND_ENTITY;
 
 static HfProviderValue Unsigned(uint64_t v, uint32_t gv = HF_PROVIDER_U64)
 {
@@ -22,7 +23,17 @@ static HfProviderValue Unsigned(uint64_t v, uint32_t gv = HF_PROVIDER_U64)
 static int GroupAt(HfMod*, uint32_t index, HfProviderGroup* out)
 {
     if (!ownerPresent || index) return 0;
-    *out = {sizeof *out, 2, 7, revision, "example.mod", "group", "Group title", HF_KIND_ENTITY, 0, assigned ? 8u : 15u, "heat", {}, {}};
+    *out = {sizeof *out, 2, 7, revision, "example.mod", "group", "Group title", HF_KIND_ENTITY, 0, assigned ? 8u : 15u, "heat", {}, {}
+#ifdef HF_PROVIDER_CATEGORY_POSITION_V1
+        , 0, 0
+#endif
+    };
+    if (targetKind != HF_KIND_ENTITY)
+    {
+        out->target_kind = targetKind;
+        out->target = 0;
+        out->target_section[0] = 0;
+    }
     return 1;
 }
 
@@ -107,5 +118,28 @@ int main()
     ownerPresent = false;
     panel.Tick();
     assert(!panel.Available("example.mod") && panel.Owner().empty());
+
+    ownerPresent = true;
+    targetKind = 0;
+    const auto& listed = sdk.BrowseSnapshots("example.mod");
+    assert(listed.size() == 1 && listed.at(7).placement.untargeted);
+    assert(!TargetMatches(listed.at(7).placement, {0, "projectiles", "mod/projectile/example.mod/example.mod:round"}));
+    Panel modSettings;
+    modSettings.Bind(sdk.Bind(&api, mod, &api));
+    modSettings.Tick();
+    assert(modSettings.Open("example.mod"));
+    modSettings.Tick();
+    auto* noTarget = modSettings.Find("group");
+    assert(noTarget && noTarget->Read()->placement.untargeted && modSettings.Snapshots().empty());
+    const unsigned before = submitted;
+    assert(noTarget->Stage("number", UINT64_MAX) && modSettings.Queue("group"));
+    modSettings.Tick();
+    assert(submitted == before + 1);
+    ownerPresent = false;
+    modSettings.Tick();
+    assert(!modSettings.FieldGroup("example.mod", "group") && !modSettings.Queue("example.mod", "group", 7));
+    ownerPresent = true;
+    targetKind = HF_KIND_PROJECTILE; /* an unrecognized explicit target is not untargeted */
+    assert(sdk.BrowseSnapshots("example.mod").empty());
 #endif
 }

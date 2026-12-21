@@ -288,7 +288,7 @@ void List(const ListOpts& o)
     for (int i = scroll; i < std::min(o.count, scroll + rows); i++)
     {
         float y = o.y + (i - scroll) * o.rowH;
-        uint64_t id = RowId(o.key, i);
+        uint64_t id = o.rowId ? o.rowId(i) : RowId(o.key, i);
         o.draw(i, o.x, y, o.w, o.rowH, g_cv.Hovered() == id);
         if (o.click && g_cv.Hit(o.x, y, o.w, o.rowH, id)) o.click(i);
         if (o.rightClick && g_cv.RightClicked(id)) o.rightClick(i);
