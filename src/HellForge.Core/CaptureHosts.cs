@@ -68,12 +68,7 @@ public static class CaptureHosts
             readOnly |= HasFlag(marker, ReadOnlyFlag);
             var pair = i + 1 < lines.Count && IsMapping(lines[i + 1], host);
             lines.RemoveRange(i, pair ? 2 : 1);
-            // Only undo Add's separator at EOF. Another program may have appended entries during the sync.
-            if (i > 0 && HasFlag(marker, NoNewlineFlag) && i == lines.Count - 1 && lines[i].Length == 0)
-            {
-                lines.RemoveAt(i);
-                if (Environment.NewLine == "\r\n" && lines[i - 1].EndsWith('\r')) lines[i - 1] = lines[i - 1][..^1];
-            }
+            if (HasFlag(marker, NoNewlineFlag)) UndoSeparator(lines, i);
         }
         var rest = bom + string.Join('\n', lines);
         if (rest == original) return false;
@@ -95,6 +90,14 @@ public static class CaptureHosts
         if (created && rest.Length == 0) Write(path, "remove the hosts file it created", () => File.Delete(path));
         else if (readOnly) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
         return true;
+    }
+
+    // Only undo Add's separator at EOF. Another program may have appended entries during the sync.
+    static void UndoSeparator(List<string> lines, int index)
+    {
+        if (index == 0 || index != lines.Count - 1 || lines[index].Length != 0) return;
+        lines.RemoveAt(index);
+        if (Environment.NewLine == "\r\n" && lines[^1].EndsWith('\r')) lines[^1] = lines[^1][..^1];
     }
 
     static bool IsMapping(string line, string host) =>
