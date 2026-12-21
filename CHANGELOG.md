@@ -176,6 +176,7 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **More exosuits.** Mods can register more than six additional exosuit variants between them.
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse

@@ -749,6 +749,18 @@ static const GrowthConstant kGrowthConstants[] = {
     {0x5130C8u, 6, 2, 4, GROW_INDEX_SCALED, 1u, {0x48, 0x05, 0x00, 0x1c, 0x00, 0x00}},
     {0x51367Eu, 6, 2, 4, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x05, 0x00, 0x2d, 0x01, 0x00}},
     {0x626925u, 6, 2, 4, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x05, 0x00, 0x2d, 0x01, 0x00}},
+    {0x513E76u, 10, 2, 8, GROW_MAGIC, 0u, {0x48, 0xb8, 0xab, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa}},
+    {0x513E83u, 4, 3, 1, GROW_SHIFT, 0u, {0x48, 0xc1, 0xea, 0x03}},
+    {0x513E87u, 6, 0, 6, GROW_IMUL8, 0u, {0x8d, 0x04, 0x52, 0xc1, 0xe0, 0x02}},
+    {0x513ECBu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xf9, 0x0c}},
+    {0x513EC4u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x0b}},
+    {0x513EE0u, 6, 2, 4, GROW_INDEX_SCALED, 1u, {0x48, 0x05, 0xc0, 0x00, 0x00, 0x00}},
+    {0x513F18u, 10, 2, 8, GROW_MAGIC, 0u, {0x48, 0xb8, 0xab, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa}},
+    {0x513F25u, 4, 3, 1, GROW_SHIFT, 0u, {0x48, 0xc1, 0xea, 0x03}},
+    {0x513F29u, 6, 0, 6, GROW_IMUL8, 0u, {0x8d, 0x04, 0x52, 0xc1, 0xe0, 0x02}},
+    {0x513F6Bu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xfa, 0x0c}},
+    {0x513F64u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x0b}},
+    {0x513F7Du, 7, 3, 4, GROW_INDEX_SCALED, 1u, {0x4d, 0x8d, 0x8b, 0xc0, 0x00, 0x00, 0x00}},
     {0x513FA6u, 10, 2, 8, GROW_MAGIC65, 0u, {0x48, 0xb8, 0xc9, 0x42, 0x16, 0xb2, 0x90, 0x85, 0x2c, 0x64}},
     {0x513FBFu, 4, 3, 1, GROW_SHIFT65, 0u, {0x48, 0xc1, 0xe8, 0x05}},
     {0x513FC3u, 3, 2, 1, GROW_S, 0u, {0x6b, 0xc0, 0x2e}},
@@ -851,7 +863,8 @@ static const GrowthTable kGrowthTables[] = {
     {298, 0, 46u, 23u, 152u, {127u, 1u, 0, 0}, 718, 12}, /* BoidsComponentData */
     {307, GROWTH_PROTECTED_MATCH, 648u, 325u, 46600u, {133274077u, 1u, 0, 0}, 730, 8}, /* StatusEffectReceiverComponentData */
     {310, 0, 448u, 225u, 312u, {134213359u, 1u, 0, 0}, 738, 8}, /* RotationComponentData */
-    {315, 0, 46u, 24u, 224u, {127u, 1u, 0, 0}, 746, 9}, /* SprayWeaponComponentData */
-    {321, GROWTH_PROTECTED_MATCH, 542u, 272u, 616u, {134207294u, 1u, 0, 1}, 755, 8}, /* ProjectileWeaponComponentData */
-    {322, 0, 454u, 227u, 104u, {134217727u, 1u, 0, 1}, 763, 12}, /* TargetAimConstraintComponentData */
+    {314, 0, 12u, 6u, 28u, {127u, 1u, 0, 1}, 746, 12}, /* EXO and Strider */
+    {315, 0, 46u, 24u, 224u, {127u, 1u, 0, 0}, 758, 9}, /* SprayWeaponComponentData */
+    {321, GROWTH_PROTECTED_MATCH, 542u, 272u, 616u, {134207294u, 1u, 0, 1}, 767, 8}, /* ProjectileWeaponComponentData */
+    {322, 0, 454u, 227u, 104u, {134217727u, 1u, 0, 1}, 775, 12}, /* TargetAimConstraintComponentData */
 };
