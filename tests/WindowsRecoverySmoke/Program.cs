@@ -88,6 +88,8 @@ void Exercise(string mode)
     Require(!capture.HasExited, "Helper failed during startup.");
     Redirected();
     using var watcher = Process.GetProcessesByName(processName).Single(p => p.Id != capture.Id);
+    // This process was found by name. Keep a handle while it is alive so Windows retains its exit code.
+    _ = watcher.Handle;
     Require(watcher.MainModule?.FileName == proxy, "Unexpected watcher path.");
     if (mode == "timeout")
     {
@@ -123,7 +125,9 @@ void Exercise(string mode)
             if (held != null) Thread.Sleep(1800);
         }
         Require(watcher.WaitForExit(30000) && watcher.ExitCode == 0, "Recovery helper failed.");
-        Require(File.ReadAllText(Path.Combine(folder, "proxy.log")).Contains("retrying"), "Recovery helper did not retry.");
+        var log = File.ReadAllText(Path.Combine(folder, "proxy.log"));
+        Require(log.Contains("retrying") && log.Contains("hosts line removed") && log.Contains("CA removed from LocalMachine"),
+            "Missing proof of watcher cleanup.");
     }
     Restored(mode);
 }
