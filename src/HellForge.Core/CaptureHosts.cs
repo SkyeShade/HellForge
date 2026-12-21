@@ -72,7 +72,7 @@ public static class CaptureHosts
             if (i > 0 && HasFlag(marker, NoNewlineFlag) && i == lines.Count - 1 && lines[i].Length == 0)
             {
                 lines.RemoveAt(i);
-                lines[i - 1] = lines[i - 1].TrimEnd('\r');
+                if (Environment.NewLine == "\r\n" && lines[i - 1].EndsWith('\r')) lines[i - 1] = lines[i - 1][..^1];
             }
         }
         var rest = bom + string.Join('\n', lines);
