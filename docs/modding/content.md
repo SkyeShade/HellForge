@@ -310,8 +310,11 @@ on it. Prefix `unit` with your name and mod.
 ### Armory presentation
 
 Authors can set `armory_presentation` to `HF_WEAPON_ARMORY_BACKPORTED` on a weapon descriptor to declare a backport for
-future Armory presentation. The loader records and logs this declaration; older loaders ignore it. It does not change
-weapon identity, ownership, availability, or the current card list.
+the Armory. The declaration does not change weapon identity, ownership, availability, or the current card list.
+
+The `content` call reports `armory_group` on registered arsenal weapons. The group is `HF_CONTENT_ARMORY_MODDED` by
+default and `HF_CONTENT_ARMORY_BACKPORT` for a declared backport. Zero-initialize `HfContent` before each call and set
+its `size`. If the field stays zero, no group was reported; that does not identify a stock weapon.
 
 ### What it shares
 
