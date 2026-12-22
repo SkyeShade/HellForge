@@ -1273,7 +1273,9 @@ typedef struct HfApi
 
     /* The address of an entity's record of a component ("DepositComponentData") after HF_EVENT_ENTITIES_READY, or 0
      * when the entity owns no such record, owns several, or shares it with another entity. *stride receives the
-     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. */
+     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list.
+     * For prompts use InteractableComponentData (1104 bytes). The minigame has its own record,
+     * InteractableMinigameComponentData (10424 bytes). Both names also work in parts and own_components. */
     uintptr_t (*component_record)(const char* component, uint64_t resource, uint32_t* stride);
 
     /* ---- SDK 2 ---------------------------------------------------------------------------------------------------- */
