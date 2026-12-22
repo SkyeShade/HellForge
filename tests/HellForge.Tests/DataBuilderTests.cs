@@ -12,6 +12,7 @@ static class DataBuilderTests
 {
     public static void Register(Action<string, Action> test, Action<bool, string> check, Action<Action> reject, string root)
     {
+        ArmorySkullTests.Register(test, check, root);
         test("The archive writer lays out resources as the game's archives (as the Python builders do)", () =>
         {
             var resources = new Dictionary<ResourceKey, ResourceParts>

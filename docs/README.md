@@ -218,8 +218,8 @@ Modded includes other copies, including older backports without the marker. The 
 and inventory alone.
 
 The button needs a 16:9 window of at least 1280 by 720 and the HellForge overlay. Disable the standalone Armory
-Filter before starting the game to use the built-in one. If you already have a local F11 `ui/header-art.rgba` cache,
-you can put it at `<installation>/app/sdk-shims/ui/header-art.rgba` for the Vanilla icon. The text works without it.
+Filter before starting the game to use the built-in one. HellForge reads the Vanilla skull from this installation’s game data.
+If it cannot read the texture, the button still works with its text label.
 
 ### Bundled mods
 

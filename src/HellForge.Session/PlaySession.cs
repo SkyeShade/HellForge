@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HellForge.Core;
+using HellForge.Core.GameData;
 using Microsoft.Win32;
 
 namespace HellForge.Session;
@@ -381,6 +382,9 @@ sealed partial class PlaySession(PlayOptions options)
                 Environment.SetEnvironmentVariable("HELLFORGE_MODLOADER", Path.GetFullPath(loader));
                 Environment.SetEnvironmentVariable("HELLFORGE_MODLOADER_PLAN", loaderPlan);
             }
+            var planFolder = linuxSandbox ? Path.Combine(gameOut, "loader") : run;
+            if (!ArmorySkull.Prepare(bundle, Path.Combine(app, "session", "armory-art"), planFolder, SupportedBuild.Current.BuildId))
+                Say("Armory: the local skull texture was unavailable; Vanilla Weapons will use its text label.");
         }
         modDigest = (string?)plan["digest"] ?? "none";
         modList = (string?)plan["modlist"];

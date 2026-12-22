@@ -2,6 +2,7 @@
  * Armory Filter 0.1.6. Only the draw callback touches images. A click belongs to a particular
  * slot, list generation, focus, layout and window, and the game thread checks them again. */
 #include "armory_crown_rgba.h"
+#define AF_BUTTON_BORDER 2.0f
 
 typedef struct {
     uintptr_t hwnd;
@@ -140,7 +141,8 @@ static void AfRimTrail(AfButton *b, const HfDraw *d, AfGeometry g, float dt)
     b->cue_clock_live = true;
     if (b->cue_elapsed >= 1.25f) return;
 
-    const float l = g.left + 4.2f, r = g.right - 4.2f, t = g.top + 4.2f, f = g.bottom - 4.2f;
+    const float inset = AF_BUTTON_BORDER * .5f;
+    const float l = g.left + inset, r = g.right - inset, t = g.top + inset, f = g.bottom - inset;
     const float w = r - l, h = f - t;
     const HfPoint corners[] = {{l,t},{r,t},{r,f},{l,f},{l,t}};
     const float edges[] = {0.0f,w,w+h,2*w+h,2*(w+h)};
@@ -272,7 +274,7 @@ static bool AfRender(AfButton *b, const HfDraw *d, const HfInput *i, AfClient w,
     const HfColour ink = modded ? HF_RGBA(229,57,43,255) : HF_RGBA(255,224,28,255);
     const HfColour fill = modded ? HF_RGBA(35,12,11,233) : HF_RGBA(19,17,10,233);
     const HfColour edge = hover ? (modded ? HF_RGBA(255,75,56,255) : HF_RGBA(255,238,47,255)) : ink;
-    d->rect(now.left,now.top,now.right,now.bottom,fill,edge,2.0f);
+    d->rect(now.left,now.top,now.right,now.bottom,fill,edge,AF_BUTTON_BORDER);
     AfHatch(d,now,modded);
     AfRimTrail(b,d,now,dt);
     AfCaption(b,d,now,ink);

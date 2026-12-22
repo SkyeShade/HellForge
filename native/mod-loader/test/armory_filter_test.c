@@ -146,22 +146,69 @@ static void AfTestFailure(void)
     afFault = 0;
 }
 
+static float afRimBorder[4], afRimScale;
+static unsigned afRimEdges;
+
+static void AfTestRimRect(float x, float y, float r, float b, HfColour fill, HfColour edge, float thickness)
+{
+    afRimBorder[0] = (x + thickness * .5f) * afRimScale; afRimBorder[1] = (y + thickness * .5f) * afRimScale;
+    afRimBorder[2] = (r - thickness * .5f) * afRimScale; afRimBorder[3] = (b - thickness * .5f) * afRimScale;
+}
+
+static int AfTestRimOn(float value, unsigned edge)
+{
+    float delta = value * afRimScale - afRimBorder[edge];
+    return delta > -.002f && delta < .002f;
+}
+
+static void AfTestRimLine(const HfPoint *p, uint32_t count, HfColour ink, float thickness, int closed)
+{
+    if ((ink & 0xFFFFFFu) != (HF_RGBA(255,246,102,255) & 0xFFFFFFu)) return;
+    assert(count == 2);
+    unsigned edge = 0;
+    for (unsigned n = 0; n < 4; ++n)
+        if (AfTestRimOn(n & 1 ? p[0].y : p[0].x, n) && AfTestRimOn(n & 1 ? p[1].y : p[1].x, n)) edge |= 1u << n;
+    assert(edge);
+    afRimEdges |= edge;
+}
+
+static void AfTestRim(void)
+{
+    const AfClient clients[] = {{1,1280,720},{1,1366,768},{1,1920,1080},{1,2560,1440}};
+    for (unsigned n = 0; n < sizeof clients / sizeof clients[0]; ++n) {
+        AfButton button = {0};
+        AfVisit(&button, true);
+        AfPublish(&button, (AfView){{1,2,3,1},HF_ARMORY_VIEW_VANILLA,1,1,10});
+        afRimScale = clients[n].height / 1080.0f;
+        HfDraw draw = {.size = sizeof draw, .width = clients[n].width / afRimScale, .height = 1080, .pixels = afRimScale,
+            .rect = AfTestRimRect, .text = AfTestText, .lines = AfTestRimLine, .take_clicks = AfTestBox};
+        HfInput input = {.size = sizeof input};
+        afRimEdges = 0;
+        for (unsigned frame = 0; frame < 100; ++frame) assert(AfRender(&button, &draw, &input, clients[n], .016f));
+        assert(afRimEdges == 15);
+    }
+}
+
 static void AfTestCache(void)
 {
-    unsigned char* cache = calloc(1, HGS_CACHE_BYTES);
-    unsigned char* pixels = malloc(ARMORY_F11_SKULL_BYTES);
-    assert(cache && pixels);
-    AfSkull image;
-    memcpy(cache, "HGSART2", 8);
-    cache[8] = 1 << HGS_SKULL;
-    assert(!AfDecodeSkull(cache, HGS_CACHE_BYTES, pixels, &image));
-    cache[HGS_SKULL_OFFSET + HGS_STRIDE + 3] = 255;
-    assert(AfDecodeSkull(cache, HGS_CACHE_BYTES, pixels, &image));
-    assert(image.rgba == pixels && image.width == 64 && image.height == 64 && pixels[HGS_STRIDE + 3] == 255);
-    assert(!AfDecodeSkull(cache, HGS_CACHE_BYTES - 1, pixels, &image));
-    cache[HGS_SKULL_OFFSET] = 1;
-    assert(!AfDecodeSkull(cache, HGS_CACHE_BYTES, pixels, &image));
-    free(cache);
+    unsigned char *pixels = calloc(1, AF_SKULL_BYTES);
+    unsigned char *decoded = malloc(AF_SKULL_BYTES);
+    FILE *file = tmpfile();
+    assert(file && pixels && decoded);
+    AfSkull image = {0};
+    pixels[3] = 97;
+    assert(fwrite(pixels, 1, AF_SKULL_BYTES - 1, file) == AF_SKULL_BYTES - 1);
+    rewind(file);
+    assert(!AfReadSkull(file, decoded, &image) && !image.rgba);
+    assert(fseek(file, 0, SEEK_END) == 0 && fputc(0, file) == 0);
+    rewind(file);
+    assert(AfReadSkull(file, decoded, &image) && image.rgba == decoded && image.width == 64 && image.height == 64);
+    assert(!memcmp(pixels, decoded, AF_SKULL_BYTES));
+    assert(fseek(file, 0, SEEK_END) == 0 && fputc(0, file) == 0);
+    rewind(file);
+    assert(!AfReadSkull(file, decoded, &image));
+    fclose(file);
+    free(decoded);
     free(pixels);
 }
 
@@ -214,6 +261,7 @@ static void ArmoryFilterFixture(void)
     AfTestSlot(screen, 2, 4);
     AfTestFailure();
     AfTestCache();
+    AfTestRim();
     g_overlayScreenCount = screens;
     g_overlayShow = show;
     g_api.armory_weapon = read;

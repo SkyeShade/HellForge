@@ -1,59 +1,53 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * The optional local HGSART2 cache holds nine 64x64 images with a gutter above and below each.
- * Only cell seven is the skull. Never load a mod or another installation to obtain it. */
-enum { ARMORY_F11_SKULL_BYTES = 64 * 64 * 4 };
-enum {
-    HGS_HEADER = 10,
-    HGS_WIDTH = 64,
-    HGS_ROWS = 66,
-    HGS_CELLS = 9,
-    HGS_STRIDE = HGS_WIDTH * 4,
-    HGS_SKULL = 7,
-    HGS_CACHE_BYTES = HGS_HEADER + HGS_CELLS * HGS_ROWS * HGS_STRIDE,
-    HGS_SKULL_OFFSET = HGS_HEADER + (HGS_SKULL * HGS_ROWS + 1) * HGS_STRIDE
-};
-_Static_assert(HGS_CACHE_BYTES == 152074 && HGS_SKULL_OFFSET == 118538,
-               "Match the verified F11 menu.6 layout");
+/* SPDX-License-Identifier: GPL-3.0-only */
+enum { AF_SKULL_SIDE = 64, AF_SKULL_BYTES = AF_SKULL_SIDE * AF_SKULL_SIDE * 4, AF_SKULL_TAG = 64 };
 
-static bool AfDecodeSkull(const void *buffer, size_t bytes, unsigned char *pixels, AfSkull *out)
+static bool AfReadSkullTag(FILE *file, wchar_t *tag)
 {
-    if (!out) return false;
-    *out = (AfSkull){0};
-    const unsigned char *src = buffer;
-    static const unsigned char magic[] = "HGSART2";
-    if (!src || !pixels || bytes != HGS_CACHE_BYTES || memcmp(src,magic,sizeof magic)) return false;
-    const unsigned mask = src[8] | ((unsigned)src[9] << 8);
-    if (mask >> HGS_CELLS || !(mask & (1u << HGS_SKULL))) return false;
-    /* Reject damaged row layout before taking any sprite from the atlas. */
-    for (unsigned n=0; n<HGS_CELLS; ++n) {
-        const unsigned char *cell = src + HGS_HEADER + n*HGS_ROWS*HGS_STRIDE;
-        if (memcmp(cell,cell+HGS_STRIDE,HGS_STRIDE) ||
-            memcmp(cell+(HGS_ROWS-1)*HGS_STRIDE,cell+(HGS_ROWS-2)*HGS_STRIDE,HGS_STRIDE)) return false;
+    for (unsigned i = 0; i < AF_SKULL_TAG; ++i) {
+        int c = fgetc(file);
+        if (!(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F')) return false;
+        tag[i] = (wchar_t)c;
     }
-    const unsigned char *skull = src + HGS_SKULL_OFFSET;
-    bool has_alpha = false;
-    for (unsigned n=3; n<ARMORY_F11_SKULL_BYTES; n+=4)
-        if (skull[n]) { has_alpha=true; break; }
-    if (!has_alpha) return false;
-    memcpy(pixels,skull,ARMORY_F11_SKULL_BYTES);
-    *out = (AfSkull){pixels,HGS_WIDTH,HGS_WIDTH,ARMORY_F11_SKULL_BYTES};
-    return true;
+    tag[AF_SKULL_TAG] = 0;
+    return fgetc(file) == EOF && !ferror(file);
 }
 
+static bool AfReadSkull(FILE *file, unsigned char *pixels, AfSkull *out)
+{
+    *out = (AfSkull){0};
+    if (fread(pixels, 1, AF_SKULL_BYTES, file) != AF_SKULL_BYTES || fgetc(file) != EOF || ferror(file)) return false;
+    for (unsigned i = 3; i < AF_SKULL_BYTES; i += 4)
+        if (pixels[i]) {
+            *out = (AfSkull){pixels, AF_SKULL_SIDE, AF_SKULL_SIDE, AF_SKULL_BYTES};
+            return true;
+        }
+    return false;
+}
 
 static void AfLocalSkull(AfButton *button)
 {
-    static unsigned char pixels[ARMORY_F11_SKULL_BYTES];
-    wchar_t path[MAX_PATH];
-    const wchar_t suffix[] = L"ui\\header-art.rgba";
-    LoaderFolder(path, MAX_PATH);
-    if (!path[0] || wcslen(path) + sizeof suffix / sizeof *suffix > MAX_PATH) return;
-    wcscat(path, suffix);
+    static unsigned char pixels[AF_SKULL_BYTES];
+    const wchar_t ticket[] = L"armory-skull.ref", cache[] = L"..\\session\\armory-art\\";
+    wchar_t path[MAX_PATH], tag[AF_SKULL_TAG + 1];
+    DWORD n = GetEnvironmentVariableW(L"HELLFORGE_MODLOADER_PLAN", path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    wchar_t *slash = wcsrchr(path, L'\\');
+    if (!slash) return;
+    slash[1] = 0;
+    if (wcslen(path) + sizeof ticket / sizeof *ticket > MAX_PATH) return;
+    wcscat(path, ticket);
     FILE *file = _wfopen(path, L"rb");
     if (!file) return;
-    unsigned char *buffer = malloc(HGS_CACHE_BYTES);
-    if (buffer && fread(buffer,1,HGS_CACHE_BYTES,file) == HGS_CACHE_BYTES && fgetc(file) == EOF && !ferror(file))
-        AfDecodeSkull(buffer,HGS_CACHE_BYTES,pixels,&button->local_skull);
-    free(buffer);
+    bool valid = AfReadSkullTag(file, tag);
+    fclose(file);
+    if (!valid) return;
+    LoaderFolder(path, MAX_PATH);
+    if (!path[0] || wcslen(path) + sizeof cache / sizeof *cache + AF_SKULL_TAG + 5 > MAX_PATH) return;
+    wcscat(path, cache);
+    wcscat(path, tag);
+    wcscat(path, L".rgba");
+    file = _wfopen(path, L"rb");
+    if (!file) return;
+    AfReadSkull(file, pixels, &button->local_skull);
     fclose(file);
 }
