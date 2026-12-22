@@ -7,6 +7,7 @@
 #include "loadout_preview_test.c"
 #include "armory_diag_test.c"
 #include "armory_list_test.c"
+#include "armory_weapon_origin_test.c"
 #include "loadout_record_test.c"
 #include "live_sync_test.c"
 #include "copied_projectile_fields_fixture.c"
@@ -5561,6 +5562,7 @@ int main(int argc, char** argv)
     SetEnvironmentVariableW(L"HELLFORGE_DIFFICULTY_FIELDWATCH", NULL);
     ArmoryDiagFixture();
     ArmoryListFixture();
+    ArmoryWeaponOriginFixture();
     LoadoutRecordFixture();
     ShieldBlockFixture();
     RenderGuardsFixture();
