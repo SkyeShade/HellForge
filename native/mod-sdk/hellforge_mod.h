@@ -768,6 +768,37 @@ typedef struct HfContent
 #define HF_CONTENT_ARMORY_MODDED UINT64_C(1)
 #define HF_CONTENT_ARMORY_BACKPORT UINT64_C(2)
 
+#define HF_ARMORY_SLOT_PRIMARY 1u
+#define HF_ARMORY_SLOT_SECONDARY 2u
+#define HF_ARMORY_SLOT_THROWABLE 3u
+#define HF_ARMORY_VIEW_ALL 0u
+#define HF_ARMORY_VIEW_VANILLA 1u
+#define HF_ARMORY_VIEW_MODDED 2u
+#define HF_ARMORY_PROJECT_OK 0u
+#define HF_ARMORY_PROJECT_INVALID 1u
+#define HF_ARMORY_PROJECT_UNRESOLVED 2u
+#define HF_ARMORY_PROJECT_NO_ROOM 3u
+#define HF_ARMORY_MAX_ROWS 256u
+#define HF_ARMORY_MAX_COPIES (HF_ARMORY_MAX_ROWS * 3u)
+
+typedef struct HfArmoryListRow {
+    uint64_t entity;
+    uint32_t loadout_id;
+    uint32_t slot;          /* HF_ARMORY_SLOT_..., not a game slot number */
+    uint32_t stock;         /* 1 only when the list provider confirms this exact row is stock */
+} HfArmoryListRow;
+
+typedef struct HfArmoryProjection {
+    uint32_t size;          /* sizeof(HfArmoryProjection) */
+    uint32_t slot;          /* one HF_ARMORY_SLOT_... */
+    uint32_t view;          /* HF_ARMORY_VIEW_... */
+    uint32_t row_count;
+    const HfArmoryListRow* rows;
+    const HfContent* copies; /* admitted weapon records from content(), not inferred from the list */
+    uint32_t copy_count;
+} HfArmoryProjection;
+
+
 typedef struct HfEventInfo
 {
     uint32_t size;   /* the kind's struct size */
@@ -1767,6 +1798,9 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* Projects an owner-provided Armory snapshot into ordered source indices. Check hf->size. Returns
+     * HF_ARMORY_PROJECT_...; count and indices change only on success. Does not read or change the game's list. */
+    uint32_t (*armory_project)(const HfArmoryProjection* view, uint32_t* indices, uint32_t capacity, uint32_t* count);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
