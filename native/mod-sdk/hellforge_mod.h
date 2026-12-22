@@ -761,7 +761,12 @@ typedef struct HfContent
     uint32_t spray_damage;
     /* HellForge 2026-11-20, a weapon pattern: its swatch (HfPattern.colours, linear RGB), or NULL */
     const float (*colours)[3]; uint32_t colour_count;
+    /* A registered weapon's Armory group (HF_CONTENT_ARMORY_...); 0 if not reported. */
+    uint64_t armory_group;
 } HfContent;
+
+#define HF_CONTENT_ARMORY_MODDED UINT64_C(1)
+#define HF_CONTENT_ARMORY_BACKPORT UINT64_C(2)
 
 typedef struct HfEventInfo
 {
