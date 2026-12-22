@@ -137,7 +137,11 @@ typedef struct HfWeapon
      * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
      * none (a weapon with a projectile of its own then has no ammunition). */
     uint32_t ammunition;
+    /* Presentation only: HF_WEAPON_ARMORY_BACKPORTED declares an Armory backport. Older loaders ignore it. */
+    uint64_t armory_presentation;
 } HfWeapon;
+
+#define HF_WEAPON_ARMORY_BACKPORTED UINT64_C(1)
 
 /* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
 typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
