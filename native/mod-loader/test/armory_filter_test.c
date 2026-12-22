@@ -208,6 +208,50 @@ static void AfTestRim(void)
     }
 }
 
+static void AfTestArtPaths(void)
+{
+    wchar_t path[400] = L"C:\\games\\hf\\app\\sdk-shims";
+    assert(AfArtLeaf(path, 400, L"session\\armory-art\\test.rgba") &&
+           !wcscmp(path, L"C:\\games\\hf\\app\\session\\armory-art\\test.rgba"));
+    wcscpy(path, L"C:\\");
+    for (unsigned i = 3; i < 290; ++i) path[i] = L'q';
+    wcscpy(path + 290, L"\\plan.txt");
+    assert(AfArtLeaf(path, 400, L"armory-skull.ref") && AfArtLongPath(path, 400) && !wcsncmp(path, L"\\\\?\\C:\\", 7));
+    wcscpy(path, L"\\\\host\\share\\");
+    for (unsigned i = (unsigned)wcslen(path); i < 290; ++i) path[i] = L'q';
+    path[290] = 0;
+    assert(!AfArtLongPath(path, 292) && AfArtLongPath(path, 400) && !wcsncmp(path, L"\\\\?\\UNC\\host\\share\\", 19));
+}
+
+static unsigned afImageTries, afImageFail, afImageFrees;
+static HfImage *AfTestUpload(uint32_t width, uint32_t height, const void *pixels)
+{
+    return ++afImageTries <= afImageFail ? NULL : (HfImage *)(uintptr_t)1;
+}
+static void AfTestFree(HfImage *image) { ++afImageFrees; }
+static void AfTestImage(HfImage *image, const HfRect *box, const HfRect *part, HfColour tint) { }
+static float AfTestWidth(const char *label, float size, uint32_t face) { return 100.0f; }
+
+static void AfTestEmblemRetry(void)
+{
+    HfDraw draw = {.size = sizeof draw, .image_create = AfTestUpload, .image_free = AfTestFree, .image = AfTestImage, .text_width = AfTestWidth};
+    AfButton button = {0};
+    afImageTries = afImageFrees = 0; afImageFail = 1;
+    AfEmblem(&button, &draw, false, 0, 1.0f);
+    assert(!afImageTries); /* No source pixels: no allocation. */
+    AfEmblem(&button, &draw, true, 1, .016f);
+    AfEmblem(&button, &draw, true, 1, .10f);
+    assert(afImageTries == 1 && !button.emblems[1]);
+    AfEmblem(&button, &draw, true, 1, .16f);
+    assert(afImageTries == 2 && button.emblems[1]);
+    for (int i = 0; i < 120; ++i) AfEmblem(&button, &draw, true, 1, .016f);
+    AfReleaseImages(&button, &draw);
+    assert(afImageTries == 2 && afImageFrees == 1 && !button.emblems[1]);
+    afImageTries = 0; afImageFail = 10;
+    for (int i = 0; i < 600; ++i) AfEmblem(&button, &draw, true, 1, .016f);
+    assert(afImageTries == 3 && !button.emblems[1]);
+}
+
 static void AfTestCache(void)
 {
     unsigned char *pixels = calloc(1, AF_SKULL_BYTES);
@@ -280,6 +324,8 @@ static void ArmoryFilterFixture(void)
     AfTestSlot(screen, 2, 4);
     AfTestFailure();
     AfTestCache();
+    AfTestArtPaths();
+    AfTestEmblemRetry();
     AfTestRim();
     g_overlayScreenCount = screens;
     g_overlayShow = show;

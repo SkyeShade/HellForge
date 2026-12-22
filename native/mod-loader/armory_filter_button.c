@@ -35,7 +35,9 @@ typedef struct {
     float cue_elapsed;
     HfImage *emblems[2];
     AfSkull local_skull;
-    bool edge_seen, in_visit, cue_clock_live, unsupported, emblem_attempted[2];
+    unsigned char emblem_attempts[2];
+    float emblem_wait[2];
+    bool edge_seen, in_visit, cue_clock_live, unsupported;
 } AfButton;
 
 static AfClient AfWindow(void)
@@ -177,7 +179,8 @@ static void AfReleaseImages(AfButton *b, const HfDraw *d)
     for (unsigned n=0; n<2; ++n) {
         if (b->emblems[n] && d->image_free) d->image_free(b->emblems[n]);
         b->emblems[n] = NULL;
-        b->emblem_attempted[n] = false;
+        b->emblem_attempts[n] = 0;
+        b->emblem_wait[n] = 0.0f;
     }
 }
 
@@ -202,16 +205,22 @@ static void AfMouse(AfButton *b, const HfInput *i, AfGeometry now)
     }
 }
 
-static void AfEmblem(AfButton *b, const HfDraw *d, bool modded, unsigned glyph)
+static void AfEmblem(AfButton *b, const HfDraw *d, bool modded, unsigned glyph, float dt)
 {
-    if ((modded || b->local_skull.rgba) && !b->emblem_attempted[glyph] && d->image_create && d->image && d->image_free && d->text_width) {
-        b->emblem_attempted[glyph] = true;
-        b->emblems[glyph] = modded ? d->image_create(CROWN_WIDTH,CROWN_HEIGHT,kCrownRgba) :
-                                     d->image_create(b->local_skull.width,b->local_skull.height,b->local_skull.rgba);
+    if (b->emblems[glyph] || b->emblem_attempts[glyph] >= 3 || (!modded && !b->local_skull.rgba) ||
+        !d->image_create || !d->image || !d->image_free || !d->text_width) return;
+    if (b->emblem_wait[glyph] > 0.0f) {
+        if (!(dt > 0.0f)) return;
+        b->emblem_wait[glyph] -= dt;
+        if (b->emblem_wait[glyph] > 0.0f) return;
     }
+    ++b->emblem_attempts[glyph];
+    b->emblems[glyph] = modded ? d->image_create(CROWN_WIDTH,CROWN_HEIGHT,kCrownRgba) :
+                                 d->image_create(b->local_skull.width,b->local_skull.height,b->local_skull.rgba);
+    if (!b->emblems[glyph]) b->emblem_wait[glyph] = b->emblem_attempts[glyph] == 1 ? .25f : 1.0f;
 }
 
-static void AfCaption(AfButton *b, const HfDraw *d, AfGeometry now, HfColour ink)
+static void AfCaption(AfButton *b, const HfDraw *d, AfGeometry now, HfColour ink, float dt)
 {
     const bool modded = now.view.mode == HF_ARMORY_VIEW_MODDED;
     const char *label = now.view.mode == HF_ARMORY_VIEW_VANILLA ? "VANILLA WEAPONS" :
@@ -219,7 +228,7 @@ static void AfCaption(AfButton *b, const HfDraw *d, AfGeometry now, HfColour ink
     const bool filtered = modded || now.view.mode == HF_ARMORY_VIEW_VANILLA;
     const unsigned glyph = modded ? 1u : 0u;
     const float icon_width = modded ? 24.0f : 19.0f, icon_height = modded ? 17.0f : 19.0f;
-    if (filtered) AfEmblem(b,d,modded,glyph);
+    if (filtered) AfEmblem(b,d,modded,glyph,dt);
     const bool show_emblem = filtered && b->emblems[glyph] && d->image && d->text_width;
     const float x = (now.left + now.right) * .5f, y = (now.top + now.bottom) * .5f;
     const float icon_span = show_emblem ? icon_width + 7.0f : 0.0f;
@@ -277,7 +286,7 @@ static bool AfRender(AfButton *b, const HfDraw *d, const HfInput *i, AfClient w,
     d->rect(now.left,now.top,now.right,now.bottom,fill,edge,AF_BUTTON_BORDER);
     AfHatch(d,now,modded);
     AfRimTrail(b,d,now,dt);
-    AfCaption(b,d,now,ink);
+    AfCaption(b,d,now,ink,dt);
     d->take_clicks(now.left,now.top,now.right,now.bottom);
     b->shown = now;
     return true;
