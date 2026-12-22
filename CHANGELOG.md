@@ -13,7 +13,7 @@ On `dev`, since 0.5.0-beta.
 ### Added
 
 - In Armory > Weaponry, click Vanilla Weapons or Modded Weapons to switch lists. Declared backports stay with
-  the original weapons. Other weapon copies appear in Modded Weapons.
+  the original weapons. Other weapon copies appear in Modded Weapons (#679).
 - Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
   owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
