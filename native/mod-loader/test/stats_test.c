@@ -2925,6 +2925,31 @@ static void GrowableLimitsFixture(void)
     g_componentCount = components;
 }
 
+static void WeaponContentBackportFixture(HfWeapon def, uint32_t index, uint32_t ordinary_id)
+{
+    _Static_assert(offsetof(HfContent, armory_group) == 152, "preserve the old x64 descriptor");
+    const int before = g_weaponCount;
+    def.unit = "fixture/liberator_backport";
+    def.armory_presentation = HF_WEAPON_ARMORY_BACKPORTED;
+    uint32_t id = ApiAddWeapon(&g_mods[0], &def);
+    assert(id != 0 && id != ordinary_id && g_weaponCount == before + 1);
+    Weapon* w = &g_weapons[before];
+    HfContent c = {sizeof c};
+    assert(w->state == 0 && !ApiContent(&g_mods[0], index, &c));
+    w->state = 1;
+    assert(ApiContent(&g_mods[0], index, &c) && c.kind == HF_KIND_ITEM &&
+        c.id == id && c.base == def.base && c.entity == w->entity && c.armory_group == HF_CONTENT_ARMORY_BACKPORT);
+    HfContent legacy;
+    memset(&legacy, 0xEE, sizeof legacy);
+    legacy.size = offsetof(HfContent, armory_group);
+    assert(ApiContent(&g_mods[0], index, &legacy) && legacy.id == id &&
+        legacy.armory_group == UINT64_C(0xEEEEEEEEEEEEEEEE));
+    w->tomb = 1;
+    c.size = sizeof c;
+    assert(!ApiContent(&g_mods[0], index, &c));
+    g_weaponCount = before;
+}
+
 /* own_all: the copy gets a record of its own, equal to its base's, in every component whose record size is certain. */
 static void OwnAllFixture(void)
 {
@@ -3063,7 +3088,8 @@ static void OwnAllFixture(void)
         HfContent c = {sizeof c};
         int found = 0;
         for (uint32_t i = 0; ApiContent(&g_mods[0], i, &c); i++, c.size = sizeof c)
-            if (c.kind == HF_KIND_ENTITY && c.id == hmg) found = c.base == base && !strcmp(c.name, "fixture/hmg-sentry") && !strcmp(c.mod, g_mods[0].id);
+            if (c.kind == HF_KIND_ENTITY && c.id == hmg) found = c.base == base && c.armory_group == 0 &&
+                !strcmp(c.name, "fixture/hmg-sentry") && !strcmp(c.mod, g_mods[0].id);
         assert(found);
         /* an arsenal weapon: own_all taken from its HfWeapon; listed last once registered, with its entities and its own
          * text (the editor gives it a page), not while pending */
@@ -3082,12 +3108,14 @@ static void OwnAllFixture(void)
             if (c.kind == HF_KIND_ITEM)
             {
                 assert(c.id == goldId && c.base == 0x5678 && c.entity == w->entity && c.base_entity == base && !strcmp(c.name, "fixture/liberator_gold") &&
-                    !strcmp(c.title, "Liberator Gold") && !strcmp(c.designation, "AR-23G") && !strcmp(c.mod, g_mods[0].id));
+                    !strcmp(c.title, "Liberator Gold") && !strcmp(c.designation, "AR-23G") &&
+                    !strcmp(c.mod, g_mods[0].id) && c.armory_group == HF_CONTENT_ARMORY_MODDED);
                 listed++;
                 last = i;
             }
         HfContent after = {sizeof after};
         assert(listed == 1 && !ApiContent(&g_mods[0], last + 1, &after));
+        WeaponContentBackportFixture(gold, last + 1, goldId);
         g_weaponCount--; /* the fixture's other checks know the sentry only */
         uint8_t small[offsetof(HfContent, designation) + 8];
         memset(small, 0xEE, sizeof small);
