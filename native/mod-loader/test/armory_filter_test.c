@@ -14,7 +14,7 @@ static void AfTestBuild(uintptr_t panel, uint32_t type)
     uintptr_t grid = panel - AF_PANEL + WC_ARMORY_LIST;
     afCount = 0;
     AfAppend(grid, 30, 1, 0, 1); /* backport first in display order, last in the registry */
-    AfAppend(grid, 20, 1, 1, 0); /* copy */
+    if (afFault != 4) AfAppend(grid, 20, 1, 1, 0); /* copy can belong to another slot */
     AfAppend(grid, 10, afFault == 1 && g_afUi->phase == AF_APPLY ? 9 : 2, 1, 1); /* stock */
     if (afFault == 3) AfAppend(grid, 30, 1, 0, 1);
 }
@@ -78,6 +78,8 @@ static void AfTestSlot(uint8_t* screen, uint32_t index, uint32_t type)
     ArmoryFill(g_armory, g_loadoutTable, g_loadoutRecords);
     afSelection = 10;
     g_afState.preferred = HF_ARMORY_VIEW_VANILLA;
+    g_weapons[0].armoryType = g_weapons[1].armoryType = type;
+    ArmoryRegistryPublish(1);
     AfBuild((uintptr_t)screen + AF_PANEL, type);
     AfUpdate(g_afUi, afWindow);
     assert(afCount == 3 && g_afOpen && g_afState.ready);
@@ -124,12 +126,28 @@ static void AfTestFailure(void)
     ArmoryRegistryPublish(1);
     AfChanged(NULL, HF_EVENT_MODS_CHANGED, NULL);
     AfUpdate(g_afUi, afWindow);
+    assert(!g_afOpen && afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_ALL);
+    assert(!g_afState.ready && g_afState.preferred == HF_ARMORY_VIEW_VANILLA);
+    g_weapons[0].armoryBackport = 0;
+    g_weapons[0].armoryType = 1;
+    ArmoryRegistryPublish(1);
+    AfChanged(NULL, HF_EVENT_MODS_CHANGED, NULL);
+    afFault = 4; /* the registered modded copy is not in this slot */
+    AfTestSelect(g_afUi->page.screen, g_afUi->page.index);
+    AfUpdate(g_afUi, afWindow);
+    assert(g_afOpen && afCount == 2);
     AfTestDraw(0, 0, "ALL");
     AfUpdate(g_afUi, afWindow);
     AfTestClick("VANILLA WEAPONS");
-    assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_ALL); /* empty group */
+    assert(afCount == 2 && g_afState.visible == HF_ARMORY_VIEW_ALL); /* empty group */
     AfTestClick("ALL");
-    assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_VANILLA);
+    assert(afCount == 2 && g_afState.visible == HF_ARMORY_VIEW_VANILLA);
+    afFault = 0;
+    g_weapons[0].armoryType = 4;
+    ArmoryRegistryPublish(1);
+    AfTestSelect(g_afUi->page.screen, g_afUi->page.index);
+    AfUpdate(g_afUi, afWindow);
+    g_weapons[1].armoryBackport = 0;
     g_weapons[0].tomb = 1;
     ArmoryRegistryPublish(1);
     assert(!AfClassify(&g_afUi->list, 4, 0));
@@ -138,6 +156,7 @@ static void AfTestFailure(void)
     ArmoryRegistryPublish(1);
     assert(!AfClassify(&g_afUi->list, 4, 0));
     g_weapons[0].entity--;
+    g_weapons[1].armoryBackport = 1;
     ArmoryRegistryPublish(1);
     afFault = 3;
     AfTestSelect(g_afUi->page.screen, g_afUi->page.index);
@@ -219,15 +238,15 @@ static void ArmoryFilterFixture(void)
     uint32_t count = g_loadoutRecords;
     int weapons = g_weaponCount;
     static ArmoryRegistration savedRegistry[REG_MAP_SLOTS];
-    int savedRegistryCount = g_armoryRegistryCount;
+    int savedRegistryCount = g_armoryRegistryCount, savedRegistryHasModded = g_armoryRegistryHasModded;
     memcpy(savedRegistry, g_armoryRegistry, sizeof savedRegistry);
-    g_armoryRegistryCount = 0;
+    g_armoryRegistryCount = g_armoryRegistryHasModded = 0;
     Weapon saved[2];
     assert(WeaponRoom(2));
     memcpy(saved, g_weapons, sizeof saved);
     HfMod owner = {.id = "test"};
-    g_weapons[0] = (Weapon){.id = 20, .base = 10, .entity = 200, .state = 1, .mod = &owner};
-    g_weapons[1] = (Weapon){.id = 30, .base = 10, .entity = 300, .state = 1, .mod = &owner, .armoryBackport = 1};
+    g_weapons[0] = (Weapon){.id = 20, .base = 10, .entity = 200, .state = 1, .mod = &owner, .armoryType = 1};
+    g_weapons[1] = (Weapon){.id = 30, .base = 10, .entity = 300, .state = 1, .mod = &owner, .armoryBackport = 1, .armoryType = 1};
     g_weaponCount = 2;
     ArmoryRegistryPublish(1);
     g_loadoutRecords = REG_LOADOUT_RECORDS + 2;
@@ -277,5 +296,6 @@ static void ArmoryFilterFixture(void)
     g_weaponCount = weapons;
     memcpy(g_armoryRegistry, savedRegistry, sizeof savedRegistry);
     g_armoryRegistryCount = savedRegistryCount;
+    g_armoryRegistryHasModded = savedRegistryHasModded;
     puts("PASS Armory filter: all three slots, backports, copies, mouse input, stale data, viewport, rollback and icon cache");
 }

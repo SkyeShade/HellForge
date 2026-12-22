@@ -161,6 +161,7 @@ typedef struct Weapon
     uint32_t sprayDamage;                  /* HfWeapon.spray_damage */
     uint32_t ammunition;                   /* HfWeapon.ammunition */
     int armoryBackport;                     /* Presentation metadata, not an ownership rule. */
+    uint32_t armoryType;                   /* The admitted loadout entry's list type. */
     uint8_t* projectileRecord;             /* its own ProjectileWeapon record, when it has a projectile */
     int ownCount;
     uint32_t own[REG_MAX_OWN], ownStride[REG_MAX_OWN]; /* components it owns records of (HfWeapon.own_components) */

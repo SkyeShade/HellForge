@@ -217,6 +217,8 @@ Vanilla includes original weapons and [backports marked by their authors](moddin
 Modded includes other copies, including older backports without the marker. The filter leaves your equipped weapon
 and inventory alone.
 
+The button appears on all three slots when at least one Modded primary, secondary or throwable is registered, even if the current slot has none. It is hidden when there are only stock weapons and declared backports.
+
 The button needs a 16:9 window of at least 1280 by 720 and the HellForge overlay. Disable the standalone Armory
 Filter before starting the game to use the built-in one. HellForge reads the Vanilla skull from this installation’s game data.
 If it cannot read the texture, the button still works with its text label.

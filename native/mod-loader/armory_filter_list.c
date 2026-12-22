@@ -89,8 +89,8 @@ static int AfRelevant(const HfArmoryProjection* view, const ArmoryRegistration* 
 static int AfCopies(HfArmoryProjection* view, HfContent* copies)
 {
     AcquireSRWLockShared(&g_armoryRegistryLock);
-    int ok = g_armoryRegistryCount >= 0;
-    for (int i = 0; i < g_armoryRegistryCount; ++i)
+    int ok = g_armoryRegistryHasModded;
+    for (int i = 0; ok && i < g_armoryRegistryCount; ++i)
     {
         const ArmoryRegistration* record = &g_armoryRegistry[i];
         if (!AfRelevant(view, record)) continue;

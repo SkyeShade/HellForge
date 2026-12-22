@@ -26,7 +26,7 @@ typedef struct AfState
 {
     uint64_t visit, revision;
     uint32_t preferred, visible;
-    int attempted, ready, blocked;
+    int attempted, ready, blocked, available;
 } AfState;
 
 static AfState g_afState = {.preferred = HF_ARMORY_VIEW_VANILLA};
@@ -128,13 +128,21 @@ static void AfChanged(HfMod* mod, HfEvent event, void* user)
 static int AfPrepare(AfHost* h)
 {
     AfState* s = &g_afState;
-    if (s->visit == h->key.generation && s->revision == (uint64_t)g_afRevision) return s->ready && !s->blocked;
+    int available = ArmoryRegistryHasModded();
+    if (s->visit == h->key.generation && s->revision == (uint64_t)g_afRevision && s->available == available) return s->ready && !s->blocked;
     if (s->visit == h->key.generation && s->visible != HF_ARMORY_VIEW_ALL) AfRestore(h);
     if (s->visit != h->key.generation) s->blocked = 0;
     s->visit = h->key.generation;
     s->revision = (uint64_t)g_afRevision;
     s->visible = HF_ARMORY_VIEW_ALL;
     s->attempted = 0;
+    s->available = available;
+    if (!available)
+    {
+        s->preferred = HF_ARMORY_VIEW_VANILLA;
+        s->ready = 0;
+        return 0;
+    }
     s->ready = !s->blocked && AfVerified(h, 0);
     if (!s->ready) Note("Armory filter: unverified Weaponry list, leaving all cards visible");
     return s->ready;

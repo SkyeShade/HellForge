@@ -408,12 +408,13 @@ static int ArmoryRoom(WeaponLoad* L, const Weapon* w, int baseRecord)
 }
 
 /* Its own loadout record: the base's with the new id. */
-static uint32_t OwnLoadoutRecord(WeaponLoad* L, const Weapon* w, int baseRecord, uint8_t* loadoutRow)
+static uint32_t OwnLoadoutRecord(WeaponLoad* L, Weapon* w, int baseRecord, uint8_t* loadoutRow)
 {
     uint32_t record = L->recordCount++, type;
     memcpy(L->records + (size_t)record * REG_LOADOUT_STRIDE, L->records + (size_t)baseRecord * REG_LOADOUT_STRIDE, REG_LOADOUT_STRIDE);
     memcpy(L->records + (size_t)record * REG_LOADOUT_STRIDE, &w->id, 4);
     memcpy(&type, L->records + (size_t)record * REG_LOADOUT_STRIDE + 4, 4);
+    w->armoryType = type;
     if (L->cardsCounted && type < REG_ARMORY_TYPES) L->cards[type]++;
     memcpy(loadoutRow + 8, &record, 4);
     memset(loadoutRow + 12, 0, 4);
