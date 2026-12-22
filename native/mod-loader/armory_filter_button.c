@@ -198,11 +198,11 @@ static void AfMouse(AfButton *b, const HfInput *i, AfGeometry now)
         if (!b->pending.view.key.generation && AfSameGeometry(b->shown, now) && AfContains(now,i))
             b->held = now;
     }
-    if (release && !down) b->edge_seen = false;
-    if (release && b->held.view.key.generation) {
-        if (AfSameGeometry(b->held, now) && AfContains(now, i)) b->pending = now;
-        b->held = (AfGeometry){0};
-    }
+    if (!release) return;
+    if (!down) b->edge_seen = false;
+    if (!b->held.view.key.generation) return;
+    if (AfSameGeometry(b->held, now) && AfContains(now, i)) b->pending = now;
+    b->held = (AfGeometry){0};
 }
 
 static void AfEmblem(AfButton *b, const HfDraw *d, bool modded, unsigned glyph, float dt)

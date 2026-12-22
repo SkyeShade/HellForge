@@ -400,13 +400,7 @@ sealed partial class PlaySession(PlayOptions options)
             ["digest"] = modDigest,
             ["syncedWith"] = plan["syncedWith"]?.DeepClone()
         };
-        if ((string?)plan["syncedWith"] is { } syncedWith)
-        {
-            Say($"Playing with {syncedWith}'s mods (mod sync).");
-            if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
-        }
-        SayMods(loadedMods);
-        SayStageNotices(plan);
+        FinishModStaging(loadedMods, plan);
     }
 
     void SayStageNotices(JsonObject plan)
@@ -509,10 +503,16 @@ sealed partial class PlaySession(PlayOptions options)
     }
 
     // The session's mods, each with its version and content hash, for a bug report to say exactly which mods ran.
-    void SayMods(List<string> loaded)
+    void FinishModStaging(List<string> loaded, JsonObject plan)
     {
+        if ((string?)plan["syncedWith"] is { } syncedWith)
+        {
+            Say($"Playing with {syncedWith}'s mods (mod sync).");
+            if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
+        }
         Say($"Mods: {loaded.Count} loaded, modlist digest {modDigest}");
         foreach (var line in SessionFacts.ModLines(loaded, SessionFiles.ReadJson(ModSetFile))) Say(line);
+        SayStageNotices(plan);
     }
 
     string modDigest = "none", profileDirectoryUsed = "";
