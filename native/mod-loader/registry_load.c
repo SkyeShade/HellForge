@@ -610,6 +610,7 @@ static void RegisterWeapons(void)
     free(order);
     if (L.appended + L.typeless == 0) { VirtualFree(L.table, 0, MEM_RELEASE); VirtualFree(L.newList, 0, MEM_RELEASE); return; }
     PublishWeaponLoad(&L, 1);
+    ArmoryRegistryPublish(1);
     Note("registry: %u weapon(s) added, %u of them with no short id (loadout records %u, entities %u)", L.appended + L.typeless,
         L.typeless, L.recordCount, L.listCount + L.appended);
     WriteRegisteredItems(); /* what was refused here is not for the backend to serve */

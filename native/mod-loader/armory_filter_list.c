@@ -79,23 +79,28 @@ static int AfRows(const AfList* list, uint32_t type, HfArmoryListRow* rows)
     return 1;
 }
 
-static int AfRelevant(const HfArmoryProjection* view, const Weapon* w)
+static int AfRelevant(const HfArmoryProjection* view, const ArmoryRegistration* record)
 {
     for (uint32_t j = 0; j < view->row_count; ++j)
-        if (view->rows[j].loadout_id == w->id || view->rows[j].entity == w->entity) return 1;
+        if (view->rows[j].loadout_id == record->id || view->rows[j].entity == record->entity) return 1;
     return 0;
 }
 
 static int AfCopies(HfArmoryProjection* view, HfContent* copies)
 {
-    for (int i = 0; i < g_weaponCount; ++i)
+    AcquireSRWLockShared(&g_armoryRegistryLock);
+    int ok = g_armoryRegistryCount >= 0;
+    for (int i = 0; i < g_armoryRegistryCount; ++i)
     {
-        const Weapon* w = &g_weapons[i];
-        if (w->plain || w->state != 1 || LiveTomb(LC_WEAPON, i) || !AfRelevant(view, w)) continue;
-        if (!w->mod || view->copy_count == HF_ARMORY_MAX_COPIES) return 0;
-        copies[view->copy_count++] = WeaponContent(w, sizeof *copies);
+        const ArmoryRegistration* record = &g_armoryRegistry[i];
+        if (!AfRelevant(view, record)) continue;
+        if (!record->group || view->copy_count == HF_ARMORY_MAX_COPIES) { ok = 0; break; }
+        /* The projector needs owner presence, not a pointer to a mod that may be removed. */
+        copies[view->copy_count++] = (HfContent){.size = sizeof *copies, .kind = HF_KIND_ITEM, .id = record->id,
+            .mod = "registered", .entity = record->entity, .armory_group = record->group};
     }
-    return 1;
+    ReleaseSRWLockShared(&g_armoryRegistryLock);
+    return ok;
 }
 
 /* Game thread only. The SDK resolves every row before returning the Modded subset. Its

@@ -231,6 +231,8 @@ static Weapon* g_weapons;
 static StableArray g_weaponStore = {NULL, sizeof(Weapon), REG_WEAPON_CEILING, 0};
 static int g_weaponCount;
 
+#include "armory_registry.c"
+
 /* Room for entries [0, count) of g_weapons: 1, or 0 past REG_WEAPON_CEILING or out of memory. */
 static int WeaponRoom(int count)
 {

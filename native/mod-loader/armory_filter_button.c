@@ -89,6 +89,23 @@ static void AfPublish(AfButton *b, AfView view)
     b->ready = view;
 }
 
+/* Only an accepted button action may carry its screen box across the focus change it caused.
+ * The next draw still checks the physical window, layout, slot, revision and generation. */
+static void AfPublishResult(AfButton *b, AfView view, uint32_t selected)
+{
+    if (selected && selected == view.focused && AfSameView(b->ready, b->shown.view)) {
+        AfView old = b->shown.view;
+        old.mode = view.mode;
+        old.focused = view.focused;
+        if (AfSameView(old, view)) {
+            AfCancelPair(b);
+            b->ready = b->shown.view = view;
+            return;
+        }
+    }
+    AfPublish(b, view);
+}
+
 static bool AfContains(AfGeometry g, const HfInput *i)
 {
     return i->x >= g.left && i->x < g.right && i->y >= g.top && i->y < g.bottom;
@@ -140,12 +157,16 @@ static void AfRimTrail(AfButton *b, const HfDraw *d, AfGeometry g, float dt)
     }
 }
 
+static bool AfLayoutWidth(float width)
+{
+    return width > 1918 && width < 1922;
+}
+
 static bool AfDrawable(const HfDraw *d, AfClient w)
 {
     return d && d->size >= offsetof(HfDraw, take_clicks) + sizeof d->take_clicks &&
         d->take_clicks && d->rect && d->text && w.hwnd && w.width >= 1280 && w.height >= 720 &&
-        (uint64_t)w.width * 9 == (uint64_t)w.height * 16 &&
-        d->width > 1918 && d->width < 1922 && d->height == 1080 && d->pixels > 0;
+        AfLayoutWidth(1080.0f * w.width / w.height) && AfLayoutWidth(d->width) && d->height == 1080 && d->pixels > 0;
 }
 
 static void AfReleaseImages(AfButton *b, const HfDraw *d)
@@ -172,6 +193,7 @@ static void AfMouse(AfButton *b, const HfInput *i, AfGeometry now)
         if (!b->pending.view.key.generation && AfSameGeometry(b->shown, now) && AfContains(now,i))
             b->held = now;
     }
+    if (release && !down) b->edge_seen = false;
     if (release && b->held.view.key.generation) {
         if (AfSameGeometry(b->held, now) && AfContains(now, i)) b->pending = now;
         b->held = (AfGeometry){0};

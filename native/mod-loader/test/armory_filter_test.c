@@ -86,7 +86,9 @@ static void AfTestSlot(uint8_t* screen, uint32_t index, uint32_t type)
     assert(afCount == 2 && afIds[0] == 30 && afIds[1] == 10 && afSelection == 10);
     AfTestClick("VANILLA WEAPONS");
     assert(afCount == 1 && afIds[0] == 20 && afSelection == 20);
-    AfTestClick("MODDED WEAPONS");
+    AfTestDraw(HF_MOUSE_LEFT, 0, "MODDED WEAPONS");
+    AfTestDraw(0, HF_MOUSE_LEFT, "MODDED WEAPONS");
+    AfUpdate(g_afUi, afWindow);
     assert(afCount == 2 && afIds[0] == 30 && afIds[1] == 10 && afSelection == 30);
 }
 
@@ -95,6 +97,10 @@ static void AfTestFailure(void)
     HfDraw draw = {.size = sizeof draw, .width = 2560, .height = 1080, .pixels = 1,
         .rect = AfTestRect, .text = AfTestText, .take_clicks = AfTestBox};
     HfInput input = {.size = sizeof input};
+    HfDraw rounded = draw;
+    rounded.width = 1080.0f * 1366 / 768;
+    assert(AfDrawable(&rounded, (AfClient){1, 1366, 768}));
+    assert(!AfDrawable(&rounded, (AfClient){1, 1920, 1200}));
     assert(!AfRender(&g_afButton, &draw, &input, afWindow, 0.016f));
     AfUpdate(g_afUi, afWindow);
     assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_ALL);
@@ -114,18 +120,25 @@ static void AfTestFailure(void)
     assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_ALL);
     afFault = 0;
     g_weapons[0].armoryBackport = 1;
+    assert(AfClassify(&g_afUi->list, 4, 0) && g_afUi->list.groups[1] == HF_ARMORY_VIEW_MODDED);
+    ArmoryRegistryPublish(1);
     AfChanged(NULL, HF_EVENT_MODS_CHANGED, NULL);
     AfUpdate(g_afUi, afWindow);
     AfTestDraw(0, 0, "ALL");
     AfUpdate(g_afUi, afWindow);
     AfTestClick("VANILLA WEAPONS");
     assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_ALL); /* empty group */
+    AfTestClick("ALL");
+    assert(afCount == 3 && g_afState.visible == HF_ARMORY_VIEW_VANILLA);
     g_weapons[0].tomb = 1;
+    ArmoryRegistryPublish(1);
     assert(!AfClassify(&g_afUi->list, 4, 0));
     g_weapons[0].tomb = 0;
     g_weapons[0].entity++;
+    ArmoryRegistryPublish(1);
     assert(!AfClassify(&g_afUi->list, 4, 0));
     g_weapons[0].entity--;
+    ArmoryRegistryPublish(1);
     afFault = 3;
     AfTestSelect(g_afUi->page.screen, g_afUi->page.index);
     AfUpdate(g_afUi, afWindow);
@@ -158,6 +171,10 @@ static void ArmoryFilterFixture(void)
     uint8_t *table = g_loadoutTable, *armory = g_armory;
     uint32_t count = g_loadoutRecords;
     int weapons = g_weaponCount;
+    static ArmoryRegistration savedRegistry[REG_MAP_SLOTS];
+    int savedRegistryCount = g_armoryRegistryCount;
+    memcpy(savedRegistry, g_armoryRegistry, sizeof savedRegistry);
+    g_armoryRegistryCount = 0;
     Weapon saved[2];
     assert(WeaponRoom(2));
     memcpy(saved, g_weapons, sizeof saved);
@@ -165,6 +182,7 @@ static void ArmoryFilterFixture(void)
     g_weapons[0] = (Weapon){.id = 20, .base = 10, .entity = 200, .state = 1, .mod = &owner};
     g_weapons[1] = (Weapon){.id = 30, .base = 10, .entity = 300, .state = 1, .mod = &owner, .armoryBackport = 1};
     g_weaponCount = 2;
+    ArmoryRegistryPublish(1);
     g_loadoutRecords = REG_LOADOUT_RECORDS + 2;
     g_loadoutTable = calloc(1, SlotsOf(REG_LOADOUT) * 16 + g_loadoutRecords * REG_LOADOUT_STRIDE);
     g_armory = calloc(1, ArmoryBytes());
@@ -209,5 +227,7 @@ static void ArmoryFilterFixture(void)
     g_game = game; g_loadoutTable = table; g_armory = armory; g_loadoutRecords = count;
     memcpy(g_weapons, saved, sizeof saved);
     g_weaponCount = weapons;
+    memcpy(g_armoryRegistry, savedRegistry, sizeof savedRegistry);
+    g_armoryRegistryCount = savedRegistryCount;
     puts("PASS Armory filter: all three slots, backports, copies, mouse input, stale data, viewport, rollback and icon cache");
 }

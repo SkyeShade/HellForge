@@ -92,16 +92,16 @@ static void AfRestore(AfHost* h)
     }
 }
 
-static void AfRequest(AfHost* h, uint32_t view, uint32_t focused)
+static uint32_t AfRequest(AfHost* h, uint32_t view, uint32_t focused)
 {
-    if (h->busy || h->depth || !AfNormal(h) || focused != AfFocused()) return;
+    if (h->busy || h->depth || !AfNormal(h) || focused != AfFocused()) return 0;
     if (!AfVerified(h, 1))
     {
         if (g_afState.visible != HF_ARMORY_VIEW_ALL) AfRestore(h);
         g_afState.ready = 0;
-        return;
+        return 0;
     }
-    uint32_t target = AfTarget(&h->list, view, focused);
+    uint32_t target = AfTarget(&h->list, view, focused), selected = 0;
     h->busy = true;
     h->requested = view;
     if (!AfPass(h, AF_CAPTURE) || !AfVerified(h, 1)) AfRestore(h);
@@ -113,9 +113,11 @@ static void AfRequest(AfHost* h, uint32_t view, uint32_t focused)
     else if (AfPass(h, AF_APPLY) && AfCommit(h, target))
     {
         g_afState.visible = g_afState.preferred = view;
+        selected = target;
     }
     else AfRestore(h);
     h->busy = false;
+    return selected;
 }
 
 static void AfChanged(HfMod* mod, HfEvent event, void* user)
@@ -138,7 +140,7 @@ static int AfPrepare(AfHost* h)
     return s->ready;
 }
 
-static int AfPresent(AfHost* h, AfClient window, uint32_t focused)
+static int AfPresent(AfHost* h, AfClient window, uint32_t focused, uint32_t* selected)
 {
     AfState* s = &g_afState;
     AfView view = {h->key, s->visible, s->revision, ++g_afSample, focused}, intent;
@@ -165,8 +167,8 @@ static int AfPresent(AfHost* h, AfClient window, uint32_t focused)
     }
     else if (click && AfSameView(view, intent))
     {
-        uint32_t mode = intent.mode == HF_ARMORY_VIEW_MODDED ? HF_ARMORY_VIEW_VANILLA : HF_ARMORY_VIEW_MODDED;
-        AfRequest(h, mode, focused);
+        uint32_t mode = s->preferred == HF_ARMORY_VIEW_MODDED ? HF_ARMORY_VIEW_VANILLA : HF_ARMORY_VIEW_MODDED;
+        *selected = AfRequest(h, mode, focused);
     }
     else return 0;
     return 1;
@@ -187,11 +189,12 @@ static void AfUpdate(AfHost* h, AfClient window)
         AfHide(0);
         return;
     }
-    if (!AfPresent(h, window, focused)) return;
+    uint32_t selected = 0;
+    if (!AfPresent(h, window, focused, &selected)) return;
     focused = AfFocused();
     if (!g_afState.ready || g_afState.blocked || !AfCurrent(h) || !focused) { AfHide(0); return; }
     AcquireSRWLockExclusive(&g_afLock);
-    AfPublish(&g_afButton, (AfView){h->key, g_afState.visible, g_afState.revision, g_afSample, focused});
+    AfPublishResult(&g_afButton, (AfView){h->key, g_afState.visible, g_afState.revision, g_afSample, focused}, selected);
     ReleaseSRWLockExclusive(&g_afLock);
 }
 

@@ -550,6 +550,9 @@ static const char* TxnMake(char* why, size_t size)
     int order[TXN_MODS], count = 0;
     TxnCodeOrder(order, &count);
     for (int k = 0; k < count; k++) CodeReplay(g_txn.mods[order[k]].mod);
+    int committed = !contentFailed;
+    for (int i = 0; i < g_txn.modCount; ++i) if (g_txn.mods[i].failed) committed = 0;
+    ArmoryRegistryPublish(committed);
     Deliver(HF_EVENT_MODS_CHANGED);
     return NULL;
 }
