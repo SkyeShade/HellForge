@@ -309,28 +309,8 @@ on it. Prefix `unit` with your name and mod.
 
 ### Armory presentation
 
-Authors can set `armory_presentation` to `HF_WEAPON_ARMORY_BACKPORTED` on a weapon descriptor to declare a backport for
-the Armory. The declaration does not change weapon identity, ownership, availability, or the current card list.
-
-The `content` call reports `armory_group` on registered arsenal weapons. The group is `HF_CONTENT_ARMORY_MODDED` by
-default and `HF_CONTENT_ARMORY_BACKPORT` for a declared backport. Zero-initialize `HfContent` before each call and set
-its `size`. If the field stays zero, no group was reported; that does not identify a stock weapon.
-
-### Projecting an Armory list
-
-Use `armory_project` with the current list from a provider you control. Check `hf->size` before calling it. Set the request's
-`size` and slot, and supply the rows in display order. Only mark a row stock when the provider knows its exact identity.
-
-Use admitted `content` records from the same snapshot. Keep every weapon record that matches either the loadout ID or
-entity of a list row. A copy matches only when both identifiers agree. A declared backport goes in Vanilla Weapons.
-The `HF_ARMORY_MAX_COPIES` bound applies to this relevant subset, not the entire registry.
-
-The call returns indices into the original list without changing the rows, selection, ownership, or availability.
-`HF_ARMORY_VIEW_ALL` keeps unknown rows. Either narrower view refuses an unresolved row and leaves the outputs unchanged.
-Keep the original list on refusal.
-
-Hold the inputs still until the call returns, and keep the output buffers separate from the inputs. Project when the list
-or filter changes, not every draw. The call does not retrieve the stock Armory list or equip an item.
+Set `armory_presentation` to `HF_WEAPON_ARMORY_BACKPORTED` before `add_weapon` to keep a backport in Vanilla Weapons.
+Other copies appear in Modded Weapons. See [Projecting an Armory list](ui.md#projecting-an-armory-list).
 
 ### What it shares
 

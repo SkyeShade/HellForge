@@ -8,6 +8,7 @@ Every HellForge document, by who it is for, and what an installation holds. To i
 - [Front page](../README.md): what HellForge is, what you need, how to install it and your first session.
 - [Troubleshooting](troubleshooting.md): problems players hit (Steam, setup, antivirus, the network block, sessions that
   fail), how to collect logs and where to ask.
+- [Filter weapons in the Armory](#filter-weapons-in-the-armory)
 - [Using mods](mods.md): adding and removing mods, the Mods page, load order and playing with friends.
 - [Translating the in-game editor](editor-translations.md): showing the editor (F8) in another language, and writing a
   word list for one.
@@ -205,6 +206,20 @@ Everything HellForge and the copied game write stays inside the installation fol
 The game's Steam Cloud files (loadout, title, player card, controls) stay in each profile's
 `userdata\profiles\<name>\cloud\` and not in the Steam account's cloud, which the normal game shares
 ([steam-cloud.md](steam-cloud.md)). Outside the folder there are only the network block and the optional shortcuts.
+
+### Filter weapons in the Armory
+
+Open **Armory > Weaponry** and left-click the button beside the scroll bar. It switches between **Vanilla Weapons**
+and **Modded Weapons** for primaries, secondaries and throwables. The selection starts on Vanilla and carries across
+slots for the session. **ALL** means the game is showing the full list, for example when the selected group is empty.
+
+Vanilla includes original weapons and [backports marked by their authors](modding/content.md#armory-presentation).
+Modded includes other copies, including older backports without the marker. The filter leaves your equipped weapon
+and inventory alone.
+
+The button needs a 16:9 window of at least 1280 by 720 and the HellForge overlay. Disable the standalone Armory
+Filter before starting the game to use the built-in one. If you already have a local F11 `ui/header-art.rgba` cache,
+you can put it at `<installation>/app/sdk-shims/ui/header-art.rgba` for the Vanilla icon. The text works without it.
 
 ### Bundled mods
 

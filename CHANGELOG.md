@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- In Armory > Weaponry, click Vanilla Weapons or Modded Weapons to switch lists. Declared backports stay with
+  the original weapons. Other weapon copies appear in Modded Weapons.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
