@@ -1087,6 +1087,7 @@ static HfContent WeaponContent(const Weapon* w, uint32_t size)
     c.beam = BeamTypeUsable(w->beam) ? w->beam : 0;
     c.arc = ArcTypeUsable(w->arc) ? w->arc : 0;
     c.spray_damage = DamageUsable(w->sprayDamage) ? w->sprayDamage : 0;
+    c.armory_group = w->armoryBackport ? HF_CONTENT_ARMORY_BACKPORT : HF_CONTENT_ARMORY_MODDED;
     return c;
 }
 
