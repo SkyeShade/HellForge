@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
 - **Choose custom statuses in F8.** Eligible hit, splash, beam, arc, spray and lingering-field sources offer
   stock, mod or empty choices with per-slot strength. Find copied explosions under Browse > Explosions.
   Item presets remember the exact source and slot. Copied payload choices survive a mod-list reorder (#670).
@@ -92,6 +94,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
+  A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
+  deleting HellForge. After a power loss, use **Play > Clean up**.
 - **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
   over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
   count and the limit, and the editor warns when a save goes past it (#665).
