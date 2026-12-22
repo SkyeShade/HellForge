@@ -910,6 +910,13 @@ typedef struct HfDamagePreEvent
 #define HF_LIMB_LEFT_LEG 4u
 #define HF_LIMB_RIGHT_LEG 5u
 typedef struct HfLimbState { int32_t health, max_health; uint32_t injured; } HfLimbState;
+#include "hellforge_status.h"
+
+/* Use these reviewed flight bits on a copied projectile row. Preserve unrelated bits. */
+#define HF_PROJECTILE_INHERIT_SOURCE_MOTION 0x01u
+#define HF_PROJECTILE_USE_LIFETIME_AT_REST 0x02u
+#define HF_PROJECTILE_PASS_MOTION_TO_SHRAPNEL 0x20u
+
 /* Statuses apply_status takes (StatusEffectSettings rows) */
 #define HF_STATUS_FIRE 5u
 #define HF_STATUS_FIRE_PANIC 6u
@@ -1760,6 +1767,8 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* ---- SDK 23: named statuses, native fields and pulses (docs/modding/projectiles.md; check hf->size) ---- */
+#include "hellforge_status_api_tail.h"
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

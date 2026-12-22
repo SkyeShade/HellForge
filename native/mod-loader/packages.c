@@ -355,10 +355,24 @@ static void PerfCorpseFreezeTick(void); /* perf_corpse_freeze.c */
 static void HeapTrimTick(void); /* perf_heap_trim.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void ProviderTick(void); /* provider.c */
+static void CsManagedStatusTick(void);
+static void CsBlastStatusTick(void);
+static void CsHitStatusTick(void);
+static void CsBeamStatusTick(void);
+static void CsArcStatusTick(void);
+static void CsSprayStatusTick(void);
+static inline void CsEffectsAtNativeUpdate(void); /* custom_status.c */
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
     EventsTick();
+    CsEffectsAtNativeUpdate();
+    CsManagedStatusTick();
+    CsBlastStatusTick();
+    CsHitStatusTick();
+    CsBeamStatusTick();
+    CsArcStatusTick();
+    CsSprayStatusTick();
     ModPackagesTick();
     PackagesRequest();
     AttachmentsTick();
@@ -378,7 +392,8 @@ static void TickDetour(void* manager, float dt)
     EnemyDensityTick();
     TickTable* ticks = g_ticks;
     LONG count = ticks ? ticks->count : 0;
-    for (LONG i = 0; i < count; i++) ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);
+    for (LONG i = 0; i < count; i++)
+        ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);
     g_tickOriginal(manager, dt);
 }
 

@@ -563,7 +563,10 @@ static void ChannelInstall(uintptr_t game);
 #include "events.c"
 #include "stats.c"
 #include "boosters.c" /* after stats.c (the booster table), before fields.c (content, find) */
+#define HF_CUSTOM_STATUS_LOADER
+static int CsContent(uint32_t* index, uint32_t size, HfContent* out);
 #include "fields.c" /* after stats.c: it reports conflicts with stats edits */
+#include "custom_status.c"
 #include "fields_live.c" /* right after fields.c: its live edits */
 #include "provider.c"    /* the editor's mod-owned settings, after its identity and game-tick state */
 #include "refs.c"
@@ -1089,8 +1092,14 @@ static int ReadPlan(const wchar_t* path)
 #include "channel.c" /* after live.c: its queued lines and the session's role */
 #include "netapply.c" /* after live.c: the co-op role */
 #include "lua_bridge.c"
+static void CsHitStatusRefresh(void);
+static void CsSprayStatusRefresh(void);
 #include "live_mods.c" /* after lua_bridge.c: it adds mods under the bridge's lock; after netapply.c: live weapons extend its switch */
 #include "world_calls.c" /* SDK 22: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
+#include "custom_status_blast_status.c" /* after the catalogue, status core, and game readers */
+#include "custom_status_direct.c" /* shares the stock status witness with splash */
+#include "custom_status_beam.c"
+#include "managed_area_runtime.c" /* native fields and accepted recipient identity */
 #include "netreap.c"
 #include "coop_diag.c" /* after live.c: the co-op role */
 
@@ -1146,9 +1155,12 @@ static void SetupMod(HfMod* mod)
     if (result != 0)
     {
         mod->loaded = 0;
+        CsForget(mod);
         Note("%s: declined to load (hellforge_mod_init returned %d)", mod->id, result);
         return;
     }
+    const HfMod* published[] = {mod};
+    CsCommitOwners(NULL, 0, published, 1);
     Note("%s: loaded", mod->id);
 }
 

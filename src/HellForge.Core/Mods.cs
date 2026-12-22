@@ -283,7 +283,7 @@ public static partial class ModCatalog
         // A data spec is checked here; what it names in the game data when it is built (ModDataCache).
         var dataSpec = DataSpecs.Load(folder);
         var spec = dataSpec != null;
-        var stats = StatsData.Load(folder, profile);
+        var stats = StatsData.Load(folder, profile, editorStats: id == LocalStatsId);
         if (stats.Count > 0 || writes.Count > 0) gameplay = true;
         // A mod of Lua patches alone is the player's own: client-only, outside the modlist code.
         else if (lua && code == null && types.Count == 0 && !spec) gameplay = false;

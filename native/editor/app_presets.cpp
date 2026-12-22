@@ -33,8 +33,10 @@ using itempresets::Field;
 using itempresets::Preset;
 using itempresets::Store;
 using ItemPresetRows = std::vector<std::pair<const Row*, double>>;
+using ItemPresetStatuses = std::vector<std::pair<const Row*, const customstatus::Override*>>;
 
-static std::map<std::string, Preset> g_appliedItemPresets;
+struct AppliedPreset { Preset snapshot; std::vector<const Row*> statusRows; };
+static std::map<std::string, AppliedPreset> g_appliedItemPresets;
 
 static Store ItemPresetStore(const Object* object)
 {
@@ -60,9 +62,12 @@ static bool RowsOfItemPreset(const Object* object, const Preset& preset, ItemPre
         if (!row) { why = field.key + ": no such field on this item"; return false; }
         if (!seen.insert(row).second) { why = row->label + ": duplicate values for the same field"; return false; }
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
-        out.emplace_back(row, field.value);
+        double value;
+        if (!ResolveExplosionSelection(row, field.value, field.reference, &value))
+        { why = row->label + ": saved explosion is unavailable or has no stable identity"; return false; }
+        out.emplace_back(row, value);
     }
-    return !out.empty();
+    return !out.empty() || !preset.statuses.empty();
 }
 
 static std::string AppliedItemFieldIssue(const Row* row, double value, bool checkDependencies)
@@ -99,9 +104,23 @@ std::vector<ItemPresetEntry> ListItemPresets(const Object* object)
     return list;
 }
 
-bool SaveItemPreset(const Object* object, const std::string& name)
+static std::optional<Field> CaptureItemField(const Row* row, double value)
 {
-    if (!object || RefuseLocked()) return false;
+    Field field{row->category, row->target, row->key, value};
+    if (!ExplosionSelector(row)) return field;
+    field.reference = localstats::Reference(row->category, row->target, row->key);
+    double original;
+    if (field.reference.empty() && localstats::Get(row->category, row->target, row->key, &original) &&
+        !ResolveExplosionSelection(row, original, {}, &field.value))
+    {
+        Toast(row->label + ": choose the explosion again before saving this preset", ERROR_);
+        return {};
+    }
+    return field;
+}
+
+static std::optional<std::vector<Field>> CaptureItemFields(const Object* object)
+{
     std::vector<Field> fields;
     std::set<const Row*> seen;
     for (const Row* row : object->rows)
@@ -113,12 +132,23 @@ bool SaveItemPreset(const Object* object, const std::string& name)
         seen.insert(row);
         for (const Row* sibling : g_catalog.Siblings(row)) seen.insert(sibling);
         const Row* identity = holder && holder->object == object ? holder : row;
-        fields.push_back({identity->category, identity->target, identity->key, value});
+        auto field = CaptureItemField(identity, value);
+        if (!field) return {};
+        fields.push_back(std::move(*field));
     }
-    if (fields.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
+    return fields;
+}
+
+bool SaveItemPreset(const Object* object, const std::string& name)
+{
+    if (!object || RefuseLocked()) return false;
+    const auto fields = CaptureItemFields(object);
+    if (!fields) return false;
+    const auto statuses = SavedStatusOverrides(object);
+    if (fields->empty() && statuses.empty()) { Toast("This item has no applied edits to save; pending edits need APPLY (F9)", ERROR_); return false; }
     Preset saved;
     std::string error;
-    if (!ItemPresetStore(object).Save(name, fields, &saved, &error)) { Toast(error, ERROR_); return false; }
+    if (!ItemPresetStore(object).Save(name, *fields, statuses, &saved, &error)) { Toast(error, ERROR_); return false; }
     Toast("Saved item preset " + saved.name, OK);
     return true;
 }
@@ -147,9 +177,9 @@ static bool ValidItemPresetValue(const Row* row, double value, std::string* why)
 static int ItemPresetOrder(const std::pair<const Row*, double>& change)
 {
     const auto& [row, value] = change;
-    if (row->pick == "projectile" && row->fires.empty()) return 0;
+    if (row->component == "CopiedProjectileLink" || (row->pick == "projectile" && row->fires.empty())) return 0;
     if (row->pick == "explosion") return 1;
-    if (row->pick == "status") return value == 0 ? 12 - row->slot : 2 + row->slot;
+    if (row->pick == "status") return catalog::StatusSlotOrder(row->slot ? row->slot : 1, value == 0);
     return 13;
 }
 
@@ -170,23 +200,74 @@ public:
     ~ItemPresetBatch() { g_pending.swap(manual); g_markVersion++; }
 
     void Supersede(const Row* row, double value) { ClearSupersededPending(row, value, ViewOf(row, false), manual); }
+    void SupersedeStatus(const Row* row) { manual.erase(CustomStatusEffectFor(row)); }
 };
 
-static bool PrepareItemPreset(ItemPresetRows& rows, std::string& why)
+static bool PresetStatusRows(const Object* object, const Preset& preset, ItemPresetStatuses& out, std::string& why,
+    bool proposed = false)
+{
+    if (preset.statuses.empty()) return true;
+    const auto projected = ItemsForStatusPreset(object, proposed);
+    for (const auto& [target, choice] : preset.statuses)
+    {
+        const Row* row = StatusPresetRow(object, target, projected, proposed);
+        if (!row) { why = "The exact status source or slot is not available on this item"; return false; }
+        out.emplace_back(row, &choice);
+    }
+    return true;
+}
+
+static std::string PresetStatusMismatch(const ItemPresetStatuses& statuses, bool staged)
+{
+    for (const auto& [row, choice] : statuses)
+    {
+        const auto error = g_errors.find(CustomStatusEffectFor(row));
+        if (!staged && error != g_errors.end()) return row->label + ": " + error->second;
+        if (!StatusPresetMatches(row, *choice, staged)) return row->label + ": could not use its saved status and strength";
+    }
+    return {};
+}
+
+static bool StagePresetNumeric(const std::pair<const Row*, double>& change, std::string& why)
+{
+    const auto& [row, value] = change;
+    why = ItemPresetStageLock(row, value);
+    if (why.empty() && ValidItemPresetValue(row, value, &why)) { Stage(row, value); return true; }
+    why = row->label + ": " + why;
+    return false;
+}
+
+static bool StagePresetSlots(ItemPresetRows::const_iterator& next, ItemPresetRows::const_iterator end,
+    ItemPresetStatuses& statuses, std::string& why)
+{
+    auto statusOrder = [](const auto& s) { return PresetStatusOrder(s.first, *s.second); };
+    std::stable_sort(statuses.begin(), statuses.end(), [&](const auto& a, const auto& b) { return statusOrder(a) < statusOrder(b); });
+    for (const auto& status : statuses)
+    {
+        while (next != end && ItemPresetOrder(*next) <= statusOrder(status))
+            if (!StagePresetNumeric(*next++, why)) return false;
+        if (!StagePresetStatus(status.first, *status.second))
+        { why = status.first->label + ": its status choice could not be staged"; return false; }
+    }
+    while (next != end) if (!StagePresetNumeric(*next++, why)) return false;
+    return true;
+}
+
+static bool PrepareItemPreset(const Object* object, const Preset& preset, ItemPresetRows& rows, std::string& why)
 {
     std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return ItemPresetOrder(a) < ItemPresetOrder(b); });
-    for (const auto& [row, value] : rows)
-    {
-        why = ItemPresetStageLock(row, value);
-        if (why.empty() && ValidItemPresetValue(row, value, &why)) Stage(row, value);
-        else { why = row->label + ": " + why; return false; }
-    }
+    auto next = rows.cbegin();
+    while (next != rows.cend() && ItemPresetOrder(*next) < 2)
+        if (!StagePresetNumeric(*next++, why)) return false;
+    ItemPresetStatuses statuses;
+    if (!PresetStatusRows(object, preset, statuses, why, true) || !StagePresetSlots(next, rows.cend(), statuses, why)) return false;
     for (const auto& [row, value] : rows)
     {
         RowView view = ViewOf(row);
         if (!view.has || !Same(row, view.value, value)) { why = row->label + ": could not stage its saved value"; return false; }
     }
-    return true;
+    why = PresetStatusMismatch(statuses, true);
+    return why.empty();
 }
 
 bool ApplyItemPreset(const Object* object, const std::string& id)
@@ -198,14 +279,22 @@ bool ApplyItemPreset(const Object* object, const std::string& id)
     if (!ItemPresetStore(object).Read(id, &p)) { Toast("The item preset cannot be read", ERROR_); return false; }
     if (!RowsOfItemPreset(object, p, rows, why)) { Toast(why, ERROR_); return false; }
     ItemPresetBatch batch;
-    if (!PrepareItemPreset(rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
-    const std::string rates = ApplyPendingBatch();
+    if (!PrepareItemPreset(object, p, rows, why)) { Toast("Item preset not applied: " + why, ERROR_); return false; }
+    const std::string rates = ApplyPendingBatch(true);
     ItemPresetsApplied();
-    why = ItemPresetMismatch(rows, true);
+    ItemPresetStatuses statuses;
+    if (PresetStatusRows(object, p, statuses, why)) why = PresetStatusMismatch(statuses, false);
+    if (why.empty()) why = ItemPresetMismatch(rows, true);
     if (!why.empty()) { Toast("Item preset not fully applied: " + why, ERROR_); return false; }
     for (const auto& [row, value] : rows) batch.Supersede(row, value);
-    g_appliedItemPresets[object->id] = std::move(p);
-    Toast(rates.empty() ? "Applied " + g_appliedItemPresets[object->id].name : rates, rates.empty() ? OK : PENDING);
+    std::vector<const Row*> statusRows;
+    for (const auto& status : statuses)
+    {
+        batch.SupersedeStatus(status.first);
+        statusRows.push_back(status.first);
+    }
+    Toast(rates.empty() ? "Applied " + p.name : rates, rates.empty() ? OK : PENDING);
+    g_appliedItemPresets[object->id] = {std::move(p), std::move(statusRows)};
     return true;
 }
 
@@ -216,7 +305,12 @@ static std::string MatchedItemPreset(const Object* object, bool checkDependencie
     if (at == g_appliedItemPresets.end()) return {};
     ItemPresetRows rows;
     std::string why;
-    return RowsOfItemPreset(object, at->second, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() ? at->second.id : "";
+    ItemPresetStatuses statuses;
+    const auto& [saved, statusRows] = at->second;
+    size_t i = 0;
+    for (const auto& entry : saved.statuses) statuses.emplace_back(statusRows[i++], &entry.second);
+    return RowsOfItemPreset(object, saved, rows, why) && ItemPresetMismatch(rows, checkDependencies).empty() &&
+        PresetStatusMismatch(statuses, false).empty() ? saved.id : "";
 }
 
 std::string AppliedItemPreset(const Object* object) { return MatchedItemPreset(object, false); }
@@ -228,7 +322,7 @@ bool DeleteItemPreset(const Object* object, const std::string& id)
         Toast("The applied item preset could not be deleted", ERROR_);
         return false;
     }
-    Toast("Deleted item preset " + g_appliedItemPresets[object->id].name, OK);
+    Toast("Deleted item preset " + g_appliedItemPresets[object->id].snapshot.name, OK);
     g_appliedItemPresets.erase(object->id);
     return true;
 }
@@ -462,7 +556,8 @@ static void ImportOwnKey(const std::string& key, const hfjson::Value& stored, in
 static void IndexOwnKeys()
 {
     g_ownKeyRows.clear();
-    for (const Row& row : g_catalog.rows) if (row.hd2r.empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
+    for (const Row& row : g_catalog.rows)
+        if (row.hd2r.empty() && !row.RetiredCopy()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
 }
 
 static void ImportKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)

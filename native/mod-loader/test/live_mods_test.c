@@ -718,3 +718,41 @@ static void HotDataFixture(void)
     for (int event = 0; event <= HF_EVENT_SESSION_END; event++) InterlockedExchange(&g_fired[event], fired[event]);
     g_modCount = mods;
 }
+
+/* The real removal call still retires the status catalogue when its optional game-thread step times out. */
+static int RefuseStatusFixtureStep(void (*fn)(void*), void* arg)
+{
+    (void)fn;
+    (void)arg;
+    return 0;
+}
+
+static int RefuseStatusFixtureContact(HfMod* mod, const HfStatusContact* contact, void* user)
+{
+    (void)mod; (void)contact; (void)user;
+    return 0;
+}
+
+static void CustomStatusRemovalFixture(void)
+{
+    HfMod owner = {0};
+    strcpy(owner.id, "fixture.status.retire");
+    owner.log = INVALID_HANDLE_VALUE;
+    owner.loaded = owner.live = 1;
+    HfStatusDef def = {sizeof def, "marker", "Marker", 2, RefuseStatusFixtureContact, NULL, NULL, NULL};
+    g_modsSettingUp = 1;
+    g_callingMod = &owner;
+    uint32_t id = ApiRegisterStatus(&owner, &def);
+    g_callingMod = NULL;
+    g_modsSettingUp = 0;
+    assert(id);
+    const HfMod* added[] = {&owner};
+    CsCommitOwners(NULL, 0, added, 1);
+    assert(HfsId(&g_cs, id));
+    int (*previous)(void (*fn)(void*), void* arg) = g_liveOnGameThread;
+    g_liveOnGameThread = RefuseStatusFixtureStep;
+    assert(CodeRemove(&owner, HF_UNLOAD_REMOVE) && owner.removed && owner.leftover);
+    g_liveOnGameThread = previous;
+    assert(!HfsId(&g_cs, id));
+    puts("PASS custom statuses: CodeRemove retires owner when the game-thread step fails");
+}

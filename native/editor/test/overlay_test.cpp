@@ -375,6 +375,7 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
 
 #include "overlay_provider_probe.h"
 #include "overlay_item_presets.h"
+#include "overlay_custom_status.h"
 
 int main(int argc, char** argv)
 {
@@ -389,6 +390,19 @@ int main(int argc, char** argv)
     g_api.get_live = GetLive;
     g_api.last_log = LastLog; g_api.logs_folder = LogsFolder; g_api.get_stat = GetStat; g_api.session = Session; g_api.stats_source = StatsSource;
     g_api.content = Content;
+    g_statusOverlay = getenv("HELLFORGE_EDITOR_TEST_CUSTOM_STATUS");
+    if (g_statusOverlay)
+    {
+        if (providerFixture) { puts("FAIL status fixture cannot use the provider fixture"); return 1; }
+        g_api.content = StatusOverlayContent;
+        g_api.get_live = StatusOverlayLive;
+        g_api.get_status_binding = StatusOverlayGet;
+        g_api.set_status_binding = StatusOverlayLegacy;
+        g_api.prepare_status_binding = StatusOverlayPrepare;
+        g_api.finish_status_binding = StatusOverlayFinish;
+        g_api.get_status_slot = StatusOverlayGetSlot;
+        g_api.prepare_status_slot = StatusOverlayPrepareSlot;
+    }
     g_copiedReplay = getenv("HELLFORGE_EDITOR_TEST_COPIED_REPLAY") != NULL;
     if (g_copiedReplay)
     {
@@ -490,6 +504,11 @@ int main(int argc, char** argv)
     g_mod.api = &g_api;
     const HfApi* editorApi = &g_api;
     HfMod* editorMod = &g_mod;
+    if (g_statusOverlay)
+    {
+        catalogued = WriteStatusOverlayCatalogue(g_folder);
+        if (!catalogued) { puts("FAIL the standalone status catalogue was not written"); return 1; }
+    }
     if (providerFixture)
     {
         if (!WriteProviderCatalogue(g_folder)) { puts("FAIL the standalone provider catalogue was not written"); return 1; }
@@ -538,7 +557,7 @@ int main(int argc, char** argv)
             ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayUnexpected);
         return ok ? 0 : 1;
     }
-    if (catalogued && !providerFixture)
+    if (catalogued && !providerFixture && !g_statusOverlay)
     {
         printf("  mod stratagem: page %s, its saved cooldown sent to its own row %d time(s)\n", g_modPage ? "made" : "NOT made", g_modApplied);
         if (!g_modPage || g_modApplied != 1) { puts("FAIL a mod's stratagem got no page, or its saved value did not reach its own row"); return 1; }
@@ -649,7 +668,7 @@ int main(int argc, char** argv)
             printf("  brief notice: %d of %d pixels in the top right corner are not the clear colour\n", drawn, 360 * 40);
             if (drawn < 2000) { puts("FAIL the host's brief notice is not in the top right corner"); failures++; }
         }
-        if (!providerFixture)
+        if (!providerFixture && !g_statusOverlay)
         {
             /* to the objects, the next one back, to its fields, three rows down (past the category header, the projectile swap
              * and the part header), 1200, F9 */
@@ -770,6 +789,33 @@ int main(int argc, char** argv)
             }
             free(pixels); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(NULL, screen);
         }
+    }
+    if (g_statusOverlay)
+    {
+        g_statusTrace = getenv("HELLFORGE_EDITOR_TEST_STATUS_TRACE") != NULL;
+        const auto frames = [&](int n) {
+            /* A Present alone does not prove that the editor was drawn and processed input. */
+            const ULONGLONG deadline = GetTickCount64() + 2000;
+            int seen = 0;
+            while (seen < n && GetTickCount64() < deadline)
+            {
+                const unsigned before = g_statusReads;
+                MSG message;
+                while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+                if (FAILED(chain->Present(1, 0))) { failures++; return; }
+                if (g_statusReads != before) seen++;
+            }
+            if (seen < n) { printf("FAIL status overlay: only %d/%d observed editor frames after input\n", seen, n); failures++; }
+        };
+        const auto snapshot = [&](const char* label) {
+            if (argc <= 2) return;
+            char shot[MAX_PATH];
+            snprintf(shot, sizeof shot, "%s-%s.bmp", argv[2], label);
+            Screenshot(shot, width, height);
+            printf("  status screenshot: %s\n", shot);
+        };
+        const int statusFailures = CheckCustomStatusOverlay(window, frames, snapshot);
+        return failures || statusFailures ? 1 : 0;
     }
     if (providerFixture)
     {

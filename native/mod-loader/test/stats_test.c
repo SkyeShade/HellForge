@@ -5252,6 +5252,7 @@ int main(int argc, char** argv)
     LiveModsFixture();
     OwnLiveFixture();
     LiveCodeFixture();
+    CustomStatusRemovalFixture();
     EditsForgetFixture();
     NetTypesFixture();
     SecondaryPaintsFixture();

@@ -167,12 +167,14 @@ static const SdkField kSdkFieldsProjectileSettings[] = {
     {"penetration_slowdown", 64, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"spawn_effect", 72, 8, HF_TYPE_U64, HF_APPLIES_NOW, REF_NONE},
     {"flight_effect", 112, 8, HF_TYPE_U64, HF_APPLIES_NOW, REF_NONE},
+    {"projectile_unit", 128, 8, HF_TYPE_U64, HF_APPLIES_NOW, REF_NONE},
     {"impact_explosion", 144, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_EXPLOSION},
     {"expiry_explosion", 156, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_EXPLOSION},
     {"arming_distance", 160, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"ricochets", 176, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
     {"ricochet_angle", 180, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"ricochet_min_speed", 184, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"flight_flags", 240, 2, HF_TYPE_U16, HF_APPLIES_NOW, REF_NONE},
 };
 static const SdkField kSdkFieldsStratagemCode[] = {
     {"packed", 0, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
@@ -217,6 +219,7 @@ static const SdkField kSdkFieldsExplosionSettings[] = {
     {"shockwave_radius", 24, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"cone_angle", 28, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"shrapnel_count", 80, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
+    {"shrapnel_projectile", 84, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_PROJECTILE},
     {"fire_template", 96, 4, HF_TYPE_U32, HF_APPLIES_NOW, REF_NONE},
 };
 static const SdkField kSdkFieldsArcSettings[] = {
@@ -1502,11 +1505,11 @@ static const SdkComponent kSdkComponents[] = {
     {"Deposit", "DepositComponentData", 25480438u, 152u, kSdkFieldsDeposit, 4, 0, 177},
     {"DifficultySettings", "DifficultySettings", 25480438u, 816u, kSdkFieldsDifficultySettings, 20, 1, -1},
     {"DamageInfo", "DamageInfo", 25480438u, 76u, kSdkFieldsDamageInfo, 15, 1, -1},
-    {"ProjectileSettings", "ProjectileSettings", 25480438u, 272u, kSdkFieldsProjectileSettings, 19, 1, -1},
+    {"ProjectileSettings", "ProjectileSettings", 25480438u, 272u, kSdkFieldsProjectileSettings, 21, 1, -1},
     {"StratagemCode", "StratagemCode", 25480438u, 4u, kSdkFieldsStratagemCode, 1, 1, -1},
     {"StratagemRearm", "StratagemRearm", 25480438u, 4u, kSdkFieldsStratagemRearm, 1, 1, -1},
     {"StratagemSettings", "StratagemDefinition", 25480438u, 400u, kSdkFieldsStratagemSettings, 28, 1, -1},
-    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 7, 1, -1},
+    {"ExplosionSettings", "ExplosionSettings", 25480438u, 152u, kSdkFieldsExplosionSettings, 8, 1, -1},
     {"ArcSettings", "ArcSettings", 25480438u, 104u, kSdkFieldsArcSettings, 9, 1, -1},
     {"BeamSettings", "BeamSettings", 25480438u, 112u, kSdkFieldsBeamSettings, 3, 1, -1},
     {"StatusEffectSettings", "StatusEffectSettings", 25480438u, 152u, kSdkFieldsStatusEffectSettings, 2, 1, -1},

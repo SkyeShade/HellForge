@@ -35,32 +35,55 @@ void ClearSupersededPending(const Row* row, double value, const RowView& applied
         RefLabel(row, value) + " now", PENDING);
 }
 
-void Stage(const Row* row, double value)
+static void StageChoice(const Row* row, double value, bool fromPicker)
 {
     if (RefuseLocked()) return;
+    if (IsCustomStatusRow(row))
+    {
+        if (!StageCustomStatusStrength(row, value)) Toast("No available custom status strength to change.", ERROR_);
+        return;
+    }
     if (IsApLabel(row))
     {
         if (const Row* slot = ApSlot(row, value)) Stage(slot, value);
         else if (value != 0) Toast("Every trait slot holds a trait: empty one first, then pick the armor penetration", ERROR_);
         return;
     }
+    Pend draft{value, false, {}, nullptr, {}, ExplosionSelectionName(row, value)};
+    if (fromPicker) draft.sessionExplosion = SessionExplosionIdentity(row, value);
+    double current;
+    if (!ResolveStagedExplosion(row, draft, &current))
+    {
+        Toast("The explosion is unavailable.", ERROR_);
+        return;
+    }
     RowView applied = ViewOf(row, false);
     ClearSupersededPending(row, value, applied, g_pending);
-    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = {value, false};
+    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = std::move(draft);
     g_markVersion++;
 }
+
+void Stage(const Row* row, double value) { StageChoice(row, value, false); }
 
 /* Stages a field's reset: it shows its default now, and goes back to it on APPLY (DISCARD takes it back). Only a field
  * Local Stats changed has anything to reset. */
 bool StageReset(const Row* row)
 {
     if (RefuseLocked()) return false;
+    const Row* origin = IsCustomStatusRow(row) ? row : nullptr;
+    const auto stamp = CustomStatusResetStamp(origin);
+    row = CustomStatusEffectFor(row);
     if (IsApLabel(row)) { const Row* slot = ApSlot(row, 0); return slot != nullptr && StageReset(slot); }
     double saved;
+    if (IsCustomStatusRow(row))
+    {
+        if (!stamp.generation || !CustomStatusLock(origin).empty()) return false;
+        g_pending.erase(row);
+    }
     for (const Row* s : g_catalog.Siblings(row)) g_pending.erase(s);
     g_markVersion++;
     if (!Saved(row, &saved)) return false;
-    g_pending[row] = {0, true};
+    g_pending[row] = {0, true, {}, origin, stamp};
     return true;
 }
 
@@ -139,7 +162,9 @@ static void ResetRow(const Row* row)
     {
         double v;
         if (s->component == "CopiedProjectileLink") ForgetCopiedDamage(s);
-        else if (localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
+        else if (localstats::Get(s->category, s->target, s->key, &v) ||
+            (ExplosionSelector(s) && !localstats::Reference(s->category, s->target, s->key).empty()))
+            localstats::Remove(s->category, s->target, s->key);
         if (s->Live())
         {
             HfField field = FieldOf(s);
@@ -187,7 +212,7 @@ static void SendValue(const Row* row, double value)
     }
 }
 
-static bool SaveAppliedRow(const Row* row, double value)
+static bool SaveAppliedRow(const Row* row, double value, const std::string& explosion)
 {
     if (row->component == "CopiedProjectileLink")
     {
@@ -196,11 +221,12 @@ static bool SaveAppliedRow(const Row* row, double value)
         ForgetCopiedDamage(row);
         localstats::Set(row->category, row->target, key, key == row->key ? value : 1, true);
     }
+    else if (!explosion.empty()) localstats::SetReference(row->category, row->target, row->key, explosion);
     else localstats::Set(row->category, row->target, row->key, row->unlimited && value == 4294967295.0 ? -1 : value, row->Whole());
     return true;
 }
 
-static void ApplyRow(const Row* row, double value)
+static void ApplyRow(const Row* row, double value, const std::string& explosion)
 {
     if (IsMount(row)) { ApplyMount(row, value); return; }
     if (!row->choice.empty())
@@ -221,12 +247,23 @@ static void ApplyRow(const Row* row, double value)
     for (const Row* s : g_catalog.Siblings(row))
     {
         double v;
-        if (s != row && localstats::Get(s->category, s->target, s->key, &v)) localstats::Remove(s->category, s->target, s->key);
+        if (s != row && (localstats::Get(s->category, s->target, s->key, &v) ||
+            (ExplosionSelector(s) && !localstats::Reference(s->category, s->target, s->key).empty())))
+            localstats::Remove(s->category, s->target, s->key);
     }
-    if (!SaveAppliedRow(row, value)) return;
+    if (!SaveAppliedRow(row, value, explosion)) return;
     SendValue(row, value);
     InvalidateCopiedDamage(row);
     for (const Row* s : g_catalog.Siblings(row)) g_live[s].at = 0;
+}
+
+static void ApplySelection(const Row* row, const Pend& edit)
+{
+    double value;
+    if (!ResolveStagedExplosion(row, edit, &value)) { SetError(row, "The selected explosion is unavailable."); return; }
+    if (edit.sessionExplosion.empty()) { ApplyRow(row, value, edit.explosion); return; }
+    SendValue(row, value);
+    for (const Row* sibling : g_catalog.Siblings(row)) g_live[sibling].at = 0;
 }
 
 /* A field's value once the changes are applied: the saved one, else what the game holds. */
@@ -313,33 +350,51 @@ static std::string BindRates(const std::vector<std::pair<const Row*, Pend>>& pen
 }
 
 /* What Apply says: the rates' note, else how many changes were applied, else how many were refused. */
-static void ToastApplied(int n, const std::string& rates)
+static void ToastApplied(int n, const std::string& rates, bool hasStatus)
 {
     if (!rates.empty() && g_errors.empty()) Toast(rates, PENDING);
-    else Toast(g_errors.empty() ? (std::to_string(n) + (n == 1 ? " change applied" : " changes applied") + " and saved to Local Stats") :
+    else Toast(g_errors.empty() ? (std::to_string(n) + (n == 1 ? " change applied" : " changes applied") + (hasStatus ? " and saved" : " and saved to Local Stats")) :
         std::to_string(g_errors.size()) + " refused: see the ERRORS badge", g_errors.empty() ? OK : ERROR_);
 }
 
-std::string ApplyPendingBatch()
+std::string ApplyPendingBatch(bool itemPreset)
 {
     if (g_pending.empty()) return {};
     std::vector<std::pair<const Row*, Pend>> pending(g_pending.begin(), g_pending.end());
+    std::map<const Row*, std::string> statusBlocks;
+    for (const auto& p : pending)
+        if (!itemPreset && IsCustomStatusRow(p.first))
+            statusBlocks.emplace(p.first, CustomStatusLock(p.second.statusOrigin ? p.second.statusOrigin : p.first));
     g_pending.clear();
-    auto apply = [](const std::pair<const Row*, Pend>& p) {
-        if (p.second.reset) ResetRow(p.first);
-        else ApplyRow(p.first, p.second.value);
+    auto apply = [&](const std::pair<const Row*, Pend>& p) {
+        if (IsCustomStatusRow(p.first))
+        {
+            ClearError(p.first);
+            const auto block = statusBlocks.find(p.first);
+            if (block != statusBlocks.end() && !block->second.empty()) SetError(p.first, block->second);
+            else if (!ApplyCustomStatus(p.first, p.second) && !g_errors.count(p.first))
+                SetError(p.first, "The custom status is unavailable.");
+        }
+        else if (p.second.reset) ResetRow(p.first);
+        else ApplySelection(p.first, p.second);
     };
     /* The damage source determines the status defaults used to order resets. */
-    for (const auto& p : pending) if (p.first->component == "CopiedProjectileLink") apply(p);
+    auto sourceFirst = [](const Row* row) {
+        return row->component == "CopiedProjectileLink" || (row->pick == "projectile" && row->fires.empty()) ||
+            (row->pick == "explosion" && row->Live());
+    };
+    for (const auto& p : pending) if (sourceFirst(p.first)) apply(p);
     /* status slots are filled from slot 1 and emptied from the last, so no write leaves a gap */
     auto rank = [](const std::pair<const Row*, Pend>& p) {
         const Row* r = p.first;
+        if (IsCustomStatusRow(r)) return PendingStatusOrder(r, p.second);
         double to = r->pick == "status" && p.second.reset ? ViewOf(r, false).base : p.second.value;
         if (int copied = catalog::CopiedProjectileOrder(*r, to)) return copied;
-        return r->pick != "status" ? 0 : to != 0 ? 1 + r->slot : 10 - r->slot;
+        if (r->pick == "status") return catalog::StatusSlotOrder(r->slot ? r->slot : 1, to == 0);
+        return r->slot && r->pick.empty() ? 13 : 0;
     };
     std::stable_sort(pending.begin(), pending.end(), [&](auto& a, auto& b) { return rank(a) < rank(b); });
-    for (const auto& p : pending) if (p.first->component != "CopiedProjectileLink") apply(p);
+    for (const auto& p : pending) if (!sourceFirst(p.first)) apply(p);
     std::string rates = BindRates(pending);
     g_markVersion++;
     g_host.saveSoon(800);
@@ -351,9 +406,14 @@ void Apply()
 {
     if (RefuseLocked() || g_pending.empty()) return;
     int n = (int)g_pending.size();
+    bool hasStatus = std::any_of(g_pending.begin(), g_pending.end(), [](const auto& p) { return IsCustomStatusRow(p.first); });
+    const bool sessionPayload = std::any_of(g_pending.begin(), g_pending.end(), [](const auto& p) {
+        return !p.second.sessionExplosion.empty();
+    });
     std::string rates = ApplyPendingBatch();
     ItemPresetsApplied();
-    ToastApplied(n, rates);
+    if (sessionPayload && rates.empty() && g_errors.empty()) Toast("Applied. Session-only payloads were not saved.", OK);
+    else ToastApplied(n, rates, hasStatus);
 }
 
 void Discard() { g_pending.clear(); g_markVersion++; }
@@ -371,6 +431,7 @@ const std::vector<const Row*>& SavedRows()
     for (auto& e : localstats::Entries()) /* joined: the host's */
         if (const Row* row = g_catalog.SavedEntry(e.category, e.target, e.key)) out.push_back(row);
     for (const Row* row : g_choiceRows) if (ChoiceSaved(row)) out.push_back(row);
+    for (const Row* row : CustomStatusSavedRows()) if (CustomStatusSaved(row)) out.push_back(row);
     return out;
 }
 
@@ -397,6 +458,51 @@ static size_t g_holderNext;
 static ULONGLONG g_holderPass, g_holderMarked;
 static bool g_holderChanged;
 bool g_holdersRead;
+static std::set<const Object*> g_statusAuthorObjects;
+static StatusAuthorMemo g_statusAuthorChecked;
+static size_t g_statusAuthorNext;
+static ULONGLONG g_statusAuthorPass;
+static unsigned g_statusAuthorStats;
+
+void InvalidateStatusAuthorMarks()
+{
+    if (!g_statusAuthorObjects.empty()) g_markVersion++;
+    g_statusAuthorObjects.clear();
+    g_statusAuthorChecked.clear();
+    g_statusAuthorNext = 0;
+    g_statusAuthorPass = 0;
+    g_holdersRead = false;
+}
+
+static bool StatusAuthorPassPending()
+{
+    return !g_catalog.customStatuses.empty() && g_statusAuthorNext < g_catalog.objects.size();
+}
+
+static void StatusAuthorTick(ULONGLONG tick, LONGLONG microseconds)
+{
+    const unsigned stats = localstats::Version();
+    if (g_statusAuthorStats != stats) { g_statusAuthorStats = stats; InvalidateStatusAuthorMarks(); }
+    if (g_catalog.customStatuses.empty() || microseconds <= 0) return;
+    if (!StatusAuthorPassPending())
+    {
+        if (g_statusAuthorPass && tick - g_statusAuthorPass < 1000) return;
+        g_statusAuthorNext = 0;
+        g_statusAuthorChecked.clear();
+    }
+    const LONGLONG deadline = QpcNow() + QpcFrequency() * microseconds / 1000000;
+    bool changed = false;
+    while (StatusAuthorPassPending())
+    {
+        const Object* page = g_catalog.objects[g_statusAuthorNext++].get();
+        if (HasStatusAuthor(*page, g_statusAuthorChecked))
+            changed |= g_statusAuthorObjects.insert(page).second;
+        else changed |= g_statusAuthorObjects.erase(page) != 0;
+        if (QpcNow() >= deadline) break;
+    }
+    if (!StatusAuthorPassPending()) g_statusAuthorPass = tick;
+    if (changed) g_markVersion++;
+}
 
 /* The mod a row's value is held by now (get_live / get_stat name it), into the holders. */
 static void NoteHolder(const Row* row)
@@ -411,22 +517,26 @@ static void NoteHolder(const Row* row)
 void HoldersAgain()
 {
     if (g_holderNext >= g_catalog.rows.size()) g_holderPass = 0; /* a pass done: the next HolderTick starts another */
+    if (!StatusAuthorPassPending()) g_statusAuthorPass = 0;
 }
 
 static bool ReadHolder(const Row* row)
 {
-    return row->choice.empty() && !IsApLabel(row) && (row->Live() || row->Stat()) && (row->ref || row->category != "mod:copied-projectile");
+    return row->choice.empty() && !IsApLabel(row) && (row->Live() || row->Stat()) && !row->RetiredCopy();
 }
 
 void HolderTick(LONGLONG microseconds)
 {
     if (!g_catalogOk) return;
     ULONGLONG tick = GetTickCount64();
+    const LONGLONG statusBudget = g_catalog.customStatuses.empty() ? 0 : std::min<LONGLONG>(250, microseconds / 2);
+    StatusAuthorTick(tick, statusBudget);
+    microseconds -= statusBudget;
     if (g_holderChanged && (g_holderNext >= g_catalog.rows.size() || tick - g_holderMarked >= 500))
     { g_markVersion++; g_holderChanged = false; g_holderMarked = tick; }
     if (g_holderNext >= g_catalog.rows.size())
     {
-        g_holdersRead = true;
+        g_holdersRead = !StatusAuthorPassPending();
         if (g_holderPass != 0 && tick - g_holderPass < 10000) return;
         g_holderNext = 0;
         g_holderPass = tick;
@@ -482,6 +592,8 @@ const MarkCache& Markers()
     for (auto& o : g_catalog.objects)
         if (o->visible && o->id.rfind("mod/", 0) == 0) { g_marks.objects[o.get()].mod = true; g_marks.navs[o->category].mod = true; }
     MarkHolders();
+    for (const Object* page : g_statusAuthorObjects)
+        if (page->visible) g_marks.objects[page].mod = g_marks.navs[page->category].mod = true;
     for (const auto& entry : ProviderEntries())
     {
         const Object* object = entry.object;
@@ -549,40 +661,66 @@ static void FillValues(const Row* row, const std::string& filter, std::vector<Pi
  * leaves out. */
 static void FillCatalogue(const Row* row, const std::string& filter, double own, std::vector<PickEntry>& out)
 {
-    auto list = g_catalog.references.find(row->pick);
+    auto list=g_catalog.references.find(row->pick=="custom_status" ? "status" : row->pick);
     if (list == g_catalog.references.end()) return;
     std::string group;
     for (auto& o : list->second)
     {
-        if (o.value == own || !Matches(filter, o.label + " " + o.group + " " + o.note)) continue;
+        if ((row->pick=="custom_status" && o.value>=128) || o.value==own ||
+            !Matches(filter,o.label+" "+o.group+" "+o.note)) continue;
         if (std::find(row->exclude.begin(), row->exclude.end(), o.value) != row->exclude.end()) continue;
         if (o.group != group) { group = o.group; out.push_back({true, 0, group}); }
-        out.push_back({false, o.value, o.label, o.note, "", o.warnings});
+        auto note = o.note;
+        if (!SessionExplosionIdentity(row, o.value).empty()) note += " | Session only";
+        out.push_back({false, o.value, o.label, std::move(note), "", o.warnings});
     }
 }
 
+static std::string OwnReferenceLabel(const Row* row, double own)
+{
+    const char* prefix = row->pick == "projectile" ? "Own projectile: " :
+        row->pick == "explosion" ? "Own explosion: " : "Own status: ";
+    return prefix + RefLabel(row, own);
+}
+
 /* A reference row's: its own, none (an empty slot), then the catalogue's references. */
-static void FillReferences(const Row* row, const std::string& filter, std::vector<PickEntry>& out)
+static void FillReferences(const Row* row, const std::string& filter, std::vector<PickEntry>& out, bool combinedStatus = false)
 {
     RowView v = ViewOf(row, false);
     double own = v.hasBase ? v.base : v.value;
-    std::string what = row->pick == "status" ? "applies" : row->pick == "explosion" ? "sets off" : "fires";
-    std::string ownLabel = (row->pick == "projectile" ? "Own projectile: " : row->pick == "explosion" ? "Own explosion: " : "Own status: ") + RefLabel(row, own);
-    if (Matches(filter, ownLabel)) out.push_back({false, own, ownLabel, "what it " + what + " in the game's own data"});
-    if (row->pick != "projectile" && own != 0 && Matches(filter, row->pick == "status" ? "Empty" : "None"))
-        out.push_back({false, 0, row->pick == "status" ? "Empty" : "None", row->pick == "status" ? "an empty slot" : "no explosion"});
+    const bool status=row->pick=="status" || row->pick=="custom_status";
+    std::string what=status ? "applies" : row->pick=="explosion" ? "sets off" : "fires";
+    std::string ownLabel = OwnReferenceLabel(row, own);
+    if ((!combinedStatus || own != 0) && Matches(filter, ownLabel))
+        out.push_back({false, own, ownLabel, "what it " + what + " in the game's own data"});
+    if (row->pick!="projectile" && (own!=0 || combinedStatus) && Matches(filter,status ? "Empty" : "None"))
+        out.push_back({false,0,status ? "Empty" : "None",status ? "an empty slot" : "no explosion"});
     FillCatalogue(row, filter, own, out);
 }
 
 void FillPickerOptions(const Row* row, const std::string& filter, std::vector<PickEntry>& out)
 {
     out.clear();
-    if (!row->choice.empty()) FillChoices(row, filter, out);
+    if (CustomStatusEffectRow(row))
+    {
+        const bool combined=TypedNativeStatusEffect(row);
+        if (combined) FillReferences(row,filter,out,true);
+        FillCustomStatusPicker(row,filter,out,combined);
+    }
+    else if (!row->choice.empty()) FillChoices(row, filter, out);
     else if (row->Valued()) FillValues(row, filter, out);
     else FillReferences(row, filter, out);
 }
 
-void PickerFill() { FillPickerOptions(g_picker.row, Lower(g_picker.filter), g_picker.entries); }
+void PickerFill()
+{
+    const auto filter = Lower(g_picker.filter);
+    if (!g_picker.namedStatus) { FillPickerOptions(g_picker.row, filter, g_picker.entries); return; }
+    g_picker.entries.clear();
+    if (!SameStatusSelector(g_picker.namedStatus, g_picker.row)) return;
+    FillReferences(g_picker.row, filter, g_picker.entries, true);
+    FillCustomStatusPicker(g_picker.namedStatus, filter, g_picker.entries, true);
+}
 
 /* Whether `i` is an entry of the list (a filter that matches nothing leaves it empty and the index -1). */
 bool PickerHas(int i) { return i >= 0 && i < (int)g_picker.entries.size(); }
@@ -595,34 +733,82 @@ int PickerStep(int from, int step)
     return from;
 }
 
-void PickerSelect(double value)
+void PickerSelect(double value, const std::optional<std::string>& status)
 {
-    g_picker.index = PickerStep(-1, 1);
-    for (size_t i = 0; i < g_picker.entries.size(); i++)
-        if (!g_picker.entries[i].header && g_picker.entries[i].value == value) { g_picker.index = (int)i; break; }
+    const int current = PickerCurrentIndex(g_picker.entries, value, status);
+    g_picker.index = current < 0 ? PickerStep(-1, 1) : current;
 }
 
-static void OpenPicker(const Row* row)
+static void OpenPicker(const Row* row, const Row* named = nullptr)
 {
+    g_picker.namedStatus = named;
+    g_picker.opened = CustomStatusResetStamp(named ? named : row);
     g_picker.on = true;
     g_picker.row = row;
     g_picker.filter.clear();
     PickerFill();
-    PickerSelect(ViewOf(row).value);
+    const auto view = PickerCurrentStatusView();
+    PickerSelect(view.value, view.status);
     g_scroll["picker"] = std::max(0, g_picker.index - 4);
     g_seen.erase("picker");
+}
+
+void BeginStatusEdit(const Row* stock, const Row* named)
+{
+    if (RefuseLocked() || !SameStatusSelector(named, stock)) return;
+    OpenPicker(stock, named);
+}
+
+static bool OpenSourceMatches(const Row* named, const Row* stock)
+{
+    const auto stamp = CustomStatusResetStamp(named ? named : stock);
+    const bool current = named ? SameStatusSelector(named, stock) : CustomStatusLock(stock).empty();
+    return current && stamp.generation && stamp.source == g_picker.opened.source &&
+        stamp.generation == g_picker.opened.generation;
+}
+
+static void FinishPickerChoice()
+{
+    g_picker.on = false;
+    Sound(sounds::CLICK);
+}
+
+static bool ChooseNamedStatus(const Row* row, const Row* named, const PickEntry& entry)
+{
+    if ((named || CustomStatusEffectRow(row)) && !OpenSourceMatches(named, row))
+    { g_picker = {}; Toast("The status source changed. Reopen its picker.", ERROR_); return true; }
+    const Row* target = named ? named : row;
+    if (entry.resetNamed)
+    {
+        StageReset(target); FinishPickerChoice(); return true;
+    }
+    if (!entry.status) return false;
+    if (StageCustomStatus(target, *entry.status)) FinishPickerChoice();
+    else Toast("This custom status is no longer available.", ERROR_);
+    return true;
 }
 
 void PickerChoose(int i)
 {
     if (!PickerHas(i) || g_picker.entries[i].header) return;
     const Row* row = g_picker.row;
-    double value = g_picker.entries[i].value;
+    const Row* named = g_picker.namedStatus;
+    const auto& entry=g_picker.entries[i];
+    const Row* mixed=named ? named : TypedNativeStatusEffect(row) ? row : nullptr;
+    if (mixed && !entry.resetNamed && !MixedStatusOrder(mixed,!entry.status && entry.value==0))
+    { Toast("Status slots fill in order, from slot 1.", ERROR_); return; }
+    if (ChooseNamedStatus(row, named, entry)) return;
+    if (mixed)
+    {
+        if (StageStockStatus(mixed,(uint32_t)entry.value)) FinishPickerChoice();
+        else Toast("This status slot is no longer available.", ERROR_);
+        return;
+    }
+    double value = entry.value;
     if (row->pick == "status" && value == 0 && LaterSlotFilled(row))
     { Toast("Empty the later status slots first: the slots fill in order, from slot 1", ERROR_); return; }
-    Stage(row, value);
-    g_picker.on = false;
-    Sound(sounds::CLICK);
+    StageChoice(row, value, true);
+    FinishPickerChoice();
 }
 
 static void StartScalarInput(const Row* row, const std::string& text, bool fresh,
@@ -722,6 +908,8 @@ static const char* StorageError(const Row* row, double v)
  * field, else the game's. An unlimited row's unlimited default is not a number to widen to. */
 Row::Range RangeOf(const Row* row)
 {
+    if (IsCustomStatusRow(row))
+        if (const auto stock = CustomStatusStockStrengthRange(row)) return *stock;
     RowView v = ViewOf(row, false);
     return row->RangeWith(v.hasBase && !(row->unlimited && v.base == 4294967295.0), v.base);
 }
@@ -730,7 +918,7 @@ Row::Range RangeOf(const Row* row)
 bool Valid(const Row* row, double v, double* out, std::string* error)
 {
     if (!isfinite(v)) { *error = "Enter a number."; return false; }
-    if (row->Whole() && v != floor(v)) { *error = "Whole numbers only."; return false; }
+    if ((row->Whole() || WholeNativeStatusStrength(row)) && v!=floor(v)) { *error="Whole numbers only."; return false; }
     Row::Range range = RangeOf(row);
     if ((range.hasMin && v < range.min) || (range.hasMax && v > range.max))
     {
@@ -780,16 +968,17 @@ static void NudgeOption(const Row* row, double value, int direction)
 /* A nudge's step: a tenth of the value's magnitude (whole numbers 1); Shift ten times that, Ctrl a tenth. */
 static double NudgeStep(const Row* row, double value, bool shift, bool ctrl)
 {
-    double step = row->Whole() ? 1 : value == 0 ? 0.1 : pow(10, floor(log10(fabs(value))) - 1);
-    if (shift) step *= 10;
-    if (ctrl) step = row->Whole() ? 1 : step / 10;
+    const bool whole=row->Whole() || WholeNativeStatusStrength(row);
+    double step=whole ? 1 : value==0 ? .1 : pow(10,floor(log10(fabs(value)))-1);
+    if (shift) step*=10;
+    if (ctrl) step=whole ? 1 : step/10;
     return step;
 }
 
 /* A nudged number as the row takes it: whole, in its range, not negative in a u32. */
 static double InRange(const Row* row, double next)
 {
-    if (row->Whole()) next = llround(next);
+    if (row->Whole() || WholeNativeStatusStrength(row)) next=llround(next);
     Row::Range range = RangeOf(row);
     if (range.hasMin) next = std::max(next, range.min);
     if (range.hasMax) next = std::min(next, range.max);
@@ -817,7 +1006,14 @@ void Nudge(const Row* row, int direction, bool shift, bool ctrl, const ProviderR
 /* Reverts a field: its pending change (or pending reset) dropped, else a reset staged. */
 void Revert(const Row* row)
 {
-    if (PendingOf(row)) { for (const Row* s : g_catalog.Siblings(row)) g_pending.erase(s); g_markVersion++; return; }
+    row = CustomStatusRevertRow(row);
+    if (PendingOf(row))
+    {
+        if (IsCustomStatusRow(row)) g_pending.erase(CustomStatusEffectFor(row));
+        for (const Row* s : g_catalog.Siblings(row)) g_pending.erase(s);
+        g_markVersion++;
+        return;
+    }
     StageReset(row);
 }
 } // namespace editorapp
