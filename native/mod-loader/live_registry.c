@@ -268,6 +268,7 @@ static void LiveRegistryCarry(LivePlan* plan)
         {
             Weapon* w = &g_weapons[e];
             w->mod = g_weapons[g_lrCarry[e]].mod;
+            w->armoryBackport = g_weapons[g_lrCarry[e]].armoryBackport;
             w->tomb = 0; /* a mod back with what it had: no longer a tombstone */
             if (!w->plain) LiveOwn(plan, (OwnItem){OWN_WEAPON, w->id, 0, 0, w->base, 0});
             ApiLog(w->mod, "%s: its registration is kept", w->name);

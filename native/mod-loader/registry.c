@@ -135,6 +135,7 @@ static const SlotCount kSlots[] = {
     {291, 8}, {293, 4}, {300, 36}, {301, 16}, {308, 4}, {313, 10}, {314, 12}, {317, 6}, {320, 20}, {323, 20}};
 
 #include "component_sizes.h" /* kComponentShapes: every table's slots, records and record size (ComponentStride) */
+#include "armory_weapon_origin.h"
 
 #define REG_MAX_PARTS 128
 #define REG_COMPONENT_SLOTS 324u /* the game's per-component function tables (0x581320's walks do not check) */
@@ -159,6 +160,8 @@ typedef struct Weapon
     uint32_t beam, arc;                    /* HfWeapon.beam, HfWeapon.arc */
     uint32_t sprayDamage;                  /* HfWeapon.spray_damage */
     uint32_t ammunition;                   /* HfWeapon.ammunition */
+    int armoryBackport;                     /* Presentation metadata, not an ownership rule. */
+    uint32_t armoryType;                   /* The admitted loadout entry's list type. */
     uint8_t* projectileRecord;             /* its own ProjectileWeapon record, when it has a projectile */
     int ownCount;
     uint32_t own[REG_MAX_OWN], ownStride[REG_MAX_OWN]; /* components it owns records of (HfWeapon.own_components) */
@@ -228,6 +231,8 @@ typedef void (*ArmoryBuilderFn)(void* list);
 static Weapon* g_weapons;
 static StableArray g_weaponStore = {NULL, sizeof(Weapon), REG_WEAPON_CEILING, 0};
 static int g_weaponCount;
+
+#include "armory_registry.c"
 
 /* Room for entries [0, count) of g_weapons: 1, or 0 past REG_WEAPON_CEILING or out of memory. */
 static int WeaponRoom(int count)
@@ -630,6 +635,7 @@ static void WeaponOptions(const HfWeapon* def, Weapon* w)
     if (def->size >= offsetof(HfWeapon, sound_from) + sizeof def->sound_from) w->soundFrom = def->sound_from;
     if (def->size >= offsetof(HfWeapon, own_all) + sizeof def->own_all) w->ownAll = def->own_all != 0;
     if (def->size >= offsetof(HfWeapon, ammunition) + sizeof def->ammunition) w->ammunition = def->ammunition;
+    w->armoryBackport = ArmoryWeaponBackport(def);
 }
 
 /* Its own text ids (HfWeapon.name and the rest), when the mod names it. */
@@ -655,6 +661,7 @@ static void LogWeaponAdded(HfMod* mod, const HfWeapon* def, const Weapon* w)
     ApiLog(mod, "adding weapon %s \"%s%s%s\" (entity %016llx, loadout id %08x) as a copy of loadout item %08x, %s",
         w->name, def->designation ? def->designation : "", def->designation ? " " : "", def->name ? def->name : "(the base's name)",
         (unsigned long long)w->entity, w->id, def->base, own);
+    if (w->armoryBackport) ApiLog(mod, "%s: author declares Armory backport presentation", w->name);
 }
 
 static uint32_t ApiAddWeapon(HfMod* mod, const HfWeapon* def)

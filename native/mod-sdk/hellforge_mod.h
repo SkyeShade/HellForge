@@ -137,7 +137,11 @@ typedef struct HfWeapon
      * the player may change, so set_item_pick can load another. Its delta sets the projectile, over `projectile`. 0:
      * none (a weapon with a projectile of its own then has no ammunition). */
     uint32_t ammunition;
+    /* Presentation only: HF_WEAPON_ARMORY_BACKPORTED declares an Armory backport. Older loaders ignore it. */
+    uint64_t armory_presentation;
 } HfWeapon;
+
+#define HF_WEAPON_ARMORY_BACKPORTED UINT64_C(1)
 
 /* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
 typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
@@ -725,39 +729,7 @@ typedef struct HfNotice
 #define HF_STATE_PREPARE_SHIP 5u
 #define HF_STATE_PREPARE_MISSION 6u
 
-/* Content mods added (SDK 7, content), for tools: the in-game editor gives each stratagem and arsenal weapon a page.
- * Strings live as long as the session. */
-typedef struct HfContent
-{
-    uint32_t size;          /* sizeof(HfContent): set by the caller */
-    /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
-     * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, or (SDK 21) HF_KIND_BOOSTER (its Booster value), once they are installed, or (HellForge 2026-11-20)
-     * HF_KIND_WEAPON_PATTERN: a weapon pattern of add_pattern, id its paint item, base the paint it copies, title its
-     * name_text */
-    uint32_t kind;
-    uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
-    uint64_t base;          /* the vanilla one of its kind it copies */
-    uint64_t link;          /* a projectile, explosion, beam or arc: the damage it deals (0: its base's) */
-    const char* mod;        /* the id of the mod that added it, and that mod's folder (UTF-8) */
-    const char* folder;
-    const char* name;       /* its identity */
-    const char* title;      /* player-facing title when supplied; a projectile's title does not replace its name */
-    const char* icon;       /* a stratagem's icon resource name, or NULL for its base's */
-    uint64_t editor_like;   /* a stratagem: the stratagem whose editor page it takes */
-    const HfEditorEntity* editor_entities; /* a stratagem: the entities its page shows, ending in {0} */
-    const char* designation; /* an entity's or weapon's designation, or NULL for its base's */
-    uint32_t category;       /* a stratagem's HF_CATEGORY_... (HfStratagem.category), or 0 for its base's */
-    /* HellForge 2026-10-31, a weapon (HF_KIND_ITEM; older ones leave these 0): its entity resource and its base's */
-    uint64_t entity;
-    uint64_t base_entity;
-    /* SDK 17, a weapon: the beam and arc it fires of a mod's (0: its base's) */
-    uint32_t beam, arc;
-    /* SDK 20, a weapon: the damage its spray deals of a mod's (0: its base's) */
-    uint32_t spray_damage;
-    /* HellForge 2026-11-20, a weapon pattern: its swatch (HfPattern.colours, linear RGB), or NULL */
-    const float (*colours)[3]; uint32_t colour_count;
-} HfContent;
+#include "hellforge_armory.h"
 
 typedef struct HfEventInfo
 {
@@ -1760,6 +1732,9 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* Projects an owner-provided Armory snapshot into ordered source indices. Check hf->size. Returns
+     * HF_ARMORY_PROJECT_...; count and indices change only on success. Does not read or change the game's list. */
+    uint32_t (*armory_project)(const HfArmoryProjection* view, uint32_t* indices, uint32_t capacity, uint32_t* count);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

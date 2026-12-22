@@ -1114,6 +1114,7 @@ static void NoteLoadFailure(const HfMod* mod, DWORD loadError)
     Note("%s: not loaded (the DLL could not be loaded: Windows %s)", mod->id, error);
 }
 
+#include "armory_filter.c"
 #include "api_init.h" /* after all functions exposed to code mods */
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
@@ -1177,6 +1178,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     g_modsSettingUp = 0;
     StatsResolveAll(); /* stats.c: the plan's names of mods' content, now that the mods added it */
     FinishSetupEdits(); /* fields.c: the edits queued while the mods set up, reported and applied in load order */
+    ArmoryFilterStart();
     CoopDiagStart(); /* coop_diag.c: before the event sources install (they hook the kinds someone listens to) */
     OpenSessionEnd(); /* mod_status.c: the session runner's stop, which the watch thread waits on */
     HANDLE thread = CreateThread(NULL, 0, Watch, NULL, 0, NULL);

@@ -7,6 +7,8 @@
 #include "loadout_preview_test.c"
 #include "armory_diag_test.c"
 #include "armory_list_test.c"
+#include "armory_weapon_origin_test.c"
+#include "armory_filter_test.c"
 #include "loadout_record_test.c"
 #include "live_sync_test.c"
 #include "copied_projectile_fields_fixture.c"
@@ -2924,6 +2926,97 @@ static void GrowableLimitsFixture(void)
     g_componentCount = components;
 }
 
+_Static_assert(offsetof(HfApi, armory_project) ==
+    offsetof(HfApi, set_item_pick) + sizeof(((HfApi*)0)->set_item_pick), "append the API without moving the old tail");
+
+static void ArmoryProjectionInvalidFixture(HfArmoryProjection* view)
+{
+    uint32_t indices[4] = {77, 78, 79, 80}, expected[4] = {77, 78, 79, 80}, count = 55;
+    view->size = offsetof(HfArmoryProjection, copy_count);
+    assert(g_api.armory_project(view, indices, 4, &count) == HF_ARMORY_PROJECT_INVALID);
+    view->size = sizeof *view;
+    assert(g_api.armory_project(view, indices, 4, NULL) == HF_ARMORY_PROJECT_INVALID);
+    const HfContent* copies = view->copies;
+    view->copies = NULL;
+    assert(g_api.armory_project(view, indices, 4, &count) == HF_ARMORY_PROJECT_INVALID);
+    view->copies = copies;
+    assert(count == 55 && !memcmp(indices, expected, sizeof indices));
+}
+
+static void ArmoryProjectionSlotFixture(uint32_t slot, const HfContent copies[2])
+{
+    HfArmoryListRow rows[] = {
+        {copies[0].entity, (uint32_t)copies[0].id, slot, 0},
+        {8, 41, slot, 1},
+        {copies[1].entity, (uint32_t)copies[1].id, slot, 0},
+        {9, 42, slot, 1},
+    };
+    HfArmoryProjection view = {sizeof view, slot, HF_ARMORY_VIEW_VANILLA, 4, rows, copies, 2};
+    ArmoryProjectionInvalidFixture(&view);
+    uint32_t indices[4] = {77, 78, 79, 80}, count = 0;
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_OK);
+    assert(count == 3 && indices[0] == 1 && indices[1] == 2 && indices[2] == 3);
+    rows[0].stock = 1;
+    view.view = HF_ARMORY_VIEW_MODDED;
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_OK && count == 1 && indices[0] == 0);
+    uint32_t saved_indices[4];
+    memcpy(saved_indices, indices, sizeof indices);
+    view.view = HF_ARMORY_VIEW_VANILLA;
+    assert(g_api.armory_project(&view, indices, 2, &count) == HF_ARMORY_PROJECT_NO_ROOM &&
+        count == 1 && !memcmp(indices, saved_indices, sizeof indices));
+    rows[0].entity ^= UINT64_C(1);
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_UNRESOLVED &&
+        count == 1 && !memcmp(indices, saved_indices, sizeof indices));
+    rows[0].entity = copies[0].entity;
+    rows[3].stock = 0;
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_UNRESOLVED &&
+        count == 1 && !memcmp(indices, saved_indices, sizeof indices));
+    view.view = HF_ARMORY_VIEW_ALL;
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_OK);
+    assert(count == 4 && indices[0] == 0 && indices[1] == 1 && indices[2] == 2 && indices[3] == 3);
+    memcpy(saved_indices, indices, sizeof indices);
+    rows[3].slot = 0;
+    assert(g_api.armory_project(&view, indices, 4, &count) == HF_ARMORY_PROJECT_INVALID &&
+        count == 4 && !memcmp(indices, saved_indices, sizeof indices));
+}
+
+static void ArmoryProjectionFixture(const HfContent copies[2])
+{
+    HfApi saved = g_api;
+    ApiInit();
+    for (uint32_t slot = HF_ARMORY_SLOT_PRIMARY; slot <= HF_ARMORY_SLOT_THROWABLE; ++slot)
+        ArmoryProjectionSlotFixture(slot, copies);
+    g_api = saved;
+}
+
+static void WeaponContentBackportFixture(HfWeapon def, uint32_t index, uint32_t ordinary_id)
+{
+    _Static_assert(offsetof(HfContent, armory_group) == 152, "preserve the old x64 descriptor");
+    const int before = g_weaponCount;
+    def.unit = "fixture/liberator_backport";
+    def.armory_presentation = HF_WEAPON_ARMORY_BACKPORTED;
+    uint32_t id = ApiAddWeapon(&g_mods[0], &def);
+    assert(id != 0 && id != ordinary_id && g_weaponCount == before + 1);
+    Weapon* w = &g_weapons[before];
+    HfContent c = {sizeof c};
+    assert(w->state == 0 && !ApiContent(&g_mods[0], index, &c));
+    w->state = 1;
+    assert(ApiContent(&g_mods[0], index, &c) && c.kind == HF_KIND_ITEM &&
+        c.id == id && c.base == def.base && c.entity == w->entity && c.armory_group == HF_CONTENT_ARMORY_BACKPORT);
+    HfContent legacy;
+    memset(&legacy, 0xEE, sizeof legacy);
+    legacy.size = offsetof(HfContent, armory_group);
+    assert(ApiContent(&g_mods[0], index, &legacy) && legacy.id == id &&
+        legacy.armory_group == UINT64_C(0xEEEEEEEEEEEEEEEE));
+    HfContent copies[2] = {{sizeof(HfContent)}, c};
+    assert(ApiContent(&g_mods[0], index - 1, &copies[0]) && copies[0].id == ordinary_id);
+    ArmoryProjectionFixture(copies);
+    w->tomb = 1;
+    c.size = sizeof c;
+    assert(!ApiContent(&g_mods[0], index, &c));
+    g_weaponCount = before;
+}
+
 /* own_all: the copy gets a record of its own, equal to its base's, in every component whose record size is certain. */
 static void OwnAllFixture(void)
 {
@@ -3062,7 +3155,8 @@ static void OwnAllFixture(void)
         HfContent c = {sizeof c};
         int found = 0;
         for (uint32_t i = 0; ApiContent(&g_mods[0], i, &c); i++, c.size = sizeof c)
-            if (c.kind == HF_KIND_ENTITY && c.id == hmg) found = c.base == base && !strcmp(c.name, "fixture/hmg-sentry") && !strcmp(c.mod, g_mods[0].id);
+            if (c.kind == HF_KIND_ENTITY && c.id == hmg) found = c.base == base && c.armory_group == 0 &&
+                !strcmp(c.name, "fixture/hmg-sentry") && !strcmp(c.mod, g_mods[0].id);
         assert(found);
         /* an arsenal weapon: own_all taken from its HfWeapon; listed last once registered, with its entities and its own
          * text (the editor gives it a page), not while pending */
@@ -3081,12 +3175,14 @@ static void OwnAllFixture(void)
             if (c.kind == HF_KIND_ITEM)
             {
                 assert(c.id == goldId && c.base == 0x5678 && c.entity == w->entity && c.base_entity == base && !strcmp(c.name, "fixture/liberator_gold") &&
-                    !strcmp(c.title, "Liberator Gold") && !strcmp(c.designation, "AR-23G") && !strcmp(c.mod, g_mods[0].id));
+                    !strcmp(c.title, "Liberator Gold") && !strcmp(c.designation, "AR-23G") &&
+                    !strcmp(c.mod, g_mods[0].id) && c.armory_group == HF_CONTENT_ARMORY_MODDED);
                 listed++;
                 last = i;
             }
         HfContent after = {sizeof after};
         assert(listed == 1 && !ApiContent(&g_mods[0], last + 1, &after));
+        WeaponContentBackportFixture(gold, last + 1, goldId);
         g_weaponCount--; /* the fixture's other checks know the sentry only */
         uint8_t small[offsetof(HfContent, designation) + 8];
         memset(small, 0xEE, sizeof small);
@@ -5561,6 +5657,8 @@ int main(int argc, char** argv)
     SetEnvironmentVariableW(L"HELLFORGE_DIFFICULTY_FIELDWATCH", NULL);
     ArmoryDiagFixture();
     ArmoryListFixture();
+    ArmoryWeaponOriginFixture();
+    ArmoryFilterFixture();
     LoadoutRecordFixture();
     ShieldBlockFixture();
     RenderGuardsFixture();

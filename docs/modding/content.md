@@ -307,6 +307,11 @@ provides; here a data spec builds a gold copy of the Liberator's model ([data mo
 The weapon's entity is the hash of `unit`, and its loadout id is the top 32 bits of that, so every player's game agrees
 on it. Prefix `unit` with your name and mod.
 
+### Armory presentation
+
+Set `armory_presentation` to `HF_WEAPON_ARMORY_BACKPORTED` before `add_weapon` to keep a backport in Vanilla Weapons.
+Other copies appear in Modded Weapons. See [Projecting an Armory list](ui.md#projecting-an-armory-list).
+
 ### What it shares
 
 The weapon has everything its base has (handling, magazine, ammunition, customisation, sounds) except its loadout entry,

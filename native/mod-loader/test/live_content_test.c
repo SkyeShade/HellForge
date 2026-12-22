@@ -638,6 +638,52 @@ static uintptr_t ContentFieldRecord(const char* name, uint64_t resource, uint32_
 
 /* Entities added live to a fake entity state: short ids after the vanilla ones in resource id order, the copies made
  * at the first; one sorting before a staying one refused; a new version's identical entity kept. */
+static void ContentStageWeaponOrigin(int index, HfMod* next, int backport)
+{
+    ContentChange(g_weapons[index].mod, next);
+    int pending = g_weaponCount++;
+    g_weapons[pending] = g_weapons[index];
+    g_weapons[pending].mod = next;
+    g_weapons[pending].state = 2;
+    g_weapons[pending].armoryBackport = backport;
+    char why[320];
+    assert(LiveCarryReset() && LiveWeaponCarry(pending, why, sizeof why) == NULL && LiveCarried(index));
+}
+
+static void ContentCommitWeaponOrigin(int index, HfMod* next, int backport)
+{
+    static LivePlan plan;
+    memset(&plan, 0, sizeof plan);
+    ContentStageWeaponOrigin(index, next, backport);
+    g_lcOpen = 0;
+    TextsPublish();
+    LiveRegistryCarry(&plan);
+    assert(g_weaponCount == 2 && g_weapons[index].mod == next && g_weapons[index].armoryBackport == backport);
+    assert(plan.items.count == 1 && plan.items.items[0].kind == OWN_WEAPON &&
+        plan.items.items[0].mixId == g_weapons[index].id && plan.items.items[0].baseMixId == g_weapons[index].base && !plan.items.items[0].take);
+    LivePlanFree(&plan);
+    TxnReset();
+}
+
+static void ContentWeaponOriginCarryFixture(HfMod* x3)
+{
+    /* A refused replacement leaves its old declaration; an accepted carry takes the new one without moving the item. */
+    int plain = g_weapons[1].plain, before = g_lcWeaponsBefore;
+    const int mods = g_modCount;
+    g_weapons[1].plain = 0;
+    HfMod* x4 = ContentMod("x");
+    ContentStageWeaponOrigin(1, x4, 1);
+    LiveContentUnstage();
+    TxnReset();
+    assert(g_weaponCount == 2 && g_weapons[1].mod == x3 && !g_weapons[1].armoryBackport);
+    ContentCommitWeaponOrigin(1, x4, 1);
+    ContentCommitWeaponOrigin(1, x3, 0);
+    assert(g_weapons[1].shortId == 79 && g_regListCount == 3 && !LiveTomb(LC_WEAPON, 1));
+    g_modCount = mods;
+    g_weapons[1].plain = plain;
+    g_lcWeaponsBefore = before;
+}
+
 static void ContentWeaponsFixture(void)
 {
     ContentEventsSave();
@@ -702,21 +748,7 @@ static void ContentWeaponsFixture(void)
     HfMod* x3 = ContentMod("x");
     ContentChange(NULL, x3);
     assert(ContentEntity(x3, base, name) == second && ContentCommit() && !LiveTomb(LC_WEAPON, 1) && g_weapons[1].mod == x3 && g_weaponCount == 2);
-    /* a returning loadout weapon (not a plain entity) is owned again: its item went back when its mod was taken out */
-    static LivePlan carried;
-    memset(&carried, 0, sizeof carried);
-    int plain = g_weapons[1].plain, before = g_lcWeaponsBefore;
-    g_weapons[1].plain = 0;
-    g_weapons[2] = g_weapons[1]; /* its set-up's twin */
-    g_weaponCount = 3;
-    g_lcWeaponsBefore = 2;
-    assert(LiveCarryReset());
-    g_lrCarry[1] = 2;
-    LiveRegistryCarry(&carried);
-    assert(g_weaponCount == 2 && carried.items.count == 1 && carried.items.items[0].kind == OWN_WEAPON &&
-        carried.items.items[0].mixId == g_weapons[1].id && carried.items.items[0].baseMixId == g_weapons[1].base && !carried.items.items[0].take);
-    g_weapons[1].plain = plain;
-    g_lcWeaponsBefore = before;
+    ContentWeaponOriginCarryFixture(x3);
     /* a component table with no free row for a new entity that numbers right: refused, nothing registered (a boot grows
      * the table first; a running game's keeps its size); with a row free, the same change goes in */
     static uint8_t filled[2008];
