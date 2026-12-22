@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
@@ -89,6 +91,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
+  A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
+  deleting HellForge. After a power loss, use **Play > Clean up**.
 - **Copied attachments use their own models (#646).** A mod's copied optic, muzzle or magazine can display its own model
   when the original attachment's lookup key differs from its model's name. The original attachment is unchanged.
 - **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file

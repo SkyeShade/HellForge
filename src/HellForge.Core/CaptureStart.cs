@@ -113,8 +113,8 @@ public static class CaptureStart
             CaptureProblem.Crashed => "The capture crashed while starting" + detail + ".",
             CaptureProblem.NotReady => "The capture has not got ready after a minute; still waiting.",
             CaptureProblem.EvidenceFolder => "The capture could not write its log folder" + detail + ".",
-            CaptureProblem.LeftoverCapture => "An earlier sync's capture is still running and could not be stopped" + detail +
-                ". Restart the PC, then sync again.",
+            CaptureProblem.LeftoverCapture => "Another sync or its cleanup is still running" + detail +
+                ". Wait for it to finish, then try again.",
             // The hosts write's own reason (CaptureHosts: HostsFileException, or who holds the file), as it was written.
             CaptureProblem.HostsBusy => failure.Detail ?? "Another program kept the hosts file open, so the sync could not change it.",
             CaptureProblem.HostsDenied => failure.Detail ?? "Windows refused the sync's change to the hosts file.",
