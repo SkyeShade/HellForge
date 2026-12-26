@@ -1,7 +1,8 @@
 /* SDK 24, set_preview_fit (build 25480438; docs/modding/ui.md). Included after loadout_preview.c.
  * The Armory preview's update (0x18EA830) fits its camera to a box (+0x890 size, +0x87C centre; +0x88C/+0x83C the box
- * it blends from) only when the item's kind changes, so every support card kept the first one's fit. A new item (+0x7E4,
- * its loadout id) zeroes the size for a few updates, which makes the game fit that item's own box; fits then scale it.
+ * it blends from) only when the item's kind changes. For a new item (+0x7E4, its loadout id) with a fit, a size of 0 for
+ * a few updates makes the game fit that item's own box, which the fit then scales. The item after it gets the same, to
+ * lose the scaled box; any other item is the game's alone. Nothing is hooked before a mod's first fit.
  * Grid thumbnails (0x1392D10, a weapon or throwable request) fit to that same box query, so their box takes the fit too.
  * Until its refits are done a new item would show at the last item's box, or at the box of a unit still streaming in
  * (smaller, so the camera comes closer): an item with a fit shows its last fitted box meanwhile, and a refit never
@@ -18,7 +19,7 @@
 #define PREVIEW_FIT_REFITS 20 /* updates after a pick: the new unit spawns and streams in meanwhile */
 #define PREVIEW_FIT_THUMB 0x1392D10u
 #define PREVIEW_FIT_MAX 128u
-#define PREVIEW_FIT_LOGS 160
+#define PREVIEW_FIT_LOGS 32
 
 typedef void (*PreviewFitUpdateFn)(uint8_t* preview, uint32_t unit, float dt);
 typedef struct PreviewFitRow { uint32_t item; float scale; float offset[3]; float thumb; float thumbOffset[3]; } PreviewFitRow;
@@ -30,6 +31,7 @@ static int g_previewFitState; /* 0 not yet, 1 hooked, -1 off */
 static uint8_t* g_previewFitObject;
 static uint32_t g_previewFitItem, g_previewFitKind;
 static int g_previewFitRefits;
+static int g_previewFitScaled; /* the box shown is a fit's: the next item without one needs the game's again */
 static int g_previewFitLogs;
 /* A box is the game's for an item's view kind (a paint picked in CUSTOMIZE asks for another kind), so each kind keeps
  * its own: one kind's box held over another's would never let the smaller one show. */
@@ -90,6 +92,8 @@ static void PreviewFitScale(uint8_t* preview, uint32_t item)
             (unsigned long long)PreviewFitUnit(preview), (double)*size, (double)centre[0], (double)centre[1], (double)centre[2],
             has ? ", scaled by its set_preview_fit" : "");
     }
+    if (has) g_previewFitScaled = 1;
+    else if (g_previewFitRefits == 0) g_previewFitScaled = 0;
     if (!has) return;
     /* The camera's distance follows the size, and the item moves by minus the centre. No blend: the fit is the item's. */
     *size /= fit.scale;
@@ -159,6 +163,7 @@ static PreviewFitSeen* PreviewFitSeenOf(uint32_t item, uint32_t kind, int create
 /* The box the camera fits and the one it blends from, both this one: no blend. */
 static void PreviewFitShow(uint8_t* preview, float size, const float centre[3])
 {
+    g_previewFitScaled = 1;
     *(float*)(preview + PREVIEW_FIT_SIZE) = size;
     *(float*)(preview + PREVIEW_FIT_PREV_SIZE) = size;
     memcpy(preview + PREVIEW_FIT_CENTRE, centre, 3 * sizeof(float));
@@ -191,18 +196,26 @@ static void PreviewFitHold(uint8_t* preview, uint32_t item, int fitted)
     if (seen != NULL && fitted && g_previewFitRefits == 0) PreviewFitKeep(seen, preview, &fit);
 }
 
+/* The refits an item needs: with a fit, or shown at the box a fit left. */
+static int PreviewFitWanted(uint32_t item)
+{
+    PreviewFitRow fit;
+    return g_previewFitScaled || PreviewFitFind(item, &fit) ? PREVIEW_FIT_REFITS : 0;
+}
+
 /* The refits start over when the game is about to fit anew to its own box: another preview, another item, or another
  * view kind for the same item, which would otherwise leave the item without its scale and offset until the next pick. */
 static void PreviewFitStart(uint8_t* preview, uint32_t item)
 {
     const uint32_t kind = *(uint32_t*)(preview + PREVIEW_FIT_KIND);
     const int same = preview == g_previewFitObject && item == g_previewFitItem;
-    if (same && kind != g_previewFitKind && g_previewFitLogs < PREVIEW_FIT_LOGS)
+    if (same && kind == g_previewFitKind) return;
+    g_previewFitRefits = PreviewFitWanted(item);
+    if (same && g_previewFitRefits && g_previewFitLogs < PREVIEW_FIT_LOGS)
     {
         g_previewFitLogs++;
         Note("preview fit: item %08x view kind %u -> %u: its fit is given again", item, g_previewFitKind, kind);
     }
-    if (!same || kind != g_previewFitKind) g_previewFitRefits = PREVIEW_FIT_REFITS;
     g_previewFitObject = preview;
     g_previewFitItem = item;
     g_previewFitKind = kind;
@@ -238,13 +251,6 @@ static void PreviewFitDetour(uint8_t* preview, uint32_t unit, float dt)
 static void PreviewFitThumbDetour(uintptr_t manager, int32_t* request, uint64_t target, uint32_t layer)
 {
     g_previewFitThumbItem = request && (uint32_t)request[0x19] <= 1 ? (uint32_t)request[7] : 0;
-    PreviewFitRow fit;
-    if (request && g_previewFitLogs < PREVIEW_FIT_LOGS)
-    {
-        g_previewFitLogs++;
-        Note("preview fit: thumbnail item %08x%08x kind %u slot %u%s", (uint32_t)request[7], (uint32_t)request[6],
-            (uint32_t)request[0x19], (uint32_t)request[0x1b], PreviewFitFind((uint32_t)request[7], &fit) ? ", has a fit" : "");
-    }
     g_previewFitThumbOriginal(manager, request, target, layer);
     g_previewFitThumbItem = 0;
 }
@@ -264,9 +270,10 @@ static void PreviewFitThumbBox(void* box)
     for (int k = 0; k < 3; k++) { f[12 + k] -= fit.offset[k] + fit.thumbOffset[k]; f[16 + k] /= fit.thumb; }
 }
 
+/* Watched from GAME_LOADED on: hooks once a mod has set a fit, so a player without such a mod keeps the game's code. */
 static void InstallPreviewFit(void)
 {
-    if (g_previewFitState) return;
+    if (g_previewFitState || g_previewFitCount == 0) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (strcmp(g_build, "25480438") || !game || !PinMatches(game + PREVIEW_FIT_UPDATE, kPreviewFitEntry, sizeof kPreviewFitEntry) ||
         !PinMatches(game + 0x18EAFF9u, kPreviewFitBlend, sizeof kPreviewFitBlend) ||
@@ -337,7 +344,7 @@ static int ApiSetPreviewFit(HfMod* mod, uint32_t weapon, const HfPreviewFit* fit
     ReleaseSRWLockExclusive(&g_previewFitLock);
     for (uint32_t i = 0; i < g_previewFitSeenCount; i++)
         if (g_previewFitSeen[i].item == weapon) g_previewFitSeen[i].size = 0; /* its last boxes had the old fit */
-    g_previewFitRefits = PREVIEW_FIT_REFITS; /* the shown item takes it now */
+    if (weapon == g_previewFitItem) g_previewFitRefits = PREVIEW_FIT_REFITS; /* shown: it takes the fit, or loses it, now */
     if (full) ApiLog(mod, "set_preview_fit: refused: %u fits already", PREVIEW_FIT_MAX);
     return full;
 }
