@@ -81,6 +81,23 @@ static void LstTab(HfMod* mod, uint32_t tab, int selected, void* user)
     g_lstInside = (int)g_atCalls;
 }
 
+/* What reaches the game's select on the SKINS page, whose bar has only mods' labels (the first one's text is 1): from
+ * a mod's callback the weapons page's three, else nothing. */
+static void LstSkinsSelects(void)
+{
+    uint32_t* bar = (uint32_t*)calloc(1, AT_BAR_COUNT + 0x100);
+    assert(bar != NULL);
+    const uint32_t one = 1;
+    memcpy((uint8_t*)bar + AT_BAR_COUNT, &one, 4);
+    memcpy((uint8_t*)bar + AT_BAR_IDS, &one, 4);
+    assert(!AtGameIndex(AT_ARMORY, (uintptr_t)bar, 0));
+    InterlockedIncrement(&g_atCalls);
+    assert(AtGameIndex(AT_ARMORY, (uintptr_t)bar, 0) && AtGameIndex(AT_ARMORY, (uintptr_t)bar, 2));
+    assert(!AtGameIndex(AT_ARMORY, (uintptr_t)bar, 3) && !AtGameIndex(AT_ARMORY, (uintptr_t)bar, 0xFFFFFFFFu));
+    InterlockedDecrement(&g_atCalls);
+    free(bar);
+}
+
 static void LstSkinsPage(void)
 {
     static HfMod mod;
@@ -111,6 +128,7 @@ static void LstSkinsPage(void)
     g_lstPicks = 0;
     g_atActive = 0;
     assert(!AtSkinsRepick() && g_lstPicks == 0); /* no tab followed yet: no one to ask */
+    LstSkinsSelects();
     g_atActive = handle;
     assert(AtSkinsRepick() && g_lstPicks == 1 && g_lstInside == 1 && g_atCalls == 0); /* selected 1, inside a callback */
     g_atTabs[savedCount].kind = HF_MENU_TABS_ARMORY_WEAPONS; /* only a SKINS tab builds that page's grid */
@@ -126,8 +144,47 @@ static void LstSkinsPage(void)
     free(screen);
 }
 
+static int g_lstClears;
+static void LstClear(uintptr_t column)
+{
+    (void)column;
+    g_lstClears++;
+}
+
+/* A mod that rebuilds an open list itself clears the column outside HellForge's builds: the height keeps the open
+ * list's band, and with no list open it is the game's. */
+static void LstClearKeepsBand(void)
+{
+    static HfMod mod;
+    volatile float heights[2] = {738, 528};
+    volatile float* const savedHeights = g_lfHeights;
+    const LfClearFn savedClear = g_lfClear;
+    const int savedWidgets = g_lfWidgets, savedBuild = g_lfWeaponBuild;
+    const uint32_t savedBands = g_lfBandCount, weapons = g_lfState[0].open, armour = g_lfState[2].open;
+    g_lfHeights = heights, g_lfClear = LstClear, g_lfWidgets = 1, g_lfWeaponBuild = 0, g_lstClears = 0;
+    g_lfBandCount = 1;
+    const LfBand savedBand = g_lfBands[0];
+    g_lfBands[0] = (LfBand){.mod = &mod, .list = HF_LIST_ARMORY_ARMOUR, .height = 56};
+    g_lfState[0].open = 0, g_lfState[2].open = 1;
+    LfClear(0);
+    assert(heights[0] == 682 && g_lstClears == 1);
+    g_lfState[0].open = 1, g_lfState[2].open = 0; /* the weapons' list has no band */
+    LfClear(0);
+    assert(heights[0] == 738);
+    g_lfBands[0].list = HF_LIST_ARMORY_WEAPONS;
+    LfClear(0);
+    assert(heights[0] == 682);
+    g_lfState[0].open = 0;
+    LfClear(0);
+    assert(heights[0] == 738 && heights[1] == 528 && g_lstClears == 4);
+    g_lfBands[0] = savedBand, g_lfBandCount = savedBands;
+    g_lfState[0].open = weapons, g_lfState[2].open = armour;
+    g_lfHeights = savedHeights, g_lfClear = savedClear, g_lfWidgets = savedWidgets, g_lfWeaponBuild = savedBuild;
+}
+
 static void ListSearchFixture(void)
 {
+    LstClearKeepsBand();
     LstStratagemNames();
     LstSkinsPage();
 }

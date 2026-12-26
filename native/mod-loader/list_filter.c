@@ -566,13 +566,16 @@ static uint8_t LfHeld(uintptr_t account, uint32_t type)
 
 /* Which held types this build hides, decided before the walk so a filter that matches nothing can step aside. */
 /* The column's visible height is a constant the game reads in its fit, layout and scrolling; a band takes its top, so
- * the column reads a height less the band instead, set by each build: the Armory's other pages share the column. */
+ * the column reads a height less the band instead, set by each build: the Armory's other pages share the column. A
+ * clear outside HellForge's builds (a mod rebuilding an open list itself) follows the list that is open. */
 static void LfClear(uintptr_t column)
 {
     if (g_lfHeights != NULL)
     {
-        const uint32_t list = g_lfWeaponBuild == 2 ? HF_LIST_ARMORY_ARMOUR : HF_LIST_ARMORY_WEAPONS;
-        g_lfHeights[0] = 738.0f - (g_lfWeaponBuild && g_lfWidgets ? LfBandTotal(list) : 0);
+        const int armour = g_lfWeaponBuild == 2 || (!g_lfWeaponBuild && g_lfState[2].open);
+        const int banded = g_lfWeaponBuild || g_lfState[0].open || armour;
+        const uint32_t list = armour ? HF_LIST_ARMORY_ARMOUR : HF_LIST_ARMORY_WEAPONS;
+        g_lfHeights[0] = 738.0f - (banded && g_lfWidgets ? LfBandTotal(list) : 0);
         g_lfHeights[1] = 528.0f - (g_lfWidgets ? LfBandTotal(HF_LIST_STRATAGEMS) : 0);
     }
     g_lfClear(column);
