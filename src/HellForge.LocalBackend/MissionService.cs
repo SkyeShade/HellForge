@@ -18,9 +18,8 @@ namespace HellForge.LocalBackend;
 //   POST /Operation/Mission/SetMaxRewards, POST /Operation/Abandon: no reply fields are read.
 //   POST /Progression/inventory/consume  0xeea479dc  body {consumedItems:[{mixId, amount}]} sent as a mission ends (the
 //                                               dispatcher has no reply case for it): acknowledged, nothing taken.
-// Rewards are local rules, not Arrowhead's: XP by difficulty, success and objectives; requisition; medals for a won
-// mission; looted samples as the client reports them. Level 11 (a mod's, native/mod-loader/difficulty.c) pays half as much
-// XP and medals again as level 10. Each mission id is paid once (ProfileStore.ApplyMissionRewards). Mastery: docs/internals.md.
+// Badge reports share prices with the client's tally. Older reports and mod difficulties keep the flat schedule.
+// Each mission id is paid once (ProfileStore.ApplyMissionRewards). Mastery: docs/internals.md.
 public sealed class MissionService
 {
     public const uint RequisitionMixId = 0xD7150EEC;
@@ -35,6 +34,14 @@ public sealed class MissionService
     readonly ProfileStore profile;
     readonly ConcurrentDictionary<long, int> operationDifficulty = new();
     readonly PickupRelay? pickups;
+    readonly MissionRewardOperations rewardOperations = new();
+    readonly object operationsGate = new();
+    internal Func<string?>? HostMissionValues { get; init; }
+    public string? MissionStatsPath { get; init; }
+    public string? MissionStatsChangesPath { get; init; }
+    // A resolver must identify this exact local mission, operation and slot. Return the stock title nameId, not a broad engine kind.
+    internal Func<string, long, int, MissionObjectiveReport.Scope?>? ResolveMissionScope { get; init; }
+    internal Func<MissionObjectiveReport.Scope, MissionObjectiveRoles?>? ResolveObjectiveRoles { get; init; }
 
     // This session's mod weapons, set by LocalBackend: their packages earn too.
     public RegisteredItems? Registered { get; init; }
@@ -56,13 +63,18 @@ public sealed class MissionService
 
     public (JsonNode Reply, string Outcome) Handle(string path, JsonElement body)
     {
-        var answer = Answer(path, body);
+        (JsonNode Reply, string Outcome) answer;
+        if (path is "/Operation/Create" or "/Operation/Mission/Start" or "/Operation/Mission/end" or "/Operation/Abandon")
+        {
+            lock (operationsGate) answer = Answer(path, body);
+        }
+        else answer = Answer(path, body);
         // after the reply is made, so a report can neither delay nor change it (each runs in the background)
         switch (path)
         {
             case "/Operation/Create": Reports?.OperationsCreated(body); break;
-            case "/Operation/Mission/Start": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
-            case "/Operation/Mission/end": Reports?.MissionEnded(body); break;
+            case "/Operation/Mission/Start" when answer.Outcome == "mission_started": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
+            case "/Operation/Mission/end" when answer.Outcome == "mission_ended": Reports?.MissionEnded(body); break;
             case "/Operation/Abandon": Reports?.OperationAbandoned(body); break;
         }
         return answer;
@@ -71,8 +83,9 @@ public sealed class MissionService
     (JsonNode Reply, string Outcome) Answer(string path, JsonElement body) => path switch
     {
         "/Operation/Create" => (Create(body), "operation_created"),
-        "/Operation/Mission/Start" => (new JsonObject { ["missionId"] = Guid.NewGuid().ToString() }, "mission_started"),
-        "/Operation/Mission/end" => (End(body), "mission_ended"),
+        "/Operation/Mission/Start" => Start(body),
+        "/Operation/Abandon" => (Abandon(body), "acknowledged"),
+        "/Operation/Mission/end" => EndAnswer(body),
         "/Operation/Mission/Activity" => (Activity(body), "mission_activity"),
         "/Progression/inventory/consume" => (new JsonObject(), "items_consumed"),
         _ => (new JsonObject(), "acknowledged")
@@ -130,8 +143,28 @@ public sealed class MissionService
     bool Credit(PickupRelay.Pickup pickup) =>
         PileOf(pickup.Activity, pickup.Pile) is { } paid && profile.ApplyPickup(pickup.Mission, pickup.Pile, paid.Held, paid.Amount);
 
+    (JsonNode Reply, string Outcome) Start(JsonElement body)
+    {
+        var proposed = Guid.NewGuid().ToString();
+        var id = rewardOperations.Started(body, proposed);
+        return (new JsonObject { ["missionId"] = id }, id == proposed ? "mission_started" : "mission_start_retry");
+    }
+
+    JsonObject Abandon(JsonElement body)
+    {
+        rewardOperations.Abandon(body, profile);
+        return new JsonObject();
+    }
+
+    MissionRewardRules ActiveRules() => MissionRewardRules.Read(MissionStatsPath, MissionStatsChangesPath, HostMissionValues?.Invoke());
+
+    static JsonElement CardSettings(JsonElement operation, MissionRewardRules rules, int level) =>
+        TryInt(operation, "race", out var faction) && faction is > 0 and <= int.MaxValue
+            ? rules.Operation((int)faction, level) : default;
+
     JsonObject Create(JsonElement body)
     {
+        var rules = ActiveRules();
         var operations = new JsonArray();
         if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("operations", out var list) && list.ValueKind == JsonValueKind.Array)
             foreach (var operation in list.EnumerateArray())
@@ -139,9 +172,10 @@ public sealed class MissionService
                 if (!TryInt(operation, "id", out var id)) continue;
                 var level = TryInt(operation, "difficulty", out var difficulty) ? (int)difficulty : 1;
                 operationDifficulty[id] = level;
+                rewardOperations.Created(operation, id);
                 // The planet card's reward: the medals the operation's missions pay when all are won (parser 0x10558f0).
                 var missions = operation.TryGetProperty("missions", out var listed) && listed.ValueKind == JsonValueKind.Array ? listed.GetArrayLength() : 0;
-                var medals = Rewards.Medals(level) * Math.Max(1, missions);
+                var medals = MissionBadges.Card(level, missions, CardSettings(operation, rules, level));
                 operations.Add((JsonNode)new JsonObject
                 {
                     ["id"] = id,
@@ -152,34 +186,77 @@ public sealed class MissionService
         return new JsonObject { ["operations"] = operations };
     }
 
-    JsonObject End(JsonElement body)
+    internal bool HasValidatedStart(string id)
+    {
+        lock (operationsGate) return rewardOperations.HasStarted(id);
+    }
+
+    internal string? StatusDirectory { get; init; }
+    internal MissionDecisionTrace? Trace { get; init; }
+
+    (JsonNode Reply, string Outcome) EndAnswer(JsonElement body)
+    {
+        var mission = rewardOperations.Finished(body);
+        var id = FindString(body, "missionId");
+        // An inconsistent report cannot spend a pending Start receipt on stock rewards.
+        if (mission == null && rewardOperations.HasStarted(id))
+        {
+            Trace?.ReceiptConflict();
+            return (EndReply(body, id, 0, [], [], []), "mission_receipt_conflict");
+        }
+        return (End(body, id, mission), "mission_ended");
+    }
+
+    JsonObject End(JsonElement body, string? missionId, MissionRewardOperations.Mission? mission)
     {
         var success = FindBool(body, "missionSuccess") ?? FindBool(body, "succeeded") ?? false;
         var difficulty = (int)(FindInt(body, "difficultyType") ?? (FindInt(body, "operationId") is { } op &&
             operationDifficulty.TryGetValue(op, out var known) ? known : 1));
-        var objectives = CountSucceededObjectives(body);
-        var experience = Rewards.Experience(difficulty, success, objectives);
+        var rules = ActiveRules();
+        if (mission != null)
+        {
+            success = body.GetProperty("missionSuccess").GetBoolean();
+            missionId = mission.Id;
+            difficulty = mission.Operation.Difficulty;
+        }
+        var scope = ValidatedScope(mission);
+        var row = scope is { Title: not 0 } resolved ? rules.Mission(resolved.Faction, resolved.Title, resolved.Difficulty) : default;
+        var objectiveRow = scope is { } exact ? rules.ObjectiveExperience(exact.Definition, exact.Difficulty) : default;
+        var objectiveXp = success ? MissionRewardRules.Number(objectiveRow, "primary") : null;
+        var succeeded = CountSucceededObjectives(body);
+        var classes = scope is { } selected ? ResolveObjectiveRoles?.Invoke(selected) : null;
+        var objectiveRoles = ObjectiveClassification(scope, classes);
+        var objectiveReq = success ? MissionRewardRules.Number(objectiveRow, "primary_req") : null;
+        var primary = CountConfiguredPrimary(body, objectiveXp ?? objectiveReq, objectiveRoles);
+        MissionObjectiveReport.SideExperience Side(string prefix) => scope is { } matched && classes != null
+            ? MissionObjectiveReport.ConfiguredSideExperience(body, objectiveRow, id => classes.Class(matched, id), prefix) : default;
+        var side = Side("");
+        var edits = new MissionBadges.ObjectiveEdits(primary, objectiveXp, objectiveReq, side, Side("req_"));
+        var operation = mission == null ? default : rules.Operation(mission.Operation.Faction, difficulty);
+        var tally = MissionBadges.Calculate(body, difficulty, success, row, edits);
+        var experience = tally?.Xp ?? Rewards.ExperienceWithObjectives(difficulty, success, succeeded, objectiveXp, primary, side);
+        var operationExperience = 0L;
         var looted = SumItems(body, "lootedItems");
         var heavy = SumItems(body, "heavyLootedItems");
-        var requisition = success ? Rewards.Requisition(difficulty) : 0;
-        var medals = success ? Rewards.Medals(difficulty) : 0;
-        var grants = new Dictionary<uint, long>();
-        foreach (var source in new[] { looted, heavy })
-            foreach (var (mix, amount) in source) grants[mix] = grants.GetValueOrDefault(mix) + amount;
-        if (requisition > 0) grants[RequisitionMixId] = grants.GetValueOrDefault(RequisitionMixId) + requisition;
-        if (medals > 0) grants[MedalsMixId] = grants.GetValueOrDefault(MedalsMixId) + medals;
-        static JsonArray Items(Dictionary<uint, long> items) =>
-            new(items.Select(item => (JsonNode?)new JsonObject { ["mixId"] = item.Key, ["amount"] = item.Value }).ToArray());
-        var rewards = new JsonArray();
-        if (requisition > 0) rewards.Add((JsonNode)new JsonObject { ["mixId"] = RequisitionMixId, ["amount"] = requisition });
-        if (medals > 0) rewards.Add((JsonNode)new JsonObject { ["mixId"] = MedalsMixId, ["amount"] = medals });
-        // A retried end (its reply was lost) is answered with nothing earned: the first one paid.
-        var missionId = FindString(body, "missionId");
+        var rewards = new Dictionary<uint, long>();
         var player = LocalParticipant(body);
         var tracks = ReportedTracks(player);
         var updates = new JsonArray();
-        var paid = profile.ApplyMissionRewards(experience, grants, missionId, (progression, inventory) =>
+        byte[]? status = null;
+        var paid = profile.ApplyMissionRewards(experience, out var creditedExperience, missionId, (progression, inventory) =>
         {
+            // Keep the report's grant order and use the inventory's own cap for each actual credit.
+            CreditItems(inventory, looted);
+            CreditItems(inventory, heavy);
+            var position = 0;
+            JsonObject? history = null;
+            var completed = mission != null && MissionRewardOperations.Complete(progression, mission, success, out position, out history);
+            rewards = CompletionRewards(difficulty, success, row, operation, tally, mission == null ? tally?.MedalPosition ?? 0 : position);
+            CreditItems(inventory, rewards);
+            if (completed && mission != null)
+                operationExperience = SettleOperation(operation, progression, inventory, rewards);
+            if (StatusDirectory != null && history != null && mission != null)
+                status = MissionBadges.Status(mission, position, history, operation, rewards.GetValueOrDefault(MedalsMixId));
             foreach (var track in tracks)
             {
                 var earned = WeaponMastery.Earn(track, progression, inventory, experience, id => profile.Grantable(id, inventory));
@@ -189,13 +266,39 @@ public sealed class MissionService
                 updates.Add((JsonNode)update);
             }
         });
+        if (paid && status != null && StatusDirectory != null &&
+            !MissionTimerHandoff.WriteReceipt(StatusDirectory, "operation-status.v1", status))
+            Console.Error.WriteLine("Local mission: operation medal display receipt could not be published.");
+        if (mission != null) rewardOperations.Forget(mission);
+        experience = creditedExperience + operationExperience;
         if (!paid)
         {
             experience = 0;
             looted.Clear();
             rewards.Clear();
         }
-        return new JsonObject
+        Trace?.Reward(new(RewardReason(paid, success, mission != null, scope is { Title: not 0 }, objectiveRow.ValueKind, objectiveXp, (primary, succeeded)),
+            difficulty, succeeded, primary, objectiveXp, tally?.Xp ?? Rewards.Experience(difficulty, success, succeeded), operationExperience, experience), MissionObjectiveReport.Describe(FindAll(body, "objectives"), objectiveRoles));
+        var reply = EndReply(body, missionId, experience, Items(looted), Items(rewards), updates);
+        if (paid && tally is { } report) MissionBadges.Present(reply, report);
+        return reply;
+    }
+
+    static string RewardReason(bool paid, bool success, bool receipt, bool scoped, JsonValueKind objectiveRow, uint? configured,
+        (int? Primary, int Succeeded) objectives)
+    {
+        if (!paid) return "not-paid";
+        if (!success) return "mission-failed";
+        if (!receipt) return "no-receipt";
+        if (!scoped) return "no-verified-scope";
+        if (objectiveRow == JsonValueKind.Undefined) return "no-preset-row";
+        if (configured == null) return "no-configured-xp";
+        if (objectives.Primary == null) return "primary-unverified";
+        return objectives.Primary > 0 && objectives.Primary <= objectives.Succeeded ? "primary-applied" : "no-succeeded-primary";
+    }
+
+    static JsonObject EndReply(JsonElement body, string? missionId, long experience, JsonArray looted, JsonArray rewards, JsonArray updates) =>
+        new()
         {
             ["operationId"] = FindInt(body, "operationId") ?? 0, ["missionIndex"] = FindInt(body, "missionIndex") ?? 0,
             ["missionId"] = missionId ?? "", ["experience"] = experience, ["multipliers"] = new JsonArray(),
@@ -203,10 +306,63 @@ public sealed class MissionService
             ["othersImpactCommunityTarget"] = 0, ["othersImpactPlanetEvent"] = 0, ["progressionPackageUpdates"] = updates,
             // Heavy loot is granted above, but its reply list wants {id32, rewards: [...]} per heavy item (parser 0x105e6b0;
             // {mixId, amount} there made the client refuse the whole reply), and which id32 is not known yet.
-            ["lootedItemRewards"] = Items(looted), ["lootedHeavyItemRewards"] = new JsonArray(),
+            ["lootedItemRewards"] = looted, ["lootedHeavyItemRewards"] = new JsonArray(),
             ["rewards"] = rewards,
             ["repeatingPlayer"] = false
         };
+
+    static JsonArray Items(Dictionary<uint, long> items) =>
+        new(items.Select(item => (JsonNode?)new JsonObject { ["mixId"] = item.Key, ["amount"] = item.Value }).ToArray());
+
+    static readonly (uint Id, string Key)[] CompletionItems =
+    [
+        (RequisitionMixId, "requisition"), (MedalsMixId, "medals"),
+        (PaidContentSet.ForgeCreditsWallet, "forge_credits"),
+        (0xEDF6EAF5, "common_samples"), (0xB1ED1C41, "rare_samples"), (0xDAC0E9DB, "super_samples")
+    ];
+
+    static void CreditItems(JsonArray inventory, Dictionary<uint, long> items)
+    {
+        foreach (var (id, amount) in items.ToArray())
+        {
+            var credited = ProfileStore.AddItem(inventory, id, amount);
+            if (credited > 0) items[id] = credited;
+            else items.Remove(id);
+        }
+    }
+
+    static long SettleOperation(JsonElement row, JsonObject progression, JsonArray inventory, Dictionary<uint, long> rewards)
+    {
+        foreach (var (id, key) in CompletionItems)
+        {
+            if (MissionRewardRules.Number(row, key) is not uint amount || amount == 0) continue;
+            var credited = ProfileStore.AddItem(inventory, id, amount);
+            if (credited > 0) rewards[id] = Math.Min(uint.MaxValue, rewards.GetValueOrDefault(id) + credited);
+        }
+        return MissionRewardRules.Number(row, "xp") is uint xp && xp != 0
+            ? ProfileStore.AddMissionExperience(progression, xp) : 0;
+    }
+
+    static Dictionary<uint, long> CompletionRewards(int difficulty, bool win, JsonElement row,
+        JsonElement operation, MissionBadges.Total? tally, int position)
+    {
+        var rewards = new Dictionary<uint, long>();
+        if (!win)
+        {
+            if (tally is { Req: > 0 } partialReward) rewards.Add(RequisitionMixId, partialReward.Req);
+            return rewards;
+        }
+        var req = tally?.Req ?? Rewards.Requisition(difficulty);
+        var medals = tally == null ? Rewards.Medals(difficulty) : MissionBadges.WinMedals(difficulty, position, operation);
+        void Add(uint id, string key, long stock = 0)
+        {
+            var configured = MissionRewardRules.Number(row, key);
+            var amount = id == MedalsMixId ? stock + (configured ?? 0) : configured ?? stock;
+            if (amount > 0) rewards.Add(id, amount);
+        }
+        foreach (var (id, key) in CompletionItems)
+            Add(id, key, id == RequisitionMixId ? req : id == MedalsMixId ? medals : 0);
+        return rewards;
     }
 
     // This player's entry of the report: the one with their account, else the first. A host's report lists every player, its
@@ -246,7 +402,26 @@ public sealed class MissionService
         public static long Experience(int difficulty, bool success, int objectives)
         {
             var base_ = DifficultyExperience[Math.Clamp(difficulty, 0, DifficultyExperience.Length - 1)];
-            return (success ? base_ : base_ / 2) + 50L * Math.Clamp(objectives, 0, 20);
+            var objectiveReward = 50L * Math.Clamp(objectives, 0, 20);
+            return Math.Min(uint.MaxValue, (success ? base_ : base_ / 2) + objectiveReward);
+        }
+
+        // The caller must attest the roles of the same entries counted for stock XP for this exact deployment.
+        // Unclassified or ambiguous report entries must not supply a primary count.
+        public static long ExperienceWithPrimary(int difficulty, bool success, int stockSucceededCount,
+            uint? primaryOverride, int? trustedSucceededPrimaryCount) =>
+            ExperienceWithObjectives(difficulty, success, stockSucceededCount, primaryOverride, trustedSucceededPrimaryCount, default);
+
+        internal static long ExperienceWithObjectives(int difficulty, bool success, int stockSucceededCount,
+            uint? primaryOverride, int? trustedSucceededPrimaryCount, MissionObjectiveReport.SideExperience side)
+        {
+            var primary = success && primaryOverride.HasValue && trustedSucceededPrimaryCount is int count &&
+                count > 0 && count <= stockSucceededCount ? count : 0;
+            if (side.Count > stockSucceededCount - primary) side = default;
+            var replaced = primary + side.Count;
+            var stockSlots = Math.Min(stockSucceededCount - replaced, Math.Max(0, 20 - replaced));
+            var configured = side.Amount + (primary != 0 ? primaryOverride.GetValueOrDefault() : 0u);
+            return Math.Min(uint.MaxValue, Experience(difficulty, success, stockSlots) + configured);
         }
 
         // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,
@@ -271,6 +446,20 @@ public sealed class MissionService
         // A won mission's medals.
         public static long Medals(int difficulty) => DifficultyMedals[Math.Clamp(difficulty, 1, DifficultyMedals.Length - 1)];
     }
+
+    MissionObjectiveReport.Scope? ValidatedScope(MissionRewardOperations.Mission? mission) =>
+        mission != null && ResolveMissionScope?.Invoke(mission.Id, mission.Operation.Id, mission.Index) is { } scope &&
+        scope.Difficulty == mission.Operation.Difficulty && scope.Faction == mission.Operation.Faction ? scope : null;
+
+    static Func<uint, bool?>? ObjectiveClassification(MissionObjectiveReport.Scope? selected, MissionObjectiveRoles? roles)
+    {
+        if (selected is not { } scope || roles == null) return null;
+        return id => roles.TryClassify(scope.Definition, scope.Title, scope.Faction, scope.Difficulty, id, out var primary) ? primary : null;
+    }
+
+    static int? CountConfiguredPrimary(JsonElement body, uint? configured, Func<uint, bool?>? classify) =>
+        configured != null && classify != null
+            ? MissionObjectiveReport.CountSucceededPrimary(default, FindAll(body, "objectives"), (_, id) => classify(id)) : null;
 
     static int CountSucceededObjectives(JsonElement body)
     {

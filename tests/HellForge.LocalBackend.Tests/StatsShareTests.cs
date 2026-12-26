@@ -171,6 +171,13 @@ static class StatsShareTests
             check(Eventually(() => Read(guestHostValues) == silo.Replace(":2}", ":3}")), "... and its next change too.");
         }
 
+        const string rewardEdits = """
+            {"format":1,"mod:mission-stats":{"3:4000000060:4":{"time_xp":6}},"mod:operation-stats":{"3:4":{"xp":70}}}
+            """;
+        File.WriteAllText(hostModValues, rewardEdits);
+        check(Eventually(() => guestShare.HostMissionValues == rewardEdits && Read(guestHostValues) == rewardEdits),
+            "A guest's payout and read-only mission pages need the same live host edits.");
+        check(hostShare.HostMissionValues == null, "Hosting must keep the host's own source.");
         // The host applies a change: it reaches the joiner's game.
         File.WriteAllText(hostFile, Stats("\"AR-23 Liberator\":{\"weapon.fire_rate\":1000}"));
         var changed = game.Take(1);
@@ -179,6 +186,7 @@ static class StatsShareTests
         // The host stops sharing (the default): the joiner keeps its own values, its editor unlocked, the host's files gone.
         Volatile.Write(ref sharing, false);
         var own = game.Take(3);
+        check(guestShare.HostMissionValues == null, "Switching to personal edits must release both reward pages.");
         check(own.Contains("session\tjoiner\tstats=own\tFriend Host") && own.Contains($"set\t{Id(liberator)}\t{Bits(700)}\t{(liberator.Shared ? 1 : 0)}") &&
             own.Contains($"set\t{Id(eruptor)}\t{Bits(400)}\t{(eruptor.Shared ? 1 : 0)}") && own.Count == 3,
             "Not shared: the joiner's own values while joined: " + string.Join(" | ", own));
@@ -194,6 +202,7 @@ static class StatsShareTests
         // The host's lobby closes: the joiner's own values come back and it is solo again.
         hostLobby.FromLocal(new Frame("lobby.leave").Add("l1").Add(created.Text(3)).Add(""));
         var left = game.Take(3);
+        check(guestShare.HostMissionValues == null, "Leaving must drop host reward settings.");
         check(left.Contains("session\tsolo\tstats=own\t") && left.Contains($"set\t{Id(liberator)}\t{Bits(700)}\t{(liberator.Shared ? 1 : 0)}") &&
             left.Contains($"set\t{Id(eruptor)}\t{Bits(400)}\t{(eruptor.Shared ? 1 : 0)}") && left.Count == 3,
             "Without the host: the joiner's own values: " + string.Join(" | ", left));

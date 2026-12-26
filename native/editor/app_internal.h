@@ -113,6 +113,7 @@ extern std::map<std::string, std::string> g_group;
 extern std::map<std::string, int> g_level;
 /* Whether an object spawns at a difficulty, by its live values: a roster row's weight there above 0, a composition's
  * tech levels around it; true while they are not read yet. */
+bool OnPage(const Row* row);
 bool AtLevel(const Object* object, int level);
 struct Pend { double value; bool reset; }; /* reset: back to the default when applied */
 /* The armor perks (choice rows): what the editor keeps (its settings, "passives"), -1 for the kits' own; set_passives
@@ -169,7 +170,7 @@ extern ToastLine g_toast;
 struct GlobalSearch { std::string text; int index = 0; };
 extern GlobalSearch g_gsearch;
 extern int g_change;
-struct LiveState { bool read = false; double now = 0, base = 0; std::string mod; ULONGLONG at = 0; };
+struct LiveState { bool read = false; double now = 0, base = 0; std::string mod; ULONGLONG at = 0; bool varies = false; };
 extern std::map<const Row*, LiveState> g_live;
 /* A live read is a lookup in the mod loader under its lock, a long one for some fields: an enemy page reads 300 at
  * once, and they all go stale together. The reads drawing asks for share LIVE_BUDGET_US a frame (HolderTick gets what
@@ -213,9 +214,13 @@ std::string Format(const Row* row, double v);
 bool Saved(const Row* row, double* value, const Row** holder = nullptr);
 const Pend* PendingOf(const Row* row);
 enum Source { GAME, MODDED, EDITED, STAGED };
-struct RowView { bool has = false; double value = 0; Source source = GAME; bool hasBase = false; double base = 0; std::string holder; bool reset = false; };
+struct RowView { bool has = false; double value = 0; Source source = GAME; bool hasBase = false; double base = 0; std::string holder; bool reset = false, varies = false; };
 RowView ViewOf(const Row* row, bool withPending = true);
 uint32_t ExplosionDamage(uint32_t type);
+void StartMissionTimers();
+std::wstring MissionReceiptDirectory();
+std::string ReadMissionReceipt(const std::wstring& folder, const wchar_t* name);
+void InstallOperationStatus(uintptr_t game, size_t size);
 bool ReadSetting(const char* component, uint64_t ref, uint16_t offset, uint32_t type, double* out);
 std::string ExplosionSummary(uint32_t type);
 std::string WarningChip(const std::string& id);
