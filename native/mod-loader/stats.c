@@ -2,7 +2,7 @@
  * Component edits run on the entity loader's thread; settings edits run once after table installation.
  * A reviewed component index/header/stride/record or settings row identity guards every named field.
  * Raw and legacy writes additionally compare the original field value. */
-#define MAX_STATS 8192
+#define MAX_STATS 32768 /* StatsData.MaxEdits; 8192 until #665 */
 typedef struct StatEdit
 {
     HfMod* mod;

@@ -83,6 +83,12 @@ EXTRA = {
     'StatusEffectReceiverComponentData': {'offset': 30174472, 'header': '33c262604c444c440100000033c26260a840e7000100000000000000',
                                           'index': 307, 'indices': 648, 'records': 325, 'record_offset': 10368, 'stride': 46600,
                                           'type': 1617084979},
+    # The prompt list and the separate minigame record use the same LDLD framing (entity-limit census).
+    'InteractableComponentData': {'offset': 26651752, 'header': 'db29cafc4c444c4401000000db29cafcb0a709000100000000000000', 'index': 244,
+                                  'indices': 1114, 'records': 557, 'record_offset': 17824, 'stride': 1104, 'type': 4241107419},
+    'InteractableMinigameComponentData': {'offset': 2081952, 'header': '42dbf9184c444c440100000042dbf91800200c000100000000000000',
+                                          'index': 101, 'indices': 150, 'records': 76, 'record_offset': 2400, 'stride': 10424,
+                                          'type': 419027778},
     'LocomotionComponentData': {'offset': 45414912, 'header': '906707884c444c44010000009067078850900e000100000000000000', 'index': 311,
                                 'indices': 408, 'records': 205, 'record_offset': 6528, 'stride': 4624, 'type': 2282186640},
 }

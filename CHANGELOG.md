@@ -12,11 +12,14 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
 - **Skip incompatible Lua mods.** The default-on Experimental setting skips confirmed Lua runtime mismatches for the
-  current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped (#628).
+  current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped.
+  Moving a declared Lua dependency for launch does not prevent unrelated live mod changes (#628, #664).
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
@@ -88,6 +91,15 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
+  A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
+  deleting HellForge. After a power loss, use **Play > Clean up**.
+- **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
+  over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
+  count and the limit, and the editor warns when a save goes past it (#665).
+- **Editor presets keep every saved change.** Enemy family swaps in spawn compositions, the patrol and straggler
+  settings and other fields HD2R Editor has no key for were left out of a preset and its change count. They are
+  written under HellForge's own keys now, which HD2R Editor skips and HellForge reads back (#663).
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
@@ -266,8 +278,8 @@ On `dev`, since 0.5.0-beta.
 - **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
   `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
   ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).
-- `mods-stage` reports launch-only Lua skips in `compatibilitySkips`. It stages declared Bingus and HD2Runtime
-  dependencies ahead of their add-ons without changing the player's saved order (#628).
+- `mods-stage` reports launch-only Lua skips in `compatibilitySkips` and dependency warnings in `notices`.
+  It moves declared Bingus and HD2Runtime dependencies ahead of their add-ons without changing saved order (#628, #664).
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).

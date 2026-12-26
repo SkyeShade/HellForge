@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HellForge.Core.GameData;
+using Requires = HellForge.Core.LuaDependencyOrder.Requires;
 
 namespace HellForge.Core;
 
@@ -51,27 +52,36 @@ public static class LuaRuntimes
     // for HD2Runtime (hd2runtime.json); none for any other.
     public sealed record Identity(bool Bingus, bool Runtime, bool NeedsRuntime, int Bridge);
 
-    public static Identity Identify(string folder)
+    public static Identity Identify(string folder) => ReadMetadata(folder).Identity;
+
+    internal static (Identity Identity, Requires Requires) ReadMetadata(string folder)
     {
+        var requirements = LuaDependencyOrder.ReadStandaloneRequires(folder);
         var bingus = File.Exists(Path.Combine(folder, "BingusSharedLoader-manifest.json"));
+        (Identity, Requires) Result(bool runtime = false, int bridge = 0)
+        {
+            var needs = requirements.HasFlag(Requires.Runtime);
+            return (new Identity(bingus, runtime && !needs, needs, bridge), requirements);
+        }
+
         var spec = Path.Combine(folder, "hd2runtime.json");
-        if (!File.Exists(spec)) return new Identity(bingus, false, false, 0);
+        if (!File.Exists(spec)) return Result();
         try
         {
+            // This existing runtime manifest read also supplies the dependency fields.
             using var document = JsonDocument.Parse(File.ReadAllText(spec));
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return new(bingus, false, false, 0);
+            if (root.ValueKind != JsonValueKind.Object) return Result();
+            requirements |= LuaDependencyOrder.ReadRequires(root);
             var runtime = root.TryGetProperty("resource", out var resource) && resource.ValueKind == JsonValueKind.String &&
                 resource.GetString() == HD2RuntimeResource;
-            var needs = root.TryGetProperty("requires", out var requires) && requires.ValueKind == JsonValueKind.Object &&
-                requires.TryGetProperty("hd2runtime", out _);
             var bridge = root.TryGetProperty("hellforge", out var hellforge) && hellforge.ValueKind == JsonValueKind.Object &&
                 hellforge.TryGetProperty("bridge", out var b) && b.ValueKind == JsonValueKind.Number && b.TryGetInt32(out var n) ? n : 0;
-            return new Identity(bingus, runtime && !needs, needs, bridge);
+            return Result(runtime, bridge);
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
-            return new Identity(bingus, false, false, 0);
+            return Result();
         }
     }
 
@@ -82,11 +92,11 @@ public static class LuaRuntimes
     {
         // Keep the local runtime when the accepted host set explicitly needs it; the digest counts the host mod,
         // not this machine's Lua runtime.
-        if (!skipIncompatible || mods.Any(m => hostMods.Contains(m.Id) && Identify(m.Folder).NeedsRuntime)) return [];
+        if (!skipIncompatible || mods.Any(m => Available(m) && hostMods.Contains(m.Id) && Identify(m.Folder).NeedsRuntime)) return [];
         var skipped = new List<LaunchSkip>();
         foreach (var mod in mods)
         {
-            if (mod.Unsupported != null || !mod.Lua || hostMods.Contains(mod.Id)) continue;
+            if (!Available(mod) || !mod.Lua || hostMods.Contains(mod.Id)) continue;
             try
             {
                 var identity = Identify(mod.Folder);
@@ -130,14 +140,21 @@ public static class LuaRuntimes
         return found;
     }
 
-    // What the enabled mods lack: Bingus Shared Loader for their Lua, HD2Runtime for its mods, HellForge's bridge in it.
+    static bool Available(ModManifest mod) => mod.Enabled && mod.Unsupported == null;
+
+    // Warnings do not decide whether a mod should be skipped.
     public static List<string> Problems(IEnumerable<ModManifest> enabled)
     {
-        var mods = enabled.Select(m => (Mod: m, Is: Identify(m.Folder))).ToList();
+        var mods = enabled.Where(Available).Select(m =>
+        {
+            var (identity, requirements) = ReadMetadata(m.Folder);
+            return (Mod: m, Is: identity, Requirements: requirements);
+        }).ToList();
         var problems = new List<string>();
         var bingus = mods.Any(m => m.Is.Bingus);
         var runtime = mods.FirstOrDefault(m => m.Is.Runtime);
-        var lua = mods.Where(m => !m.Is.Bingus && (m.Mod.Lua || m.Is.Runtime || m.Is.NeedsRuntime)).Select(m => m.Mod.Name).ToList();
+        var lua = mods.Where(m => !m.Is.Bingus && (m.Mod.Lua || m.Is.Runtime || m.Requirements != Requires.None))
+            .Select(m => m.Mod.Name).ToList();
         if (!bingus && lua.Count > 0)
             problems.Add($"{Names(lua)} {(lua.Count == 1 ? "needs" : "need")} Bingus Shared Loader, a Lua mod you add yourself (Nexus Mods); without it their Lua does not run.");
         var forRuntime = mods.Where(m => m.Is.NeedsRuntime).Select(m => m.Mod.Name).ToList();

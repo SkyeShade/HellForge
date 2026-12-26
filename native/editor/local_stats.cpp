@@ -13,6 +13,7 @@ namespace
 {
 struct Change { std::string category, target, key; bool remove; double value; bool whole; };
 std::mutex g_lock;
+int g_savedEdits; /* the Local Stats file's edits after the last save (SavedEdits) */
 std::map<std::string, Change> g_pending; /* by category, target and key: the latest change of each field */
 Value g_saved;                           /* the file as last read or written */
 Value g_modSaved;                        /* the mod content file (mod-stats.json), as last read or written */
@@ -208,6 +209,16 @@ const char* WriteStats(const std::wstring& folder, const std::wstring& path, con
     return nullptr;
 }
 
+/* The edits a Local Stats document holds: every key of every target, past "format". */
+int EditCount(const Value& document)
+{
+    int edits = 0;
+    for (const auto& category : document.members)
+        if (category.first != "format" && category.second.kind == Value::Object)
+            for (const auto& target : category.second.members) edits += (int)target.second.members.size();
+    return edits;
+}
+
 /* The Local Stats file: the file as it is, the changes, written whole, under the launcher's editor's lock. */
 bool SaveStats(const std::string& modsFolder, const std::map<std::string, Change>& changes, std::string* error)
 {
@@ -236,8 +247,10 @@ bool SaveStats(const std::string& modsFolder, const std::map<std::string, Change
     for (auto& entry : changes) Apply(document, entry.second);
     if (const char* refused = WriteStats(folder, path, manifest, document, existed)) return fail(refused);
     CloseHandle(lock);
+    int edits = EditCount(document);
     /* What the file holds now, with any change queued while it was written. */
     std::lock_guard<std::mutex> hold(g_lock);
+    g_savedEdits = edits;
     g_saved = document;
     for (auto& entry : g_pending) if (!ModCategory(entry.second.category)) Apply(g_saved, entry.second);
     g_version++;
@@ -379,6 +392,20 @@ bool Pending()
 {
     std::lock_guard<std::mutex> hold(g_lock);
     return !g_pending.empty();
+}
+
+int SavedEdits()
+{
+    std::lock_guard<std::mutex> hold(g_lock);
+    return g_savedEdits;
+}
+
+std::string OverLimit()
+{
+    int edits = SavedEdits();
+    if (edits <= kMaxEdits) return std::string();
+    return "Local Stats holds " + std::to_string(edits) + " edits, over the " + std::to_string(kMaxEdits) +
+        " HellForge loads: the next session won't load any of them. Reset some to get under it.";
 }
 
 bool Save(const std::string& modsFolder, std::string* error)

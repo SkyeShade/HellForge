@@ -16,6 +16,34 @@ and [ask](#where-to-ask).
 
 ## Steam
 
+### The normal game cannot connect after Sync Inventory on Windows
+
+Close HELLDIVERS 2 and let any sync finish. In HellForge, choose **Play > Clean up** or **Profile > Account sync >
+Clean up** and accept the Windows prompt. Then start the game from Steam.
+
+If you see `Error:7, Status:-1`, check for an interrupted sync. The error alone does not identify the cause.
+Sync Inventory temporarily points the game's server name at your PC. Installing HellForge or playing offline does
+not add this entry. If the PC loses power during a sync, the entry can outlive the capture.
+
+If you already deleted HellForge, you can remove its redirect without reinstalling.
+
+1. With the game and sync closed, run Notepad as administrator. Open `%SystemRoot%\System32\drivers\etc\hosts`
+   with **All files** selected. The file is called `hosts` with no extension.
+2. Find the following pair. The comment may end in `was-read-only`, `was-missing` or `no-final-newline`.
+   If the pair is absent, leave the file alone.
+
+   ```text
+   # HellForge-CaptureProxy
+   127.0.0.1 api.live.prod.thehelldiversgame.com
+   ```
+
+3. Remove only those two lines. Save the file, run `ipconfig /flushdns` in an administrator terminal and
+   reopen the game from Steam.
+
+Editing the file only removes the redirect. HellForge's **Clean up** also removes the temporary sync certificate.
+Windows uninstall checks for both before deleting HellForge. If cleanup fails, keep the installation and
+[collect the logs](#collecting-logs).
+
 ### Steam must be running and signed in
 
 Start Steam, sign in to the account that owns the game, and try again. The launcher's idle line is a reminder: "Ready.

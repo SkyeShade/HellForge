@@ -71,8 +71,21 @@ public sealed class LiveMods
 
     public SessionMods Current() => SessionMods.Read(sessionFile);
 
-    // The installation's mods as its Mods page has them, in load order.
     public List<ModManifest> Installation() => ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(modsFolder).Mods));
+
+    static bool WasSkipped(SessionMods current, ModManifest mod) =>
+        current.Skipped.Any(skipped => skipped.Id == mod.Id && skipped.Hash == ModSets.ContentHash(mod));
+
+    // A skipped mod did not participate in the launch order. Keep it in the target for the next session record,
+    // but do not let its dependencies move the running mods. Explicit host targets keep their accepted order.
+    List<ModManifest> LocalTarget(SessionMods current)
+    {
+        var mods = Installation();
+        var skipped = mods.Where(mod => WasSkipped(current, mod)).ToList();
+        var (ordered, _) = LuaDependencyOrder.ForLaunch(mods.Except(skipped).ToList(), new HashSet<string>(StringComparer.Ordinal));
+        ordered.AddRange(skipped);
+        return ordered;
+    }
 
     // The change from the session's mods to `target`, a mod built on premium content the player does not own held back.
     LiveModPlan Plan(SessionMods current, IReadOnlyList<ModManifest> target) =>
@@ -82,7 +95,7 @@ public sealed class LiveMods
     public Result Preview(IReadOnlyList<ModManifest>? target = null)
     {
         var current = Current();
-        var plan = Plan(current, target ?? Installation());
+        var plan = Plan(current, target ?? LocalTarget(current));
         var mine = current.SyncedWith.Length > 0 && target == null ? SyncedRefusal(current) : null;
         return new(plan.Live && mine == null, false, Describe(plan), mine != null ? [mine] : plan.Blocking,
             plan.Empty ? "Nothing changed." : plan.Live && mine == null ? "Applies now." : "Applies to the next session.", "");
@@ -100,13 +113,13 @@ public sealed class LiveMods
         {
             var current = Current();
             if (!sync && current.SyncedWith.Length > 0) return new(false, false, [], [SyncedRefusal(current)], "Applies to the next session.", "");
-            var plan = Plan(current, target ?? Installation());
+            var plan = Plan(current, target ?? LocalTarget(current));
             var described = Describe(plan);
             if (plan.Empty) return new(true, false, [], [], "Nothing changed.", "");
             if (!plan.Live) return new(false, false, described, plan.Blocking, "Applies to the next session.", "");
             if (!live.Connected) return new(true, false, described, [], "The game is not connected yet; try again once it has loaded.", "");
             // what runs: the target, but for mods that did not load at the start and are unchanged since
-            var active = plan.Target.Where(m => !current.Skipped.Any(s => s.Id == m.Id && s.Hash == ModSets.ContentHash(m))).ToList();
+            var active = plan.Target.Where(mod => !WasSkipped(current, mod)).ToList();
             var set = ModSet.Of(active);
             if (expectDigest != null && set.Digest != expectDigest)
                 return new(false, false, described, ["The mods here do not make the host's mod list."], "Applies to the next session.", "");
@@ -273,7 +286,7 @@ public sealed class LiveMods
         var current = Current();
         var plan = Plan(current, order);
         if (!plan.Live && !plan.Empty) return false;
-        var active = plan.Target.Where(m => !current.Skipped.Any(s => s.Id == m.Id && s.Hash == ModSets.ContentHash(m))).ToList();
+        var active = plan.Target.Where(mod => !WasSkipped(current, mod)).ToList();
         return sync.Legacy || ModSet.Of(active).Digest == sync.Digest;
     }
 

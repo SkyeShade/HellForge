@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <algorithm>
+#include <unordered_map>
 #include "app_internal.h"
 #include "item_presets.h"
 #include "item_preset_store.h"
@@ -417,6 +418,12 @@ static bool PresetFields(const PresetFile& p, hfjson::Value* root, std::map<std:
     return true;
 }
 
+/* A field HD2R Editor has no key for (an enemy family swap, a patrol or straggler setting, #663) goes into a preset under
+ * HellForge's own key, "hf|category|target|key": HD2R Editor skips it, HellForge reads it back. */
+static const char OWN_KEY[] = "hf|";
+static std::string OwnPresetKey(const Row* row) { return OWN_KEY + row->category + "|" + row->target + "|" + row->key; }
+static std::unordered_map<std::string, const Row*> g_ownKeyRows; /* filled for one import */
+
 /* What an import did: values staged, left out (for a weapon's own round while the preset swaps it), refused (the first
  * refusal's reason) and skipped (keys with no row yet, by family), and the rows staged. */
 struct ImportCount { int staged = 0, locked = 0, refused = 0; std::map<std::string, int> skipped; std::string firstWhy; std::set<const Row*> done; };
@@ -442,8 +449,25 @@ static void ImportRow(const Row* row, const std::string& key, const hfjson::Valu
 }
 
 /* A preset key's value onto its rows, those of this pass (0 the projectile swaps, 1 the rest). */
+/* A HellForge key's value onto its row (OwnPresetKey). */
+static void ImportOwnKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)
+{
+    auto own = g_ownKeyRows.find(key);
+    if (own == g_ownKeyRows.end()) { if (pass == 0) count.skipped["hf"]++; return; }
+    const Row* row = own->second;
+    bool counted = false;
+    if ((row->hd2rKind == "projectile" && row->fires.empty()) == (pass == 0) && !count.done.count(row)) ImportRow(row, key, stored, pass, count, counted);
+}
+
+static void IndexOwnKeys()
+{
+    g_ownKeyRows.clear();
+    for (const Row& row : g_catalog.rows) if (row.hd2r.empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
+}
+
 static void ImportKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)
 {
+    if (key.compare(0, sizeof OWN_KEY - 1, OWN_KEY) == 0) { ImportOwnKey(key, stored, pass, count); return; }
     auto range = g_catalog.byHd2r.equal_range(key);
     if (range.first == range.second)
     {
@@ -467,7 +491,7 @@ static std::string SkippedFamilies(const std::map<std::string, int>& skipped, in
     static const std::map<std::string, std::string> names = {{"en", "enemies"}, {"ve", "vehicles"}, {"mi", "missions"}, {"mo", "missions"},
         {"mt", "missions"}, {"hd", "Helldiver"}, {"pw", "weapons"}, {"sp", "support weapons"}, {"st", "stratagems"}, {"th", "throwables"},
         {"sb", "backpacks"}, {"bo", "boosters"}, {"ex", "explosions"}, {"me", "melee"}, {"rs", "resupply"}, {"ap", "armor perks"},
-        {"se", "status effects"}, {"ar", "armor"}, {"ed", "spawning"}, {"dm", "destruction"}, {"eo", "spawning"}};
+        {"se", "status effects"}, {"ar", "armor"}, {"ed", "spawning"}, {"dm", "destruction"}, {"eo", "spawning"}, {"hf", "HellForge fields"}};
     std::string families;
     *skip = 0;
     for (auto& s : skipped)
@@ -486,6 +510,7 @@ void ImportPreset(const PresetFile& p)
     std::map<std::string, const hfjson::Value*> byKey;
     if (!PresetFields(p, &root, &byKey)) return;
     ImportCount count;
+    IndexOwnKeys();
     for (int pass = 0; pass < 2; pass++) /* the projectile swaps first: they decide which round's rows apply */
         for (auto& e : byKey) ImportKey(e.first, *e.second, pass, count);
     int skip;
@@ -614,7 +639,8 @@ static void CollectFields(std::map<std::string, std::pair<const Row*, double>>& 
     for (const Row* row : SavedRows())
     {
         double v;
-        if (row->hd2r.empty() || !Saved(row, &v)) continue;
+        if (!Saved(row, &v)) continue;
+        if (row->hd2r.empty()) { fields.emplace(OwnPresetKey(row), std::make_pair(row, v)); continue; }
         auto as = row->hd2rAs.find(row->hd2r[0]);
         if (as == row->hd2rAs.end()) { fields.emplace(row->hd2r[0], std::make_pair(row, v)); continue; }
         if (structured.count(row->hd2r[0])) continue;

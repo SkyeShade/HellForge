@@ -418,6 +418,7 @@ try
             // a mod that ships a recipe for its game patch files has them rebuilt from this PC's game first (ModAssets)
             var assetProblems = ModAssets.PrepareAll(modInstall, Console.Error.WriteLine);
             var (mods, modProblems) = ModCatalog.Load(Path.Combine(modInstall.Root, "mods"));
+            foreach (var notice in LuaRuntimes.Problems(mods)) modProblems.Remove(notice);
             modProblems.InsertRange(0, bundledProblems);
             var loadOrder = ModCatalog.LoadOrder(ModCatalog.Active(mods)); // bottom of the Mods page first
             // --sync: the session after a mod sync plays the host's gameplay mods (ModSyncSession); if they are not all here
@@ -485,12 +486,11 @@ try
             {
                 var skippedIds = compatibilitySkips.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
                 active.RemoveAll(m => skippedIds.Contains(m.Id));
-                foreach (var problem in LuaRuntimes.Problems(mods.Where(m => m.Enabled))) modProblems.Remove(problem);
-                modProblems.AddRange(LuaRuntimes.Problems(active));
             }
             var luaOrder = LuaDependencyOrder.ForLaunch(active, hostMods);
             active = luaOrder.Ordered;
-            modProblems.AddRange(luaOrder.Problems);
+            var modNotices = LuaRuntimes.Problems(active);
+            modNotices.AddRange(luaOrder.Problems);
             // Warbonds the loaded mods add (ModWarbonds: hellforge-warbonds.json), checked and written for the backend
             // (--mod-warbonds, which the session passes on); one with a mistake is left out and the session says why.
             List<ModWarbonds.Warbond> modWarbonds = [];
@@ -556,7 +556,7 @@ try
                 codeMods = code.Count,
                 loaderRequired = true, // read-only stats snapshots are also collected without mods
                 disabled = mods.Where(m => !m.Enabled).Select(m => m.Id),
-                problems = modProblems, staged, stagedCopied = ModStaging.LastCounts.Copied, stagedLinked = ModStaging.LastLinked, stagedKept = ModStaging.LastCounts.Kept,
+                problems = modProblems, notices = modNotices, staged, stagedCopied = ModStaging.LastCounts.Copied, stagedLinked = ModStaging.LastLinked, stagedKept = ModStaging.LastCounts.Kept,
                 native = active.Any(m => m.HasNative), digest, modlist = ModlistDiff.Encode(compared), syncedWith, premiumLocked = premium.Locked, compatibilitySkips
             };
             break;

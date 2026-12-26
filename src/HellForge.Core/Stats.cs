@@ -979,7 +979,9 @@ public sealed record StatsEdit(string Label, string Kind, string Component, ulon
 public static class StatsData
 {
     public const string FileName = "hellforge-stats.json";
-    public const int MaxEdits = 8192;
+    // The most edits a session takes across every mod and Local Stats (the mod loader's MAX_STATS, stats.c; the editor's
+    // kMaxEdits, local_stats.h). 8192 until #665, which a player's Local Stats passed.
+    public const int MaxEdits = 32768;
     static readonly Lazy<Dictionary<string, long>> Records = new(() => StatsSchema.Current.Targets.Values.SelectMany(c => c.Values)
         .SelectMany(t => t.Fields.Values).Where(f => f.Kind == "component")
         .GroupBy(f => $"{f.Component}:{Resource(f.Resource):X16}")
@@ -1007,7 +1009,9 @@ public static class StatsData
         var retired = 0;
         foreach (var section in root.EnumerateObject())
             if (section.Name != "format") retired += SectionEdits(schema, profile, section, edits);
-        if (edits.Count > MaxEdits || edits.Count == 0 && retired == 0) throw new InvalidDataException($"Stats file needs 1..{MaxEdits} edits.");
+        if (edits.Count > MaxEdits)
+            throw new InvalidDataException($"Stats file holds {edits.Count} edits, over the {MaxEdits} HellForge loads. Reset some in the editor (F8) to load it again.");
+        if (edits.Count == 0 && retired == 0) throw new InvalidDataException("Stats file holds no edits.");
         if (edits.Select(ConflictKey).Distinct(StringComparer.Ordinal).Count() != edits.Count)
             throw new InvalidDataException("Stats file sets the same field more than once (possibly through an alias or shared record).");
         return edits;
