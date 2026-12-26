@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 23
+#define HF_MOD_SDK_VERSION 24
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -254,31 +254,11 @@ typedef struct HfExplosion
     uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
 } HfExplosion;
 
-/* A new beam type (SDK 17, add_beam): a copy of a vanilla BeamSettings row under a type of its own, with its own damage,
- * radius and length; set the rest through beam_row. HfWeapon.beam fires it. Zero-initialize it and set `size`. */
-typedef struct HfBeam
-{
-    uint32_t size;      /* sizeof(HfBeam) */
-    uint32_t base;      /* the vanilla beam type it copies (1 .. 30; HF_WEAPON_BEAM_...) */
-    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
-    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
-    float radius;       /* metres; 0 keeps the base's */
-    float length;
-} HfBeam;
-
-/* A new arc type (SDK 17, add_arc): a copy of a vanilla ArcSettings row under a type of its own, with its own damage; set
- * the rest through arc_row. HfWeapon.arc and HfExplosion.arc use it. Zero-initialize it and set `size`. */
-typedef struct HfArc
-{
-    uint32_t size;      /* sizeof(HfArc) */
-    uint32_t base;      /* the vanilla arc type it copies (1 .. 16; HF_ARC_...) */
-    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
-    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
-} HfArc;
-
 #include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
-#include "hellforge_world.h"         /* SDK 22: effects on entities, entities near a point, the armory's weapon; HfAbility */
+#include "hellforge_world.h"         /* SDK 22: effects on entities, entities near a point, the armory's weapon; HfAbility, HfBeam, HfArc */
+#include "hellforge_lists.h"         /* SDK 24: the game's item lists (HfListRow, HfListState) */
+#include "hellforge_preview.h"       /* SDK 24: HfPreviewFit, an item's fit in the Armory's 3D preview */
 
 /* A new enemy in the spawn director's rosters (SDK 17, add_enemy): a row of its own, tied to no vanilla enemy. The
  * director spawns by group: a squad asks for some of a group's enemies, and the group's rows share the draw by their
@@ -1760,6 +1740,21 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* ---- SDK 24: item lists, SKINS page, preview fit (hellforge_lists.h, docs/modding/lists.md; check hf->size) */
+    /* Asks rule of each row of the list (HF_LIST_...) at every build: 0 hides the row. 0 done, 1 refused. */
+    int (*add_list_rule)(HfMod* mod, uint32_t list, HfListRule rule, void* user);
+    /* Text each listed row's name must contain, any case ("#text": its category; "@text": its traits); NULL or "": none.
+     * The list builds again if it is up; a filter matching no row lists them all. Any thread. 0 done */
+    int (*set_list_filter)(HfMod* mod, uint32_t list, const char* text);
+    /* The list built again on the next update. 0 asked, 1 refused or not up. */
+    int (*rebuild_list)(HfMod* mod, uint32_t list);
+    /* What the list showed at its last build, and the mod's band (HfListState). 1 filled, 0 none seen. */
+    uint32_t (*list_state)(HfMod* mod, uint32_t list, HfListState* state);
+    /* Room of height units (0 .. 200) above the list's heading, for the mod to draw in; 0 takes it away. 0 done. */
+    int (*set_list_band)(HfMod* mod, uint32_t list, float height);
+    /* An item's size and place in the Armory's 3D preview and grid thumbnail (HfPreviewFit). item: a loadout id (a mod's
+     * or a vanilla one); fit NULL or scale 0: the game's fit. Any time. 0 done, 1 refused (the mod's log says why). */
+    int (*set_preview_fit)(HfMod* mod, uint32_t item, const HfPreviewFit* fit);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
