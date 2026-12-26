@@ -186,7 +186,7 @@ if (tab == 0) tab = hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY_WEAPONS, "SUPPORT"
 
 - The page is the weapons page underneath: its grid and tab records are PRIMARY, SECONDARY and THROWABLE's, as the
   game built them. The picked tab's callback rebuilds the grid or covers it.
-- A select the callback makes (the game's 0x14570B0 with a weapons index) reaches the game.
+- A select the callback makes (the game's 0x14570B0 with a weapons index, 0 to 2) reaches the game. Any other index does not.
 - A rebuild of the Armory list (`rebuild_list`, or a filter that changed; [Item lists](lists.md)) calls the picked
   tab's callback again with `selected` 1. Build the grid again from it, and ask for no rebuild inside it.
 - Each time the game sets the weapons labels again (its input after the grid, the way back from CUSTOMIZE), the SKINS
@@ -206,9 +206,10 @@ hf->set_preview_fit(mod, itemId, &fit);             /* itemId: a loadout id, suc
 - `offset` is metres in the preview's own axes, z up, -5 .. 5.
 - `thumb_scale` sizes the grid thumbnail the same way; 0 uses `scale`. `thumb_offset` moves its model on top of `offset`.
 - Thumbnails frame from the side by the unit box, so a model drawn in a small part of its box needs both.
-- HellForge fits the camera to each picked item's own box. The game alone keeps one fit per kind of item.
+- An item with a fit is measured by its own box; `scale` 1 gives it that alone. For all others the game keeps one fit per
+  kind of item.
 - Any time; the shown item takes it at once. The item's grid thumbnail takes it too when it is drawn.
-- `modloader.log` lists the first 32 boxes of a session ("preview fit: item ... box size ..."), to tune a fit.
+- `modloader.log` lists the first 32 boxes of items with a fit in a session ("preview fit: item ... box size ..."), to tune a fit.
 
 ## Limits
 
