@@ -103,7 +103,7 @@ static uint32_t g_atSkinsTab;     /* the handle of HellForge's SKINS label on th
 static uint32_t g_atSkinsText;    /* its text id, also the page's title */
 static int g_atSkins;             /* 0 not shown, 1 SKINS picked on the overview (the page opens next), 2 the page */
 static uint32_t g_atSkinsIndex;   /* the SKINS page's tab picked last, kept while the Armory is up */
-static volatile LONG g_atCalls;   /* inside a mod's callback: a select it makes reaches the game */
+static volatile LONG g_atCalls;   /* inside a mod's callback: a select it makes on the SKINS page reaches the game */
 
 /* The vanilla labels a kind's bar shows at most: its mods get the rest of the 8. */
 static uint32_t AtVanilla(uint32_t kind)
@@ -161,12 +161,14 @@ static void AtLabels(int bar, uintptr_t at)
     ((AtPickFn)(g_atGame + AT_PICK))(at, index < count + n ? index : 0, 1, 1);
 }
 
-/* 1 when a select's index is one of the game's labels on the bar shown (or the bar is not one of ours to judge). */
+/* 1 when a select's index is one of the game's labels on the bar shown (or the bar is not one of ours to judge). The
+ * SKINS page has none of its own: there a mod's callback may select the weapons page's, whose grids it stands on. */
 static int AtGameIndex(int bar, uintptr_t at, uint32_t index)
 {
     uint32_t count, ids[AT_LABELS];
     int list = AtShown(bar, at, &count, ids);
-    return list < 0 || index < kAtLists[list].count || g_atCalls > 0;
+    if (list == (int)AT_SKINS_LIST && g_atCalls > 0) return index < AtVanilla(HF_MENU_TABS_ARMORY_WEAPONS);
+    return list < 0 || index < kAtLists[list].count;
 }
 
 /* The callbacks when a bar's selection moved onto or off a mod's tab (at 0: no bar of ours is shown). */
