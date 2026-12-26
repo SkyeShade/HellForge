@@ -42,12 +42,14 @@ static void ScopedAppend(uintptr_t world, uint32_t* count, uint64_t* list)
         SafeRead(level + 0xF9, &difficulty, 1) || difficulty == 0 || difficulty > 10 ||
         SafeRead(level + 0x10A, &index, sizeof index) || index >= HF_MISSION_ROWS ||
         SafeRead(game + DIF_MISSIONS + (uintptr_t)index * DIF_MISSION_ROW, bytes, sizeof bytes)) return;
+    uint64_t missionDelta;
+    if (SafeRead(game + DIF_MISSIONS + (uintptr_t)index * DIF_MISSION_ROW + 0x360, &missionDelta, sizeof missionDelta)) return;
     HfMissionRawScope row = HfMissionReadScope(bytes);
     if (!TryAcquireSRWLockShared(&g_scopedLock)) return;
     if (g_scopedCount && g_scopedRead && g_scopedRead(NULL, 0, NULL) == g_scopedActiveVersion &&
         (table = ScopedCurrentDeltaTable(game)) != 0 && table == g_scopedTable &&
         !SafeRead(table + 0x40, &data, sizeof data) && data == g_scopedData)
-        HfMissionCountdownAppend(&row, difficulty, g_scopedActive, g_scopedCount, count, list);
+        HfMissionCountdownAppend(&row, difficulty, missionDelta, g_scopedActive, g_scopedCount, count, list);
     ReleaseSRWLockShared(&g_scopedLock);
 }
 

@@ -7,7 +7,7 @@
 #include <vector>
 #include "../mod-loader/mission_countdown_scope.h"
 
-namespace catalog { struct Catalog; }
+namespace catalog { struct Catalog; struct Row; }
 
 namespace missionpages
 {
@@ -15,12 +15,16 @@ constexpr const char* MISSION = "mod:mission-stats";
 constexpr const char* OBJECTIVE = "mod:mission-objective-xp";
 constexpr const char* OPERATION = "mod:operation-stats";
 
+const catalog::Row* InheritedRate(const catalog::Catalog& catalogue, const catalog::Row& row);
+
 using RawScope = HfMissionRawScope;
 enum class Layout : uint8_t { Unknown, NonCity, City, Factory, Any, Mixed };
 struct Scope
 {
     uint32_t faction, type, low, high, definition = 0;
     Layout layout = Layout::Unknown;
+    uint64_t director = 0;
+    uintptr_t deltaAddress = 0;
 };
 
 struct RolePair { uint32_t id, nativeClass; };

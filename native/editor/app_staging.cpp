@@ -212,7 +212,7 @@ static void ApplyRow(const Row* row, double value)
         return;
     }
     LiveState& live = Live(row, true);
-    if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row); return; }
+    if ((row->Live() || row->Stat() || row->applies == "mission") && live.read && Same(row, value, live.base)) { ResetRow(row); return; }
     /* An unknown damage source is refused before the siblings' saved values go, so a refusal keeps them. */
     if (row->component == "CopiedProjectileLink" && g_catalog.CopiedDamageSaveKey(*row, value).empty())
     {
@@ -747,7 +747,7 @@ bool Valid(const Row* row, double v, double* out, std::string* error)
 
 static void CommitEmptyEdit()
 {
-    if (g_edit.provider || g_edit.fresh) return;
+    if (g_edit.fresh) return;
     const auto& category = g_edit.row->category;
     if (category == missionpages::MISSION || category == missionpages::OBJECTIVE || category == missionpages::OPERATION)
         StageReset(g_edit.row);

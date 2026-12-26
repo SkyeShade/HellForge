@@ -364,6 +364,11 @@ static class EditorTests
                 check(deathMap.RootElement.GetProperty("enemies").EnumerateObject().All(e => e.Value.GetProperty("rows").EnumerateArray().All(r =>
                     deathHeader.Contains($"{{{r.GetProperty("id").GetInt64()}u, 0x{Convert.ToUInt64(e.Value.GetProperty("resource").GetString()![2..], 16):X16}ull, {r.GetProperty("explosion").GetInt64()}u}}", StringComparison.Ordinal))),
                     "native/mod-loader/death_explosions.h is mappings/death-explosions.json's (py scripts/ExportDeathExplosions.py).");
+            var loaderStats = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "native", "mod-loader", "stats.c"));
+            var editorStats = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "native", "editor", "local_stats.h"));
+            check(StatsData.MaxEdits >= 32768 && loaderStats.Contains($"#define MAX_STATS {StatsData.MaxEdits} ", StringComparison.Ordinal) &&
+                  editorStats.Contains($"kMaxEdits = {StatsData.MaxEdits};", StringComparison.Ordinal),
+                "The launcher, the mod loader and the editor take the same number of stats edits (#665: 8192 was too few).");
             var deathEdits = StatsData.Parse("""{"format":1,"enemies":{"lieutenant_base":{"death.burst.explosion":0,"death.blast.explosion":"you.mod:big_blast"}}}""", EntityProfile.Current);
             check(deathEdits.Any(e => e is { Kind: "EnemyDeathExplosion", Offset: 0, Value: 0 }) &&
                   deathEdits.Any(e => e is { Kind: "EnemyDeathExplosion", ValueName: "you.mod:big_blast", ValueKind: 'e' }),

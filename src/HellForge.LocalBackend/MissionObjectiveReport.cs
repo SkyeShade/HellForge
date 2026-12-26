@@ -28,7 +28,7 @@ internal static class MissionObjectiveReport
 
     internal readonly record struct SideExperience(int Count, long Amount);
 
-    internal static SideExperience ConfiguredSideExperience(JsonElement report, JsonElement settings, Func<uint, int?> classify)
+    internal static SideExperience ConfiguredSideExperience(JsonElement report, JsonElement settings, Func<uint, int?> classify, string prefix = "")
     {
         if (settings.ValueKind != JsonValueKind.Object || report.ValueKind != JsonValueKind.Object ||
             !report.TryGetProperty("objectives", out var objectives) ||
@@ -41,7 +41,7 @@ internal static class MissionObjectiveReport
             // A repeated type cannot be separated into instances in the end report.
             if (!TryRead(objective, out var id, out var succeeded) || !seen.Add(id)) return default;
             if (!succeeded || classify(id) is not (2 or 3) ||
-                MissionRewardRules.Number(settings, id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is not uint value) continue;
+                MissionRewardRules.Number(settings, prefix + id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is not uint value) continue;
             count++;
             amount += value;
         }

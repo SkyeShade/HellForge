@@ -355,7 +355,16 @@ public sealed class ProfileStore : IDisposable
     public const int PaidMissionsKept = 64;
 
     public bool ApplyMissionRewards(long experience, IReadOnlyDictionary<uint, long> items, string? missionId = null, Action<JsonObject, JsonArray>? also = null) =>
-        TryChange((progression, inventory) =>
+        ApplyMissionRewards(experience, out _, missionId, (progression, inventory) =>
+        {
+            foreach (var (mix, amount) in items) AddItem(inventory, mix, amount);
+            also?.Invoke(progression, inventory);
+        });
+
+    internal bool ApplyMissionRewards(long experience, out long creditedExperience, string? missionId, Action<JsonObject, JsonArray> settle)
+    {
+        long credited = 0;
+        var paid = TryChange((progression, inventory) =>
         {
             if (!string.IsNullOrEmpty(missionId))
             {
@@ -365,11 +374,13 @@ public sealed class ProfileStore : IDisposable
                 while (paid.Count > PaidMissionsKept) paid.RemoveAt(0);
                 progression["paidMissions"] = paid;
             }
-            AddMissionExperience(progression, experience);
-            foreach (var (mix, amount) in items) AddItem(inventory, mix, amount);
-            also?.Invoke(progression, inventory);
+            credited = AddMissionExperience(progression, experience);
+            settle(progression, inventory);
             return true;
         });
+        creditedExperience = paid ? credited : 0;
+        return paid;
+    }
 
     internal static long AddMissionExperience(JsonObject progression, long amount)
     {

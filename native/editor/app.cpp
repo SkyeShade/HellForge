@@ -425,8 +425,6 @@ static missionpages::Titles IndexedMissionTitles(const std::vector<missionpages:
     return titles;
 }
 
-static std::wstring MissionReceiptDirectory();
-
 static std::string MissionRoleSession()
 {
     char text[33];
@@ -471,6 +469,11 @@ void AddMissionPages()
     const auto session = MissionRoleSession();
     const auto read = [](uintptr_t at, void* out, size_t bytes) { return g_host.api->read(at, out, bytes) == 0; };
     auto scopes = missionpages::Read(game, size, read, &roles);
+    if (!scopes.empty())
+    {
+        StartMissionTimers();
+        InstallOperationStatus(game, size);
+    }
     if (!session.empty()) PublishMissionRoles(roles, session);
     missionpages::Titles titles;
     missionpages::Titles objectiveTitles;
@@ -922,29 +925,9 @@ void AddModContent()
             applied, ms);
 }
 
-static std::wstring MissionReceiptDirectory()
-{
-    wchar_t path[MAX_PATH];
-    const DWORD length = GetEnvironmentVariableW(L"HELLFORGE_MISSION_RECEIPT_DIR", path, MAX_PATH);
-    if (length >= MAX_PATH) return {};
-    return length ? std::wstring(path, length) : localstats::SandboxFolder();
-}
-
 static std::optional<missiontimer::Deployment> ReadTimerDeployment(const std::wstring& folder)
 {
-    if (folder.empty()) return {};
-    const auto path = folder + L"\\mission-timer-deployment.txt";
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return {};
-    FILE_ATTRIBUTE_TAG_INFO tag{};
-    char bytes[113];
-    DWORD length = 0;
-    const bool ok = GetFileInformationByHandleEx(file, FileAttributeTagInfo, &tag, sizeof tag) &&
-        !(tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && ::ReadFile(file, bytes, sizeof bytes, &length, nullptr) &&
-        length < sizeof bytes;
-    CloseHandle(file);
-    return ok ? missiontimer::Decode(std::string_view(bytes, length)) : std::nullopt;
+    return missiontimer::Decode(ReadMissionReceipt(folder, L"\\mission-timer-deployment.txt"));
 }
 
 static void LogExtractionDecision(const char* prefix, const char* status)

@@ -1,6 +1,8 @@
 // Assertions are the acceptance checks even under the optimized Zig test profile.
 #undef NDEBUG
 #include "../mission_time_limit.h"
+#include "../mission_timer_values.h"
+#include "../operation_status.h"
 #include "../mission_timer_receipt.h"
 #include <algorithm>
 #include <assert.h>
@@ -51,16 +53,34 @@ static void ScopePages()
     };
     const missionpages::Titles names{{2400000001u, "Blitz"}, {251, "Launch ICBM"}, {252, "Destroy Command Bunkers"}};
     missionpages::Add(catalogue, scopes, names);
-    assert(catalogue.navs.size() == 1 && catalogue.navs.front().id == "mission-rewards");
+    assert(catalogue.navs.size() == 2 && catalogue.navs.front().id == "mission-rewards");
     const auto& nav = catalogue.navs.front();
     const std::vector<std::string> filters{"Terminids", "Automatons", "Illuminate"};
-    assert(nav.hasFilters && nav.levels && nav.filters == filters);
+    assert(nav.hasFilters && nav.levels && nav.filters == filters && nav.label == "Missions");
+    const auto& operations = catalogue.navs.back();
+    assert(operations.id == "operation-rewards" && operations.label == "Operations" && operations.levels);
+    assert(operations.filters == filters && catalogue.Of(operations.id).size() == filters.size());
+    for (auto* object : catalogue.Of(operations.id))
+        for (const auto* row : object->rows) assert(row->category == missionpages::OPERATION);
+    for (auto* object : catalogue.Of(nav.id))
+        for (const auto* row : object->rows) assert(row->category != missionpages::OPERATION);
     assert(PageCount(catalogue, "automatons", "Blitz") == 1);
     assert(PageCount(catalogue, "terminids", "Blitz") == 1);
     assert(PageCount(catalogue, "illuminate", "Blitz") == 0);
     const auto* bot = Field(catalogue, "mod:mission-stats", "3:2400000001:5", "forge_credits");
     const auto* bug = Field(catalogue, "mod:mission-stats", "2:2400000001:5", "forge_credits");
     assert(bot != bug && bot->object != bug->object && bot->link != bug->link);
+    const auto* rate = Field(catalogue, missionpages::MISSION, "3:2400000001:5", "light_xp");
+    assert(rate->object == bot->object && rate->Whole() && rate->hasBase && rate->base == 5 && rate->min == 0);
+    assert(Field(catalogue, missionpages::MISSION, "3:2400000001:5", "reward_percent")->max == 10000);
+    assert(Field(catalogue, missionpages::OPERATION, "3:5", "medals_3")->base == 8);
+    assert(Field(catalogue, missionpages::MISSION, "3:2400000001:5", "reward_percent")->base == 175);
+    assert(Field(catalogue, missionpages::MISSION, "3:2400000001:5", "main_xp")->base == 100);
+    assert(Field(catalogue, missionpages::MISSION, "3:2400000001:5", "hive_xp")->base == 222);
+    assert(Field(catalogue, missionpages::MISSION, "4:251:11", "medals")->base == 0);
+    assert(Field(catalogue, missionpages::MISSION, "4:251:11", "requisition")->base == 2200);
+    assert(!catalogue.Entry(missionpages::MISSION, "4:251:11", "light_xp"));
+    assert(!catalogue.Entry(missionpages::OPERATION, "3:5", "light_xp"));
     assert(bot->object->id == "missions-automatons/2400000001");
     assert(bot->object->SupportsDifficulty(6) && !bug->object->SupportsDifficulty(6));
     assert(bot->object->SupportsDifficulty(9) && !bot->object->SupportsDifficulty(7));
@@ -78,7 +98,8 @@ static void ScopePages()
     {
         const auto* row = Field(catalogue, "mod:mission-stats", "3:2400000001:5", key);
         const auto* op = Field(catalogue, "mod:operation-stats", "3:5", key);
-        assert(!row->hasBase && row->Whole() && !op->hasBase && op->Whole());
+        assert(row->hasBase == (row->key != "requisition"));
+        assert(row->Whole() && op->hasBase && op->base == 0 && op->Whole());
         assert(op->object->name == "Operation completion" && row->link != op->link);
     }
     assert(!catalogue.Entry("mod:mission-stats", "3:2400000001:5", "duration"));
@@ -100,6 +121,8 @@ static void ScopePages()
     const auto* time = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", missionlimit::Key);
     const auto* extraction = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", "extraction_seconds");
     const auto* medal = Field(provedCatalogue, missionpages::MISSION, "3:2400000001:5", "medals");
+    assert(medal->label == "Medal bonus" && medal->hasBase && medal->base == 0);
+    assert(Field(catalogue, missionpages::OPERATION, "3:5", "medals")->label == "Medals");
     bool sawTiming = false, sawReward = false;
     for (const auto& group : time->object->page)
         for (const auto& part : group.parts)
@@ -117,6 +140,17 @@ static void ScopePages()
                 }
             }
     assert(sawTiming && sawReward);
+    for (const auto& object : provedCatalogue.objects)
+        for (const auto& group : object->page)
+        {
+            assert(group.pageLevel && object->SupportsDifficulty(group.pageLevel));
+            for (const auto& part : group.parts)
+                for (auto* row : part.rows)
+                {
+                    assert(row->pageLevel == group.pageLevel);
+                    assert(std::stoi(row->target.substr(row->target.rfind(':') + 1)) == group.pageLevel);
+                }
+        }
     assert(time->label == "Mission Time Limit (s)" && !time->hasBase && !time->Live() && !time->Whole());
     assert(time->hasMin && time->min == 60 && time->hasMax && time->max == 2500 && time->link != extraction->link);
     assert(extraction->min == 0 && extraction->max == 300 && catalogue.Siblings(bot).size() == 1);
@@ -132,7 +166,7 @@ static void ScopePages()
     assert(!nonSandbox.Entry(missionpages::MISSION, "3:2400000001:5", "extraction_seconds"));
     const size_t rows = catalogue.rows.size();
     missionpages::Add(catalogue, scopes, names);
-    assert(catalogue.rows.size() == rows && catalogue.navs.size() == 1 && PageCount(catalogue, "automatons", "Blitz") == 1);
+    assert(catalogue.rows.size() == rows && catalogue.navs.size() == 2 && PageCount(catalogue, "automatons", "Blitz") == 1);
 }
 
 static void ExactObjectivePages()
@@ -144,22 +178,30 @@ static void ExactObjectivePages()
     const Titles names{{2400000001u, "Shared title"}};
     const Titles labels{{111, "TERMINATE ILLEGAL BROADCAST"}};
     const RoleSnapshot roles{true, {
-        {{1011, 1, 3, 4, 11, 2400000001u}, false, {{111, 2}, {112, 3}, {113, 1}, {114, 0}, {115, 4}}},
+        {{1011, 1, 3, 4, 11, 2400000001u}, false, {{111, 2}, {112, 3}, {113, 1}, {0xB7199EBD, 0}, {115, 4}}},
         {{1012, 1, 3, 4, 4, 2400000001u}, false, {{111, 1}, {112, 3}, {114, 0}}},
         {{1013, 1, 3, 4, 4, 2400000001u}, true, {{113, 2}, {113, 3}}},
     }};
     Add(catalogue, scopes, names, true, true, &roles, labels);
-    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "primary")->label == "Primary objective XP");
+    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "primary")->label == "Main XP override");
     assert(Field(catalogue, "mod:mission-objective-xp", "1012:4", "primary")->target == "1012:4");
     assert(!catalogue.Entry(MISSION, "3:2400000001:4", "xp"));
     const auto* major = Field(catalogue, "mod:mission-objective-xp", "1011:4", "111");
-    assert(major->label == "TERMINATE ILLEGAL BROADCAST");
+    assert(major->label == "TERMINATE ILLEGAL BROADCAST - XP");
+    assert(Field(catalogue, OBJECTIVE, "1011:4", "req_111")->label == "TERMINATE ILLEGAL BROADCAST - requisition");
+    assert(Field(catalogue, OBJECTIVE, "1011:4", "primary_req")->Whole());
+    assert(InheritedRate(catalogue, *major) == Field(catalogue, MISSION, "3:2400000001:4", "side_xp"));
+    assert(InheritedRate(catalogue, *Field(catalogue, OBJECTIVE, "1011:4", "primary"))->base == 100);
+    assert(InheritedRate(catalogue, *Field(catalogue, OBJECTIVE, "1011:4", "req_111"))->base == 200);
+    assert(!Field(catalogue, MISSION, "3:2400000001:4", "rescue_xp")->unusedRate);
+    assert(Field(catalogue, MISSION, "3:2400000001:5", "rescue_xp")->unusedRate);
+    assert(Field(catalogue, MISSION, "3:2400000001:5", "eradicate_req")->unusedRate == false);
     const auto& difficulty = major->object->page[2];
     assert(!difficulty.flat && difficulty.parts.size() == 3);
-    assert(difficulty.title == "Difficulty 4: Map layout unverified, variant 1");
-    assert(major->object->page[3].title == "Difficulty 4: Map layout unverified, variant 2");
+    assert(difficulty.title == "Difficulty 4: Objective overrides - Unknown layout (ID 1011)");
+    assert(major->object->page[3].title == "Difficulty 4: Objective overrides - Unknown layout (ID 1012)");
     for (const auto& part : difficulty.parts) assert(!part.fold);
-    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "112")->label == "Objective 0x00000070");
+    assert(Field(catalogue, "mod:mission-objective-xp", "1011:4", "112")->label == "Objective 0x00000070 - XP");
     assert(Field(catalogue, "mod:mission-objective-xp", "1012:4", "112")->target == "1012:4");
     assert(!catalogue.Entry("mod:mission-objective-xp", "1012:4", "111"));
     for (auto key : {"113", "114", "115"}) assert(!catalogue.Entry("mod:mission-objective-xp", "1011:4", key));
@@ -217,12 +259,12 @@ static void MissionVariantHeadings()
     const auto* a = Field(catalog, "mod:mission-objective-xp", "291963777:4", "primary");
     const auto* b = Field(catalog, "mod:mission-objective-xp", "3333494768:4", "primary");
     assert(a->object == b->object && a->object->name == "Emergency Evacuation");
-    const auto& regularGroup = category(a->object, "Difficulty 4: Non-city");
-    const auto& cityGroup = category(b->object, "Difficulty 4: City");
+    const auto& regularGroup = category(a->object, "Difficulty 4: Objective overrides - Outside cities");
+    const auto& cityGroup = category(b->object, "Difficulty 4: Objective overrides - City maps");
     assert(regularGroup.key != cityGroup.key && a->link != b->link);
-    assert(regularGroup.parts.front().title == "Primary" && cityGroup.parts.front().title == "Primary");
+    assert(regularGroup.parts.front().title == "Main objectives" && cityGroup.parts.front().title == "Main objectives");
     assert(regularGroup.parts.front().rows.front() == a && cityGroup.parts.front().rows.front() == b);
-    assert(regularGroup.note == "Mission definition ID: 291963777");
+    assert(regularGroup.note.find("Reset follows") != std::string::npos);
     Titles fallback;
     AddMissionTitleFallbacks(fallback, roles, {{100, "Evacuate civilians"}});
     assert(fallback.at(title) == "Evacuate civilians (objective label)");
@@ -543,13 +585,119 @@ static void LocalRoleSnapshot()
     assert(EncodeRoleSnapshot(snapshot, session).empty());
 }
 
+// The shipped loader plan has no HiveMind component entry. No get_live is supplied.
+static void NamedDirectorTimes()
+{
+    using namespace missiontimer;
+    static HfHiveMind record{};
+    HfApi api{};
+    api.size = sizeof api;
+    api.version = HF_MOD_SDK_VERSION;
+    const HfApi* host = &api;
+    auto* mod = reinterpret_cast<HfMod*>(&host);
+    api.function = [](HfMod*, const char* name) -> uintptr_t {
+        assert(!strcmp(name, "HiveMindDefinition"));
+        HfFn_HiveMindDefinition fn = [](uint64_t id) -> uint8_t* {
+            return id == Director(2, 1) ? reinterpret_cast<uint8_t*>(&record) : nullptr;
+        };
+        return reinterpret_cast<uintptr_t>(fn);
+    };
+    api.read = [](uintptr_t at, void* out, size_t n) {
+        assert(at == uintptr_t(&record.mission_duration) && n == sizeof(float));
+        memcpy(out, &record.mission_duration, n);
+        return 0;
+    };
+    DirectorTimes times;
+    record.mission_duration = 2400;
+    times.Warm();
+    times.Update(mod);
+    assert(times.Get(Director(2, 1)) == 2400 && times.Get(Director(3, 1)) == 0);
+    record.mission_duration = 900;
+    times.Update(mod);
+    assert(times.Get(Director(2, 1)) == 900);
+    api.function = [](HfMod*, const char*) -> uintptr_t { return 0; };
+    times.Update(mod);
+    assert(times.Get(Director(2, 1)) == 0);
+}
+
+static void TimerValues()
+{
+    using namespace missiontimer;
+    assert(Director(2, 1) == 0xD47AFFEE94BD098FULL && Director(3, 2) == 0x014814C021721D41ULL);
+    assert(Director(4, 8) == 0x74DF12368C8F2B4AULL && !Director(3, 5) && !Director(1, 1));
+    uint64_t holder = 100, table = 200, arrays[] = {300, 1, 400, 1, 500, 1, 600, 1, 700, 4};
+    uint64_t slot[] = {33, 0};
+    uint32_t delta[] = {1, 0}, component[] = {212, 0, 1}, member[] = {116, 4, 0};
+    float special = 1200, seconds = 2400;
+    const std::map<uintptr_t, const void*> data{{1 + 0x346BF98, &holder}, {100 + 0xF12E98, &table}, {200, arrays},
+        {300, slot}, {400, delta}, {500, component}, {600, member}, {700, &special}};
+    auto read = [&](uintptr_t at, void* out, size_t n) {
+        auto found = data.find(at);
+        if (found == data.end()) return false;
+        std::memcpy(out, found->second, n);
+        return true;
+    };
+    assert(MissionDuration(1, 0, seconds, read) && seconds == 2400);
+    assert(MissionDuration(1, 33, seconds, read) && seconds == 1200);
+    assert(!MissionDuration(1, 34, seconds, read));
+    member[2] = 4;
+    assert(!MissionDuration(1, 33, seconds, read));
+    member[0] = 496;
+    seconds = 900;
+    assert(MissionDuration(1, 33, seconds, read) && seconds == 900);
+}
+
+static void OperationMedalLabels()
+{
+    using namespace operationstatus;
+    constexpr uintptr_t panel = 0x1C6F70;
+    static char mission[] = "a645a62d-595c-43b4-b401-beafd97e486c";
+    static uint32_t count = 2;
+    static uint32_t values[3] = {2, 4, 9};
+    Receipt receipt{{'H','F','M','1'}, {}, {{111, 20}, {222, 40}, {333, 0}}};
+    memcpy(receipt.mission, mission, 36);
+    const std::string_view bytes(reinterpret_cast<const char*>(&receipt), sizeof receipt);
+    auto read = [](uintptr_t address, void* out, size_t size) {
+        if (address == 0x130780 && size == 37) { memcpy(out, mission, size); return 0; }
+        if (size != 4) return 1;
+        uint32_t value;
+        if (address == panel + 0x6A90) value = count;
+        else if (address == panel + 0x4A40) value = 111;
+        else if (address == panel + 0x5888) value = 222;
+        else if (address == panel + 0x66D0) value = 333;
+        else return 1;
+        memcpy(out, &value, size);
+        return 0;
+    };
+    auto set = [](void* element, uint32_t name, uint32_t value, uint32_t flags) {
+        const auto offset = uintptr_t(element) - panel - 0x44C8;
+        assert(name == 0xAB2A7B35 && !flags && offset % 0xE48 == 0 && offset / 0xE48 < 3);
+        values[offset / 0xE48] = value;
+    };
+    assert(Apply(panel, bytes, read, set) == 2 && values[0] == 20 && values[1] == 40 && values[2] == 9);
+    count = 3;
+    assert(Apply(panel, bytes, read, set) == 3 && values[2] == 0);
+    receipt.slots[1] = {444, 99};
+    assert(Apply(panel, bytes, read, set) == 2 && values[1] == 40);
+    count = 4;
+    assert(!Apply(panel, bytes, read, set));
+    count = 2;
+    receipt.mission[0] = 'b';
+    assert(!Apply(panel, bytes, read, set));
+    assert(!Apply(panel, bytes.substr(1), read, set));
+    puts("Operation Status: credited wins, zero, stale mission, wrong badge and bounds passed");
+}
+
 int main()
 {
+    OperationMedalLabels();
     LocalRoleSnapshot();
     ExtractionLayer();
     ExtractionOutcomeLog();
     ExtractionUnverifiedCleanup();
     ExtractionScopeLog();
+    NamedDirectorTimes();
+    TimerValues();
     MissionTimeLimit();
     ReadIndexedTitles();
     ScopePages();

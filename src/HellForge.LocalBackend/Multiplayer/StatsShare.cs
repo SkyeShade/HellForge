@@ -370,6 +370,16 @@ public sealed class StatsShare : IAsyncDisposable
     // Whether the lobby plays with its host's stats, as the game is told (HfApi stats_source): joined to a host who shares
     // them, or hosting and sharing them. Called with gate held.
     bool LobbyShared() => role == "joiner" ? hostPeer != 0 && hostShared : role == "host" && sharing;
+    // Only the current host can replace a guest's reward settings. An empty host document still wins over personal edits.
+    internal string? HostMissionValues
+    {
+        get
+        {
+            lock (gate)
+                return hostShared && hostPeer != 0 && lobby.HostsJoinedLobby(hostPeer) ? hostMods ?? "" : null;
+        }
+    }
+
     public bool LobbyPlaysHostStats { get { lock (gate) return LobbyShared(); } }
     // This machine's Local Stats file as last read (AssetShare: this player's projectile swaps).
     public string? LocalStats { get { lock (gate) return mine; } }

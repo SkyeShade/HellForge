@@ -142,8 +142,10 @@ sealed class MissionRewardOperations
 
     // This runs inside the same profile transaction as XP and samples. Save the first roster with progress; do not
     // combine mismatched rosters, duplicate slots, or wins from either side of an abandoned/lost operation.
-    public static bool Complete(JsonObject progress, Mission mission, bool win)
+    public static bool Complete(JsonObject progress, Mission mission, bool win, out int position, out JsonObject? history)
     {
+        position = 0;
+        history = null;
         var operation = mission.Operation;
         var key = operation.ReceiptKey;
         var ledger = Ledger(progress);
@@ -156,6 +158,8 @@ sealed class MissionRewardOperations
             entry["won"] is not JsonArray won || !ValidWins(won, operation.Roster)) { ledger[key] = false; return false; }
         if (won.Any(index => (int)index! == mission.Index)) return false;
         won.Add((JsonNode)mission.Index);
+        position = won.Count;
+        history = entry;
         if (won.Count != operation.Roster.Length) return false;
         ledger[key] = true;
         return true;

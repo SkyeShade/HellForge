@@ -977,8 +977,10 @@ public static class ModLoaderPlan
         lines.AddRange(ModWarbonds.PlanLines(warbonds ?? []));
         // in the order given, a session's load order (ModCatalog.LoadOrder): code loads and stats apply in it, the last winning
         var mods = codeMods.Where(m => m.Enabled && m.NeedsLoader).ToList();
-        if (mods.Count > 64 || mods.Sum(m => StatsData.Edits(m).Count()) > StatsData.MaxEdits || mods.Sum(m => m.Packages.Count) > 64)
-            throw new InvalidDataException("Mod loader plan exceeds its mod or stats edit capacity.");
+        if (mods.Count > 64 || mods.Sum(m => m.Packages.Count) > 64)
+            throw new InvalidDataException("Mod loader plan exceeds its mod or package capacity.");
+        if (mods.Sum(m => StatsData.Edits(m).Count()) is var statEdits && statEdits > StatsData.MaxEdits)
+            throw new InvalidDataException($"The mods' stats edits add up to {statEdits}, over the {StatsData.MaxEdits} a session takes.");
         foreach (var mod in mods) lines.AddRange(ModLines(mod));
         if (Encoding.UTF8.GetByteCount(string.Join("\n", lines)) >= (16 << 20) - 1) throw new InvalidDataException("Mod loader plan exceeds 16 MiB.");
         return string.Join("\n", lines) + "\n";

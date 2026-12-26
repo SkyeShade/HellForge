@@ -115,7 +115,7 @@ public static partial class SandboxStats
         var root = JsonNode.Parse(json) as JsonObject ?? throw new InvalidDataException("The session's editor changes are not an object.");
         if (root["format"] is not JsonValue format || !format.TryGetValue<int>(out var version) || version != 1 || root["changes"] is not JsonArray list)
             throw new InvalidDataException("The session's editor changes are not a file the editor writes.");
-        if (list.Count > StatsData.MaxEdits) throw new InvalidDataException("The session's editor changes hold too many changes.");
+        if (list.Count > StatsData.MaxEdits) throw new InvalidDataException($"The session's editor changes hold {list.Count} changes, over the {StatsData.MaxEdits} HellForge takes.");
         var changes = new List<Change>();
         var refused = 0;
         foreach (var node in list)

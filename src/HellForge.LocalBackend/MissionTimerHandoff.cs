@@ -14,19 +14,21 @@ internal sealed class MissionTimerHandoff(string sandboxStatsDirectory)
 
     internal bool Clear() => Write(Closed);
 
-    bool Write(string receipt)
+    bool Write(string receipt) => WriteReceipt(sandboxStatsDirectory, Name, Encoding.ASCII.GetBytes(receipt));
+
+    internal static bool WriteReceipt(string directory, string name, ReadOnlySpan<byte> payload)
     {
         // The receipt belongs to this launcher run in either mode and is not copied to saved preferences.
         // Replace atomically so a reader sees a complete deployment record or a complete tombstone.
         try
         {
-            if ((File.GetAttributes(sandboxStatsDirectory) & FileAttributes.ReparsePoint) != 0) return false;
-            var path = Path.Combine(sandboxStatsDirectory, Name);
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return false;
+            var path = Path.Combine(directory, name);
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    stream.Write(Encoding.ASCII.GetBytes(receipt));
+                    stream.Write(payload);
                 File.Move(temp, path, overwrite: true);
                 return true;
             }

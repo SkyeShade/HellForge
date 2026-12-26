@@ -3,6 +3,7 @@
 #include "app_badges.h"
 #include "app_internal.h"
 #include "provider_apply_scope.h"
+#include "mission_pages.h"
 #include "icons.h"
 #include "item_preset_navigation.h"
 #include "item_presets.h"
@@ -506,7 +507,23 @@ static float DrawGroupFilter(const catalog::Nav* nav, float x0, float sy)
     return cy + 32;
 }
 
-/* A difficulty's chip ("Any", "D1" to "D11"), wrapped as the group chips are; a click filters the list by it. */
+/* Keep the current mission or operation selected when the new difficulty supports it. */
+static void SelectLevel(const catalog::Nav* nav, int level)
+{
+    auto list = Objects();
+    auto* selected = g_obj >= 0 && g_obj < (int)list.size() ? list[g_obj] : nullptr;
+    g_level[nav->id] = level;
+    g_obj = g_field = 0;
+    if (!selected || !selected->authoredDifficulties) return;
+    list = Objects();
+    const auto it = std::find(list.begin(), list.end(), selected);
+    if (it != list.end()) g_obj = int(it - list.begin());
+    ++g_layoutVersion;
+    g_scroll["fields"] = 0;
+    g_seen.erase("fields");
+    g_seen.erase("obj");
+}
+
 static void LevelChip(int level, const catalog::Nav* nav, float x0, float& cx, float& cy)
 {
     std::string label = level == 0 ? "Any" : "D" + std::to_string(level);
@@ -518,7 +535,11 @@ static void LevelChip(int level, const catalog::Nav* nav, float x0, float& cx, f
     g_cv.Rect(cx, cy, w, 20, on ? GOLD : g_cv.Hovered() == id ? HOVER : BOX, 3);
     if (!on) g_cv.Frame(cx, cy, w, 20, LINE_STRONG, 4);
     g_cv.Text(label, cx + w / 2, cy + 10, T(SZ_TINY, on ? INVERSE : DIM, ui::TITLE, ui::CENTER, 0, 5));
-    if (g_cv.Hit(cx, cy, w, 20, id)) { if (level != current) { g_level[nav->id] = level; g_obj = 0; g_field = 0; } g_focus = OBJECTS; }
+    if (g_cv.Hit(cx, cy, w, 20, id))
+    {
+        if (level != current) SelectLevel(nav, level);
+        g_focus = OBJECTS;
+    }
     cx += w + 4;
 }
 
@@ -633,6 +654,13 @@ static void DrawToggle(const RowView& v, const Area& at, ImU32 edge, ImU32 colou
     g_cv.Line(x + side * 0.42f, y + side * 0.74f, x + side * 0.80f, y + side * 0.26f, colour, 5, 2);
 }
 
+static std::string MissionFallback(const Row* row, const RowView& v)
+{
+    if (row->category != missionpages::MISSION) return "\xE2\x80\x94";
+    if (row->key == "requisition") return "Calculated";
+    return v.varies ? "Varies" : "Unavailable";
+}
+
 /* A field's value box: the value (or the number being typed) in its source's colour. */
 static void DrawValueBox(const Row* row, const RowView& v, const Area& at, bool error, bool held)
 {
@@ -645,7 +673,7 @@ static void DrawValueBox(const Row* row, const RowView& v, const Area& at, bool 
     g_cv.Rect(bx, y + 4, bw2, rowH - 8, BOX, 3);
     g_cv.Frame(bx, y + 4, bw2, rowH - 8, edge, 4);
     if (editing) DrawEditBuffer(bx, bw2, y, rowH);
-    else g_cv.Text(v.has ? Format(row, v.value) : "\xE2\x80\x94", bx + bw2 - 10, cy, T(SZ_LABEL, v.has ? colour : FAINT, ui::BODY, ui::RIGHT, bw2 - 16));
+    else g_cv.Text(v.has ? Format(row, v.value) : MissionFallback(row, v), bx + bw2 - 10, cy, T(SZ_LABEL, v.has ? colour : FAINT, ui::BODY, ui::RIGHT, bw2 - 16));
 }
 
 /* A field's badge: ERROR, LOCKED, IN ORDER, PENDING (RESET), EDITED (NEXT BOOT), LUA or MOD. EDITED for every field the
@@ -737,7 +765,7 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     bool locked = !LockOf(row).empty(), blocked = !SlotBlock(row).empty();
     RowView v = ViewOf(row);
     ReadNativeProvider(item, v, blocked);
-    std::string def = v.hasBase ? Format(row, v.base) : "\xE2\x80\x94";
+    std::string def = v.hasBase ? Format(row, v.base) : MissionFallback(row, v);
     float dw = std::min(84.0f, g_cv.Measure(def, SZ_SMALL));
     float labelMax = FX_DEFAULT_RIGHT - std::max(dw, 24.0f) - 12 - lx;
     g_cv.Text(RowLabel(item, labelMax), x + lx, cy, T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, labelMax));
@@ -746,6 +774,12 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     DrawValueBox(row, v, at, error, locked || blocked);
     if (!row->unit.empty()) g_cv.Text(row->unit, x + FX_UNIT, cy, T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, 56));
     DrawRowBadge(row, v, x + lw + FX_BADGE_RIGHT, cy, error, locked, blocked);
+}
+
+static bool EditedOnPage(const Row* row)
+{
+    double value;
+    return OnPage(row) && ((!Locked() && PendingOf(row)) || Saved(row, &value));
 }
 
 static void DrawFieldActions(const Object* object, float y0, float presetX, float collapseX, float bw)
@@ -777,7 +811,7 @@ void DrawFields(float y0, float h)
     g_cv.Text(object->name, hx, y0 + 24, T(20, TEXT, ui::TITLE, ui::LEFT, presetX - hx - 12));
     int edited = 0;
     /* staged or saved (ViewOf's STAGED or EDITED), without its live value: an enemy's 300 fields every frame */
-    for (const Row* row : object->rows) { double saved; if ((!Locked() && PendingOf(row)) || Saved(row, &saved)) edited++; }
+    for (const Row* row : object->rows) if (EditedOnPage(row)) edited++;
     int fieldCount;
     auto items = Items(object, &fieldCount);
     std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(fieldCount) + " fields" +

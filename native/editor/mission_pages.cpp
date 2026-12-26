@@ -7,6 +7,7 @@
 #include "hellforge_mod.h"
 #include "mission_pages.h"
 #include "mission_time_limit.h"
+#include "mission_timer_values.h"
 
 
 namespace missionpages
@@ -15,6 +16,7 @@ namespace
 {
 constexpr uint32_t kMissionRva = 0x3773420u, kMissionRows = HF_MISSION_ROWS, kMissionStride = 0x380, kMaxLevel = 11;
 constexpr const char* kNav = "mission-rewards";
+constexpr const char* kOperations = "operation-rewards";
 struct FactionDisplay { const char* label; const char* emblem; const char* pagePrefix; };
 constexpr FactionDisplay kFactions[] = {
     {"", "", ""},
@@ -62,12 +64,30 @@ catalog::Row& AddValue(catalog::Catalog& catalogue, catalog::Object& page, catal
     return row;
 }
 
+void DefaultValue(catalog::Row& row, int value)
+{
+    row.hasBase = true;
+    row.base = value;
+}
+
 void AddField(catalog::Catalog& catalogue, catalog::Object& page, catalog::Part& part, const Setting& field, uint32_t type,
     const std::string& target)
 {
     auto& row = AddValue(catalogue, page, part, type ? MISSION : OPERATION, target, field.key, field.label);
-    row.note = type ? "Exact reward on success. Leave blank for the stock amount."
-                    : "Paid once on completion. Leave blank for no separate reward.";
+    if (!type || row.key == "medals" || row.key == "forge_credits" || row.key.find("_samples") != std::string::npos) DefaultValue(row, 0);
+    row.note = "Bonus paid once when the operation is complete.";
+    if (!type) return;
+    if (row.key == "medals")
+    {
+        row.label = "Medal bonus";
+        row.note = "Added to the operation win award on success. Zero keeps the win award.";
+    }
+    else if (row.key == "requisition")
+    {
+        row.label = "Requisition override";
+        row.note = "Objectives, outposts, extraction, time and penalties scale with difficulty. A fixed value replaces that total.";
+    }
+    else row.note = "Added on success. Extracted loot and pickups are kept.";
 }
 
 bool HasRoleCandidates(const RoleRow& row)
@@ -92,9 +112,11 @@ void AddObjectivePart(catalog::Catalog& catalogue, catalog::Object& page, catalo
     const auto& key = group.key;
     if (std::any_of(row.pairs.begin(), row.pairs.end(), [](auto pair) { return pair.nativeClass == 0; }))
     {
-        auto& primary = group.parts.emplace_back(catalog::Part{"Primary", key + "|primary", "", false, {}});
-        AddValue(catalogue, page, primary, OBJECTIVE, target, "primary", "Primary objective XP").note =
-            "Total primary objective XP on success. Leave blank for stock XP.";
+        auto& primary = group.parts.emplace_back(catalog::Part{"Main objectives", key + "|primary", "", false, {}});
+        AddValue(catalogue, page, primary, OBJECTIVE, target, "primary", "Main XP override").note =
+            "Main objective XP before the multiplier. Reset follows the mission rate.";
+        AddValue(catalogue, page, primary, OBJECTIVE, target, "primary_req", "Main requisition override").note =
+            "Main objective requisition before the multiplier. Reset follows the mission rate.";
     }
     for (uint32_t role : {2u, 3u})
     {
@@ -102,8 +124,14 @@ void AddObjectivePart(catalog::Catalog& catalogue, catalog::Object& page, catalo
             key + "|" + std::to_string(role), "", false, {}};
         for (auto pair : row.pairs)
             if (pair.nativeClass == role)
-                AddValue(catalogue, page, side, OBJECTIVE, target, std::to_string(pair.id), ObjectiveTitle(pair.id, names)).note =
-                    "XP if this objective is completed. The list shows eligible objectives, not which will spawn. Blank uses stock.";
+            {
+                const auto id = std::to_string(pair.id);
+                const auto title = ObjectiveTitle(pair.id, names);
+                AddValue(catalogue, page, side, OBJECTIVE, target, id, title + " - XP").note =
+                    "On completion, before the multiplier. Reset follows the side objective rate.";
+                AddValue(catalogue, page, side, OBJECTIVE, target, "req_" + id, title + " - requisition").note =
+                    "On completion, before the multiplier. Reset follows the side objective rate.";
+            }
         if (!side.rows.empty()) group.parts.push_back(std::move(side));
     }
 }
@@ -126,12 +154,12 @@ const char* LayoutName(Layout layout)
 {
     switch (layout)
     {
-        case Layout::NonCity: return "Non-city";
-        case Layout::City: return "City";
-        case Layout::Factory: return "Factory";
+        case Layout::NonCity: return "Outside cities";
+        case Layout::City: return "City maps";
+        case Layout::Factory: return "Factory maps";
         case Layout::Any: return "Any map layout";
         case Layout::Mixed: return "Multiple map layouts";
-        default: return "Map layout unverified";
+        default: return "Unknown layout";
     }
 }
 
@@ -153,8 +181,7 @@ std::string DefinitionLabel(const Definitions& definitions, Definitions::const_i
     };
     const char* name = LayoutName(selected->second->layout);
     if (std::count_if(definitions.begin(), definitions.end(), sameLayout) == 1) return name;
-    const auto ordinal = std::count_if(definitions.begin(), selected, sameLayout) + 1;
-    return std::string(name) + ", variant " + std::to_string(ordinal);
+    return std::string(name) + " (ID " + std::to_string(selected->first) + ")";
 }
 
 void AddDefinitionGroups(catalog::Catalog& catalogue, catalog::Object& page, const ObjectiveControls& controls,
@@ -170,11 +197,11 @@ void AddDefinitionGroups(catalog::Catalog& catalogue, catalog::Object& page, con
         if (!scope || scope->low > level || scope->high < level) continue;
         const auto id = std::to_string(definition);
         auto& group = page.page.emplace_back(catalog::Category{
-            levelTitle + ": " + DefinitionLabel(definitions, it), levelKey + "|definition:" + id, "", false, false, {},
-            "Mission definition ID: " + id});
+            levelTitle + ": Objective overrides - " + DefinitionLabel(definitions, it), levelKey + "|definition:" + id, "", false, false, {},
+            "Reset follows the mission rates. Eligible objectives can vary by drop."});
         if (auto row = roles.find(definition); row != roles.end() && row->second && !row->second->ambiguous && HasRoleCandidates(*row->second))
             AddObjectivePart(catalogue, page, group, *row->second, level, controls.names);
-        if (group.parts.empty()) group.note += ". No exact objective XP controls for this definition at this difficulty.";
+        if (group.parts.empty()) page.page.pop_back();
     }
 }
 
@@ -185,7 +212,7 @@ catalog::Part& TimerPart(catalog::Object& page, size_t rewardIndex, uint32_t lev
     if (at != page.page.end() && at->key == key) return at->parts.front();
     const auto title = "Difficulty " + std::to_string(level) + ": Mission timers";
     catalog::Part part{title, key + "|fields", "", false, {}};
-    return page.page.insert(at, {title, key, "", true, false, {std::move(part)}})->parts.front();
+    return page.page.insert(at, {title, key, "", true, false, {std::move(part)}, {}, int(level)})->parts.front();
 }
 
 void AddExtractionTimer(catalog::Catalog& catalogue, catalog::Object& page, catalog::Part& part, uint32_t type,
@@ -197,7 +224,131 @@ void AddExtractionTimer(catalog::Catalog& catalogue, catalog::Object& page, cata
     timer.hasMax = true;
     timer.max = 300;
     timer.applies = "mission";
-    timer.note = "Normal extraction only. Blank keeps the existing delay.";
+    timer.note = "Base seconds for normal extraction. The game applies eligible modifiers and ship upgrades afterward.";
+}
+
+// Build 25480438 assigns these special badges by objective ID, not by the localized mission name.
+const char* SpecialRate(uint32_t id)
+{
+    switch (id)
+    {
+        case 0x9C3C8BA7: case 0x196D3325: case 0xB7199EBD: case 0x53A9A016: case 0xCF694E9D: return "eradicate";
+        case 0xCB37DE71: case 0xE4D3D6FA: case 0x92944663: case 0x4C3C2DC1: return "spawners";
+        case 0xAE4A299D: case 0x13E63075: case 0x92E4D22A: case 0x0A7BF185: case 0x3128F60B:
+        case 0x32ED56BF: case 0x336FBB54: case 0x99D78B2A: case 0x4AA93FA9: case 0x843D972F: return "horde";
+        case 0x514A4DF3: return "rescue";
+        case 0xDE15642C: return "collect";
+        default: return nullptr;
+    }
+}
+
+bool CollectSpecialRates(const RoleByDefinition& roles, uint32_t id, std::set<std::string>& rates)
+{
+    const auto found = roles.find(id);
+    if (found == roles.end() || !found->second || found->second->ambiguous || !HasRoleCandidates(*found->second)) return false;
+    for (auto pair : found->second->pairs)
+        if (auto rate = SpecialRate(pair.id)) rates.insert(rate);
+    return true;
+}
+
+void FilterSpecialRates(catalog::Part& part, const ObjectiveControls& controls, uint32_t faction, uint32_t type, uint32_t level)
+{
+    if (!controls.roles || !controls.roles->complete || controls.definitions.empty()) return;
+    const auto roles = ObjectiveRows(controls.roles, faction, type, level);
+    std::set<std::string> rates;
+    if (roles.empty()) return;
+    for (const auto& [id, definition] : controls.definitions)
+    {
+        if (!definition) return;
+        if (level < definition->low || level > definition->high) continue;
+        if (!CollectSpecialRates(roles, id, rates)) return;
+    }
+    for (auto* row : part.rows) row->unusedRate = !rates.count(row->key.substr(0, row->key.find('_')));
+}
+
+void AddRates(catalog::Catalog& catalogue, catalog::Object& page, uint32_t level, const std::string& target,
+    uint32_t faction, uint32_t type, const ObjectiveControls& controls)
+{
+    auto& group = page.page.back();
+    group.flat = false;
+    group.parts.front().title = "Overrides and bonuses";
+    const auto key = group.key + "|rates";
+    auto section = [&](const char* title) -> catalog::Part& {
+        return group.parts.emplace_back(catalog::Part{title, key + "|" + title, "", false, {}});
+    };
+    auto pair = [&](catalog::Part& part, const char* name, const char* label, int xp, int req) {
+        for (bool slips : {false, true})
+        {
+            auto& row = AddValue(catalogue, page, part, MISSION, target, std::string(name) + (slips ? "_req" : "_xp"),
+                std::string(label) + (slips ? " - requisition" : " - XP"));
+            DefaultValue(row, slips ? req : xp);
+            row.note = "Per unit before the difficulty multiplier.";
+        }
+    };
+    auto& objectives = section("Objective rates");
+    pair(objectives, "main", "Main objectives combined", 100, 500);
+    pair(objectives, "side", "Each side objective", 50, 200);
+    pair(objectives, "hive", "Hive Lord", 222, 0);
+    for (auto* row : objectives.rows)
+        if (row->key.compare(0, 5, "hive_") == 0) row->unusedRate = faction == 3 || faction == 4;
+    auto& special = section("Special objectives per difficulty level");
+    pair(special, "eradicate", "Eradicate", 20, 100);
+    pair(special, "spawners", "Destroy spawners", 25, 125);
+    pair(special, "horde", "Horde", 25, 125);
+    pair(special, "rescue", "Rescue science teams", 25, 125);
+    pair(special, "collect", "Collect samples objective", 100, 500);
+    FilterSpecialRates(special, controls, faction, type, level);
+    auto& sites = section("Outposts");
+    pair(sites, "light", "Light", 5, 50);
+    pair(sites, "medium", "Medium", 10, 100);
+    pair(sites, "heavy", "Heavy", 20, 150);
+    pair(sites, "stronghold", "Stronghold", 40, 200);
+    auto& finish = section("Extraction and time");
+    pair(finish, "extracted", "Per player extracted", 20, 50);
+    pair(finish, "time", "Per 1% time remaining", 1, 4);
+    auto& scale = section("Penalties and difficulty");
+    auto& cost = AddValue(catalogue, page, scale, MISSION, target, "civilian_cost", "Requisition lost per civilian");
+    DefaultValue(cost, 25);
+    cost.hasMax = true;
+    cost.max = 2147483647;
+    cost.note = "Cost before the multiplier. Zero removes the penalty.";
+    auto& percent = AddValue(catalogue, page, scale, MISSION, target, "reward_percent", "XP and requisition multiplier (%)");
+    constexpr int factors[] = {100, 100, 125, 150, 175, 200, 250, 300, 350, 400};
+    DefaultValue(percent, factors[level - 1]);
+    percent.hasMax = true;
+    percent.max = 10000;
+    percent.note = "100 means normal, 150 means 1.5x. Reset restores this difficulty's multiplier.";
+}
+
+void AddWinMedals(catalog::Catalog& catalogue, catalog::Object& page, uint32_t level, const std::string& target)
+{
+    const auto key = page.id + "|d" + std::to_string(level) + "|wins";
+    catalog::Part part{"Medals by win", key + "|medals", "", false, {}};
+    constexpr int awards[][3] = {{1}, {2, 3}, {2, 4}, {3, 5, 6}, {4, 6, 8}, {5, 7, 9}, {6, 8, 10},
+        {7, 10, 12}, {8, 11, 14}, {9, 12, 15}};
+    for (int i = 1; i <= 3 && awards[level - 1][i - 1]; ++i)
+    {
+        auto& row = AddValue(catalogue, page, part, OPERATION, target, "medals_" + std::to_string(i), "Win " + std::to_string(i) + " medals");
+        DefaultValue(row, awards[level - 1][i - 1]);
+        row.note = "Paid on this win. Mission and operation bonuses are added separately.";
+    }
+    page.page.push_back({"Difficulty " + std::to_string(level) + ": Medals by win", key, "", true, false, {std::move(part)}});
+}
+
+void AddCompletionFields(catalog::Catalog& catalogue, catalog::Object& page, catalog::Part& part, uint32_t type,
+    uint32_t level, const std::string& target)
+{
+    for (const auto& field : kReward)
+    {
+        if (IsMissionXp(field, type)) continue;
+        AddField(catalogue, page, part, field, type, target);
+        auto& row = catalogue.rows.back();
+        if (type && level == 11 && row.key == "requisition")
+        {
+            row.note = "Fixed mission award on success. Reset restores the displayed default.";
+            DefaultValue(row, 2200);
+        }
+    }
 }
 
 void AddLevel(catalog::Catalog& catalogue, catalog::Object& page, uint32_t faction, uint32_t type, uint32_t level, bool sandboxTimers,
@@ -207,12 +358,23 @@ void AddLevel(catalog::Catalog& catalogue, catalog::Object& page, uint32_t facti
     std::string target = Target(faction, type, level);
     std::string key = page.id + "|d" + std::to_string(level);
     catalog::Part part{label, key + "|rewards", "", false, {}};
-    for (const auto& field : kReward)
-        if (!IsMissionXp(field, type)) AddField(catalogue, page, part, field, type, target);
-    page.page.push_back({type ? label + ": Mission rewards" : label, key, "", true, false, {std::move(part)}});
+    AddCompletionFields(catalogue, page, part, type, level, target);
+    page.page.push_back({type ? label + ": Mission rewards" : label + ": Completion bonuses", key, "", true, false, {std::move(part)}});
+    if (type && level <= 10) AddRates(catalogue, page, level, target, faction, type, controls);
     if (sandboxTimers && type && faction >= 2 && faction <= 4)
         AddExtractionTimer(catalogue, page, TimerPart(page, page.page.size() - 1, level), type, target);
     if (type && faction >= 2 && faction <= 4) AddDefinitionGroups(catalogue, page, controls, faction, type, level);
+    if (!type && level <= 10) AddWinMedals(catalogue, page, level, target);
+}
+
+void AddTimerSources(catalog::Object& page, uint32_t level, const Definitions& definitions)
+{
+    for (const auto& entry : definitions)
+    {
+        const auto* def = entry.second;
+        if (def && def->low <= level && level <= def->high)
+            page.timerSources[int(level)].push_back({def->director, def->deltaAddress});
+    }
 }
 
 void AddPage(catalog::Catalog& catalogue, uint32_t faction, uint32_t type, const std::set<uint32_t>& levels,
@@ -220,20 +382,41 @@ void AddPage(catalog::Catalog& catalogue, uint32_t faction, uint32_t type, const
 {
     auto page = std::make_unique<catalog::Object>();
     const auto& display = kFactions[faction];
-    page->category = kNav;
+    page->category = type ? kNav : kOperations;
     page->name = title;
     page->id = std::string(display.pagePrefix) + "/" + std::to_string(type);
     page->subtitle = display.label;
     page->faction = display.emblem;
-    page->detail = type ? "Rewards and extraction changes require the local operation flow. Blank keeps stock settings."
-                        : "Separate local rewards paid once when all missions in the operation are won.";
+    page->detail = type ? "Applies to this mission and difficulty. Host-controlled lobbies use the host settings."
+                        : "Completion bonuses are separate from medals earned on each win. Host-controlled lobbies use the host settings.";
     for (uint32_t level : levels)
     {
         page->authoredDifficulties |= uint16_t(1u << level);
+        AddTimerSources(*page, level, controls.definitions);
+        const size_t first = page->page.size();
         AddLevel(catalogue, *page, faction, type, level, sandboxTimers, controls);
+        for (size_t i = first; i < page->page.size(); ++i)
+        {
+            auto& category = page->page[i];
+            category.pageLevel = int(level);
+            for (auto& part : category.parts)
+                for (auto* row : part.rows) row->pageLevel = int(level);
+        }
     }
     catalogue.objects.push_back(std::move(page));
 }
+}
+
+const catalog::Row* InheritedRate(const catalog::Catalog& catalogue, const catalog::Row& row)
+{
+    if (row.category != OBJECTIVE || !row.object || row.object->rows.empty()) return nullptr;
+    const auto& mission = row.object->rows.front()->target;
+    const auto level = row.target.rfind(':');
+    if (level == std::string::npos) return nullptr;
+    const auto target = mission.substr(0, mission.rfind(':')) + row.target.substr(level);
+    const bool primary = row.key == "primary" || row.key == "primary_req";
+    const bool req = row.key == "primary_req" || row.key.compare(0, 4, "req_") == 0;
+    return catalogue.Entry(MISSION, target, std::string(primary ? "main" : "side") + (req ? "_req" : "_xp"));
 }
 
 bool Decode(const RawScope& row, Scope& scope)
@@ -397,6 +580,8 @@ std::vector<Scope> Read(uintptr_t game, size_t size, const std::function<bool(ui
         const RawScope header = HfMissionReadScope(bytes);
         if (!Decode(header, scope)) continue;
         scope.layout = ReadLayout(address, read);
+        scope.director = missiontimer::Director(header.faction, bytes[0x34]);
+        scope.deltaAddress = address + 0x360;
         scopes.push_back(scope);
         if (roles) pending.rows.push_back(ReadRoleRow(header, bytes));
     }
@@ -508,7 +693,7 @@ static FactionScopes GroupScopes(const std::vector<Scope>& scopes, const Titles&
 }
 
 static void AddLaunchTimeLimit(catalog::Catalog& catalogue, catalog::Object& object, catalog::Part& part,
-    uint32_t title, const std::string& target)
+    uint32_t title, const std::string& target, int level)
 {
     AddField(catalogue, object, part, {missionlimit::Key, "Mission Time Limit (s)"}, title, target);
     auto& timer = catalogue.rows.back();
@@ -516,8 +701,9 @@ static void AddLaunchTimeLimit(catalog::Catalog& catalogue, catalog::Object& obj
     timer.min = missionlimit::MinSeconds;
     timer.hasMax = true;
     timer.max = missionlimit::MaxSeconds;
+    timer.pageLevel = level;
     timer.applies = "mission";
-    timer.note = "Applied on launch. Blank keeps the stock mission time limit.";
+    timer.note = "Base seconds at launch, before mission modifiers. Reset restores the mission duration.";
 }
 
 static bool EnablePageTimers(catalog::Catalog& catalogue, catalog::Object& object)
@@ -526,13 +712,13 @@ static bool EnablePageTimers(catalog::Catalog& catalogue, catalog::Object& objec
     for (size_t i = 0; i < object.page.size(); ++i)
     {
         const auto& group = object.page[i];
-        if (!group.flat || group.parts.empty() || group.parts.front().rows.empty()) continue;
+        if (group.parts.empty() || group.parts.front().rows.empty()) continue;
         const auto* row = group.parts.front().rows.front();
         if (row->category != MISSION || row->key != "medals") continue;
         const auto scope = missionlimit::DecodeTarget(row->target);
         if (!scope) continue;
         if (!catalogue.Entry(MISSION, row->target, missionlimit::Key))
-            AddLaunchTimeLimit(catalogue, object, TimerPart(object, i, scope->difficulty), scope->title, row->target);
+            AddLaunchTimeLimit(catalogue, object, TimerPart(object, i, scope->difficulty), scope->title, row->target, row->pageLevel);
         any = true;
     }
     return any;
@@ -548,20 +734,23 @@ bool EnableLaunchTimeLimits(catalog::Catalog& catalogue)
 void Add(catalog::Catalog& catalogue, const std::vector<Scope>& scopes, const Titles& titles, bool sandboxTimers,
     bool launchTimeLimitSupported, const RoleSnapshot* roles, const Titles& objectiveTitles)
 {
-    if (std::any_of(catalogue.navs.begin(), catalogue.navs.end(), [](const auto& n) { return n.id == kNav; })) return;
+    if (std::any_of(catalogue.navs.begin(), catalogue.navs.end(), [](const auto& n) { return n.id == kNav || n.id == kOperations; })) return;
     const auto grouped = GroupScopes(scopes, titles);
-    catalog::Nav nav{kNav, "Mission", "MISSIONS", "", {}, true, true};
+    catalog::Nav nav{kNav, "Missions", "MISSIONS", "", {}, true, true};
+    catalog::Nav operations{kOperations, "Operations", "MISSIONS", "", {}, true, true};
     for (uint32_t faction : {2u, 3u, 4u, 1u})
     {
         const auto found = grouped.find(faction);
         if (found == grouped.end()) continue;
-        nav.filters.emplace_back(kFactions[faction].label);
+        operations.filters.emplace_back(kFactions[faction].label);
         const auto& kinds = found->second;
+        if (kinds.size() > 1) nav.filters.emplace_back(kFactions[faction].label);
         for (const auto& [type, levels] : kinds)
             if (type) AddPage(catalogue, faction, type, levels, titles.at(type), sandboxTimers, {roles, objectiveTitles, MissionDefinitions(scopes, faction, type)});
         AddPage(catalogue, faction, 0, kinds.at(0), "Operation completion", false, {nullptr, objectiveTitles, {}});
     }
     if (!nav.filters.empty()) catalogue.navs.push_back(std::move(nav));
+    if (!operations.filters.empty()) catalogue.navs.push_back(std::move(operations));
     if (launchTimeLimitSupported) EnableLaunchTimeLimits(catalogue);
 }
 }

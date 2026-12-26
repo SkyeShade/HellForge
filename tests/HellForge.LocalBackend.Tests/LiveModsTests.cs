@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using HellForge.Core;
+using HellForge.Core.GameData;
 using HellForge.LocalBackend;
 
 // Changing a running session's mods (LiveMods) against a game played by this test on the live pipe: a stats mod changed is
@@ -34,8 +35,66 @@ static class LiveModsTests
         if (stats != null) File.WriteAllText(Path.Combine(mods, id, StatsData.FileName), stats);
     }
 
+    static async Task CheckLuaOrder(string root, Action<bool, string> check)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "live-lua-order")).FullName;
+        var mods = Path.Combine(folder, "mods");
+
+        void Lua(string id, string declaration, string metadata)
+        {
+            Mod(mods, id, null);
+            var mod = Path.Combine(mods, id);
+            File.WriteAllText(Path.Combine(mod, declaration), metadata);
+            var data = Directory.CreateDirectory(Path.Combine(mod, "data")).FullName;
+            var resources = new Dictionary<ResourceKey, ResourceParts>
+            {
+                [new(ResourceTypes.Lua, ResourceTypes.Hash("mods/test/" + id))] = new([1], [], [])
+            };
+            File.WriteAllBytes(Path.Combine(data, "9ba626afa44a3aa3.patch_0"), ResourceArchive.Write(resources).Archive);
+        }
+
+        Lua("addon", "hellforge-lua.json", """{"format":1,"requires":{"hd2runtime":{}}}""");
+        Lua("runtime", "hd2runtime.json", """{"resource":"mods/skyeshade/hd2runtime","requires":{"bingus":{}}}""");
+        Lua("bingus", "BingusSharedLoader-manifest.json", "{}");
+        Lua("unrelated", "hellforge-lua.json", """{"format":1}""");
+        Mod(mods, "stats", Rpm);
+        string[] priority = ["runtime", "bingus", "stats", "unrelated", "addon"];
+        ModSettings.SetOrder(mods, priority);
+        var manual = ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(mods).Mods));
+        var (effective, _) = LuaDependencyOrder.ForLaunch(manual, new HashSet<string>());
+        check(effective.Select(mod => mod.Id).SequenceEqual(["bingus", "runtime", "addon", "unrelated", "stats"]),
+            "The launch fixture did not order the declared providers.");
+        var session = Path.Combine(folder, SessionMods.FileName);
+        SessionMods.Of(manual, effective, "").Write(session);
+        await using var live = new LiveEditServer("live-lua-" + Guid.NewGuid().ToString("N"));
+        var service = new LiveMods(live, mods, session, Path.Combine(folder, "modset.json"), _ => { });
+        File.WriteAllText(Path.Combine(mods, "stats", StatsData.FileName), Rpm.Replace("900", "1000"));
+        check(service.Preview() is { Live: true, Blocking.Count: 0 }, "Unchanged dependency order must not block an unrelated live edit.");
+        var apply = await service.ApplyAsync(null, sync: false, "", CancellationToken.None);
+        check(apply.Live && !apply.Applied && apply.Detail.Contains("not connected"), "Only the missing game should prevent applying the unrelated edit.");
+        check(!service.Preview(manual).Live, "An explicitly supplied target keeps its order.");
+        ModSettings.SetOrder(mods, ["runtime", "bingus", "unrelated", "addon", "stats"]);
+        check(service.Preview() is { Live: true, Blocking.Count: 0 }, "Moving between Mods page groups does not change the effective order.");
+
+        ModSettings.SetOrder(mods, ["runtime", "bingus", "stats", "addon", "unrelated"]);
+        var priorityChange = service.Preview();
+        check(!priorityChange.Live && priorityChange.Blocking.Contains("The mods' order changed"),
+            "A real priority change within a Mods page group still requires a restart.");
+
+        ModSettings.SetOrder(mods, priority);
+        var active = manual.Where(mod => mod.Id != "runtime").ToList();
+        var stats = Path.Combine(mods, "stats", StatsData.FileName);
+        File.WriteAllText(stats, Rpm);
+        SessionMods.Of(manual, active, "").Write(session);
+        File.WriteAllText(stats, Rpm.Replace("900", "1000"));
+        check(service.Preview() is { Live: true, Blocking.Count: 0 },
+            "A skipped runtime must not move its own dependency ahead of the running mods.");
+        check(service.Current().Skipped.Single().Id == "runtime", "Preview changed the launch-only skip.");
+    }
+
     public static async Task Run(string root, Action<bool, string> check)
     {
+        await CheckLuaOrder(root, check);
         var folder = Directory.CreateDirectory(Path.Combine(root, "live-mods")).FullName;
         var mods = Path.Combine(folder, "mods");
         Mod(mods, "s1", Rpm);

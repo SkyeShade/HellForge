@@ -72,6 +72,20 @@ Object* Current()
 
 static bool IsOpen(const std::string& key) { return g_open.count(key) != 0; }
 
+static bool ShowLevel(const Object* object, int level)
+{
+    if (!level) return true;
+    const auto selected = g_level.find(object->category);
+    return selected == g_level.end() || !selected->second || selected->second == level;
+}
+
+bool OnPage(const Row* row)
+{
+    if (!ShowLevel(row->object, row->pageLevel)) return false;
+    double value;
+    return !row->unusedRate || PendingOf(row) || Saved(row, &value) || g_errors.count(row);
+}
+
 static std::vector<Item> ItemsNow(const Object* object, int& fieldCount);
 const std::vector<Item>& Items(const Object* object, int* fieldCount)
 {
@@ -243,11 +257,47 @@ static void AddCategory(std::vector<Item>& items, const catalog::Category& c, st
     for (auto& field : fields) items.push_back(std::move(field));
 }
 
+static void AddMissionCategory(std::vector<Item>& items, const catalog::Category& category)
+{
+    auto unused = [](const auto* row) { return row->unusedRate && !OnPage(row); };
+    for (const auto& part : category.parts)
+    {
+        if (std::none_of(part.rows.begin(), part.rows.end(), unused)) continue;
+        auto visible = category;
+        for (auto& p : visible.parts) p.rows.erase(std::remove_if(p.rows.begin(), p.rows.end(), unused), p.rows.end());
+        auto empty = [](const auto& p) { return p.rows.empty(); };
+        visible.parts.erase(std::remove_if(visible.parts.begin(), visible.parts.end(), empty), visible.parts.end());
+        if (!visible.parts.empty()) AddCategory(items, visible, {});
+        return;
+    }
+    AddCategory(items, category, {});
+}
+
+static void AddPageCategory(std::vector<Item>& items, const Object* object, const catalog::Category& c, int& fieldCount)
+{
+    if (c.plain)
+    {
+        AddRow(items, c.parts[0].rows[0], 0, c.prefix);
+        auto fields = WeaponProviderItems(*object, c.key, 0);
+        fieldCount += (int)fields.size();
+        for (auto& field : fields) items.push_back(std::move(field));
+        return;
+    }
+    if (const Row::Option* swapped = SwappedWeapon(c)) AddSwappedCategory(items, c, swapped);
+    else
+    {
+        auto fields = WeaponProviderItems(*object, c.key, 1);
+        fieldCount += (int)fields.size();
+        AddCategory(items, c, std::move(fields));
+    }
+}
+
 static std::vector<Item> ItemsNow(const Object* object, int& fieldCount)
 {
     std::vector<Item> items;
-    fieldCount = object ? (int)object->rows.size() : 0;
+    fieldCount = 0;
     if (object == nullptr) return items;
+    fieldCount = object->authoredDifficulties ? int(std::count_if(object->rows.begin(), object->rows.end(), OnPage)) : int(object->rows.size());
     if (!object->detail.empty())
     {
         Item it;
@@ -263,21 +313,9 @@ static std::vector<Item> ItemsNow(const Object* object, int& fieldCount)
     }
     for (auto& c : object->page)
     {
-        if (c.plain)
-        {
-            AddRow(items, c.parts[0].rows[0], 0, c.prefix);
-            auto fields = WeaponProviderItems(*object, c.key, 0);
-            fieldCount += (int)fields.size();
-            for (auto& field : fields) items.push_back(std::move(field));
-            continue;
-        }
-        if (const Row::Option* swapped = SwappedWeapon(c)) AddSwappedCategory(items, c, swapped);
-        else
-        {
-            auto fields = WeaponProviderItems(*object, c.key, 1);
-            fieldCount += (int)fields.size();
-            AddCategory(items, c, std::move(fields));
-        }
+        if (!ShowLevel(object, c.pageLevel)) continue;
+        if (c.pageLevel && !c.flat) { AddMissionCategory(items, c); continue; }
+        AddPageCategory(items, object, c, fieldCount);
     }
     fieldCount += ApplyProviderAuthorLayout(*object, items);
     return items;
@@ -323,7 +361,7 @@ void SetPageOpen(const Object* object, bool open)
     auto before = Items(object);
     g_layoutVersion++;
     Item focused = g_field < (int)before.size() ? before[g_field] : Item{};
-    for (auto& c : object->page) if (!c.plain) SetCategoryOpen(c, open);
+    for (auto& c : object->page) if (!c.plain && ShowLevel(object, c.pageLevel)) SetCategoryOpen(c, open);
     std::vector<Item> unused;
     std::vector<std::string> authorHeaders;
     ApplyProviderAuthorLayout(*object, unused, &authorHeaders);
@@ -338,7 +376,7 @@ bool PageOpen(const Object* object)
     if (object == nullptr) return false;
     for (auto& c : object->page)
     {
-        if (c.plain) continue;
+        if (c.plain || !ShowLevel(object, c.pageLevel)) continue;
         if (IsOpen(c.key)) return true;
     }
     std::vector<Item> unused;
@@ -383,6 +421,7 @@ std::vector<const Row*> ItemChanges(const Object* object)
     for (const Row* row : object->rows)
     {
         double v;
+        if (!OnPage(row)) continue;
         if (seen.count(row->link) || !(PendingOf(row) || Saved(row, &v) || g_errors.count(row))) continue;
         seen.insert(row->link);
         rows.push_back(row);

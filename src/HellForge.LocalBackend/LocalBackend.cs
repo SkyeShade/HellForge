@@ -19,6 +19,7 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public string? FixtureOverride { get; init; }
     public bool CaptureMissionBodies { get; init; }
     public bool ObserveCountdown { get; init; }
+    internal Func<string?>? HostMissionValues { get; init; }
     public string? MissionStatsPath { get; init; }
     public string? MissionStatsChangesPath { get; init; }
     public string? SandboxStatsDirectory { get; init; }
@@ -152,6 +153,7 @@ public static partial class LocalBackend
                     .Select(entry => JsonNode.Parse(entry.GetRawText()))]), BackendJson.Default.JsonNode);
             var path = endpoint.GetProperty("path").GetString()!;
             if (path == "/Configuration/GameClient") body = IdleKick.TurnOff(body);
+            if (path == "/Mission/RewardEntries") body = MissionBadges.Startup();
             fixtures.Add(path, body);
         }
         return fixtures;
@@ -175,6 +177,8 @@ public static partial class LocalBackend
         var missions = new MissionService(profile, settings.Pickups)
         {
             Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
+            StatusDirectory = settings.Mode == LoginMode.LocalSession ? receiptDirectory : null,
+            HostMissionValues = settings.HostMissionValues,
             MissionStatsPath = settings.MissionStatsPath, MissionStatsChangesPath = settings.MissionStatsChangesPath,
             ResolveMissionScope = missionSelection != null ? missionSelection.ResolveScope : null,
             ResolveObjectiveRoles = authority != null ? scope => authority.ReadFor(scope, settings.VerifiedGameBuild) : null,

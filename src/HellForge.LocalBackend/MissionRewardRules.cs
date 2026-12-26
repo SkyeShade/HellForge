@@ -7,10 +7,10 @@ namespace HellForge.LocalBackend;
 // F8 stores reward edits with other mod values. A bad value falls back independently; zero is an edit, not a missing value.
 sealed class MissionRewardRules(JsonElement values)
 {
-    public static MissionRewardRules Read(string? path, string? changes)
+    public static MissionRewardRules Read(string? path, string? changes, string? host = null)
     {
-        var text = SandboxStats.ReadModValuesOverlay(path, changes);
-        if (text != null)
+        var text = host ?? SandboxStats.ReadModValuesOverlay(path, changes);
+        if (!string.IsNullOrEmpty(text))
         {
             try
             {

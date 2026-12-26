@@ -11,11 +11,14 @@ public partial class MainWindow
     // Stage problems can describe a skipped mod or a dependency warning for a mod that remains selected.
     void ShowModProblems(JsonElement state)
     {
-        if (modProblemsShown || !state.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Object ||
-            !mods.TryGetProperty("problems", out var problems) || problems.ValueKind != JsonValueKind.Array) return;
+        if (modProblemsShown || !state.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Object) return;
         modProblemsShown = true;
-        foreach (var problem in problems.EnumerateArray())
-            if (problem.ValueKind == JsonValueKind.String) Append("Mod notice: " + problem.GetString(), Orange);
+        foreach (var key in new[] { "problems", "notices" })
+        {
+            if (!mods.TryGetProperty(key, out var lines) || lines.ValueKind != JsonValueKind.Array) continue;
+            foreach (var line in lines.EnumerateArray())
+                if (line.ValueKind == JsonValueKind.String) Append("Mod notice: " + line.GetString(), Orange);
+        }
     }
 
     void InitializeLuaCompatibility()

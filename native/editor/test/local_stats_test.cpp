@@ -34,6 +34,25 @@ static void Write(const std::string& path, const std::string& text)
 
 static bool Exists(const std::string& path) { return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
+static void CopiedDamageSelection(const std::string& mods, const std::string& output, bool sandboxed)
+{
+    constexpr const char* category = "mod:copied-projectile";
+    constexpr const char* target = "mod/projectile/mod.alpha/mod.alpha:cobalt";
+    constexpr const char* key = "damage.source/9:mod.donormod.donor:corrosive";
+    std::string error;
+    localstats::Set(category, target, key, 1, true);
+    Check(localstats::Save(mods, &error) && Read(output).find(key) != std::string::npos,
+        "the copied projectile's named damage source goes into the existing numeric-entry file or journal");
+    Check(localstats::Load(mods, &error), "the editor reloads the saved projectile source");
+    auto entries = localstats::EntriesWithPrefix(category, target, "damage.source/");
+    Check(entries.size() == 1 && entries.front().key == key && entries.front().value == 1,
+        "reload keeps the exact authored identity and no transient ID");
+    if (entries.size() != 1) return;
+    localstats::Remove(category, target, entries.front().key);
+    Check(localstats::Save(mods, &error) && localstats::EntriesWithPrefix(category, target, "damage.source/").empty() &&
+        (sandboxed || Read(output).find(key) == std::string::npos), "reset removes the named damage source");
+}
+
 static void MissionRewards(const std::string& mods, const std::string& stats, const std::string& modFile)
 {
     const char* category = "mod:mission-stats";
@@ -42,6 +61,8 @@ static void MissionRewards(const std::string& mods, const std::string& stats, co
     auto original = Read(stats);
     std::string error;
     double value = 0;
+    localstats::Set(category, bots, "light_xp", 0, true);
+    localstats::Set(bonus, "3:5", "medals_2", 12, true);
     localstats::Set(category, bots, "forge_credits", 7, true);
     localstats::Set(category, bugs, "forge_credits", 3, true);
     localstats::Set(bonus, "3:5", "forge_credits", 11, true);
@@ -50,6 +71,16 @@ static void MissionRewards(const std::string& mods, const std::string& stats, co
     Check(localstats::Get(category, bots, "forge_credits", &value) && value == 7, "Automaton Blitz keeps its own reward");
     Check(localstats::Get(category, bugs, "forge_credits", &value) && value == 3, "Terminid Blitz keeps its own reward");
     Check(localstats::Get(bonus, "3:5", "forge_credits", &value) && value == 11, "operation payout is separate");
+    const auto personal = Read(modFile);
+    localstats::ShowHost("", R"({"format":1,"mod:mission-stats":{"3:2400000001:5":{"light_xp":19}}})");
+    Check(localstats::Get(category, bots, "light_xp", &value) && value == 19 &&
+        !localstats::Get(bonus, "3:5", "medals_2", &value), "host controls both pages without borrowing local values");
+    localstats::ShowOwn();
+    Check(localstats::Get(category, bots, "light_xp", &value) && value == 0 &&
+        localstats::Get(bonus, "3:5", "medals_2", &value) && value == 12 && Read(modFile) == personal,
+        "personal rates including zero return unchanged");
+    localstats::Remove(category, bots, "light_xp");
+    localstats::Remove(bonus, "3:5", "medals_2");
     localstats::Remove(category, bots, "forge_credits");
     Check(localstats::Save(mods, &error) && localstats::Load(mods, &error) &&
         !localstats::Get(category, bots, "forge_credits", &value) && localstats::Get(category, bugs, "forge_credits", &value) && value == 3,
@@ -81,25 +112,6 @@ static void SandboxMissionTimers(const std::string& mods, const std::string& jou
         localstats::Get(Category, Target(a), "extraction_seconds", &extraction) && extraction == 9 &&
         Read(journal).find("\"remove\": true") != std::string::npos,
         "sandbox: clearing the main limit restores blank without clearing extraction or another scope");
-}
-
-static void CopiedDamageSelection(const std::string& mods, const std::string& output, bool sandboxed)
-{
-    constexpr const char* category = "mod:copied-projectile";
-    constexpr const char* target = "mod/projectile/mod.alpha/mod.alpha:cobalt";
-    constexpr const char* key = "damage.source/9:mod.donormod.donor:corrosive";
-    std::string error;
-    localstats::Set(category, target, key, 1, true);
-    Check(localstats::Save(mods, &error) && Read(output).find(key) != std::string::npos,
-        "the copied projectile's named damage source goes into the existing numeric-entry file or journal");
-    Check(localstats::Load(mods, &error), "the editor reloads the saved projectile source");
-    auto entries = localstats::EntriesWithPrefix(category, target, "damage.source/");
-    Check(entries.size() == 1 && entries.front().key == key && entries.front().value == 1,
-        "reload keeps the exact authored identity and no transient ID");
-    if (entries.size() != 1) return;
-    localstats::Remove(category, target, entries.front().key);
-    Check(localstats::Save(mods, &error) && localstats::EntriesWithPrefix(category, target, "damage.source/").empty() &&
-        (sandboxed || Read(output).find(key) == std::string::npos), "reset removes the named damage source");
 }
 
 int main()
@@ -178,8 +190,8 @@ int main()
     localstats::Remove("mod:you/mod/sentry", "you/mod/sentry", "stratagem.cooldown");
     Check(localstats::Save(mods, &error) && Read(modFile).find("you/mod") == std::string::npos, "mod entries are removed");
 
-    MissionRewards(mods, stats, modFile);
     CopiedDamageSelection(mods, modFile, false);
+    MissionRewards(mods, stats, modFile);
 
     /* Joined to a friend's lobby: the host's saved changes are what Get and Entries show; this machine's stay in its file
      * and come back with ShowOwn. */
@@ -222,9 +234,9 @@ int main()
     Check(localstats::Load(mods, &error) && localstats::Get("weapons", "AR-23 Liberator", "weapon.mag_size", &got) && got == 60 &&
         localstats::Get("mod:you/mod/sentry", "you/mod/sentry", "stratagem.cooldown", &got) && got == 200 &&
         !localstats::Get("weapons", "AR-23 Liberator", "weapon.fire_rate", &got), "sandbox: read again (the editor opens), the saved changes still show");
-    SandboxMissionTimers(mods, journal);
     CopiedDamageSelection(mods, journal, true);
 
+    SandboxMissionTimers(mods, journal);
     /* A change list that cannot be written: the changes wait for the next save. */
     std::string blocker = journal + ".ingame.tmp";
     CreateDirectoryA(blocker.c_str(), NULL);

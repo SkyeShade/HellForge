@@ -373,6 +373,8 @@ static void* Record(HfMod*, HfRef, const char*, uint32_t, uint32_t size) /* a Li
     return size == sizeof weapon ? &weapon : NULL;
 }
 
+#include "overlay_provider_probe.h"
+#include "overlay_item_presets.h"
 static constexpr uintptr_t MissionImage = 0x10000000, MissionTable = MissionImage + 0x3773420;
 static constexpr size_t MissionStride = 0x380, MissionRows = 162;
 static uintptr_t MissionModule(const char* name, size_t* size)
@@ -445,24 +447,33 @@ static int MissionOverlay(HWND window, IDXGISwapChain3* chain, const char* sandb
     auto choose = [&](const char* faction, const char* amount) {
         Type(window, faction);
         if (!frames(6) || !key(VK_RETURN) || !key(VK_TAB) || !key(VK_DOWN) || !key(VK_RIGHT) ||
-            !key(VK_DOWN)) return false;
+            !key(VK_DOWN) || !key(VK_RIGHT) || !key(VK_DOWN)) return false;
         Type(window, amount);
         return frames(6) && key(VK_RETURN) && key(VK_F9);
     };
     if (!choose("fixture moon blitz automatons", "123") || !entry("3:2400000001:5", "\"value\": 123"))
     { puts("FAIL Automaton reward was not saved"); return 1; }
-    if (!key(VK_F6) || !key(VK_DELETE) || !choose("fixture moon blitz terminids", "0") ||
+    if (!key(VK_F6) || !key(VK_DELETE) || !choose("fixture moon blitz terminids", "1") ||
+        !entry("2:2400000001:5", "\"value\": 1") || !key(VK_RETURN) || !key(VK_BACK)) return 1;
+    Type(window, "0");
+    if (!frames(6) || !key(VK_RETURN) || !key(VK_F9) ||
         !entry("2:2400000001:5", "\"value\": 0") || !entry("3:2400000001:5", "\"value\": 123"))
     { puts("FAIL Terminid reward did not save independently"); return 1; }
     if (!key(VK_RETURN) || !key(VK_BACK) || !key(VK_RETURN) || !key(VK_F9) || !entry("2:2400000001:5", "\"remove\": true") ||
         !entry("3:2400000001:5", "\"value\": 123") ||
         GetFileAttributesA(request) != INVALID_FILE_ATTRIBUTES || !g_drawing)
     { puts("FAIL reset did not isolate the selected mission, or a reward command was written"); return 1; }
-    puts("PASS mission reward overlay: zero, empty edit reset, separate faction edits");
+    if (!key(VK_F6) || !key(VK_DELETE)) return 1;
+    Type(window, "operations completion automatons");
+    if (!frames(6) || !key(VK_RETURN) || !key(VK_TAB) || !key(VK_DOWN) || !key(VK_RIGHT) ||
+        !key(VK_DOWN) || !key(VK_DOWN)) return 1;
+    Type(window, "17");
+    if (!frames(6) || !key(VK_RETURN) || !key(VK_F9) || !entry("3:5", "\"value\": 17") ||
+        !entry("3:2400000001:5", "\"value\": 123"))
+    { puts("FAIL operation bonus and mission bonus were not independent"); return 1; }
+    puts("PASS mission reward overlay: zero, empty edit reset, separate faction edits and operation bonus");
     return 0;
 }
-#include "overlay_provider_probe.h"
-#include "overlay_item_presets.h"
 
 int main(int argc, char** argv)
 {
@@ -629,7 +640,6 @@ int main(int argc, char** argv)
     Init init = editor ? (Init)(void*)GetProcAddress(editor, "hellforge_mod_init") : NULL;
     if (!init || init(editorApi, editorMod) != 0 || !g_ready) { puts("FAIL the editor did not initialize"); return 1; }
     g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
-    if (missionSettings[0]) return MissionOverlay(window, chain, missionSettings);
     if (g_copiedReplay)
     {
         const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayUnexpected == 0;
@@ -637,6 +647,7 @@ int main(int argc, char** argv)
             ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayUnexpected);
         return ok ? 0 : 1;
     }
+    if (missionSettings[0]) return MissionOverlay(window, chain, missionSettings);
     if (catalogued && !providerFixture)
     {
         printf("  mod stratagem: page %s, its saved cooldown sent to its own row %d time(s)\n", g_modPage ? "made" : "NOT made", g_modApplied);

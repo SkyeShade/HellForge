@@ -36,7 +36,23 @@ static inline int HfMissionCountdownSeconds(float seconds)
     return seconds >= 60.0f && seconds <= 2500.0f;
 }
 
-static inline int HfMissionCountdownAppend(const HfMissionRawScope* scope, uint32_t difficulty,
+static inline int HfInsertMissionTimer(uint64_t missionDelta, uint64_t hash, uint32_t* count, uint64_t* deltas)
+{
+    /* The launch adds the mission delta before its modifiers. Preserve the order of every original entry. */
+    uint32_t at = 0;
+    if (missionDelta)
+    {
+        while (at < *count && deltas[at] != missionDelta) ++at;
+        if (at == *count) return 0;
+        ++at;
+    }
+    for (uint32_t i = *count; i > at; --i) deltas[i] = deltas[i - 1];
+    deltas[at] = hash;
+    ++*count;
+    return 1;
+}
+
+static inline int HfMissionCountdownAppend(const HfMissionRawScope* scope, uint32_t difficulty, uint64_t missionDelta,
     const HfMissionCountdown* values, uint32_t length, uint32_t* count, uint64_t* deltas)
 {
     if (!scope->id || !scope->enabled || !scope->low || !scope->title || scope->faction < 2 || scope->faction > 4 ||
@@ -52,6 +68,5 @@ static inline int HfMissionCountdownAppend(const HfMissionRawScope* scope, uint3
     }
     if (!hash) return 0;
     for (uint32_t i = 0; i < *count; ++i) if (deltas[i] == hash) return 0;
-    deltas[(*count)++] = hash;
-    return 1;
+    return HfInsertMissionTimer(missionDelta, hash, count, deltas);
 }

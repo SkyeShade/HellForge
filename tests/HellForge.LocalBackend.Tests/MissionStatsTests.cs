@@ -64,8 +64,14 @@ static class MissionStatsTests
         };
         var profileDir = Path.Combine(dir, "profile");
         var missionBaseXp = MissionService.Rewards.Experience(4, true, 0);
+        CheckRewardSource(dir, check);
+        CheckOperationStatus(dir, check);
+        CheckBadgeSettlement(dir, check);
+        CheckBadgeBreakdown(dir, check);
         CheckOperationReceipts(dir, check);
         CheckPrimaryObjectiveExperience(check);
+        CheckReportedExperience(dir, check);
+        CheckReportedItems(dir, check);
         CheckDefinitionObjectiveExperience(dir, check);
         string first;
         using (var p = ProfileStore.Open(profileDir))
@@ -75,10 +81,10 @@ static class MissionStatsTests
             first = Start(s, 100, 1);
             var a = End(s, 100, 1, first, objectives: """[{"succeeded":true},{"succeeded":true},{"succeeded":false}]""");
             check(scopeReads == 1, "Mission rewards and objective XP resolved the same settlement scope more than once.");
-            check((long)a["experience"]! == missionBaseXp + 100 && Amount(a, Medals) == 0 && Amount(a, Requisition) == 81,
+            check((long)a["experience"]! == missionBaseXp + 100 && Amount(a, Medals) == 4 && Amount(a, Requisition) == 81,
                 "Unclassified objective XP changed stock base/bonus or altered medals or requisition.");
             check(Amount(a, Forge) == 3 && Amount(a, Common) == 7 && Amount(a, Rare) == 5 && Amount(a, Super) == 2 &&
-                Amount(a, Common, "lootedItemRewards") == 0 && Held(p, Common) == 7, "Configured sample amount was not the exact mission total.");
+                Amount(a, Common, "lootedItemRewards") == 2 && Held(p, Common) == 9, "Completion rewards displaced extracted samples.");
             check(Amount(End(s, 100, 1, first), Forge) == 0 && Held(p, Forge) == 3, "A repeated mission paid again.");
             Create(s, 107);
             End(s, 107, 1, Start(s, 107, 1));
@@ -88,7 +94,7 @@ static class MissionStatsTests
                 "The out-of-order final success did not pay exactly one operation award.");
             check((long)final["experience"]! == missionBaseXp + 50 + 41 && Amount(final, Common) == 11 && Amount(final, Super) == 3,
                 "Operation XP and samples did not settle on the final mission.");
-            check(Amount(final, Rare) == 5 && Amount(final, Medals) == 2 && Amount(final, Requisition) == 117,
+            check(Amount(final, Rare) == 5 && Amount(final, Medals) == 6 && Amount(final, Requisition) == 117,
                 "Operation medals, requisition, or zero rare samples were not applied independently.");
         }
         using var profile = ProfileStore.Open(profileDir);
@@ -103,11 +109,11 @@ static class MissionStatsTests
             Amount(End(service, 100, 0, Start(service, 100, 0)), Forge) == 3, "A replay or a new ID in an old operation repeated its bonus.");
         Create(service, 101, faction: 2);
         var bug = End(service, 101, 0, Start(service, 101, 0));
-        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == missionBaseXp + 50 && Amount(bug, Medals) == 9, "Two factions' Blitz payouts leaked.");
+        check(Amount(bug, Forge) == 11 && (long)bug["experience"]! == missionBaseXp + 50 && Amount(bug, Medals) == 13, "Two factions' Blitz payouts leaked.");
         Create(service, 102, difficulty: 5);
-        check(Amount(End(service, 102, 0, Start(service, 102, 0), difficulty: 5), Medals) == 8, "Two difficulties' Blitz payouts leaked.");
+        check(Amount(End(service, 102, 0, Start(service, 102, 0), difficulty: 5), Medals) == 13, "Two difficulties' Blitz payouts leaked.");
         Create(service, 109);
-        check(Amount(End(service, 109, 0, Start(service, 109, 0)), Medals) == 7, "A different named mission used the same faction's Blitz payout.");
+        check(Amount(End(service, 109, 0, Start(service, 109, 0)), Medals) == 11, "A different named mission used the same faction's Blitz payout.");
         Create(service, 108);
         var unknown = End(service, 108, 0, Start(service, 108, 0));
         check((long)unknown["experience"]! == MissionService.Rewards.Experience(4, true, 1) && Amount(unknown, Forge) == 0 &&
@@ -116,15 +122,15 @@ static class MissionStatsTests
         CheckFailedAbandoned(service, check);
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"medals","value":12}]}""");
         Create(service, 105);
-        check(Amount(End(service, 105, 0, Start(service, 105, 0)), Medals) == 12, "A sandbox F8 save was ignored until exit.");
+        check(Amount(End(service, 105, 0, Start(service, 105, 0)), Medals) == 16, "A sandbox F8 save was ignored until exit.");
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"medals","remove":true}]}""");
         check(Amount(End(service, 105, 1, Start(service, 105, 1)), Medals) == MissionService.Rewards.Medals(4) + 2, "F8 Reset did not restore stock mission medals independently of the operation reward.");
         File.WriteAllText(path, """{"format":1,"mod:mission-stats":{"3:4000000060:4":{"xp":-4,"rare_samples":"12","common_samples":1.5,"super_samples":2}}}""");
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"xp","value":0},{"category":"mod:mission-stats","target":"3:4000000060:4","key":"common_samples","value":0}]}""");
         Create(service, 118);
         var zero = End(service, 118, 0, Start(service, 118, 0));
-        check((long)zero["experience"]! == missionBaseXp + 50 && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 0,
-            "Unclassified zero XP must keep stock XP while zero samples removes only its sample payout.");
+        check((long)zero["experience"]! == missionBaseXp + 50 && Amount(zero, Common) == 0 && Amount(zero, Common, "lootedItemRewards") == 2,
+            "Unclassified zero XP must keep stock XP and zero samples must preserve loot.");
         File.WriteAllText(changes, """{"format":1,"changes":[]}""");
         Create(service, 106);
         var bad = End(service, 106, 0, Start(service, 106, 0));
@@ -133,6 +139,193 @@ static class MissionStatsTests
     }
 
     // Synthetic role attestations exercise only the arithmetic. They do not describe the game's report schema.
+    static void CheckBadgeBreakdown(string dir, Action<bool, string> check)
+    {
+        using var profile = ProfileStore.Open(Path.Combine(dir, "badge-breakdown"));
+        var service = new MissionService(profile);
+        profile.ApplyMissionRewards(0, new Dictionary<uint, long> { [Requisition] = 1 });
+        var table = LocalBackend.LoadStartupFixtures()["/Mission/RewardEntries"];
+        var rates = table.GetProperty("multipliers").EnumerateArray().ToDictionary(x => x.GetProperty("id32").GetUInt32());
+        double[] factors = [1, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4];
+        for (int level = 1; level <= factors.Length; level++)
+        {
+            var op = 900 + level;
+            Create(service, op, difficulty: level, roster: """[{"index":0}]""");
+            var mission = Start(service, op, 0);
+            var xp = ProfileXp(profile);
+            var slips = Held(profile, Requisition);
+            var report = $$"""
+                {"operationId":{{op}},"missionIndex":0,"missionId":"{{mission}}","difficultyType":{{level}},"missionSuccess":true,
+                 "badges":[{"id32":{{0x34FFE656u}},"amount":1},{"id32":{{0x34FFE656u}},"amount":1},
+                   {"id32":{{0x6833DD7Au}},"amount":0.5},{"id32":{{0xADDD8C40u}},"amount":1},
+                   {"id32":{{0x565F864Cu}},"amount":99},{"id32":{{0xECD665ACu}},"amount":5}],
+                 "lootedItems":[{"mixId":{{Requisition}},"amount":7}]}
+                """;
+            using var wire = JsonDocument.Parse(Call(service, "Mission/end", report).ToJsonString());
+            var result = wire.RootElement;
+            var modifier = result.GetProperty("multipliers")[0];
+            var factor = rates[modifier.GetProperty("id32").GetUInt32()].GetProperty("influenceFactor").GetDouble();
+            check(factor == factors[level - 1] && modifier.GetProperty("factor").GetDouble() == factor &&
+                modifier.GetProperty("influenceFactor").GetDouble() == factor, $"D{level} tally and payout factors differ.");
+            var credited = result.GetProperty("experience").GetInt64();
+            check(credited == (long)(347 * factor) && ProfileXp(profile) - xp == credited, $"D{level} XP differs from the saved gain.");
+            var loot = result.GetProperty("lootedItemRewards")[0].GetProperty("amount").GetInt64();
+            var earned = result.GetProperty("rewards").EnumerateArray().Single(x => x.GetProperty("mixId").GetUInt32() == Requisition);
+            var amount = earned.GetProperty("amount").GetInt64();
+            check(loot == 7 && amount == (long)(600 * factor) && Held(profile, Requisition) - slips == amount + loot,
+                $"D{level} requisition must include each source exactly once.");
+        }
+    }
+
+    static void CheckOperationStatus(string dir, Action<bool, string> check)
+    {
+        var path = Path.Combine(dir, "status-settings.json");
+        var folder = Directory.CreateDirectory(Path.Combine(dir, "status-receipts")).FullName;
+        using var profile = ProfileStore.Open(Path.Combine(dir, "status-profile"));
+        string? host = null;
+        var service = new MissionService(profile)
+        {
+            MissionStatsPath = path, HostMissionValues = () => host, StatusDirectory = folder,
+            ResolveMissionScope = (_, _, slot) => new(1, slot == 0 ? 1751374118u : 3347495776u, 3, 3)
+        };
+        const string local = """
+            {"format":1,"mod:mission-stats":{"3:1751374118:3":{"medals":10}},
+             "mod:operation-stats":{"3:3":{"medals_1":20,"medals_2":30}}}
+            """;
+        File.WriteAllText(path, local);
+        (string Id, JsonNode Result) Win(int op, int slot)
+        {
+            var id = Start(service, op, slot);
+            var result = Call(service, "Mission/end", $$"""
+                {"operationId":{{op}},"missionIndex":{{slot}},"missionId":"{{id}}","difficultyType":3,"missionSuccess":true,
+                 "badges":[{"id32":{{0x44978A41u}},"amount":1}],"lootedItems":[{"mixId":{{Medals}},"amount":1}]}
+                """);
+            return (id, result);
+        }
+        byte[] Status() => File.ReadAllBytes(Path.Combine(folder, "operation-status.v1"));
+        Create(service, 921, difficulty: 3);
+        var first = Win(921, 1);
+        var card = Status();
+        check(Amount(first.Result, Medals) == 20 && BitConverter.ToUInt32(card, 44) == 20 &&
+            BitConverter.ToUInt32(card, 52) == 30, "First win uses win order, excludes looted medals and previews the next base.");
+        File.WriteAllText(path, local.Replace(":20", ":99"));
+        var second = Win(921, 0);
+        card = Status();
+        check(Amount(second.Result, Medals) == 40 && Held(profile, Medals) == 62 &&
+            System.Text.Encoding.ASCII.GetString(card, 4, 36) == second.Id && BitConverter.ToUInt32(card, 44) == 20 &&
+            BitConverter.ToUInt32(card, 52) == 40 && BitConverter.ToUInt32(card, 48) == EngineHash.Id32("mission_badge_operation_default_cr3_mission2"),
+            "D3 operation status keeps the actual first award and includes the second mission bonus.");
+        End(service, 921, 0, second.Id, difficulty: 3);
+        check(Status().SequenceEqual(card) && Held(profile, Medals) == 62, "Duplicate end does not erase the card or pay twice.");
+        host = local.Replace(":20", ":7");
+        Create(service, 922, difficulty: 3);
+        var hosted = Win(922, 1);
+        check(Amount(hosted.Result, Medals) == 7 && BitConverter.ToUInt32(Status(), 44) == 7, "Host-controlled awards reach the same display.");
+        profile.ApplyMissionRewards(0, new Dictionary<uint, long> { [Medals] = ProfileStore.CapOf(Medals) - Held(profile, Medals) - 4 });
+        var capped = Win(922, 0);
+        check(Amount(capped.Result, Medals) == 3 && BitConverter.ToUInt32(Status(), 52) == 3,
+            "Win medals reflect capacity after loot.");
+        Create(service, 923, difficulty: 3);
+        Win(923, 0);
+        check(BitConverter.ToUInt32(Status(), 44) == 0, "A full wallet shows zero.");
+    }
+
+    static void CheckRewardSource(string dir, Action<bool, string> check)
+    {
+        var path = Path.Combine(dir, "personal-rewards.json");
+        const string personal = """
+            {"format":1,"mod:mission-stats":{"3:4000000060:4":{"light_xp":9,"light_req":12,"reward_percent":200,"common_samples":3,"medals":10}},
+             "mod:operation-stats":{"3:4":{"medals_1":11,"xp":8,"requisition":5}}}
+            """;
+        File.WriteAllText(path, personal);
+        using var profile = ProfileStore.Open(Path.Combine(dir, "reward-source"));
+        string? host = null;
+        var service = new MissionService(profile)
+        {
+            MissionStatsPath = path, HostMissionValues = () => host,
+            ResolveMissionScope = (_, _, _) => new(1, 4000000060, 3, 4)
+        };
+        JsonNode Play(int op)
+        {
+            Create(service, op, roster: """[{"index":0}]""");
+            var id = Start(service, op, 0);
+            return Call(service, "Mission/end", $$"""
+                {"operationId":{{op}},"missionIndex":0,"missionId":"{{id}}","difficultyType":4,"missionSuccess":true,
+                 "badges":[{"id32":{{0x44978A41u}},"amount":2}],"lootedItems":[{"mixId":{{Common}},"amount":1}]}
+                """);
+        }
+        var own = Play(811);
+        check((long)own["experience"]! == 44 && Amount(own, Requisition) == 53 && Amount(own, Medals) == 21 &&
+            Amount(own, Common) == 3 && Amount(own, Common, "lootedItemRewards") == 1, "Personal rates and bonuses must stack with loot.");
+        host = """
+            {"format":1,"mod:mission-stats":{"3:4000000060:4":{"light_xp":0}},
+             "mod:operation-stats":{"3:4":{"medals_1":0,"xp":7}}}
+            """;
+        var locked = Play(812);
+        check((long)locked["experience"]! == 7 && Amount(locked, Requisition) == 150 && Amount(locked, Medals) == 0 &&
+            Amount(locked, Common) == 0, "Host zero and unset fields must not inherit personal edits.");
+        host = "";
+        var plain = Play(813);
+        check((long)plain["experience"]! == 15 && Amount(plain, Requisition) == 150 && Amount(plain, Medals) == 3,
+            "An empty host document means defaults.");
+        host = null;
+        var restored = Play(814);
+        check((long)restored["experience"]! == 44 && Amount(restored, Medals) == 21 && File.ReadAllText(path) == personal,
+            "Leaving host control must restore personal settings without rewriting the file.");
+    }
+
+    static void CheckBadgeSettlement(string dir, Action<bool, string> check)
+    {
+        var table = LocalBackend.LoadStartupFixtures()["/Mission/RewardEntries"];
+        var main = table.GetProperty("badges").EnumerateArray().Single(b => b.GetProperty("id32").GetUInt32() == 0x34FFE656);
+        check(main.GetProperty("influence").GetInt32() == 100 && main.GetProperty("itemRewards")[0].GetProperty("amount").GetInt32() == 500,
+            "The first tally needs the same primary prices as settlement.");
+        using var profile = ProfileStore.Open(Path.Combine(dir, "badge-profile"));
+        var service = new MissionService(profile);
+        profile.ApplyMissionRewards(0, new Dictionary<uint, long> { [Requisition] = 1 });
+        Create(service, 701);
+        var id = Start(service, 701, 0);
+        JsonNode Report(string key, int slot, string badges, bool won = true) => Call(service, "Mission/end", $$"""
+            {"operationId":701,"missionIndex":{{slot}},"missionId":"{{key}}","difficultyType":4,
+             "missionSuccess":{{(won ? "true" : "false")}},"badges":[{{badges}}]}
+            """);
+        static string Badge(uint id, int n) => $$"""{"id32":{{id}},"amount":{{n}}}""";
+        var rows = string.Join(",", Badge(0x34FFE656, 1), Badge(0x6833DD7A, 2), Badge(0x44978A41, 1),
+            Badge(0xECD665AC, 2), Badge(0x565F864C, 10), Badge(0x8229B00E, 1));
+        var xp = ProfileXp(profile);
+        var req = Held(profile, Requisition);
+        var result = Report(id, 0, rows);
+        var modifier = result["multipliers"]![0]!;
+        check((uint)modifier["id32"]! == 0xF5B38FDE && (double)modifier["influenceFactor"]! == 1.5,
+            "Debrief needs the matching difficulty modifier.");
+        check((long)result["experience"]! == 382 && ProfileXp(profile) - xp == 382 &&
+            Amount(result, Requisition) == 1597 && Held(profile, Requisition) - req == 1597,
+            "Both returned totals must match the credited balance changes.");
+        check((int)result["badges"]![0]!["amount"]! == 1 && (int)result["badges"]![0]!["itemRewards"]![0]!["amount"]! == -25,
+            "The civilian count and unit penalty must stay separate.");
+        check(Amount(result, Medals) == 3, "First D4 mission pays three medals.");
+        var repeat = Report(id, 0, rows);
+        check((long)repeat["experience"]! == 0 && Amount(repeat, Requisition) == 0 && Amount(repeat, Medals) == 0,
+            "A retry must never pay badges twice.");
+        var second = Report(Start(service, 701, 1), 1, Badge(0x154BD1BC, 4));
+        check((long)second["experience"]! == 150 && Amount(second, Requisition) == 750 && Amount(second, Medals) == 5,
+            "The report already scales special objectives by difficulty. Second D4 win pays five medals.");
+
+        Create(service, 701);
+        var lost = Report(Start(service, 701, 0), 0, string.Join(",", Badge(0x6833DD7A, 1), Badge(0x565F864C, 50),
+            Badge(0xFFFAB123, 90), Badge(0xECD665AC, -1)), false);
+        check((long)lost["experience"]! == 75 && Amount(lost, Requisition) == 300 && Amount(lost, Medals) == 0,
+            "Failure keeps secondary credit without a time bonus or medals.");
+        profile.ApplyMissionRewards(uint.MaxValue - ProfileXp(profile) - 2,
+            new Dictionary<uint, long> { [Requisition] = ProfileStore.CapOf(Requisition) - Held(profile, Requisition) - 3 });
+        xp = ProfileXp(profile);
+        req = Held(profile, Requisition);
+        var capped = Report(Start(service, 701, 1), 1, rows);
+        check((long)capped["experience"]! == 2 && ProfileXp(profile) - xp == 2 && Amount(capped, Requisition) == 3 &&
+            Held(profile, Requisition) - req == 3 && capped["multipliers"]!.AsArray().Count == 1,
+            "The tally and payout need the credited totals even at the cap.");
+    }
+
     static void CheckPrimaryObjectiveExperience(Action<bool, string> check)
     {
         static long Xp(int stock, uint? configured, int? primary, bool won = true) =>
@@ -185,7 +378,7 @@ static class MissionStatsTests
         File.WriteAllText(saved, """
             {"format":1,"mod:mission-stats":{"3:4000000060:4":{"xp":91}},
              "mod:mission-objective-xp":{
-               "1011:4":{"primary":123,"111":250,"112":0,"113":999,"114":999,"115":999},
+               "1011:4":{"primary":123,"primary_req":300,"req_111":0,"111":250,"112":0,"113":999,"114":999,"115":999},
                "1011:5":{"111":70},
                "1012:4":{"primary":91,"111":999,"112":56}}}
             """);
@@ -210,7 +403,10 @@ static class MissionStatsTests
         long Run(int operation, string rows = objectives, int difficulty = 4, bool win = true)
         {
             Create(service, operation, difficulty: difficulty);
-            return (long)End(service, operation, 0, Start(service, operation, 0), win, difficulty, rows)["experience"]!;
+            var before = ProfileXp(profile);
+            var result = (long)End(service, operation, 0, Start(service, operation, 0), win, difficulty, rows)["experience"]!;
+            check(ProfileXp(profile) - before == result, "Objective result XP did not match the credited change in XP.");
+            return result;
         }
 
         check(Run(201) == 823, "Exact definition XP must pay main 123, major 250, optional zero and stock main step.");
@@ -227,6 +423,107 @@ static class MissionStatsTests
             "Class 4 must keep stock while an unambiguous completed optional objective uses configured zero.");
         check(Run(208, win: false) == 550, "A completed side override must replace its own stock award on a lost mission only.");
         check(scopeCalls == 9, "Resolving exact objective XP should reuse the same deployment lookup as other mission rewards.");
+        Create(service, 210);
+        var id = Start(service, 210, 0);
+        var result = Call(service, "Mission/end", $$"""
+            {"operationId":210,"missionIndex":0,"missionId":"{{id}}","difficultyType":4,"missionSuccess":true,
+             "objectives":{{objectives}},"badges":[{"id32":{{0x34FFE656u}},"amount":1},{"id32":{{0x6833DD7Au}},"amount":2},
+             {"id32":{{0x44978A41u}},"amount":1},{"id32":{{0xECD665ACu}},"amount":1}]}
+            """);
+        check((long)result["experience"]! == 597 && Amount(result, Requisition) == 900,
+            "Exact objective prices must preserve outposts, extraction and the difficulty factor.");
+    }
+
+    static long ProfileXp(ProfileStore profile) => profile.TryGetResponse("/Progression", out var reply)
+        ? reply.GetProperty("experience").GetInt64() : throw new InvalidDataException("No progression result.");
+
+    static void CheckReportedExperience(string dir, Action<bool, string> check)
+    {
+        var rules = Path.Combine(dir, "reported-xp.json");
+        File.WriteAllText(rules, """{"format":1,"mod:operation-stats":{"3:4":{"xp":41}}}""");
+        using var profile = ProfileStore.Open(Path.Combine(dir, "reported-xp-profile"));
+        var service = new MissionService(profile) { MissionStatsPath = rules };
+
+        // Two completed objectives, then a final mission with one objective and an operation bonus.
+        Create(service, 310);
+        var before = ProfileXp(profile);
+        var first = End(service, 310, 0, Start(service, 310, 0), objectives: """[{"succeeded":true},{"succeeded":true}]""");
+        check((long)first["experience"]! == 500 && ProfileXp(profile) - before == 500, "Mission result omitted base or objective XP.");
+        before = ProfileXp(profile);
+        var finalId = Start(service, 310, 1);
+        var final = End(service, 310, 1, finalId);
+        check((long)final["experience"]! == 491 && ProfileXp(profile) - before == 491, "Mission result omitted operation XP.");
+
+        profile.ApplyMissionRewards(uint.MaxValue - ProfileXp(profile) - 3, new Dictionary<uint, long>());
+        Create(service, 311, roster: """[{"index":0}]""");
+        before = ProfileXp(profile);
+        var cappedId = Start(service, 311, 0);
+        var capped = End(service, 311, 0, cappedId);
+        check(ProfileXp(profile) - before == 3 && (long)capped["experience"]! == 3,
+            "Mission result reported nominal XP instead of the three XP credited before the cap.");
+        var replay = End(service, 311, 0, cappedId);
+        check((long)replay["experience"]! == 0 && ProfileXp(profile) == uint.MaxValue, "Repeated result reported uncredited XP.");
+    }
+
+    static void CheckReportedItems(string dir, Action<bool, string> check)
+    {
+        var rules = Path.Combine(dir, "reported-items.json");
+        File.WriteAllText(rules, """
+            {"format":1,"mod:mission-stats":{"3:4000000060:4":{
+              "common_samples":7,"rare_samples":7,"super_samples":7,"medals":7,"requisition":7,"forge_credits":7}}}
+            """);
+        using var profile = ProfileStore.Open(Path.Combine(dir, "reported-items-profile"));
+        var service = new MissionService(profile)
+        {
+            MissionStatsPath = rules, ResolveMissionScope = (_, _, _) => new(1, 4000000060, 3, 4)
+        };
+        uint[] ids = [Common, Rare, Super, Medals, Requisition, Forge];
+        profile.ApplyMissionRewards(0, ids.ToDictionary(id => id, id => ProfileStore.CapOf(id) - 3));
+        Create(service, 320);
+        var before = ids.ToDictionary(id => id, id => Held(profile, id));
+        var result = End(service, 320, 0, Start(service, 320, 0));
+        foreach (var id in ids)
+            check(Held(profile, id) - before[id] == 3 && Amount(result, id) + Amount(result, id, "lootedItemRewards") == 3,
+                $"Mission result for item {id} did not match the three credited items.");
+        var full = End(service, 320, 1, Start(service, 320, 1));
+        foreach (var id in ids)
+            check(Amount(full, id) == 0 && Amount(full, id, "lootedItemRewards") == 0, $"A full inventory still reported item {id} as credited.");
+
+        using var mixed = ProfileStore.Open(Path.Combine(dir, "mixed-items-profile"));
+        var session = new MissionService(mixed)
+        {
+            MissionStatsPath = rules, ResolveMissionScope = (_, _, _) => new(1, 4000000060, 3, 4)
+        };
+        Create(session, 322);
+        var mission = Start(session, 322, 0);
+        var pickup = $$"""{"missionId":"{{mission}}","activityId32":{{MissionService.ForgeCreditsActivity}},"objectId":67}""";
+        Call(session, "Mission/Activity", pickup);
+        var collected = Held(mixed, Forge);
+        var report = $$"""
+            {"operationId":322,"missionIndex":0,"missionId":"{{mission}}","difficultyType":4,"missionSuccess":true,
+             "lootedItems":[{"mixId":{{Medals}},"amount":2},{"mixId":{{Forge}},"amount":50}],
+             "heavyLootedItems":[{"mixId":{{Requisition}},"amount":3}]}
+            """;
+        var reply = Call(session, "Mission/end", report);
+        check(Amount(reply, Medals, "lootedItemRewards") == 2 && Amount(reply, Medals) == 11 && Held(mixed, Medals) == 13,
+            "Extracted medals did not stack with the completion award.");
+        check(Held(mixed, Requisition) == 10 && Amount(reply, Requisition) == 7 && reply["lootedHeavyItemRewards"]!.AsArray().Count == 0,
+            "Heavy loot was lost or reported under the wrong source.");
+        Call(session, "Mission/Activity", pickup);
+        var balances = (Held(mixed, Medals), Held(mixed, Requisition));
+        var replay = Call(session, "Mission/end", report);
+        check(collected > 0 && Held(mixed, Forge) == collected + 7 && Amount(reply, Forge) == 7,
+            "A pickup was replaced or counted again at completion.");
+        check(balances == (Held(mixed, Medals), Held(mixed, Requisition)) && replay["lootedItemRewards"]!.AsArray().Count == 0,
+            "Replayed extraction credited items twice.");
+
+        using var loot = ProfileStore.Open(Path.Combine(dir, "reported-loot-profile"));
+        loot.ApplyMissionRewards(0, new Dictionary<uint, long> { [Common] = ProfileStore.CapOf(Common) - 1 });
+        var stock = new MissionService(loot);
+        Create(stock, 321);
+        var stockResult = End(stock, 321, 0, Start(stock, 321, 0));
+        check(Amount(stockResult, Common, "lootedItemRewards") == 1 && Held(loot, Common) == ProfileStore.CapOf(Common),
+            "Partially credited loot did not stay in the extracted-items result.");
     }
 
     static void CheckOperationReceipts(string dir, Action<bool, string> check)

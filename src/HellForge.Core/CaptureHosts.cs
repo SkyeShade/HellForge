@@ -3,10 +3,8 @@ using System.Net.Sockets;
 
 namespace HellForge.Core;
 
-// The capture's line in the hosts file: a marker, then the API host mapped to loopback. Remove drops every line that holds
-// the marker, so Add starts a new line first when the file does not end with one; otherwise the marker would join the
-// player's last entry and cleanup would delete that entry with it; the marker says so, and cleanup leaves that last line
-// without a newline again.
+// Remove only a marker and its adjacent mapping. Preserve the player's bytes, even in a legacy code page, and the
+// absence of a final newline when the capture had to add one.
 // A hosts file the player made read-only has the attribute cleared for each write and set again straight after, so it is
 // read-only for the whole sync. The marker line records that (and a hosts file Add had to create), so a cleanup after a
 // crash, even a crash between the write and the attribute, leaves the file as it was. A file another program holds open is
@@ -37,30 +35,74 @@ public static class CaptureHosts
             throw new HostsFileException(HostsFailure.Reverted, hostsPath, null);
     }
 
-    // True when it removed anything.
+    public static bool IsMarker(string line)
+    {
+        if (!line.Contains("HellForge-CaptureProxy", StringComparison.OrdinalIgnoreCase)) return false;
+        var words = line.Trim().Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        return words.Length >= 2 && words[0] == "#" && words[1].Equals("HellForge-CaptureProxy", StringComparison.OrdinalIgnoreCase)
+            && words.Skip(2).All(word => word is CreatedFlag or ReadOnlyFlag or NoNewlineFlag);
+    }
+
+    // Latin1 round-trips every byte. The marker and mapping are ASCII, and any BOM belongs to the player.
     public static bool Remove(string hostsPath, string host)
     {
-        if (!File.Exists(hostsPath)) return false;
-        var lines = Retry(hostsPath, "read", () => File.ReadAllLines(hostsPath));
-        var markers = lines.Where(line => line.Contains(Marker, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var kept = lines.Where(line => !line.Contains(Marker, StringComparison.OrdinalIgnoreCase) &&
-            !line.Trim().Equals(Mapping(host), StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (kept.Length == lines.Length) return false;
-        if (markers.Any(line => HasFlag(line, CreatedFlag)) && kept.All(string.IsNullOrWhiteSpace))
+        return Retry(hostsPath, "read", () =>
         {
-            Write(hostsPath, "remove the hosts file it created", () => File.Delete(hostsPath));
-            return true;
+            try { return RemoveExisting(hostsPath, host); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        });
+    }
+
+    static bool RemoveExisting(string path, string host)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var original = System.Text.Encoding.Latin1.GetString(bytes);
+        var bom = original.StartsWith("\u00ef\u00bb\u00bf", StringComparison.Ordinal) ? original[..3] : "";
+        var lines = original[bom.Length..].Split('\n').ToList();
+        bool created = false, readOnly = false;
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            var marker = lines[i];
+            if (!IsMarker(marker)) continue;
+            created |= HasFlag(marker, CreatedFlag);
+            readOnly |= HasFlag(marker, ReadOnlyFlag);
+            var pair = i + 1 < lines.Count && IsMapping(lines[i + 1], host);
+            lines.RemoveRange(i, pair ? 2 : 1);
+            if (HasFlag(marker, NoNewlineFlag)) UndoSeparator(lines, i);
         }
-        // The player's lines, without a final newline when the file had none before Add (Add's own newline goes with
-        // the capture's lines).
-        var rest = string.Join(Environment.NewLine, kept);
-        if (kept.Length > 0 && !markers.Any(line => HasFlag(line, NoNewlineFlag))) rest += Environment.NewLine;
-        Write(hostsPath, "remove the capture's line", () => File.WriteAllText(hostsPath, rest));
-        // A crash between the write and the attribute in Add left it cleared.
-        if (markers.Any(line => HasFlag(line, ReadOnlyFlag)))
-            File.SetAttributes(hostsPath, File.GetAttributes(hostsPath) | FileAttributes.ReadOnly);
+        var rest = bom + string.Join('\n', lines);
+        if (rest == original) return false;
+        Write(path, "remove the capture's line", () =>
+        {
+            // A sharing violation can send us back here after somebody else has edited the file.
+            using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            var current = new byte[bytes.Length];
+            if (file.Length != bytes.Length || file.ReadAtLeast(current, current.Length, false) != current.Length ||
+                !bytes.AsSpan().SequenceEqual(current)) throw new IOException("The hosts file changed during cleanup. Try Clean up again.");
+            // The common case is a suffix. Truncate it without rewriting a single player byte.
+            if (!original.StartsWith(rest, StringComparison.Ordinal))
+            {
+                file.Position = 0;
+                file.Write(System.Text.Encoding.Latin1.GetBytes(rest));
+            }
+            file.SetLength(rest.Length);
+        });
+        if (created && rest.Length == 0) Write(path, "remove the hosts file it created", () => File.Delete(path));
+        else if (readOnly) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
         return true;
     }
+
+    // Only undo Add's separator at EOF. Another program may have appended entries during the sync.
+    static void UndoSeparator(List<string> lines, int index)
+    {
+        if (index == 0 || index != lines.Count - 1 || lines[index].Length != 0) return;
+        lines.RemoveAt(index);
+        if (Environment.NewLine == "\r\n" && lines[^1].EndsWith('\r')) lines[^1] = lines[^1][..^1];
+    }
+
+    static bool IsMapping(string line, string host) =>
+        line.Split([' ', '\t', '\r'], StringSplitOptions.RemoveEmptyEntries) is ["127.0.0.1", var name]
+            && name.Equals(host, StringComparison.OrdinalIgnoreCase);
 
     // Whether the system resolver follows the capture's line: every IPv4 answer is loopback. One real address among them
     // and the game may take it, past the capture (a VPN's or DNS tool's own resolver, a hosts file Windows does not read).
@@ -100,7 +142,7 @@ public static class CaptureHosts
     static string Mapping(string host) => "127.0.0.1 " + host;
 
     static bool HasFlag(string markerLine, string flag) =>
-        markerLine.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(flag, StringComparer.OrdinalIgnoreCase);
+        markerLine.Split([' ', '\t', '\r'], StringSplitOptions.RemoveEmptyEntries).Contains(flag, StringComparer.OrdinalIgnoreCase);
 
     static bool EndsMidLine(string path)
     {

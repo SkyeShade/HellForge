@@ -139,13 +139,14 @@ static class MissionSelectionTests
         var beforeExperience = Experience(profile);
         var missionBaseXp = MissionService.Rewards.Experience(3, true, 0);
         var firstReply = await Settle(Operation, 1, first);
-        check((long)firstReply["experience"]! == missionBaseXp + 123 && Amount(firstReply, Medals) == 0 &&
+        check((long)firstReply["experience"]! == missionBaseXp + 123 && Amount(firstReply, Medals) == stock &&
             File.ReadAllText(obsoleteQueue) == WrongQueuedTitle,
             "A legacy queue file overrode the confirmed mission reward or was modified.");
         check((long)firstReply["experience"]! == missionBaseXp + 123 && Experience(profile) - beforeExperience == missionBaseXp + 123,
             "Slot 1 lost exact objective XP plus base XP or awarded the operation's XP early.");
-        CheckItems(firstReply, profile, collected, [16, 0, 5, 7, 0, 1], [16, 0, 5, 7, 0, 1], check, "first slot");
-        check(firstReply["lootedItemRewards"]!.AsArray().Count == 0, "Configured sample tiers did not replace their settlement loot.");
+        CheckItems(firstReply, profile, collected, [16, stock, 5, 7, 0, 1], [16, stock, 5, 9, 3, 3], check, "first slot");
+        check(Amount(firstReply, Common, "lootedItemRewards") == 2 && Amount(firstReply, Rare, "lootedItemRewards") == 3,
+            "Configured completion awards displaced extracted samples.");
         check(Timer() == "2:closed", "The matching End did not close the timer handoff.");
         var afterFirst = Holdings(profile);
         var replay = await Settle(Operation, 1, first);
@@ -166,7 +167,7 @@ static class MissionSelectionTests
         var req = MissionService.Rewards.Requisition(3);
         check((long)secondReply["experience"]! == missionBaseXp + 25 && Experience(profile) - beforeExperience == 2 * missionBaseXp + 123 + 25,
             "Reverse-ordered final slot did not apply its base XP, zero objective XP and the operation XP.");
-        CheckItems(secondReply, profile, afterFirst, [req + 70, 17, 7, 4, 0, 2], [req + 70, 17, 7, 6, 3, 4], check, "final slot");
+        CheckItems(secondReply, profile, afterFirst, [req + 70, stock + 17, 7, 4, 0, 2], [req + 70, stock + 17, 7, 6, 3, 4], check, "final slot");
         check(Amount(secondReply, Common, "lootedItemRewards") == 2 && Amount(secondReply, Rare, "lootedItemRewards") == 3,
             "Blank sample values did not preserve the normal extracted loot.");
         var afterOperation = Holdings(profile);
@@ -231,7 +232,7 @@ static class MissionSelectionTests
             "An End with a known Start GUID and conflicting slot or difficulty paid stock and consumed the legitimate receipt.");
         check(Timer() == Active(wrongReceipt), "An inconsistent End closed a committed timer receipt.");
         var boundAfterWrong = await Settle(Operation, 1, wrongReceipt);
-        check((long)boundAfterWrong["experience"]! == missionBaseXp + 123 && Amount(boundAfterWrong, Medals) == 0,
+        check((long)boundAfterWrong["experience"]! == missionBaseXp + 123 && Amount(boundAfterWrong, Medals) == stock,
             "An unrelated End removed the validated receipt or replayed the operation award.");
 
         await Lobby(1, eradicate);
@@ -310,7 +311,7 @@ static class MissionSelectionTests
         check(Timer() == $"2:active:{CityIcbmOperation}:0:3:11:2840909738:{Guid.Parse(cityIcbmId):N}",
             "The D11 city ICBM extraction identity used its disabled definition's stock title.");
         var cityResult = await Settle(CityIcbmOperation, 0, cityIcbmId, 11);
-        check(Amount(cityResult, Medals) == 18 && (long)cityResult["experience"]! == MissionService.Rewards.Experience(11, true, 1),
+        check(Amount(cityResult, Medals) == MissionService.Rewards.Medals(11) + 18 && (long)cityResult["experience"]! == MissionService.Rewards.Experience(11, true, 1),
             "The D11 city ICBM did not use its loaded title for medals while keeping objective XP stock.");
         MissionRoleSnapshotFixture.Publish(authority);
 
@@ -408,12 +409,17 @@ static class MissionSelectionTests
             return true;
         });
         var beforeCap = Holdings(profile);
+        var xpBeforeCap = Experience(profile);
         await Lobby(1, airBase, CappedSeed);
         var cappedMedals = await Start(5, 0);
         await Lobby(2, airBase, CappedSeed);
         var cappedMedalsReply = await Settle(5, 0, cappedMedals);
         var afterCap = Holdings(profile);
-        check(afterCap[1] - beforeCap[1] == 1, "A mission bypassed the catalogue medal cap.");
+        check(afterCap[1] - beforeCap[1] == 1 && Amount(cappedMedalsReply, Medals) == 1,
+            "Mission results did not reflect the last available medal.");
+        var xpAfterCap = Experience(profile);
+        check(xpAfterCap - xpBeforeCap == 5 && (long)cappedMedalsReply["experience"]! == 5,
+            "The first mission did not report the five remaining XP.");
 
         await Lobby(1, eradicate, CappedSeed);
         var cappedXp = await Start(5, 1);
@@ -421,8 +427,8 @@ static class MissionSelectionTests
         var cappedXpReply = await Settle(5, 1, cappedXp);
         check(Experience(profile) == uint.MaxValue && Holdings(profile)[1] == afterCap[1],
             "Mission plus operation settlement exceeded the stock XP or medal storage caps.");
-        Console.WriteLine($"Mission cap evidence: medal reply {Amount(cappedMedalsReply, Medals)}, inventory +1 at {afterCap[1]}; " +
-            $"XP reply {(long)cappedXpReply["experience"]!}, progression +5 at {Experience(profile)}.");
+        check((long)cappedXpReply["experience"]! == Experience(profile) - xpAfterCap && Amount(cappedXpReply, Medals) == 0,
+            "The final mission reported XP or medals after the first mission filled both balances.");
     }
 
     public static async Task CheckBuildGate(string root, Action<bool, string> check)
