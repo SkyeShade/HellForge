@@ -576,8 +576,8 @@ try
                     "Looted samples or requisition not saved.");
                 Check(held.GetValueOrDefault(MissionService.MedalsMixId) == MissionService.Rewards.Medals(4), "A won mission's medals not saved.");
             }
-            // Without rows level 11 pays half as much XP and medals again as level 10; its operation's card shows its missions' medals; heavy loot
-            // is granted but its reply list stays empty (the client refuses {mixId, amount} there).
+            // Without rows level 11 pays half as much XP and medals again as level 10; its operation's card shows its missions' medals; a Mutated Egg
+            // (heavyLootedItems) pays its samples, in the only shape the client takes.
             Check(MissionService.Rewards.Experience(11, true, 0) * 2 == MissionService.Rewards.Experience(10, true, 0) * 3 &&
                 MissionService.Rewards.Medals(11) * 2 == MissionService.Rewards.Medals(10) * 3, "Level 11 does not pay 50% more XP and medals than level 10.");
             using (var created = await Post("/Operation/Create", "{\"operations\":[{\"id\":8,\"difficulty\":11,\"missions\":[{\"index\":0},{\"index\":1},{\"index\":2}]}]}"))
@@ -591,10 +591,10 @@ try
                 using var start = await Post("/Operation/Mission/Start", "{}");
                 var run = start.RootElement.GetProperty("missionId").GetString();
                 using (var ended = await Post("/Operation/Mission/end", "{\"missionId\":\"" + run + "\",\"operationId\":8,\"missionIndex\":" + mission + ",\"missionSuccess\":true,\"difficultyType\":11," +
-                    "\"objectives\":[],\"heavyLootedItems\":[{\"mixId\":" + commonSamples + ",\"amount\":2}]}"))
+                    "\"objectives\":[],\"heavyLootedItems\":[4279492881]}"))
                 {
                     var reply = ended.RootElement;
-                    Check(reply.GetProperty("lootedHeavyItemRewards").GetArrayLength() == 0 &&
+                    Check(reply.GetProperty("lootedHeavyItemRewards").GetRawText() == "[{\"id32\":4279492881,\"rewards\":[{\"mixId\":2985106497,\"amount\":4},{\"mixId\":3670075867,\"amount\":2}]}]" &&
                         reply.GetProperty("rewards").EnumerateArray().Any(r => r.GetProperty("mixId").GetUInt32() == MissionService.MedalsMixId &&
                             r.GetProperty("amount").GetInt64() == MissionService.Rewards.Medals(11)), "A level 11 mission's reply is wrong.");
                 }
@@ -607,7 +607,7 @@ try
             }
             var afterMissions = Inventory();
             Check(afterMissions[MissionService.MedalsMixId] == MissionService.Rewards.Medals(4) + 2 * MissionService.Rewards.Medals(11) &&
-                afterMissions[commonSamples] == 5 + 4, "Rewards of a second and third mission were not saved (each mission pays, not only the first).");
+                afterMissions[commonSamples] == 5 && afterMissions[0xB1ED1C41] == 2 * 4 && afterMissions[0xDAC0E9DB] == 2 * 2, "Rewards of a second and third mission were not saved (each mission pays, not only the first).");
             // Purchases: a warbond item for medals (Helldivers Mobilize item 1, page 0, 1 medal), once only; a stratagem for
             // requisition; a ship module level for samples; refused when the balance is short or the item is paid.
             async Task<(HttpStatusCode Status, string Body)> Buy(string path, string body)
@@ -820,7 +820,7 @@ try
     Console.WriteLine("PASS mission rewards: squad samples, host and guest settlement, persisted receipts");
     MissionPickupPayoutTests.Run(root, Check);
     results.Add(new { mode = "mission-pickups", outcome = "passed" });
-    Console.WriteLine("PASS mission pickups: a pile pays this machine's own amounts (every amount of every kind), the picking game's backend answers its own, a joiner's profile is credited from its own table, the file is read again when it changes, a broken file pays the defaults");
+    Console.WriteLine("PASS mission pickups: a pile pays this machine's own amounts (every amount of every kind), the picking game's backend answers its own, a joiner's profile is credited from its own table, the file is read again when it changes, a broken file pays the defaults; a High-Value Pickup pays the whole squad the host's samples");
     RecordGuardTests.Run(root, Check);
     await DirectoryTests.Run(root, Check);
     results.Add(new { mode = "directory", outcome = "passed" });

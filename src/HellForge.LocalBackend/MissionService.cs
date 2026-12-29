@@ -261,7 +261,7 @@ public sealed class MissionService
         var economy = MissionEconomy.Calculate(facts, Rules);
         var experience = economy.XP;
         var looted = SumItems(body, "lootedItems");
-        var heavy = SumItems(body, "heavyLootedItems");
+        var (heavy, heavyRewards) = CarriedOut(body);
         var requisition = economy.Requisition;
         var medals = economy.Medals;
         var grants = CombineGrants(looted, heavy, requisition, medals);
@@ -305,6 +305,7 @@ public sealed class MissionService
         {
             experience = 0;
             looted.Clear();
+            heavyRewards.Clear();
             rewards.Clear();
         }
         return new JsonObject
@@ -313,9 +314,7 @@ public sealed class MissionService
             ["missionId"] = missionId ?? "", ["experience"] = experience, ["multipliers"] = paid && Effect(difficulty, economy) is > 0 and var effect ? new JsonArray(new JsonObject { ["id32"]=effect, ["factor"]=economy.Factor, ["influenceFactor"]=economy.Factor }) : new JsonArray(),
             ["badges"] = new JsonArray(), ["campaignWon"] = false, ["impact"] = 0, ["othersImpactPlanet"] = 0,
             ["othersImpactCommunityTarget"] = 0, ["othersImpactPlanetEvent"] = 0, ["progressionPackageUpdates"] = updates,
-            // Heavy loot is granted above, but its reply list wants {id32, rewards: [...]} per heavy item (parser 0x105e6b0;
-            // {mixId, amount} there made the client refuse the whole reply), and which id32 is not known yet.
-            ["lootedItemRewards"] = Items(looted), ["lootedHeavyItemRewards"] = new JsonArray(),
+            ["lootedItemRewards"] = Items(looted), ["lootedHeavyItemRewards"] = heavyRewards,
             ["rewards"] = rewards,
             ["repeatingPlayer"] = false
         };
@@ -405,7 +404,40 @@ public sealed class MissionService
 
     // What a report's loot may hold: the three sample kinds, requisition and medals. Super Credits found on a map are a
     // premium currency, and Forge Credits come from their piles (Activity), so neither is loot.
-    static readonly HashSet<uint> Looted = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB, RequisitionMixId, MedalsMixId];
+    static readonly uint[] SampleMixIds = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB];
+    static readonly HashSet<uint> Looted = [.. SampleMixIds, RequisitionMixId, MedalsMixId];
+
+    // The High-Value Pickups, which a player carries and extracts with, by the id32 the report's heavyLootedItems has: a plain
+    // number for each one carried out, picked by the enemy (0x11e9e90). There is a third, 0xE8A4600A for the Illuminate, but
+    // the game has no item for it (0x11f3210).
+    static readonly Dictionary<uint, string> HighValueItems = new() { [0xFF13E111] = "Mutated Egg", [0x90BFB6A6] = "Confidential Data" };
+
+    // What they are worth, by this player's amounts, and the reply's list of it: {id32, rewards: [{mixId, amount}]} (parser
+    // 0x105f270; any other shape makes the client refuse the whole reply). The client adds and shows them for the whole squad.
+    (Dictionary<uint, long> Items, JsonArray Rewards) CarriedOut(JsonElement body)
+    {
+        var (items, rewards) = (new Dictionary<uint, long>(), new JsonArray());
+        if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("heavyLootedItems", out var list) || list.ValueKind != JsonValueKind.Array) return (items, rewards);
+        var carried = list.EnumerateArray().Take(4).Where(i => i.ValueKind == JsonValueKind.Number && i.TryGetInt64(out _)).Select(i => unchecked((uint)i.GetInt64()));
+        foreach (var item in carried.GroupBy(id => id))
+        {
+            if (!HighValueItems.TryGetValue(item.Key, out var name))
+            {
+                PickupSettings?.Note($"An item carried out of the mission, 0x{item.Key:X8}, is not one HellForge knows: nothing paid for it.");
+                continue;
+            }
+            var (table, worth) = (PickupTable, new JsonArray());
+            foreach (var kind in Enum.GetValues<SampleKind>())
+            {
+                if (table.Samples(kind) * item.LongCount() is not (> 0 and var amount)) continue;
+                items[SampleMixIds[(int)kind]] = items.GetValueOrDefault(SampleMixIds[(int)kind]) + amount;
+                worth.Add((JsonNode)new JsonObject { ["mixId"] = SampleMixIds[(int)kind], ["amount"] = amount });
+            }
+            PickupSettings?.Note($"{name}, {item.Count()} carried out: {table.Samples(SampleKind.Common)} common, {table.Samples(SampleKind.Rare)} rare and {table.Samples(SampleKind.Super)} super samples each, for everyone.");
+            if (worth.Count > 0) rewards.Add((JsonNode)new JsonObject { ["id32"] = item.Key, ["rewards"] = worth });
+        }
+        return (items, rewards);
+    }
 
     static Dictionary<uint, long> SumItems(JsonElement body, string key)
     {

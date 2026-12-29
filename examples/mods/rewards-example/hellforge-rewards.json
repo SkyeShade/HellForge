@@ -9,5 +9,5 @@
     "medals": { "11": [16, 20, 24] },
     "killPenalty": 15
   },
-  "pickups": { "forgeCredits": { "4": 150 }, "medals": { "3": 8 } }
+  "pickups": { "forgeCredits": { "4": 150 }, "medals": { "3": 8 }, "highValue": { "super": 3 } }
 }

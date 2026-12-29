@@ -49,6 +49,27 @@ static class MissionPickupTests
             foreach (var kind in Enum.GetValues<PickupKind>())
                 for (var t = 0; t < MissionPickupTable.Tiers(kind); t++) check(again.Amount(kind, t) == fast.Amount(kind, t), $"Accelerated {kind} {t + 1} did not survive saving.");
         });
+        test("Mission pickups: a High-Value Pickup's samples are the live game's, can be changed, and are kept by name", () =>
+        {
+            static int[] Worth(MissionPickupTable table) => [.. Enum.GetValues<SampleKind>().Select(table.Samples)];
+            var table = new MissionPickupTable();
+            check(Worth(table).SequenceEqual([0, 4, 2]) && table.IsDefault, "The default is not 0 common, 4 rare and 2 super samples.");
+            check(Worth(MissionPickupTable.AcceleratedPickups()).SequenceEqual([8, 6, 4]), "Accelerated is not 8 common, 6 rare and 4 super samples.");
+            table.SetSamples(SampleKind.Common, 12);
+            table.SetSamples(SampleKind.Rare, 4);
+            table.SetSamples(SampleKind.Super, 0);
+            var text = new MissionPickupSettings { Custom = true, Own = table }.ToJson();
+            check(!table.IsDefault && text.Contains("\"common\": 12") && text.Contains("\"super\": 0") && !text.Contains("rare"), "The file does not hold the changes, or holds more: " + text);
+            check(Worth(MissionPickupSettings.Parse(text).Own).SequenceEqual([12, 4, 0]), "Changed samples did not survive saving.");
+            table.SetSamples(SampleKind.Common, null);
+            table.SetSamples(SampleKind.Super, 2);
+            check(table.IsDefault, "The defaults typed back in are still changes.");
+            foreach (var kind in Enum.GetValues<SampleKind>()) table.SetSamples(kind, int.MaxValue);
+            check(Worth(table).SequenceEqual([500, 250, 100]), "Samples went over what a profile holds.");
+            var problems = new List<string>();
+            table = MissionPickupSettings.Parse("""{"highValue":{"common":9,"rare":-1,"super":101,"1":5}}""", problems.Add).Own;
+            check(Worth(table).SequenceEqual([9, 4, 100]) && problems.Count == 3, $"Bad samples were taken, or not named: {string.Join(" | ", problems)}");
+        });
         test("Mission pickups: only changes are saved, and the file is gone when none are left", () =>
         {
             var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "mission-pickups")).FullName, MissionPickupSettings.FileName);

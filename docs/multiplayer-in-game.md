@@ -131,7 +131,8 @@ count them in its own totals until the next login.
 
 So once a joiner's backend has paid, it tells its own game what its player earned (live pipe line `payout`,
 `OwnResults.cs`). The mod loader then puts those numbers in the host's result as it arrives
-(`native/mod-loader/mission_payout.c`). The samples stay, as the squad shares them.
+(`native/mod-loader/mission_payout.c`). The samples stay, as the squad shares them:
+those picked up one by one and those of a High-Value Pickup.
 
 - **Waiting.** A result that comes before the line waits for it, for up to 3 seconds. The results screen waits up to 10
   seconds for a result by itself.

@@ -3,7 +3,7 @@
 <!-- diataxis: how-to -->
 
 This chapter is for mod authors who want to change the XP, requisition and medals a finished mission pays,
-or what a pile on the map pays.
+or what a pickup pays.
 
 After reading it you will be able to:
 
@@ -106,6 +106,22 @@ A pile pays one of its kind's amounts, numbered from 1. How often each comes is 
 | `medals` | 1, 2, 5 | 75%, 20%, 5% | 0 to 250 |
 | `requisition` | 50, 100, 200 | 75%, 20%, 5% | 0 to 50,000 |
 
+`highValue` sets the samples that a High-Value Pickup (Mutated Egg, Confidential Data) is worth when a player extracts with
+it. It has names in place of numbers, and one pickup pays all three:
+
+```json
+{
+  "format": 1,
+  "pickups": { "highValue": { "common": 5, "super": 3 } }
+}
+```
+
+| Name | Default | Takes |
+|---|---|---|
+| `common` | 0 | 0 to 500 |
+| `rare` | 4 | 0 to 250 |
+| `super` | 2 | 0 to 100 |
+
 These count for every player who has the mod on and **Settings > MISSION PICKUPS** on **DEFAULT PICKUPS**, which a new
 installation uses. No mod changes the amounts on the custom page. The two sections are apart: a player can use a mod's
 pickups with rewards of their own.
@@ -130,16 +146,16 @@ To load after another mod, name it in your manifest's `loadAfter`
 ## Limits
 
 - Rewards are read when a session starts. A mod added or changed while the game runs counts from the next start.
-- A mod cannot change the weapon's XP (always the same as the player's), the samples picked up in a mission,
-  or how often a pile pays each amount.
+- A mod cannot change the weapon's XP (always the same as the player's), the samples picked up one by one in a
+  mission, or how often a pile pays each amount.
 - When the game's report of a mission cannot be used, the mission pays a set amount, which a mod cannot change.
 - A mission pays at most what a profile holds: 250 medals and 50,000 requisition.
 - Each player's rewards are their own. A mod of rewards alone is per-player: friends do not need it, and it does not
-  change the modlist code. It never changes what a friend earns.
+  change the modlist code. It never changes what a friend earns, except for `highValue`: the host's counts for the squad.
 
 ## Where to go next
 
 - `examples/mods/rewards-example` (in `app/sdk/examples/mods` once installed): a multiplier, medals, the price of a
-  mission type and of time left, the penalty for kills, and two pickup amounts.
+  mission type and of time left, the penalty for kills, two pile amounts and the super samples of a High-Value Pickup.
 - [Stats mods](stats-mods.md): weapon and stratagem numbers, also without code.
 - [Debugging](debugging.md): where the launcher's and the backend's messages are.

@@ -69,8 +69,9 @@ public sealed class MissionRewardRelay
                 account.ValueKind != JsonValueKind.String ||
                 !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
                 id == 0 || !roster.TryAdd(id, player)) return [];
-        var result = new Result(mission, difficulty, success, Math.Min(objectives, 20),
-            grants.GetValueOrDefault(Result.CommonId), grants.GetValueOrDefault(Result.RareId), grants.GetValueOrDefault(Result.SuperId), Rows: rows);
+        // no more samples than a profile holds: a result over that is refused whole (Valid)
+        var result = new Result(mission, difficulty, success, Math.Min(objectives, 20), Math.Min(grants.GetValueOrDefault(Result.CommonId), 500),
+            Math.Min(grants.GetValueOrDefault(Result.RareId), 250), Math.Min(grants.GetValueOrDefault(Result.SuperId), 100), Rows: rows);
         if (!roster.ContainsKey(host) || !result.Valid) return [];
         var deliveries = new List<MissionRewardOutbox.Delivery>();
         foreach (var (id, player) in roster)

@@ -5,8 +5,11 @@ namespace HellForge.Core;
 // The piles a mission leaves on the map.
 public enum PickupKind { ForgeCredits, Medals, Requisition }
 
+public enum SampleKind { Common, Rare, Super }
+
 // What a pile pays. A pile takes one of its kind's amounts by its own id, at fixed odds, so the amounts can be changed
-// (MissionPickupSettings, ModRewards) and how often each comes cannot.
+// (MissionPickupSettings, ModRewards) and how often each comes cannot. And the samples that a High-Value Pickup is worth:
+// a Mutated Egg or Confidential Data, which a player carries out of a mission (MissionService.HighValueItems).
 public sealed class MissionPickupTable
 {
     const string FileName = MissionPickupSettings.FileName;
@@ -20,8 +23,15 @@ public sealed class MissionPickupTable
     static readonly int[][] Odds = [[75, 17, 6, 2], [75, 20, 5], [75, 20, 5]];
     static readonly int[] Maxima = [MaxForgeCredits, MaxMedals, MaxRequisition];
     static readonly string[] Keys = ["forgeCredits", "medals", "requisition"];
+    public const string HighValue = "highValue";
+    // The live game's, and what a profile holds of each.
+    static readonly int[] SampleDefaults = [0, 4, 2], SampleMaxima = [500, 250, 100];
+    // Accelerated Pickups.
+    static readonly int[] FasterSamples = [8, 6, 4];
+    static readonly string[] SampleKeys = ["common", "rare", "super"];
 
     readonly int?[][] changes = [new int?[4], new int?[3], new int?[3]];
+    readonly int?[] samples = new int?[3];
 
     // The kind's name in a file.
     public static string Key(PickupKind kind) => Keys[(int)kind];
@@ -29,6 +39,8 @@ public sealed class MissionPickupTable
     public static int Max(PickupKind kind) => Maxima[(int)kind];
     public static int Default(PickupKind kind, int tier) => Defaults[(int)kind][tier];
     public static int Chance(PickupKind kind, int tier) => Odds[(int)kind][tier];
+    public static string SampleKey(SampleKind kind) => SampleKeys[(int)kind];
+    public static int MaxSamples(SampleKind kind) => SampleMaxima[(int)kind];
 
     // The amount a pile whose bucket (0 to 99, from its id) is given takes: the first amounts are the common ones.
     public static int TierOf(PickupKind kind, uint bucket)
@@ -44,15 +56,21 @@ public sealed class MissionPickupTable
 
     public int Pays(PickupKind kind, uint bucket) => Amount(kind, TierOf(kind, bucket));
 
+    // The samples of one kind that everyone in the squad gets for one High-Value Pickup.
+    public int Samples(SampleKind kind) => samples[(int)kind] ?? SampleDefaults[(int)kind];
+
     // An amount equal to the default, or null, is dropped, so the file holds only changes.
     public void Set(PickupKind kind, int tier, int? value)
     {
         if (tier < 0 || tier >= Tiers(kind)) throw new ArgumentOutOfRangeException(nameof(tier));
-        var amount = value is { } v ? Math.Clamp(v, 0, Maxima[(int)kind]) : (int?)null;
-        changes[(int)kind][tier] = amount == Defaults[(int)kind][tier] ? null : amount;
+        changes[(int)kind][tier] = Change(value, Defaults[(int)kind][tier], Maxima[(int)kind]);
     }
 
-    public bool IsDefault => changes.All(row => row.All(change => change == null));
+    public void SetSamples(SampleKind kind, int? value) => samples[(int)kind] = Change(value, SampleDefaults[(int)kind], SampleMaxima[(int)kind]);
+
+    static int? Change(int? value, int standard, int max) => value is { } v && Math.Clamp(v, 0, max) is var amount && amount != standard ? amount : null;
+
+    public bool IsDefault => changes.Append(samples).All(row => row.All(change => change == null));
 
     // Accelerated Pickups: the amounts raised, the odds as they are.
     public static MissionPickupTable AcceleratedPickups()
@@ -60,6 +78,7 @@ public sealed class MissionPickupTable
         var table = new MissionPickupTable();
         for (var kind = 0; kind < Faster.Length; kind++)
             for (var tier = 0; tier < Faster[kind].Length; tier++) table.Set((PickupKind)kind, tier, Faster[kind][tier]);
+        for (var kind = 0; kind < FasterSamples.Length; kind++) table.SetSamples((SampleKind)kind, FasterSamples[kind]);
         return table;
     }
 
@@ -72,7 +91,8 @@ public sealed class MissionPickupTable
             if (section == SettingsFile.CustomKey) continue;
             var kind = Array.IndexOf(Keys, section);
             if (kind >= 0 && node is JsonObject amounts) ReadAmounts((PickupKind)kind, amounts, table, problem);
-            else problem?.Invoke($"{FileName}: \"{section}\" is not forgeCredits, medals or requisition with amounts; skipped.");
+            else if (section == HighValue && node is JsonObject worth) ReadSamples(worth, table, problem);
+            else problem?.Invoke($"{FileName}: \"{section}\" is not forgeCredits, medals, requisition or highValue with amounts; skipped.");
         }
         return table;
     }
@@ -87,17 +107,32 @@ public sealed class MissionPickupTable
                 problem?.Invoke($"{FileName}: {section} \"{key}\" is not an amount from 1 to {Tiers(kind)}; skipped.");
                 continue;
             }
-            if (value is not JsonValue plain || !plain.TryGetValue<long>(out var amount) || amount < 0)
-            {
-                problem?.Invoke($"{FileName}: {section} {key} is not a whole number from 0; the default is used.");
-                continue;
-            }
-            if (amount > max) problem?.Invoke($"{FileName}: {section} {key} {amount} is over {max}; {max} is used.");
-            table.Set(kind, number - 1, (int)Math.Min(amount, max));
+            if (ReadAmount($"{section} {key}", value, max, problem) is { } amount) table.Set(kind, number - 1, amount);
         }
     }
 
-    // Adds the changed amounts, numbered from 1 in the order of the boxes: the commonest first.
+    static void ReadSamples(JsonObject worth, MissionPickupTable table, Action<string>? problem)
+    {
+        foreach (var (key, value) in worth)
+        {
+            var kind = Array.IndexOf(SampleKeys, key);
+            if (kind < 0) problem?.Invoke($"{FileName}: {HighValue} \"{key}\" is not common, rare or super; skipped.");
+            else if (ReadAmount($"{HighValue} {key}", value, SampleMaxima[kind], problem) is { } amount) table.SetSamples((SampleKind)kind, amount);
+        }
+    }
+
+    static int? ReadAmount(string name, JsonNode? value, int max, Action<string>? problem)
+    {
+        if (value is not JsonValue plain || !plain.TryGetValue<long>(out var amount) || amount < 0)
+        {
+            problem?.Invoke($"{FileName}: {name} is not a whole number from 0; the default is used.");
+            return null;
+        }
+        if (amount > max) problem?.Invoke($"{FileName}: {name} {amount} is over {max}; {max} is used.");
+        return (int)Math.Min(amount, max);
+    }
+
+    // Adds the changed amounts: a pile's numbered from 1 in the order of the boxes, the commonest first, and samples by name.
     internal void Write(JsonObject top)
     {
         for (var kind = 0; kind < changes.Length; kind++)
@@ -107,5 +142,9 @@ public sealed class MissionPickupTable
                 if (changes[kind][tier] is { } amount) amounts[(tier + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)] = amount;
             if (amounts.Count > 0) top[Keys[kind]] = amounts;
         }
+        var worth = new JsonObject();
+        for (var kind = 0; kind < samples.Length; kind++)
+            if (samples[kind] is { } amount) worth[SampleKeys[kind]] = amount;
+        if (worth.Count > 0) top[HighValue] = worth;
     }
 }

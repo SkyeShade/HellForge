@@ -172,12 +172,91 @@ static class MissionPickupPayoutTests
                 check(modded.Logged(want == 60 ? "the defaults, with 1 set by mods. Mods with rewards or pickups: Some Mod." : "the player's own amounts"), $"Mission pickups: the log of {name} does not say whose amounts count.");
             }
 
+        HighValue(root, check);
+
         // A file that cannot be read pays the defaults and says so; it does not stop a pile.
         using (var broken = new Machine(Path.Combine(folder, "broken"), "{ not json"))
         {
             var pile = PileFor(PickupKind.Medals, 1);
             check(broken.PickUp("m5", MissionService.MedalsActivity, pile).All(a => a == 2), "Mission pickups: a broken file stopped a pile or changed its amount.");
             check(broken.Logged("not valid JSON"), "Mission pickups: a broken file was not named in the log.");
+        }
+    }
+
+    const uint Egg = 0xFF13E111, Data = 0x90BFB6A6;
+    static readonly uint[] SampleIds = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB];
+
+    // A won mission whose report names what was carried out of it.
+    static JsonElement MissionEnd(string mission, string carried, ulong[] squad, int picked = 3) => JsonDocument.Parse("{\"missionId\":\"" + mission + "\",\"difficultyType\":5,\"missionSuccess\":true,\"objectives\":[],\"badges\":[],\"participants\":[" +
+        string.Join(',', squad.Select(id => "{\"platformAccountId\":\"" + id + "\",\"extracted\":true,\"lootedItems\":[{\"mixId\":3992382197,\"amount\":" + picked + "}],\"progressedPackages\":[]}")) + "],\"heavyLootedItems\":" + carried + "}").RootElement;
+
+    // High-Value Pickups: the samples each one is worth, once a mission, and the reply's list in the shape the client reads.
+    public static void HighValue(string root, Action<bool, string> check)
+    {
+        var folder = Path.Combine(root, "high-value-payout");
+        var fast = MissionPickupTable.AcceleratedPickups();
+        var some = new MissionPickupTable();
+        some.SetSamples(HellForge.Core.SampleKind.Super, 7);
+        some.SetSamples(HellForge.Core.SampleKind.Rare, 0);
+        var none = new MissionPickupTable();
+        foreach (var kind in Enum.GetValues<HellForge.Core.SampleKind>()) none.SetSamples(kind, 0);
+        var mods = new HellForge.Core.ModRewards.Merged(new Dictionary<string, decimal> { ["pickups.highValue.common"] = 9 }, ["Some Mod"]);
+        foreach (var (name, json, mod, carried, want, ids) in new (string, string?, HellForge.Core.ModRewards.Merged?, string, long[], uint[])[]
+        {
+            ("default", null, null, $"[{Egg}]", [0, 4, 2], [Egg]), ("data", null, null, $"[{Data}]", [0, 4, 2], [Data]),
+            // a number over 2^31 may come signed
+            ("signed", null, null, $"[{unchecked((int)Data)}]", [0, 4, 2], [Data]), ("two", null, null, $"[{Egg},{Egg}]", [0, 8, 4], [Egg]),
+            ("both", null, null, $"[{Egg},{Data}]", [0, 8, 4], [Egg, Data]), ("fast", Own(fast), null, $"[{Egg}]", [8, 6, 4], [Egg]),
+            ("some", Own(some), null, $"[{Egg}]", [0, 0, 7], [Egg]), ("none", Own(none), null, $"[{Egg}]", [0, 0, 0], []),
+            ("mods", null, mods, $"[{Data}]", [9, 4, 2], [Data]), ("mods-own", Own(some), mods, $"[{Data}]", [0, 0, 7], [Data]),
+            // not one HellForge knows, not an item at all, and the empty list of most missions
+            ("unknown", null, null, "[3903086602,1]", [0, 0, 0], []), ("odd", null, null, """["4279492881",null,1.5,{"mixId":3992382197,"amount":2},4279492881]""", [0, 0, 0], []), ("empty", null, null, "[]", [0, 0, 0], [])
+        })
+            using (var player = new Machine(Path.Combine(folder, name), json, mod))
+            {
+                var mission = Guid.NewGuid().ToString();
+                var before = SampleIds.Select(player.Held).ToArray();
+                var reply = player.Missions.Handle("/Operation/Mission/end", MissionEnd(mission, carried, [HostId])).Reply;
+                var paid = SampleIds.Select((id, i) => player.Held(id) - before[i]).ToArray();
+                // the three common samples picked up one by one are apart
+                check(paid[0] == want[0] + 3 && paid[1] == want[1] && paid[2] == want[2], $"High-Value Pickups: {name} paid {string.Join(", ", paid)} samples, not {string.Join(", ", want)} with 3 common more.");
+                var shown = reply["lootedHeavyItemRewards"]!.AsArray();
+                check(shown.Select(item => item!["id32"]!.GetValue<uint>()).SequenceEqual(ids) && shown.All(item => item!.AsObject().Count == 2 && item["rewards"]!.AsArray().Count > 0), $"High-Value Pickups: the reply of {name} names other items: {shown.ToJsonString()}");
+                check(SampleIds.Select(id => shown.SelectMany(item => item!["rewards"]!.AsArray()).Where(r => r!["mixId"]!.GetValue<uint>() == id).Sum(r => r!["amount"]!.GetValue<long>())).SequenceEqual(want),
+                    $"High-Value Pickups: the reply of {name} shows other samples than were paid: {shown.ToJsonString()}");
+                check(reply["lootedItemRewards"]!.ToJsonString() == """[{"mixId":3992382197,"amount":3}]""", $"High-Value Pickups: {name} is also among the samples picked up one by one.");
+                check(player.Logged("carried out:") == ids.Length > 0 || name == "none", $"High-Value Pickups: the log of {name} does not say what was carried out.");
+                var again = player.Missions.Handle("/Operation/Mission/end", MissionEnd(mission, carried, [HostId])).Reply;
+                check(again["lootedHeavyItemRewards"]!.AsArray().Count == 0 && SampleIds.Select((id, i) => player.Held(id) - before[i]).SequenceEqual(paid), $"High-Value Pickups: {name} paid twice for one mission.");
+            }
+
+        // The whole squad gets them: the host's backend tells the joiner's how many samples the mission paid.
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var network = new HellForge.LocalBackend.Multiplayer.InMemoryNetwork();
+        const ulong hostId = 0x110000100000041, guestId = 0x110000100000042;
+        using (var host = new PickupShareTests.Machine(network, hostId, log, Directory.CreateDirectory(Path.Combine(folder, "squad-host")).FullName))
+        using (var guest = new PickupShareTests.Machine(network, guestId, log, Directory.CreateDirectory(Path.Combine(folder, "squad-guest")).FullName))
+        {
+            host.Lobby.FromLocal(MultiplayerTests.Create("create", hostId));
+            check(host.Inbox.TryTake(out var created, TimeSpan.FromSeconds(5)), "High-Value Pickups: no lobby.");
+            guest.Lobby.FromLocal(MultiplayerTests.Join("join", guestId, created!.Text(4)));
+            check(PickupShareTests.Eventually(() => host.Settlements.PeerConfirmed(guestId) && guest.Settlements.PeerConfirmed(hostId)), "High-Value Pickups: the joiner is not in the lobby.");
+            var before = SampleIds.Select(id => (Host: host.Held(id), Guest: guest.Held(id))).ToArray();
+            var mission = host.Missions.Handle("/Operation/Mission/Start", JsonDocument.Parse("{}").RootElement).Reply["missionId"]!.ToString();
+            host.Missions.Handle("/Operation/Mission/end", MissionEnd(mission, $"[{Data}]", [hostId, guestId]));
+            long[] want = [6, 4, 2];
+            check(PickupShareTests.Eventually(() => SampleIds.Select((id, i) => guest.Held(id) - before[i].Guest).SequenceEqual(want)) && SampleIds.Select((id, i) => host.Held(id) - before[i].Host).SequenceEqual(want),
+                "High-Value Pickups: the host and the joiner did not both get 6 common, 4 rare and 2 super samples.");
+            // more samples than a profile holds are cut to that: the joiner's result would be refused whole
+            mission = host.Missions.Handle("/Operation/Mission/Start", JsonDocument.Parse("{}").RootElement).Reply["missionId"]!.ToString();
+            host.Missions.Handle("/Operation/Mission/end", MissionEnd(mission, $"[{Data}]", [hostId, guestId], picked: 900));
+            check(PickupShareTests.Eventually(() => guest.Held(SampleIds[0]) == 500 && guest.Held(SampleIds[1]) - before[1].Guest == 8), "High-Value Pickups: the joiner is not paid for a mission with more samples than a profile holds.");
+            // a host who can hold no more still brings the joiner theirs
+            host.Store.TryChange((_, items) => { foreach (var id in SampleIds) ProfileStore.AddItem(items, id, 500); return true; });
+            mission = host.Missions.Handle("/Operation/Mission/Start", JsonDocument.Parse("{}").RootElement).Reply["missionId"]!.ToString();
+            host.Missions.Handle("/Operation/Mission/end", MissionEnd(mission, $"[{Data}]", [hostId, guestId]));
+            check(PickupShareTests.Eventually(() => guest.Held(SampleIds[1]) - before[1].Guest == 12 && guest.Held(SampleIds[2]) - before[2].Guest == 6) && SampleIds.Select(host.Held).SequenceEqual([500L, 250, 100]),
+                "High-Value Pickups: a joiner of a host with full samples is not paid.");
         }
     }
 

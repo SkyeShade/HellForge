@@ -36,7 +36,7 @@ public static class ModRewards
         {
             var table = new MissionPickupTable();
             foreach (var (name, value) in Values)
-                if (PickupValues.All.TryGetValue(name, out var amount)) table.Set(amount.Kind, amount.Tier, (int)value);
+                if (PickupValues.All.TryGetValue(name, out var amount)) amount.Set(table, (int)value);
             return table;
         }
 
@@ -107,13 +107,12 @@ public static class ModRewards
 
     static void AddPickups(JsonElement pickups, Dictionary<string, decimal> values)
     {
-        foreach (var (kind, amounts) in Fields(pickups, PickupValues.Group, [.. Enum.GetValues<PickupKind>().Select(MissionPickupTable.Key)]))
+        foreach (var (kind, amounts) in Fields(pickups, PickupValues.Group, PickupValues.Under(PickupValues.Group)))
         {
             var path = PickupValues.Group + "." + kind;
-            var under = PickupValues.All.Keys.Where(name => name.StartsWith(path + ".", StringComparison.Ordinal)).Select(name => name[(path.Length + 1)..]).ToList();
-            foreach (var (number, amount) in Fields(amounts, path, under))
+            foreach (var (name, amount) in Fields(amounts, path, PickupValues.Under(path)))
             {
-                var value = PickupValues.All[path + "." + number];
+                var value = PickupValues.All[path + "." + name];
                 AddNumber(amount, value.Name, value.Refuse, values);
             }
         }

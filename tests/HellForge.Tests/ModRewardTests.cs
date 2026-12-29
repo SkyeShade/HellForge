@@ -58,7 +58,8 @@ static class ModRewardTests
                 ("""{"rewards":{"killPenalty":1}}""", "it needs \"format\": 1"), ("""{"format":2,"rewards":{"killPenalty":1}}""", "it needs \"format\": 1"),
                 ("""{"format":1}""", "it has no \"rewards\" or \"pickups\" object"), ("""{"format":1,"rewards":{}}""", "it sets no reward or pickup"), ("[]", "it needs \"format\": 1"),
                 ("""{"format":1,"rewards":{"killPenalty":1},"loot":{}}""", "it has no \"loot\": it takes format, rewards, pickups"),
-                ("""{"format":1,"pickups":{"gold":{"1":5}}}""", "\"pickups\" has no \"gold\": it takes forgeCredits, medals, requisition"),
+                ("""{"format":1,"pickups":{"gold":{"1":5}}}""", "\"pickups\" has no \"gold\": it takes forgeCredits, medals, requisition, highValue"), ("""{"format":1,"pickups":{"highValue":{"1":5}}}""", "\"pickups.highValue\" has no \"1\": it takes common, rare, super"),
+                ("""{"format":1,"pickups":{"highValue":{"super":101}}}""", "\"pickups.highValue.super\" is a whole number from 0 to 100"),
                 ("""{"format":1,"pickups":{"medals":{"4":5}}}""", "\"pickups.medals\" has no \"4\": it takes 1, 2, 3"), ("""{"format":1,"pickups":{"medals":[1,2,3]}}""", "\"pickups.medals\" is an object with any of 1, 2, 3"),
                 ("""{"format":1,"pickups":{"medals":{"3":251}}}""", "\"pickups.medals.3\" is a whole number from 0 to 250"), ("""{"format":1,"pickups":{"forgeCredits":{"1":1.5}}}""", "\"pickups.forgeCredits.1\" is a whole number from 0 to 10000"),
                 ("""{"format":1,"pickups":{}}""", "it sets no reward or pickup"),
@@ -83,7 +84,7 @@ static class ModRewardTests
             check(LiveModPlan.Why(example)?.Contains("mission rewards", StringComparison.Ordinal) == true, "A rewards mod can change while the game runs.");
             var (mods, problems) = ModRewards.Load([example]);
             var table = ModRewards.Merge(mods).Table();
-            check(ModRewards.Merge(mods).Pickups() is var piles && piles.Amount(PickupKind.ForgeCredits, 3) == 150 && piles.Amount(PickupKind.Medals, 2) == 8, "The example does not set the pickups it says.");
+            check(ModRewards.Merge(mods).Pickups() is var piles && piles.Amount(PickupKind.ForgeCredits, 3) == 150 && piles.Amount(PickupKind.Medals, 2) == 8 && piles.Samples(SampleKind.Super) == 3, "The example does not set the pickups it says.");
             check(problems.Count == 0 && table.Multiplier(11) == 7 && table.Medals(11, 2) == 20 && table.KillPenalty == 15 && table.Price(RewardKind.TimeLeft) == new RewardPrice(2, 4) &&
                 table.Price(RewardKind.Eradicate) == new RewardPrice(25, 125), "The example does not set what it says: " + string.Join(" | ", problems));
         });
