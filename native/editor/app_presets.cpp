@@ -424,21 +424,64 @@ static const char OWN_KEY[] = "hf|";
 static std::string OwnPresetKey(const Row* row) { return OWN_KEY + row->category + "|" + row->target + "|" + row->key; }
 static std::unordered_map<std::string, const Row*> g_ownKeyRows; /* filled for one import */
 
+/* The name of this one row; another page's row on the same bytes may have another. */
+static std::string RowName(const Row* row) { return !row->hd2r.empty() ? row->hd2r[0] : OwnPresetKey(row); }
+
+/* An enemy's key goes after the others, since some are HellForge's alone, and an own key last. */
+static std::pair<int, std::string> NameOrder(const Row* row)
+{
+    std::string name = RowName(row);
+    int rank = row->hd2r.empty() ? 2 : name.compare(0, 3, "en|") == 0 ? 1 : 0;
+    return {rank, std::move(name)};
+}
+
+/* The row whose name a field goes by, whichever page it was changed on: two players' presets have to agree on it. */
+static const Row* NamingRow(const Row* row)
+{
+    if (row->link.empty()) return row;
+    const Row* best = row;
+    auto first = NameOrder(row);
+    for (const Row* s : g_catalog.Siblings(row))
+        if (auto order = NameOrder(s); order < first) { best = s; first = std::move(order); }
+    return best;
+}
+
 /* What an import did: values staged, left out (for a weapon's own round while the preset swaps it), refused (the first
  * refusal's reason) and skipped (keys with no row yet, by family), and the rows staged. */
 struct ImportCount { int staged = 0, locked = 0, refused = 0; std::map<std::string, int> skipped; std::string firstWhy; std::set<const Row*> done; };
 
+/* A row on the same bytes that takes the value this one refuses: the pages of a field may allow different ranges, and its
+ * name does not say on which the value was typed. */
+static const Row* OtherRowThatTakes(const Row* row, const hfjson::Value& stored, double* value)
+{
+    if (row->link.empty() || !row->hd2rAs.empty()) return nullptr;
+    for (const Row* s : g_catalog.Siblings(row))
+    {
+        std::string why;
+        if (s == row || !s->hd2rAs.empty() || s->hd2rKind != row->hd2rKind || s->pick != row->pick || s->choice != row->choice) continue;
+        if (PresetValue(s, RowName(s), stored, value, &why)) return s;
+    }
+    return nullptr;
+}
+
+/* The row to stage a key's value on: its own, or another on the same bytes; null with *why when none takes it. */
+static const Row* RowThatTakes(const Row* row, const std::string& key, const hfjson::Value& stored, double* value, std::string* why)
+{
+    return PresetValue(row, key, stored, value, why) ? row : OtherRowThatTakes(row, stored, value);
+}
+
 /* The preset's value for one of its key's rows; counted: the key's value was counted already (a slot list stages several
  * rows: one value of the preset). */
-static void ImportRow(const Row* row, const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count, bool& counted)
+static void ImportRow(const Row* named, const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count, bool& counted)
 {
     double value;
     std::string why;
-    if (!PresetValue(row, key, stored, &value, &why))
+    const Row* row = RowThatTakes(named, key, stored, &value, &why);
+    if (row == nullptr)
     {
         if (!counted) count.refused++;
         counted = true;
-        if (count.firstWhy.empty()) count.firstWhy = row->object->name + SEP + row->label + ": " + why;
+        if (count.firstWhy.empty()) count.firstWhy = named->object->name + SEP + named->label + ": " + why;
         return;
     }
     if (pass == 1 && !LockOf(row).empty()) { if (!counted) count.locked++; counted = true; return; }
@@ -640,13 +683,15 @@ static void CollectFields(std::map<std::string, std::pair<const Row*, double>>& 
     {
         double v;
         if (!Saved(row, &v)) continue;
-        if (row->hd2r.empty()) { fields.emplace(OwnPresetKey(row), std::make_pair(row, v)); continue; }
-        auto as = row->hd2rAs.find(row->hd2r[0]);
-        if (as == row->hd2rAs.end()) { fields.emplace(row->hd2r[0], std::make_pair(row, v)); continue; }
-        if (structured.count(row->hd2r[0])) continue;
-        hfjson::Value value = PresetEncodeStructured(row->hd2r[0], as->second, KeyValues(row->hd2r[0]));
-        if (!value.IsNull()) structured[row->hd2r[0]] = value;
-        fields.emplace(row->hd2r[0], std::make_pair(row, v));
+        const Row* name = NamingRow(row);
+        const std::string key = RowName(name);
+        auto as = name->hd2rAs.find(key);
+        if (as != name->hd2rAs.end() && !structured.count(key))
+        {
+            hfjson::Value value = PresetEncodeStructured(key, as->second, KeyValues(key));
+            if (!value.IsNull()) structured[key] = value;
+        }
+        fields.emplace(key, std::make_pair(row, v));
     }
 }
 
@@ -659,7 +704,7 @@ static hfjson::Value FieldList(const std::map<std::string, std::pair<const Row*,
     for (auto& f : fields)
     {
         auto s = structured.find(f.first);
-        hfjson::Value value = s != structured.end() ? s->second : PresetEncode(f.second.first, f.second.second);
+        hfjson::Value value = s != structured.end() ? s->second : PresetEncode(NamingRow(f.second.first), f.second.second);
         if (value.IsNull()) continue;
         hfjson::Value field;
         field.kind = hfjson::Value::Object;
