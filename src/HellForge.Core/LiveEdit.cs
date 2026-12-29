@@ -171,6 +171,12 @@ public sealed class LiveEditServer : IAsyncDisposable
             (value is { Length: > 0 } ? Convert.ToHexString(value).ToLowerInvariant() : "-"));
     public Task<LiveResult> ShareResetAsync() => SendAsync("sharereset", "");
 
+    // What this player's own backend paid for a mission they joined (native/mod-loader/mission_payout.c): their results screen
+    // shows it in place of the host's. effect: the difficulty multiplier's, 0 for none; the weapons' levels and progress after it.
+    public Task<LiveResult> PayoutAsync(string mission, long experience, long requisition, long medals, uint effect, decimal factor, IReadOnlyList<(uint Package, int Level, long Progress)> weapons) =>
+        SendAsync("payout", string.Join('\t', mission, Invariant(experience), Invariant(requisition), Invariant(medals), Invariant(effect), factor.ToString("0.####", CultureInfo.InvariantCulture),
+            weapons.Count == 0 ? "-" : string.Join(',', weapons.Take(15).Select(w => string.Create(CultureInfo.InvariantCulture, $"{w.Package}:{w.Level}:{w.Progress}")))));
+
     // A "packages" or "preload" list: package ids, 16 hex digits each, comma separated, "-" none. Null when malformed.
     public static SortedSet<ulong>? Packages(string list, int max)
     {

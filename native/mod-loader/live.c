@@ -24,7 +24,7 @@
  *             share <seq> <mod id> <key hex> <value hex or ->
  *             sharereset <seq>                                             (the lobby changed: drop every row, then its
  *                                                                           snapshot as share lines follow)
- *             browselobby, browsestate                               (SDK 16, the lobby browser: live_browse.c)
+ *             browselobby, browsestate, payout    (SDK 16, the lobby browser: live_browse.c; mission_payout.c)
  *   loader:   <seq> ok <now|respawn|mission> [<value hex>]     or     <seq> refused <reason>
  *             syncanswer <version> <accept|decline|restart|block|trust|open> <mod id or ->   (unasked: the player's answer)
  *             browseask <refresh|join> <lobby id or ->          (unasked: an editor's ask, live_browse.c)
@@ -47,6 +47,8 @@
 static int ChannelRequest(char* line, char* reply, size_t size);
 static void ChannelConnected(void);
 static void ChannelDisconnected(void);
+/* A joiner's own mission rewards (mission_payout.c, after this file). */
+static void PayoutLine(char* line, char* reply, size_t size);
 
 static HfMod g_liveModStorage;
 static HfMod* g_liveMod;
@@ -824,6 +826,7 @@ static int WholeLineRequest(char* line, char* reply, size_t size)
         {"syncstate\t", SyncStateLine},
         {"browselobby\t", BrowseLobbyLine},
         {"browsestate\t", BrowseStateLine},
+        {"payout\t", PayoutLine},
     };
     if (ChannelRequest(line, reply, size)) return 1;
     for (size_t i = 0; i < sizeof requests / sizeof requests[0]; i++)

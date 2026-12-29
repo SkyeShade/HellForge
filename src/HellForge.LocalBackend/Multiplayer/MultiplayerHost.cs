@@ -409,7 +409,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
     void ConnectRewards(MultiplayerSettings settings)
     {
         if (transport == null) return;
-        if (settings.Settlements != null) Settlements = new MissionRewardShare(transport, Lobby, settings.Settlements, Log);
+        if (settings.Settlements != null) Settlements = new MissionRewardShare(transport, Lobby, settings.Settlements, Log, Stats?.Live);
         if (settings.Pickups != null) Pickups = new PickupShare(transport, Lobby, settings.Pickups, Log);
     }
 

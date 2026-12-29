@@ -355,6 +355,7 @@ static void PerfCorpseFreezeTick(void); /* perf_corpse_freeze.c */
 static void HeapTrimTick(void); /* perf_heap_trim.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void ProviderTick(void); /* provider.c */
+static void PayoutTick(void); /* mission_payout.c */
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
@@ -367,6 +368,7 @@ static void TickDetour(void* manager, float dt)
     if (g_difficultyState == 1 && g_game != 0) DifficultyDelta(g_game);
     UiTick();
     ProviderTick();
+    PayoutTick();
     ArmoryDiagTick();
     SpanRescueTick();
     ShieldBlockTick(dt);

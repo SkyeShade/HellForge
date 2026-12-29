@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using HellForge.Core;
 
 namespace HellForge.LocalBackend.Multiplayer;
 
@@ -25,8 +26,10 @@ public sealed class MissionRewardShare
     readonly MissionRewardRelay relay;
     readonly Action<string> log;
 
-    public MissionRewardShare(IPeerTransport transport, LobbyService lobby, MissionRewardRelay relay, Action<string> log)
+    // live: this game's end of the live pipe, for its player's own results after a friend's mission; null shows the host's.
+    public MissionRewardShare(IPeerTransport transport, LobbyService lobby, MissionRewardRelay relay, Action<string> log, LiveEditServer? live = null)
     {
+        if (live != null) relay.PaidHere = paid => _ = OwnResults.ShowAsync(live, paid, log);
         (this.transport, this.lobby, this.relay, this.log) = (transport, lobby, relay, log);
         relay.Eligible = Eligible;
         relay.IsFriend = transport.IsFriend;

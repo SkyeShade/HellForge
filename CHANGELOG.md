@@ -42,6 +42,8 @@ On `dev`, since 0.5.0-beta.
 - **Mission rewards you can set.** Settings has a new Mission Rewards section. Default Helldivers II Rewards pays what the
   live game pays, and mods can change it. Custom Helldivers II Rewards pays your own XP, requisition and medals, with a
   multiplier for each difficulty ([mission-rewards.md](docs/mission-rewards.md)).
+- **Everyone sees their own rewards on the results screen.** After a mission in your lobby each player's game shows what that
+  player earned, not the host's numbers.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any

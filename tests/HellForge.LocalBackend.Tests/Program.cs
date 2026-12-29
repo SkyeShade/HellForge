@@ -804,6 +804,9 @@ try
     await ModChannelTests.Run(root, Check);
     results.Add(new { mode = "mod-channel", outcome = "passed" });
     Console.WriteLine("PASS mod channel: the host's rows reach joiners and late joiners, messages to all/host/peer, reconnects, caps, the lobby's end and a protocol 1 game");
+    OwnResultsTests.Run(root, Check);
+    results.Add(new { mode = "own-results", outcome = "passed" });
+    Console.WriteLine("PASS own results: a joiner's game is told this player's own pay and weapons for the host's mission, once");
     await SessionRewardsTests.Run(root, Check);
     EvidenceLogTests.Run(root, Check);
     results.Add(new { mode = "session-rewards", outcome = "passed" });

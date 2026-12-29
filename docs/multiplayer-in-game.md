@@ -121,6 +121,25 @@ profiles too and survives a reload:
   `ProfileStore.ApplyPickup` saves the receipt with the item (`progression.paidPiles`, "mission/pile", the last 256).
   So a relayed copy, a retried request or a restart adds nothing.
 
+## Mission results in co-op
+
+Only the host's game reports a finished mission. Its backend tells each joiner's what happened, and that backend pays its
+own player by that player's own values ([mission rewards](mission-rewards.md#in-co-op)). The game itself sends the host's
+result to every player: its XP, requisition, medals, multiplier and weapon progress. A joiner's game would show those, and
+count them in its own totals until the next login.
+
+So once a joiner's backend has paid, it tells its own game what its player earned (live pipe line `payout`,
+`OwnResults.cs`). The mod loader then puts those numbers in the host's result as it arrives
+(`native/mod-loader/mission_payout.c`). The samples stay, as the squad shares them.
+
+- **Waiting.** A result that comes before the line waits for it, for up to 3 seconds. The results screen waits up to 10
+  seconds for a result by itself.
+- **No line.** The host's numbers are shown, and the joiner's profile still has its own.
+- **Which were shown.** The joiner's `modloader.log` says it, in its "mission rewards:" lines. `multiplayer.log` says only
+  that the game received the numbers, which a line that came too late does too.
+- **Leaving.** A joiner who leaves during the wait gets neither: the held result is dropped without touching the game's
+  memory, once the session it belongs to is gone.
+
 ## Shots in co-op
 
 Every machine simulates every player's shots from its own data, and nothing about a shot's projectile type travels over

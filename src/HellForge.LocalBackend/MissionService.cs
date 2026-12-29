@@ -60,8 +60,11 @@ public sealed class MissionService
     bool? CreditGuest(ulong recipient, MissionRewardRelay.Result result, List<WeaponMastery.Earned> updates)
     {
         var paid = result.Credit(profile, recipient, ResolveTracks(result.Packages ?? []), updates, Rules);
-        if (paid == true) Note("as a guest, ", result.Difficulty, result.Success, MissionEconomy.Calculate(new(result.Rows, result.Difficulty, result.Success, result.Objectives), Rules));
-        return paid;
+        if (paid != true) return paid;
+        var pay = MissionEconomy.Calculate(new(result.Rows, result.Difficulty, result.Success, result.Objectives), Rules);
+        Note("as a guest, ", result.Difficulty, result.Success, pay);
+        settlements!.PaidHere?.Invoke(new(result.Mission, result.Difficulty, pay, updates));
+        return true;
     }
 
     void Note(string who, int difficulty, bool success, MissionEconomy.Payout pay) => log?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -183,6 +186,10 @@ public sealed class MissionService
     }
 
     static readonly uint[] EffectIds = [0U,1029670384U,2459419623U,2389643433U,4122185694U,33707031U,1237009911U,1155577500U,851354768U,1714937842U,1551907567U,2736093795U];
+    // The effect the results screen shows as the difficulty's multiplier, or 0 when nothing was multiplied.
+    internal static uint Effect(int difficulty, MissionEconomy.Payout pay) =>
+        pay.HasPrices && pay.Factor != 1m && difficulty > 0 && difficulty < EffectIds.Length ? EffectIds[difficulty] : 0;
+
     internal static string EconomyEntries(EconomyRules rules)
     {
         var list = new JsonArray();
@@ -291,7 +298,7 @@ public sealed class MissionService
         return new JsonObject
         {
             ["operationId"] = FindInt(body, "operationId") ?? 0, ["missionIndex"] = FindInt(body, "missionIndex") ?? 0,
-            ["missionId"] = missionId ?? "", ["experience"] = experience, ["multipliers"] = paid && economy.HasPrices && economy.Factor != 1m && difficulty > 0 && difficulty < EffectIds.Length ? new JsonArray(new JsonObject { ["id32"]=EffectIds[difficulty], ["factor"]=economy.Factor, ["influenceFactor"]=economy.Factor }) : new JsonArray(),
+            ["missionId"] = missionId ?? "", ["experience"] = experience, ["multipliers"] = paid && Effect(difficulty, economy) is > 0 and var effect ? new JsonArray(new JsonObject { ["id32"]=effect, ["factor"]=economy.Factor, ["influenceFactor"]=economy.Factor }) : new JsonArray(),
             ["badges"] = new JsonArray(), ["campaignWon"] = false, ["impact"] = 0, ["othersImpactPlanet"] = 0,
             ["othersImpactCommunityTarget"] = 0, ["othersImpactPlanetEvent"] = 0, ["progressionPackageUpdates"] = updates,
             // Heavy loot is granted above, but its reply list wants {id32, rewards: [...]} per heavy item (parser 0x105e6b0;

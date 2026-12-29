@@ -122,8 +122,9 @@ is left at its default, and the session's `backend/mission-rewards.log` says why
 
 ## In co-op
 
-Each player's own PC pays them, by their own values: the host's settings and mods never change what a friend earns. A
-friend's results screen may show the host's numbers, but their profile gets their own. Players who are not Steam friends
+Each player's own PC pays them, by their own values: the host's settings and mods never change what a friend earns.
+The results screen shows each player their own numbers too. If a friend's game shows the host's instead, their profile
+still gets their own ([how it works](multiplayer-in-game.md#mission-results-in-co-op)). Players who are not Steam friends
 are paid the same way.
 
 ## See what a mission paid

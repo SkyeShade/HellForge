@@ -52,6 +52,9 @@ public sealed class MissionRewardRelay
     internal Func<MissionRewardOutbox.Delivery[], List<Display>>? Paid;
     internal Func<string, ulong, string?>? RecipientProfile;
     internal Func<ulong, Result, List<WeaponMastery.Earned>, bool?>? Credit;
+    // A friend's mission this backend just paid its player: what for, and the weapons' new levels.
+    internal sealed record PaidMission(string Mission, int Difficulty, MissionEconomy.Payout Pay, IReadOnlyList<WeaponMastery.Earned> Weapons);
+    internal Action<PaidMission>? PaidHere;
 
     internal MissionRewardOutbox.Delivery[] Prepare(JsonElement body, ulong host, string? mission,
         MissionEconomy.Facts facts, Dictionary<uint, long> grants)

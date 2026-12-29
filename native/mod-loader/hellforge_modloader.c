@@ -517,6 +517,7 @@ static int InstallReaper(int pinsReady);
 static int ApiSubscribe(HfMod* mod, uint32_t kind, HfListener listener, void* user, int32_t priority);
 /* SDK 16's mod channel (channel.c, after live.c): its game functions, once they read as reviewed. */
 static void ChannelInstall(uintptr_t game);
+static void InstallMissionPayout(void); /* mission_payout.c */
 #include "registry.c"
 #include "table_growth.c" /* the component tables the registry grows */
 #include "registry_fired.c" /* what a weapon fires: its beam or arc type, its spray damage */
@@ -799,6 +800,7 @@ static void WatchInstalls(void)
     TreeLimitsWatch();
     SpanRescueInstall();
     if (g_fired[HF_EVENT_GAME_LOADED]) ChannelInstall(ApiModuleBase("game.dll", NULL));
+    if (g_fired[HF_EVENT_GAME_LOADED]) InstallMissionPayout();
     FnHooksTick(); /* functions.c: hooks by name waiting for their code */
     if (g_fired[HF_EVENT_GAME_LOADED] && g_abilityState == 0) InstallAbilities(ApiModuleBase("game.dll", NULL));
 }
@@ -1094,6 +1096,7 @@ static int ReadPlan(const wchar_t* path)
 #include "world_calls.c" /* SDK 22: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
 #include "netreap.c"
 #include "coop_diag.c" /* after live.c: the co-op role */
+#include "mission_payout.c" /* after live.c: the co-op role */
 
 #include "mod_identity.c" /* the version, SHA-256 and load error of each code mod */
 

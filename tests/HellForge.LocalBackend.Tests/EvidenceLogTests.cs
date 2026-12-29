@@ -2,6 +2,7 @@ using System.Text.Json;
 using HellForge.LocalBackend;
 
 // A reward goes through when its log cannot be written (EvidenceLog), and the log says so once it can be again.
+// A joiner's share of a mission is in OwnResultsTests, whose guest is told its own numbers with a log like this one.
 static class EvidenceLogTests
 {
     // A folder has the log's name, so no line can be written on any system.
