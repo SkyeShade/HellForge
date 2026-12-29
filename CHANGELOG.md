@@ -113,6 +113,10 @@ On `dev`, since 0.5.0-beta.
   mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
   crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
   logged instead of crashing.
+- **Mods' stratagems no longer damage another player's record in co-op.** The game counts how often each player uses each
+  of its 150 stratagem types. A mod's stratagem has a type past those, and its use was counted in the next player's
+  record instead. That could change the player's id or mark them as gone. The mission's result then left them out, and
+  their weapons could show as question marks back on the ship. Such a use is not counted now.
 - **Magazine and attachment edits work with mods that add attachments or patterns (#582).** With a mod such as
   Scope of Authority on, editor and stats file changes to a weapon's magazine size, starting and spare magazines and
   attachments said "next respawn" but never reached the game. The game reads a copy of those values that HellForge

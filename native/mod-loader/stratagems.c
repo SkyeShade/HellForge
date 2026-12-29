@@ -97,13 +97,16 @@ static PickerFrame PickerFrameFor(uint32_t candidates)
 
 /* The loadout's per-type choice (+0x78C, u32[150]) is indexed by a stratagem type, unchecked, by six readers (a new
  * type, 150 and up, read past it into the loadout's next fields), the level-choice decoder's store and the writer
- * (research stratagem-limit, content-limits\stratagems-wide). Each instruction goes through a stub: for a vanilla
- * type the instruction itself; for a new one a read gives 0 (no choice) and a write is skipped. The flags are dead
- * after every site (a call or a flag write comes first), so the stubs compare freely. {rva, length, the instruction,
- * the type's test (cmp reg, 150), what a read gives instead}. */
+ * (research stratagem-limit, content-limits\stratagems-wide). So is a player record's count of uses (+0x1418,
+ * u32[150], records of 0x1690 bytes side by side), by the use of a stratagem (0x135DFC0, from 0x66E6D0) and its one
+ * reader: type 158 and up counted in the next player's record (159 in their id, 168 in the mark of a player who left).
+ * Each instruction goes through a stub: for a vanilla type the instruction itself; for a new one a read gives 0 (no
+ * choice, no uses) and a write is skipped. The flags are dead after every site (a call, a flag write or the return
+ * comes first), so the stubs compare freely. {rva, length, the instruction, the type's test (cmp reg, 150), what a
+ * read gives instead}. */
 typedef struct ChoiceGuard { uint32_t rva; uint8_t length; uint8_t pin[8]; uint8_t test[7], testLength; uint8_t none[3], noneLength; } ChoiceGuard;
 #define STR_TEST_EAX {0x3D, 0x96, 0x00, 0x00, 0x00}, 5 /* cmp eax, 150 */
-static const ChoiceGuard kChoiceGuards[8] = {
+static const ChoiceGuard kChoiceGuards[10] = {
     {0x13649EEu, 8, {0x44, 0x8B, 0x8C, 0x83, 0x8C, 0x07, 0x00, 0x00}, STR_TEST_EAX, {0x45, 0x31, 0xC9}, 3}, /* mov r9d, [rbx+rax*4+0x78c] */
     {0x1364B19u, 7, {0x8B, 0x84, 0x83, 0x8C, 0x07, 0x00, 0x00}, STR_TEST_EAX, {0x31, 0xC0}, 2},             /* mov eax, [rbx+rax*4+0x78c] */
     {0x13691DEu, 8, {0x44, 0x8B, 0x8C, 0x83, 0x8C, 0x07, 0x00, 0x00}, STR_TEST_EAX, {0x45, 0x31, 0xC9}, 3},
@@ -111,7 +114,9 @@ static const ChoiceGuard kChoiceGuards[8] = {
     {0x175340Au, 8, {0x44, 0x8B, 0x8C, 0x87, 0x8C, 0x07, 0x00, 0x00}, STR_TEST_EAX, {0x45, 0x31, 0xC9}, 3}, /* mov r9d, [rdi+rax*4+0x78c] */
     {0x175610Cu, 8, {0x44, 0x8B, 0x8C, 0x87, 0x8C, 0x07, 0x00, 0x00}, STR_TEST_EAX, {0x45, 0x31, 0xC9}, 3},
     {0x11E9201u, 5, {0x43, 0x89, 0x6C, 0xB5, 0x00}, {0x49, 0x81, 0xFE, 0x96, 0x00, 0x00, 0x00}, 7, {0}, 0},  /* mov [r13+r14*4], ebp (decoder) */
-    {0x1467A09u, 8, {0x44, 0x89, 0x8C, 0x88, 0x8C, 0x07, 0x00, 0x00}, {0x81, 0xF9, 0x96, 0x00, 0x00, 0x00}, 6, {0}, 0}}; /* mov [rax+rcx*4+0x78c], r9d */
+    {0x1467A09u, 8, {0x44, 0x89, 0x8C, 0x88, 0x8C, 0x07, 0x00, 0x00}, {0x81, 0xF9, 0x96, 0x00, 0x00, 0x00}, 6, {0}, 0},  /* mov [rax+rcx*4+0x78c], r9d */
+    {0x135E269u, 7, {0xFF, 0x84, 0x8B, 0x18, 0x14, 0x00, 0x00}, {0x81, 0xFD, 0x96, 0x00, 0x00, 0x00}, 6, {0}, 0}, /* inc [rbx+rcx*4+0x1418], type ebp */
+    {0x135E4B6u, 7, {0x8B, 0x84, 0x96, 0x18, 0x14, 0x00, 0x00}, {0x41, 0x81, 0xF8, 0x96, 0x00, 0x00, 0x00}, 7, {0x31, 0xC0}, 2}}; /* mov eax, [rsi+rdx*4+0x1418], type r8d */
 #undef STR_TEST_EAX
 #define STR_GUARD_SLOT 32u
 /* The loader's last store of the count (mov [rip -> 0x348E3FC], r10d: the rows it loaded) and its stub, which keeps
@@ -396,7 +401,7 @@ static const char* ChoiceGuardsFailed(uintptr_t game)
     uint8_t code[8];
     for (size_t i = 0; i < sizeof kChoiceGuards / sizeof kChoiceGuards[0]; i++)
         if (SafeRead(game + kChoiceGuards[i].rva, code, kChoiceGuards[i].length) || memcmp(code, kChoiceGuards[i].pin, kChoiceGuards[i].length) != 0)
-            return "an instruction indexing the loadout's choices by type is not the reviewed one";
+            return "an instruction indexing the loadout's choices or a player's uses by type is not the reviewed one";
     if (SafeRead(game + STR_COUNT_STORE, code, sizeof kCountStorePin) || memcmp(code, kCountStorePin, sizeof kCountStorePin) != 0)
         return "the stratagem list's loader does not store its count as reviewed";
     return NULL;
