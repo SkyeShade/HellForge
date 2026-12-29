@@ -56,7 +56,7 @@ public sealed class MissionService
         if (settlements != null) settlements.Store = account => LocalAccount == account ? profile : null;
         if (settlements != null) settlements.Credit = (recipient, result, updates) =>
             LocalAccount == recipient ? CreditGuest(recipient, result, updates) : null;
-        if (pickups != null) pickups.Credit = Credit;
+        if (pickups != null) (pickups.Credit, pickups.Own) = (Credit, () => PickupTable);
     }
 
     // A mission a friend hosted, paid to this player by this player's own values.
@@ -116,11 +116,13 @@ public sealed class MissionService
     public const uint ForgeCreditsActivity = 0x7F8FCE26, MedalsActivity = 0x0A2ECD4E, RequisitionActivity = 0x7549A744;
     // What a pile pays: the item the profile holds (medals as MedalsMixId), the one the reply names (medals as the reward
     // item MedalRewardMixId, which the client turns into its medals) and the amount; null for another activity.
-    (uint Held, uint Shown, long Amount)? PileOf(uint activity, long pile) => activity switch
+    (uint Held, uint Shown, long Amount)? PileOf(uint activity, long pile) => PileOf(activity, pile, PickupTable);
+
+    static (uint Held, uint Shown, long Amount)? PileOf(uint activity, long pile, MissionPickupTable table) => activity switch
     {
-        ForgeCreditsActivity => (PaidContentSet.ForgeCreditsWallet, PaidContentSet.ForgeCreditsWallet, Rewards.ForgeCredits(pile, PickupTable)),
-        MedalsActivity => (MedalsMixId, MedalRewardMixId, Rewards.MedalPickup(pile, PickupTable)),
-        RequisitionActivity => (RequisitionMixId, RequisitionMixId, Rewards.RequisitionPickup(pile, PickupTable)),
+        ForgeCreditsActivity => (PaidContentSet.ForgeCreditsWallet, PaidContentSet.ForgeCreditsWallet, Rewards.ForgeCredits(pile, table)),
+        MedalsActivity => (MedalsMixId, MedalRewardMixId, Rewards.MedalPickup(pile, table)),
+        RequisitionActivity => (RequisitionMixId, RequisitionMixId, Rewards.RequisitionPickup(pile, table)),
         _ => null
     };
 
@@ -128,9 +130,11 @@ public sealed class MissionService
     void NotePile(uint activity, long pile, long amount, string how) =>
         PickupSettings?.Note($"{(activity == ForgeCreditsActivity ? "Forge Credits" : activity == MedalsActivity ? "Medals" : "Requisition")} pile {pile}: this machine's amount {amount} paid ({how}).");
 
-    // A pickup: every participant gets the same amount, as on the live game. This profile is credited here, once per pile
-    // (ProfileStore.ApplyPickup), and the other participants' backends through multiplayer (PickupRelay); the reply names
-    // what the client adds, and the client forwards the others' entries to their games.
+    // A pickup: every participant is paid, each by their own amounts. This profile is credited here, once per pile
+    // (ProfileStore.ApplyPickup), and the other participants' backends through multiplayer (PickupRelay). The reply names
+    // what each game adds and shows: this one applies its own entry and forwards each other player's to that player's game,
+    // so an entry takes the amounts that player's HellForge told the lobby (PickupRelay.AmountsOf), and this player's
+    // amounts for one that told none (an older HellForge, or a pile in the first seconds after a join).
     JsonObject Activity(JsonElement body)
     {
         var rewards = new JsonArray();
@@ -142,11 +146,14 @@ public sealed class MissionService
         var accounts = Participants(body);
         NotePile((uint)activity, pile, paid.Amount, $"this game picked it up; the reply names it for {accounts.Count}");
         foreach (var account in accounts)
+        {
+            var theirs = account != LocalAccount && pickups?.AmountsOf?.Invoke(account) is { } table ? PileOf((uint)activity, pile, table)!.Value.Amount : paid.Amount;
             rewards.Add((JsonNode)new JsonObject
             {
                 ["platformAccountId"] = account.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["rewards"] = new JsonArray((JsonNode)new JsonObject { ["mixId"] = paid.Shown, ["amount"] = paid.Amount })
+                ["rewards"] = new JsonArray((JsonNode)new JsonObject { ["mixId"] = paid.Shown, ["amount"] = theirs })
             });
+        }
         pickups?.OnPaid(new PickupRelay.Pickup(mission, pile, (uint)activity, accounts));
         return new JsonObject { ["rewards"] = rewards };
     }

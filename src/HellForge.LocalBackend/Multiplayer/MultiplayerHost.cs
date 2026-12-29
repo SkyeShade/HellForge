@@ -435,6 +435,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
             foreach (var peer in peers.Except(lost)) transport!.Send(peer, new Frame("peer.ping").Encode(), reliable: false);
             SharePresence(now);
             Settlements?.Retry(now);
+            Pickups?.Share(now);
             foreach (var peer in lost)
             {
                 Log($"Peer {LobbyService.EntityId(peer)} stopped answering; treating it as gone.");

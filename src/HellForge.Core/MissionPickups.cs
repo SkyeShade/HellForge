@@ -70,6 +70,23 @@ public sealed class MissionPickupTable
 
     static int? Change(int? value, int standard, int max) => value is { } v && Math.Clamp(v, 0, max) is var amount && amount != standard ? amount : null;
 
+    // The ten amounts of the piles in the file's order, as a co-op friend's HellForge is told them (Multiplayer.PickupShare), and a table
+    // of a friend's, each clamped as a typed one is; null for any other number of them.
+    public static int AmountCount { get; } = Defaults.Sum(row => row.Length);
+
+    public IReadOnlyList<int> Amounts() =>
+        [.. Enum.GetValues<PickupKind>().SelectMany(kind => Enumerable.Range(0, Tiers(kind)).Select(tier => Amount(kind, tier)))];
+
+    public static MissionPickupTable? FromAmounts(IReadOnlyList<int> amounts)
+    {
+        if (amounts.Count != AmountCount) return null;
+        var table = new MissionPickupTable();
+        var next = 0;
+        foreach (var kind in Enum.GetValues<PickupKind>())
+            for (var tier = 0; tier < Tiers(kind); tier++) table.Set(kind, tier, amounts[next++]);
+        return table;
+    }
+
     public bool IsDefault => changes.Append(samples).All(row => row.All(change => change == null));
 
     // Accelerated Pickups: the amounts raised, the odds as they are.

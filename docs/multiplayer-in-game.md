@@ -106,8 +106,8 @@ HellForge's own, over its backends' channel.
 
 A pile picked up on the map (Forge Credits, medals, requisition slips) is sent by the picking player's game alone. Once
 every player confirmed it, the game sends `POST /Operation/Mission/Activity` to its own backend, with the lobby's
-account ids (`MissionService`). The reply pays each of them the same amount. The game adds its own share and forwards
-the others' to their games.
+account ids (`MissionService`). The reply has an entry for each of them. The game adds its own and forwards each other
+player's to that player's game, which adds and shows the amount in it.
 
 `PickupShare` (`src/HellForge.LocalBackend/Multiplayer/PickupShare.cs`) tells their backends, so the share is in their
 profiles too and survives a reload:
@@ -121,6 +121,16 @@ profiles too and survives a reload:
   [Mission Pickups](mission-pickups.md), and pays a pile once.
   `ProfileStore.ApplyPickup` saves the receipt with the item (`progression.paidPiles`, "mission/pile", the last 256).
   So a relayed copy, a retried request or a restart adds nothing.
+
+Each entry of the reply is that player's own amount ([Mission Pickups](mission-pickups.md)), so a game shows what its
+player's profile is paid:
+
+- Every backend sends its player's ten amounts as `pickup.amounts` [player count, then per player: account id, the ten
+  amounts]. A joiner sends its own to the host. A host sends its own and its members' to every member.
+- They are sent on a join, on a change and again every 15 seconds (`PickupShare.Share`, from the heartbeat).
+- A member speaks only for itself. An amount over the cap for its kind is the cap.
+- A player whose amounts are not known, such as one with an older HellForge, is named the picker's.
+- The amounts decide only what is shown. A profile is paid by its own backend.
 
 ## Mission results in co-op
 
