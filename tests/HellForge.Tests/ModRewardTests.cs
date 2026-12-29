@@ -56,8 +56,12 @@ static class ModRewardTests
             foreach (var (file, why) in new[]
             {
                 ("""{"rewards":{"killPenalty":1}}""", "it needs \"format\": 1"), ("""{"format":2,"rewards":{"killPenalty":1}}""", "it needs \"format\": 1"),
-                ("""{"format":1}""", "it has no \"rewards\" object"), ("""{"format":1,"rewards":{}}""", "it sets no reward"), ("[]", "it needs \"format\": 1"),
-                ("""{"format":1,"rewards":{"killPenalty":1},"pickups":{}}""", "it has no \"pickups\": it takes format, rewards"),
+                ("""{"format":1}""", "it has no \"rewards\" or \"pickups\" object"), ("""{"format":1,"rewards":{}}""", "it sets no reward or pickup"), ("[]", "it needs \"format\": 1"),
+                ("""{"format":1,"rewards":{"killPenalty":1},"loot":{}}""", "it has no \"loot\": it takes format, rewards, pickups"),
+                ("""{"format":1,"pickups":{"gold":{"1":5}}}""", "\"pickups\" has no \"gold\": it takes forgeCredits, medals, requisition"),
+                ("""{"format":1,"pickups":{"medals":{"4":5}}}""", "\"pickups.medals\" has no \"4\": it takes 1, 2, 3"), ("""{"format":1,"pickups":{"medals":[1,2,3]}}""", "\"pickups.medals\" is an object with any of 1, 2, 3"),
+                ("""{"format":1,"pickups":{"medals":{"3":251}}}""", "\"pickups.medals.3\" is a whole number from 0 to 250"), ("""{"format":1,"pickups":{"forgeCredits":{"1":1.5}}}""", "\"pickups.forgeCredits.1\" is a whole number from 0 to 10000"),
+                ("""{"format":1,"pickups":{}}""", "it sets no reward or pickup"),
                 ("""{"format":1,"rewards":{"multiplers":{"11":7}}}""", "\"rewards\" has no \"multiplers\": it takes prices, killPenalty, lostMissionPercent, multipliers, medals"),
                 ("""{"format":1,"rewards":{"multipliers":{"12":7}}}""", "\"multipliers\" has no \"12\": it takes 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11"),
                 ("""{"format":1,"rewards":{"multipliers":7}}""", "\"multipliers\" is an object with any of 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11"),
@@ -79,6 +83,7 @@ static class ModRewardTests
             check(LiveModPlan.Why(example)?.Contains("mission rewards", StringComparison.Ordinal) == true, "A rewards mod can change while the game runs.");
             var (mods, problems) = ModRewards.Load([example]);
             var table = ModRewards.Merge(mods).Table();
+            check(ModRewards.Merge(mods).Pickups() is var piles && piles.Amount(PickupKind.ForgeCredits, 3) == 150 && piles.Amount(PickupKind.Medals, 2) == 8, "The example does not set the pickups it says.");
             check(problems.Count == 0 && table.Multiplier(11) == 7 && table.Medals(11, 2) == 20 && table.KillPenalty == 15 && table.Price(RewardKind.TimeLeft) == new RewardPrice(2, 4) &&
                 table.Price(RewardKind.Eradicate) == new RewardPrice(25, 125), "The example does not set what it says: " + string.Join(" | ", problems));
         });
@@ -112,6 +117,26 @@ static class ModRewardTests
             settings.Custom = true;
             check(settings.InUse(mods) is { KillPenalty: 3 } own && own.Medals(10, 2) == 12, "A mod changed the player's own values.");
             check(!settings.ToJson().Contains("medals", StringComparison.Ordinal), "A mod's value was saved as the player's.");
+        });
+        test("Mod rewards: a mod sets pickup amounts, which count on the default page and never on the player's own", () =>
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "mod-pickups")).FullName;
+            MakeMod(folder, "test.first", """{"format":1,"pickups":{"forgeCredits":{"4":150},"medals":{"1":3}}}""");
+            MakeMod(folder, "test.second", """{"format":1,"rewards":{"killPenalty":5},"pickups":{"medals":{"1":4},"requisition":{"3":0}}}""");
+            ModSettings.SetOrder(folder, ["test.second", "test.first"]);
+            var (loaded, problems) = ModCatalog.Load(folder);
+            check(problems.SequenceEqual(["test.second: rewards conflict on pickups.medals.1 with test.first; test.second applies later."]), "The problems are: " + string.Join(" | ", problems));
+            var file = Path.Combine(folder, "mod-rewards.json");
+            ModRewards.Write(file, ModRewards.Merge(ModRewards.Load(ModCatalog.LoadOrder(ModCatalog.Active(loaded))).Mods));
+            var merged = ModRewards.ReadSession(file);
+            var table = merged.Pickups();
+            check(table.Amount(PickupKind.ForgeCredits, 3) == 150 && table.Amount(PickupKind.Medals, 0) == 4 && table.Amount(PickupKind.Requisition, 2) == 0 &&
+                table.Amount(PickupKind.ForgeCredits, 0) == 10 && merged.Table() is { KillPenalty: 5, LostPercent: 100 } && merged.Count(pickups: true) == 3 && merged.Count(pickups: false) == 1, "The mods' amounts do not count, or another value changed.");
+            var settings = new MissionPickupSettings();
+            settings.Own.Set(PickupKind.Medals, 0, 9);
+            check(settings.InUse(merged).Amount(PickupKind.Medals, 0) == 4, "The mods' amount does not count on the default page.");
+            settings.Custom = true;
+            check(settings.InUse(merged) is var own && own.Amount(PickupKind.Medals, 0) == 9 && own.Amount(PickupKind.ForgeCredits, 3) == 100, "A mod changed the player's own amounts.");
         });
     }
 }

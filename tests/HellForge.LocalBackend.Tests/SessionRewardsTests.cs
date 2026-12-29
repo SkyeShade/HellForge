@@ -120,7 +120,7 @@ static class SessionRewardsTests
         var modded = await Play("mod", """{"rewards":{"multipliers":{"8":9}}}""", mod);
         check(Paid(modded.D8) == (2220, 10500, 0, 6) && Paid(modded.D1) == Paid(live.D1), $"With a mod's values the missions pay {Paid(modded.D8)} and {Paid(modded.D1)}.");
         check(Price(modded.Prices, Killed)?.Amount == -40 && Price(modded.Prices, 1265652808) == (0, MissionService.MedalsMixId, 0), "The game is not told a mod's prices.");
-        check(modded.Log.Contains("the live game's values, with 3 set by Some Mod."), "The mod is not in the log: " + modded.Log);
+        check(modded.Log.Contains("the live game's values, with 3 set by mods. Mods with rewards or pickups: Some Mod."), "The mod is not in the log: " + modded.Log);
         var own = await Play("own", """{"custom":true,"rewards":{"multipliers":{"8":2},"killPenalty":0,"prices":{"sideObjective":{"requisition":300}}}}""", mod);
         check(Paid(own.D8) == (740, 4300, 7, 2) && Price(own.Prices, Killed) == null && Price(own.Prices, Side)?.Amount == 300 && own.Log.Contains("the player's own values."),
             $"The player's own values pay {Paid(own.D8)}, or a mod changed them: {own.Log}");

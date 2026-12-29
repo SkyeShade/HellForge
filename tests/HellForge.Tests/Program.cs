@@ -837,6 +837,7 @@ LauncherPollTests.Register(Test, Check, root);
 IntegrityTests.Register(Test, Check, root);
 WindowsSupportTests.Register(Test, Check, Reject, root);
 SmartAppControlTests.Register(Test, Check, Reject, root);
+MissionPickupTests.Register(Test, Check, root);
 SteamInputNoteTests.Register(Test, Check, Reject, root);
 BackendPinTests.Register(Test, Check, root);
 MissionRewardTests.Register(Test, Check, root);

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace HellForge.Core;
@@ -13,7 +12,6 @@ public sealed class MissionRewardSettings
     public const int FirstDifficulty = 1, LastDifficulty = 11;
     // What a profile can hold; more of a reward does nothing.
     public const int MaxMedals = 250, MaxRequisition = 50_000, MaxExperience = 11_080_000;
-    public const int MaxFileBytes = 64 * 1024;
 
     public bool Custom { get; set; }
     // The player's own values, kept while they are not in use.
@@ -26,59 +24,19 @@ public sealed class MissionRewardSettings
     public RewardTable InUse(ModRewards.Merged mods) => Custom ? Own : mods.Table();
 
     // A bad value is reported and left at its default; the rest of the file still counts.
-    public static MissionRewardSettings Load(string? path, Action<string>? problem = null)
-    {
-        if (path == null || !File.Exists(path)) return new();
-        try
-        {
-            if (new FileInfo(path).Length > MaxFileBytes) { problem?.Invoke($"{FileName} is over {MaxFileBytes / 1024} KB; the defaults are used."); return new(); }
-            return Parse(File.ReadAllText(path), problem);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem?.Invoke($"{FileName} not read ({error.Message}); the defaults are used."); return new(); }
-    }
+    public static MissionRewardSettings Load(string? path, Action<string>? problem = null) =>
+        SettingsFile.Load(path, FileName, json => Parse(json, problem), problem);
 
-    public static MissionRewardSettings Parse(string json, Action<string>? problem = null)
+    public static MissionRewardSettings Parse(string json, Action<string>? problem = null) => SettingsFile.Parse(json, FileName, (top, custom) =>
     {
-        try { return Read(JsonNode.Parse(json), problem); }
-        // A repeated key is an ArgumentException, and it surfaces only when the object is read, so the reading is in the try too.
-        catch (Exception error) when (error is JsonException or ArgumentException)
-        {
-            problem?.Invoke($"{FileName} is not valid JSON ({error.Message}); the defaults are used.");
-            return new();
-        }
-    }
-
-    static MissionRewardSettings Read(JsonNode? root, Action<string>? problem)
-    {
-        var settings = new MissionRewardSettings();
-        if (root is not JsonObject top) { problem?.Invoke($"{FileName} is not an object of settings; the defaults are used."); return settings; }
         var read = new RewardReader(FileName, problem);
-        if (top["custom"] is { } custom)
-        {
-            if (custom is JsonValue value && value.TryGetValue<bool>(out var on)) settings.Custom = on;
-            else read.Say("\"custom\" is not true or false; false is used.");
-        }
         if (top["rewards"] is not (null or JsonObject)) read.Say("\"rewards\" is not an object of values; the defaults are used.");
-        settings.Own = RewardTable.Read(top["rewards"] as JsonObject, read);
-        return settings;
-    }
+        return new MissionRewardSettings { Custom = custom, Own = RewardTable.Read(top["rewards"] as JsonObject, read) };
+    }, problem);
 
-    public string ToJson()
-    {
-        var top = new JsonObject();
-        if (Custom) top["custom"] = true;
-        if (Own.ToJson() is { } own) top["rewards"] = own;
-        return top.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-    }
+    public string ToJson() => SettingsFile.ToJson(Custom, top => { if (Own.ToJson() is { } own) top["rewards"] = own; });
 
-    // Through a temporary file, so a session that starts meanwhile never reads half of one.
-    public void Save(string path)
-    {
-        if (IsDefault) { if (File.Exists(path)) File.Delete(path); return; }
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, ToJson());
-        File.Move(temporary, path, overwrite: true);
-    }
+    public void Save(string path) => SettingsFile.Save(path, IsDefault, ToJson());
 }
 
 // Reads the file's numbers: one that is not a number from 0 is named and left out, one over its limit is capped.

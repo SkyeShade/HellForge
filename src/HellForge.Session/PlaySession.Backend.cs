@@ -39,6 +39,8 @@ sealed partial class PlaySession
         if (liveChanges)
             foreach (var argument in new[] { "--live-run", (string)result["runId"]!, "--session-mods", SessionModsFile, "--cli", Cli })
                 start.ArgumentList.Add(argument);
+        // The amount each pile on the map pays; the backend reads the file whenever it changes.
+        start.ArgumentList.Add("--mission-pickups"); start.ArgumentList.Add(HellForge.Core.MissionPickupSettings.PathFor(Path.GetFullPath(options.Install)));
         if (options.Multiplayer) MultiplayerArguments(start, realSteamApi);
         // The block permits only this port, so the backend has no other: say so when another program holds it.
         if (System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == install.BackendPort))

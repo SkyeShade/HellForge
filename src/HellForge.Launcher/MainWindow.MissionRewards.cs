@@ -135,25 +135,33 @@ public partial class MainWindow
         ShowModRewards();
     }
 
-    // The mods that are on and change mission rewards, in the Mods page's order (the last to load first). Read again each time
-    // the page is shown, away from the UI thread: the mods folder can hold zips that are not unpacked yet.
+    // The mods that are on and change mission rewards or pickups, for the default page of each, in the Mods page's order (the
+    // last to load first). Read again each time a page is shown, away from the UI thread: the mods folder can hold zips that
+    // are not unpacked yet.
     void ShowModRewards()
     {
-        if (rewards.Custom || paths.ModsFolder is not { } folder) return;
+        if (rewards.Custom && pickups.Custom || paths.ModsFolder is not { } folder) return;
         var read = ++modRewardsRead;
         Task.Run(() =>
         {
-            string text;
-            try { text = ModRewardsSummary(ModRewards.Load(ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(folder).Mods))).Mods); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { text = "Could not read the mods folder: " + Privacy.Scrub(error.Message); }
-            Dispatcher.UIThread.Post(() => { if (read == modRewardsRead) ModRewardsText.Text = text; });
+            string forRewards, forPickups;
+            try
+            {
+                var mods = ModRewards.Load(ModCatalog.LoadOrder(ModCatalog.Active(ModCatalog.Load(folder).Mods))).Mods;
+                (forRewards, forPickups) = (ModRewardsSummary(mods, false), ModRewardsSummary(mods, true));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { forRewards = forPickups = "Could not read the mods folder: " + Privacy.Scrub(error.Message); }
+            Dispatcher.UIThread.Post(() => { if (read == modRewardsRead) (ModRewardsText.Text, ModPickupsText.Text) = (forRewards, forPickups); });
         });
     }
 
-    static string ModRewardsSummary(IReadOnlyList<ModRewards.Changes> mods) =>
-        mods.Count == 0 ? "No mod that is on changes them." :
-        "Changed by your mods" + (mods.Count > 1 ? ". If two set the same value, the upper one counts" : "") + ":\n" +
-        string.Join("\n", mods.Reverse().Select(m => $"•  {m.Mod}: {m.Values.Count} value{(m.Values.Count == 1 ? "" : "s")}"));
+    static string ModRewardsSummary(IReadOnlyList<ModRewards.Changes> mods, bool pickups)
+    {
+        var set = mods.Select(m => (m.Mod, Count: m.Values.Keys.Count(name => PickupValues.Is(name) == pickups))).Where(m => m.Count > 0).ToList();
+        return set.Count == 0 ? "No mod that is on changes them." :
+            "Changed by your mods" + (set.Count > 1 ? ". If two set the same value, the upper one counts" : "") + ":\n" +
+            string.Join("\n", Enumerable.Reverse(set).Select(m => $"•  {m.Mod}: {m.Count} value{(m.Count == 1 ? "" : "s")}"));
+    }
 
     void SaveRewards()
     {

@@ -38,6 +38,9 @@ public sealed class MissionService
 
     readonly PickupRelay? pickups;
     readonly MissionRewardRelay? settlements;
+    // The player's pile amounts (Settings > Mission Pickups); the defaults without it.
+    public MissionPickupSource? PickupSettings { get; init; }
+    MissionPickupTable PickupTable => PickupSettings?.Current ?? new MissionPickupTable();
 
     // This session's mod weapons, set by LocalBackend: their packages earn too.
     public RegisteredItems? Registered { get; init; }
@@ -113,13 +116,17 @@ public sealed class MissionService
     public const uint ForgeCreditsActivity = 0x7F8FCE26, MedalsActivity = 0x0A2ECD4E, RequisitionActivity = 0x7549A744;
     // What a pile pays: the item the profile holds (medals as MedalsMixId), the one the reply names (medals as the reward
     // item MedalRewardMixId, which the client turns into its medals) and the amount; null for another activity.
-    static (uint Held, uint Shown, long Amount)? PileOf(uint activity, long pile) => activity switch
+    (uint Held, uint Shown, long Amount)? PileOf(uint activity, long pile) => activity switch
     {
-        ForgeCreditsActivity => (PaidContentSet.ForgeCreditsWallet, PaidContentSet.ForgeCreditsWallet, Rewards.ForgeCredits(pile)),
-        MedalsActivity => (MedalsMixId, MedalRewardMixId, Rewards.MedalPickup(pile)),
-        RequisitionActivity => (RequisitionMixId, RequisitionMixId, Rewards.RequisitionPickup(pile)),
+        ForgeCreditsActivity => (PaidContentSet.ForgeCreditsWallet, PaidContentSet.ForgeCreditsWallet, Rewards.ForgeCredits(pile, PickupTable)),
+        MedalsActivity => (MedalsMixId, MedalRewardMixId, Rewards.MedalPickup(pile, PickupTable)),
+        RequisitionActivity => (RequisitionMixId, RequisitionMixId, Rewards.RequisitionPickup(pile, PickupTable)),
         _ => null
     };
+
+    // For the pickups log: which machine's amount paid a pile, which a player compares with what the game shows.
+    void NotePile(uint activity, long pile, long amount, string how) =>
+        PickupSettings?.Note($"{(activity == ForgeCreditsActivity ? "Forge Credits" : activity == MedalsActivity ? "Medals" : "Requisition")} pile {pile}: this machine's amount {amount} paid ({how}).");
 
     // A pickup: every participant gets the same amount, as on the live game. This profile is credited here, once per pile
     // (ProfileStore.ApplyPickup), and the other participants' backends through multiplayer (PickupRelay); the reply names
@@ -133,6 +140,7 @@ public sealed class MissionService
         if (PileOf((uint)activity, pile) is not { } paid || !profile.ApplyPickup(mission, pile, paid.Held, paid.Amount))
             return new JsonObject { ["rewards"] = rewards };
         var accounts = Participants(body);
+        NotePile((uint)activity, pile, paid.Amount, $"this game picked it up; the reply names it for {accounts.Count}");
         foreach (var account in accounts)
             rewards.Add((JsonNode)new JsonObject
             {
@@ -156,9 +164,13 @@ public sealed class MissionService
         return accounts;
     }
 
-    // A pile a friend's backend paid: this profile gets the same amount, worked out here from the pile, once.
-    bool Credit(PickupRelay.Pickup pickup) =>
-        PileOf(pickup.Activity, pickup.Pile) is { } paid && profile.ApplyPickup(pickup.Mission, pickup.Pile, paid.Held, paid.Amount);
+    // A pile a friend's backend paid: this profile gets the amount worked out here from the pile and this player's amounts, once.
+    bool Credit(PickupRelay.Pickup pickup)
+    {
+        if (PileOf(pickup.Activity, pickup.Pile) is not { } paid || !profile.ApplyPickup(pickup.Mission, pickup.Pile, paid.Held, paid.Amount)) return false;
+        NotePile(pickup.Activity, pickup.Pile, paid.Amount, "another player's game picked it up");
+        return true;
+    }
 
     JsonObject Create(JsonElement body)
     {
@@ -365,20 +377,13 @@ public sealed class MissionService
         public static long Experience(int difficulty, bool success, int objectives) =>
             MissionEconomy.Experience(difficulty, success, objectives);
 
-        // A Forge Credits pile: the live game's amounts are the server's (the client sends none), so HellForge's own: mostly 10,
-        // sometimes 20, 50 or 100, the same for a pile wherever it is asked (its objectId).
-        public static long ForgeCredits(long pile) => ((uint)(unchecked((ulong)pile * 0x9E3779B97F4A7C15UL) >> 32) % 100) switch
-        {
-            < 75 => 10,
-            < 92 => 20,
-            < 98 => 50,
-            _ => 100
-        };
-
-        // A medal pickup: mostly 1, sometimes 2, now and then 5; requisition slips: 50, 100 or 200 the same way. Per pile, as
-        // ForgeCredits.
-        public static long MedalPickup(long pile) => Bucket(pile) switch { < 75 => 1, < 95 => 2, _ => 5 };
-        public static long RequisitionPickup(long pile) => Bucket(pile) switch { < 75 => 50, < 95 => 100, _ => 200 };
+        // A pile's amount: the live game's are the server's (the client sends none), so HellForge's own. Which of its kind's
+        // amounts a pile pays is fixed by its id (objectId), the same wherever it is asked; Forge Credits are mostly the first
+        // of four, medals and requisition slips the first of three (MissionPickupTable has the odds and the amounts).
+        public static long ForgeCredits(long pile, MissionPickupTable? table = null) => Pays(PickupKind.ForgeCredits, pile, table);
+        public static long MedalPickup(long pile, MissionPickupTable? table = null) => Pays(PickupKind.Medals, pile, table);
+        public static long RequisitionPickup(long pile, MissionPickupTable? table = null) => Pays(PickupKind.Requisition, pile, table);
+        static long Pays(PickupKind kind, long pile, MissionPickupTable? table) => (table ?? new MissionPickupTable()).Pays(kind, Bucket(pile));
         static uint Bucket(long pile) => (uint)(unchecked((ulong)pile * 0x9E3779B97F4A7C15UL) >> 32) % 100;
 
         // Level 11 is a mod's (native/mod-loader/difficulty.c, HfDifficulty).

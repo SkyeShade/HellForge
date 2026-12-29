@@ -2,7 +2,8 @@
 
 <!-- diataxis: how-to -->
 
-This chapter is for mod authors who want to change the XP, requisition and medals a finished mission pays.
+This chapter is for mod authors who want to change the XP, requisition and medals a finished mission pays,
+or what a pile on the map pays.
 
 After reading it you will be able to:
 
@@ -17,6 +18,7 @@ worked out and lists the values your mod starts from.
 - [When your values count](#when-your-values-count)
 - [The file](#the-file)
 - [The values](#the-values)
+- [Pickups](#pickups)
 - [Two mods, one value](#two-mods-one-value)
 - [Test it](#test-it)
 - [Limits](#limits)
@@ -82,6 +84,32 @@ A name that is not in these tables, a value out of range or a value set twice is
 file, and the launcher's Mods page says why. The mod's other parts still load. Comments and a comma after the last entry
 are fine.
 
+## Pickups
+
+The same file can set what a pile on the map pays, in `pickups`, beside `rewards` or without it:
+
+```json
+{
+  "format": 1,
+  "pickups": {
+    "forgeCredits": { "4": 150 },
+    "medals": { "3": 8 }
+  }
+}
+```
+
+A pile pays one of its kind's amounts, numbered from 1. How often each comes is fixed:
+
+| Kind | Default amounts, from 1 | How often | Takes |
+|---|---|---|---|
+| `forgeCredits` | 10, 20, 50, 100 | 75%, 17%, 6%, 2% | 0 to 10,000 |
+| `medals` | 1, 2, 5 | 75%, 20%, 5% | 0 to 250 |
+| `requisition` | 50, 100, 200 | 75%, 20%, 5% | 0 to 50,000 |
+
+These count for every player who has the mod on and **Settings > MISSION PICKUPS** on **DEFAULT PICKUPS**, which a new
+installation uses. No mod changes the amounts on the custom page. The two sections are apart: a player can use a mod's
+pickups with rewards of their own.
+
 ## Two mods, one value
 
 Mods apply in load order, value by value. When two set the same value to different numbers, the one that loads later,
@@ -102,7 +130,8 @@ To load after another mod, name it in your manifest's `loadAfter`
 ## Limits
 
 - Rewards are read when a session starts. A mod added or changed while the game runs counts from the next start.
-- A mod cannot change the weapon's XP (always the same as the player's), or the samples and items picked up in a mission.
+- A mod cannot change the weapon's XP (always the same as the player's), the samples picked up in a mission,
+  or how often a pile pays each amount.
 - When the game's report of a mission cannot be used, the mission pays a set amount, which a mod cannot change.
 - A mission pays at most what a profile holds: 250 medals and 50,000 requisition.
 - Each player's rewards are their own. A mod of rewards alone is per-player: friends do not need it, and it does not
@@ -111,6 +140,6 @@ To load after another mod, name it in your manifest's `loadAfter`
 ## Where to go next
 
 - `examples/mods/rewards-example` (in `app/sdk/examples/mods` once installed): a multiplier, medals, the price of a
-  mission type and of time left, and the penalty for kills.
+  mission type and of time left, the penalty for kills, and two pickup amounts.
 - [Stats mods](stats-mods.md): weapon and stratagem numbers, also without code.
 - [Debugging](debugging.md): where the launcher's and the backend's messages are.

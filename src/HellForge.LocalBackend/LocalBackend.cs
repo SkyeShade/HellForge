@@ -46,6 +46,8 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public MissionRewardRelay? Settlements { get; init; }
     // What missions pay (backend --mission-rewards and --mod-rewards; docs/mission-rewards.md); null: the live game's values.
     public SessionRewards? Rewards { get; init; }
+    // The player's pile amounts (backend --mission-pickups; docs/mission-pickups.md).
+    public MissionPickupSource? MissionPickups { get; init; }
     // The lobby browser's API (null: the routes answer that there is none); its multiplayer services are attached later.
     public Multiplayer.BrowseApi? Browse { get; init; }
 }
@@ -169,7 +171,7 @@ public static partial class LocalBackend
         if (settings.StartupFixtures) profile ??= ProfileStore.Open(null);
         var missions = profile != null ? new MissionService(profile, settings.Pickups, settings.Settlements)
         {
-            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar, SessionRewards = settings.Rewards
+            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar, SessionRewards = settings.Rewards, PickupSettings = settings.MissionPickups
         } : null;
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();

@@ -10,6 +10,7 @@ public static class BackendOptions
         "--port", "--mode", "--evidence", "--startup-fixtures", "--profile-dir", "--lifetime-seconds", "--profile-template",
         "--item-catalog", "--fixture-override", "--capture-mission-bodies", "--pipe", "--sandbox", "--link", "--mod-digest", "--mod-list", "--mods", "--modset", "--directory", "--live-war", "--war", "--war-seed", "--war-subfactions", "--war-seaf", "--war-script", "--war-cache", "--war-server", "--planet-modifiers", "--mission-rewards", "--mod-rewards",
         "--rejoin", "--live-run", "--session-mods", "--cli", "--premium-locked", "--mod-warbonds", "--catalogue",
+        "--mission-pickups",
     ];
 
     public static Dictionary<string, string> Parse(IReadOnlyList<string> args)

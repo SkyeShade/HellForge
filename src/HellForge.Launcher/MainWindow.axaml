@@ -637,6 +637,35 @@
               </StackPanel>
             </Border>
 
+            <Border x:Name="MissionPickupsCard" Classes="card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="MISSION PICKUPS" Classes="h2" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="What a pile on the map pays when it is picked up: Forge Credits, medals and requisition slips. How often a pile pays each amount stays as it is. A change is saved at once and applies to the next session. In co-op each player is paid their own amounts." />
+                <TextBlock x:Name="MissionPickupsLockedText" Foreground="#FFA235" TextWrapping="Wrap" IsVisible="False" Text="Locked while a session runs: stop the session to change these." />
+                <StackPanel x:Name="MissionPickupsPanel" Spacing="8">
+                  <WrapPanel>
+                    <Button x:Name="DefaultPickupsTab" Classes="tab" Content="DEFAULT PICKUPS" />
+                    <Button x:Name="CustomPickupsTab" Classes="tab" Content="CUSTOM PICKUPS" />
+                  </WrapPanel>
+                  <StackPanel x:Name="DefaultPickupsPage" Spacing="10">
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Piles pay HellForge's own amounts, with nothing to set here. Mods can change these amounts, never the ones on the custom page." />
+                    <TextBlock x:Name="ModPickupsText" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel x:Name="CustomPickupsPage" Spacing="10" IsVisible="False">
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Your own amounts, which no mod changes. Each box is one amount a pile can pay, and the percentage above it is how often a pile pays that amount." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button x:Name="MissionPickupsDefaultButton" Classes="ghost" Content="Default" />
+                      <Button x:Name="MissionPickupsAcceleratedButton" Classes="ghost" Content="Accelerated" />
+                    </StackPanel>
+                    <Grid x:Name="MissionPickupsGrid" ColumnDefinitions="Auto,*,*,*,*" RowSpacing="4" ColumnSpacing="8" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
             <Border Classes="card">
               <StackPanel Spacing="8">
                 <TextBlock Text="SANDBOX" Classes="h2" />

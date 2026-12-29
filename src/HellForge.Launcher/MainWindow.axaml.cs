@@ -130,6 +130,7 @@ public partial class MainWindow : Window
         SteamUdpBox.IsCheckedChanged += (_, _) => ProfileStore.SaveSteamUdp(paths, SteamUdpBox.IsChecked == true);
         // The sandbox (docs/steam-bridge.md on Windows, docs/linux.md on Linux), then Play with strangers, whose default
         // follows it.
+        InitializeMissionPickups();
         InitializeSandboxSettings();
         InitializeStrangers();
         InitializeMissionRewards();
@@ -907,6 +908,7 @@ public partial class MainWindow : Window
         CreateProfileButton.IsEnabled = !running && TemplateCombo.SelectedItem != null;
         if (running && NewProfileForm.IsVisible) ShowNewProfileForm(false);
         if (!running) SetLiveBackend(null);
+        SetMissionPickupsLocked(running);
         SetModsLocked(running);
         SetWeaponLevelsLocked(running);
         SetMissionRewardsLocked(running);

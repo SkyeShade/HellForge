@@ -117,7 +117,8 @@ profiles too and survives a reload:
 - The host credits itself when listed, and passes a joiner's on to the other participants in its lobby.
 - A backend takes it only from a machine in a lobby with it (the host it joined, or a member of its own) that names
   itself among the participants.
-- It works out the amount from the pile itself (`MissionService.Rewards`) and pays a pile once.
+- It works out the amount from the pile itself (`MissionService.Rewards`) and this player's
+  [Mission Pickups](mission-pickups.md), and pays a pile once.
   `ProfileStore.ApplyPickup` saves the receipt with the item (`progression.paidPiles`, "mission/pile", the last 256).
   So a relayed copy, a retried request or a restart adds nothing.
 

@@ -3,6 +3,6 @@
   "id": "example.rewards",
   "name": "Rewards Example",
   "version": "1.0.0",
-  "description": "Mission rewards with no code: Eradicate missions and difficulty 11 pay more, and time left is worth double XP.",
+  "description": "Mission rewards and pickups with no code: Eradicate missions and difficulty 11 pay more, time left is worth double XP, and two piles pay more.",
   "gameplay": true
 }

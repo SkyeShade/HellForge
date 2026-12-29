@@ -818,6 +818,9 @@ try
     Check(RewardRecoveryTests.Run(root) == 0, "Reward recovery regressions");
     results.Add(new { mode = "mission-reward-share", outcome = "passed" });
     Console.WriteLine("PASS mission rewards: squad samples, host and guest settlement, persisted receipts");
+    MissionPickupPayoutTests.Run(root, Check);
+    results.Add(new { mode = "mission-pickups", outcome = "passed" });
+    Console.WriteLine("PASS mission pickups: a pile pays this machine's own amounts (every amount of every kind), the picking game's backend answers its own, a joiner's profile is credited from its own table, the file is read again when it changes, a broken file pays the defaults");
     RecordGuardTests.Run(root, Check);
     await DirectoryTests.Run(root, Check);
     results.Add(new { mode = "directory", outcome = "passed" });

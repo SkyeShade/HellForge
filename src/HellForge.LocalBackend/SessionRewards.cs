@@ -9,6 +9,8 @@ namespace HellForge.LocalBackend;
 public sealed record SessionRewards(RewardTable Table, Action<string> Log)
 {
     public const string LogName = "mission-rewards.log";
+    // What the session's mods set, for the pickups too (MissionPickupSource).
+    public ModRewards.Merged Mods { get; private init; } = ModRewards.Merged.None;
 
     // settingsFile: the player's (--mission-rewards). modsFile: what the session's mods set (--mod-rewards, from mods-stage).
     public static SessionRewards Open(string? settingsFile, string? modsFile, string evidence)
@@ -22,8 +24,8 @@ public sealed record SessionRewards(RewardTable Table, Action<string> Log)
             Log($"The mods' rewards could not be read, so none count: {error.Message}");
         }
         Log(settings.Custom ? "Missions pay by the player's own values." :
-            mods.Values.Count > 0 ? $"Missions pay by the live game's values, with {mods.Values.Count} set by {string.Join(", ", mods.Mods)}." :
+            mods.Count(pickups: false) is > 0 and var set ? $"Missions pay by the live game's values, with {set} set by mods. Mods with rewards or pickups: {string.Join(", ", mods.Mods)}." :
             "Missions pay by the live game's values.");
-        return new(settings.InUse(mods), Log);
+        return new(settings.InUse(mods), Log) { Mods = mods };
     }
 }

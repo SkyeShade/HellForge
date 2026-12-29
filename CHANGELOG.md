@@ -48,6 +48,10 @@ On `dev`, since 0.5.0-beta.
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
   other planet. The HellForge war and the live war stay as their servers send them.
+- **Mission pickups you can set.** Settings has a new Mission Pickups section for what a pile of Forge Credits, medals or
+  requisition pays. Default Pickups pays HellForge's own amounts, and mods can change them with the `pickups` part of
+  `hellforge-rewards.json`. Custom Pickups pays your own. How often each amount comes stays as it is
+  ([mission-pickups.md](docs/mission-pickups.md)).
 - **Mods can add boosters (SDK 21).** `add_booster` puts a booster of the mod's own in the loadout's booster picker,
   with its own name, description and icon. Its effect is the mod's code (`booster_active` says when the mission has it)
   or its base booster's. All mods share 10 boosters. `examples/mods/booster-example` adds two

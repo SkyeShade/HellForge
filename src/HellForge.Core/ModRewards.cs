@@ -3,15 +3,15 @@ using System.Text.Json.Nodes;
 
 namespace HellForge.Core;
 
-// Mission rewards a mod sets (docs/modding/rewards.md): hellforge-rewards.json beside its manifest, some of the values
-// (RewardValues). They change the live game's values, which missions pay by unless the player chose their own
-// (MissionRewardSettings.Custom). mods-stage merges the loaded mods' files in load order, value by value, the later mod's
+// Mission rewards and pickup amounts a mod sets (docs/modding/rewards.md): hellforge-rewards.json beside its manifest, some
+// of the values (RewardValues, PickupValues). They change the default values, which count unless the player chose their own
+// (MissionRewardSettings.Custom, MissionPickupSettings.Custom, each for itself). mods-stage merges the loaded mods' files in load order, value by value, the later mod's
 // winning, and writes the session's (--mod-rewards) for the backend.
 public static class ModRewards
 {
     public const string FileName = "hellforge-rewards.json";
     public const int Format = 1;
-    static readonly string[] RootFields = ["format", "rewards"];
+    static readonly string[] RootFields = ["format", "rewards", PickupValues.Group];
     static readonly JsonDocumentOptions Reading = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     // A mod that sets rewards, and the values it sets.
@@ -26,9 +26,21 @@ public static class ModRewards
         public RewardTable Table()
         {
             var table = new RewardTable();
-            foreach (var (name, value) in Values) RewardValues.All[name].Set(table, value);
+            foreach (var (name, value) in Values)
+                if (!PickupValues.Is(name)) RewardValues.All[name].Set(table, value);
             return table;
         }
+
+        // The default pickup amounts with the mods' changes.
+        public MissionPickupTable Pickups()
+        {
+            var table = new MissionPickupTable();
+            foreach (var (name, value) in Values)
+                if (PickupValues.All.TryGetValue(name, out var amount)) table.Set(amount.Kind, amount.Tier, (int)value);
+            return table;
+        }
+
+        public int Count(bool pickups) => Values.Keys.Count(name => PickupValues.Is(name) == pickups);
     }
 
     public static bool In(string folder) => File.Exists(Path.Combine(folder, FileName));
@@ -85,16 +97,40 @@ public static class ModRewards
             !format.TryGetInt32(out var version) || version != Format) throw new InvalidDataException($"it needs \"format\": {Format}");
         if (root.EnumerateObject().Select(f => f.Name).FirstOrDefault(name => !RootFields.Contains(name)) is { } unknown)
             throw new InvalidDataException($"it has no \"{unknown}\": it takes {string.Join(", ", RootFields)}");
-        if (!root.TryGetProperty("rewards", out var rewards) || rewards.ValueKind != JsonValueKind.Object) throw new InvalidDataException("it has no \"rewards\" object");
         var values = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        Add(rewards, "", values);
-        return values.Count > 0 ? values : throw new InvalidDataException("it sets no reward");
+        bool hasRewards = root.TryGetProperty("rewards", out var rewards), hasPickups = root.TryGetProperty(PickupValues.Group, out var pickups);
+        if (!hasRewards && !hasPickups) throw new InvalidDataException("it has no \"rewards\" or \"pickups\" object");
+        if (hasRewards) Add(rewards, "", values);
+        if (hasPickups) AddPickups(pickups, values);
+        return values.Count > 0 ? values : throw new InvalidDataException("it sets no reward or pickup");
+    }
+
+    static void AddPickups(JsonElement pickups, Dictionary<string, decimal> values)
+    {
+        foreach (var (kind, amounts) in Fields(pickups, PickupValues.Group, [.. Enum.GetValues<PickupKind>().Select(MissionPickupTable.Key)]))
+        {
+            var path = PickupValues.Group + "." + kind;
+            var under = PickupValues.All.Keys.Where(name => name.StartsWith(path + ".", StringComparison.Ordinal)).Select(name => name[(path.Length + 1)..]).ToList();
+            foreach (var (number, amount) in Fields(amounts, path, under))
+            {
+                var value = PickupValues.All[path + "." + number];
+                AddNumber(amount, value.Name, value.Refuse, values);
+            }
+        }
+    }
+
+    // An object's fields, each one of the names it takes.
+    static IEnumerable<(string Name, JsonElement Value)> Fields(JsonElement node, string what, IReadOnlyList<string> takes)
+    {
+        if (node.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"\"{what}\" is an object with any of {string.Join(", ", takes)}");
+        foreach (var field in node.EnumerateObject())
+            yield return takes.Contains(field.Name) ? (field.Name, field.Value) : throw new InvalidDataException($"\"{what}\" has no \"{field.Name}\": it takes {string.Join(", ", takes)}");
     }
 
     static void Add(JsonElement node, string path, Dictionary<string, decimal> values)
     {
         var under = RewardValues.Under(path);
-        if (under.Count == 0) { AddValue(node, RewardValues.All[path], values); return; }
+        if (under.Count == 0) { AddNumber(node, path, RewardValues.All[path].Refuse, values); return; }
         // a difficulty's medals are a list, a number for each mission of its operation; every other group is an object
         if (path.StartsWith("medals.", StringComparison.Ordinal))
         {
@@ -103,20 +139,15 @@ public static class ModRewards
             foreach (var (medals, index) in node.EnumerateArray().Select((medals, index) => (medals, index))) Add(medals, $"{path}.{index + 1}", values);
             return;
         }
-        var what = path.Length == 0 ? "rewards" : path;
-        if (node.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"\"{what}\" is an object with any of {string.Join(", ", under)}");
-        foreach (var field in node.EnumerateObject())
-        {
-            if (!under.Contains(field.Name)) throw new InvalidDataException($"\"{what}\" has no \"{field.Name}\": it takes {string.Join(", ", under)}");
-            Add(field.Value, path.Length == 0 ? field.Name : $"{path}.{field.Name}", values);
-        }
+        foreach (var (name, value) in Fields(node, path.Length == 0 ? "rewards" : path, under))
+            Add(value, path.Length == 0 ? name : $"{path}.{name}", values);
     }
 
-    static void AddValue(JsonElement node, RewardValue value, Dictionary<string, decimal> values)
+    static void AddNumber(JsonElement node, string name, Func<decimal, string?> refuse, Dictionary<string, decimal> values)
     {
-        if (node.ValueKind != JsonValueKind.Number || !node.TryGetDecimal(out var number)) throw new InvalidDataException(value.Refuse(-1)!);
-        if (value.Refuse(number) is { } why) throw new InvalidDataException(why);
-        if (!values.TryAdd(value.Name, number)) throw new InvalidDataException($"\"{value.Name}\" is set twice");
+        if (node.ValueKind != JsonValueKind.Number || !node.TryGetDecimal(out var number)) throw new InvalidDataException(refuse(-1)!);
+        if (refuse(number) is { } why) throw new InvalidDataException(why);
+        if (!values.TryAdd(name, number)) throw new InvalidDataException($"\"{name}\" is set twice");
     }
 
     // The session's rewards (mods-stage --mod-rewards), for the backend.
@@ -135,7 +166,10 @@ public static class ModRewards
         if (root.GetProperty("format").GetInt32() != Format) throw new InvalidDataException(path + " is not a format " + Format + " rewards file.");
         var values = root.GetProperty("values").EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetDecimal(), StringComparer.Ordinal);
         foreach (var (name, value) in values)
-            if (!RewardValues.All.TryGetValue(name, out var known) || known.Refuse(value) != null) throw new InvalidDataException($"{path} sets \"{name}\" to {value}, which is not a reward.");
+            if (!Known(name, value)) throw new InvalidDataException($"{path} sets \"{name}\" to {value}, which is not a reward.");
         return new(values, [.. root.GetProperty("mods").EnumerateArray().Select(mod => mod.GetString()!)]);
     }
+
+    static bool Known(string name, decimal value) =>
+        PickupValues.All.TryGetValue(name, out var pickup) ? pickup.Refuse(value) == null : RewardValues.All.TryGetValue(name, out var reward) && reward.Refuse(value) == null;
 }

@@ -8,5 +8,6 @@
     "multipliers": { "11": 7 },
     "medals": { "11": [16, 20, 24] },
     "killPenalty": 15
-  }
+  },
+  "pickups": { "forgeCredits": { "4": 150 }, "medals": { "3": 8 } }
 }

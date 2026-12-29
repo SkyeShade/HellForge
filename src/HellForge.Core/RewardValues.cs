@@ -8,9 +8,11 @@ namespace HellForge.Core;
 public sealed record RewardValue(string Name, decimal Max, bool Whole, Action<RewardTable, decimal> Set)
 {
     // Why a number cannot be this value, or null when it can.
-    public string? Refuse(decimal value) =>
-        value < 0 || value > Max || Whole && value != decimal.Truncate(value)
-            ? $"\"{Name}\" is a {(Whole ? "whole number" : "number")} from 0 to {Max.ToString(CultureInfo.InvariantCulture)}" : null;
+    public string? Refuse(decimal value) => Refuse(Name, Max, Whole, value);
+
+    internal static string? Refuse(string name, decimal max, bool whole, decimal value) =>
+        value < 0 || value > max || whole && value != decimal.Truncate(value)
+            ? $"\"{name}\" is a {(whole ? "whole number" : "number")} from 0 to {max.ToString(CultureInfo.InvariantCulture)}" : null;
 }
 
 public static class RewardValues
