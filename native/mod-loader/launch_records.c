@@ -490,6 +490,13 @@ static void LrJudge(LrPerson* person, ULONGLONG now)
     if (person->saidAt == 0) return; /* their HellForge does not say, or not yet */
     int was = person->what, what = LrLook(person);
     if (what == LR_NOT_SYNCED && now - g_lrAt < LR_UNSYNCED_MS) return;
+    /* acceptance was earned for the weapons the record kept sending (person->sent); if the record now carries
+     * other weapons, drop it so those must earn it again rather than being passed as they are. */
+    if (person->accepted)
+    {
+        LrCarried seen;
+        if (LrCarriedOf(LrFind(person->id), &seen) && memcmp(seen.weapon, person->sent, sizeof seen.weapon)) person->accepted = person->same = 0;
+    }
     /* asked, their own game sent these weapons twice in a row: it is what they say that is off */
     if (what == LR_OTHER_GUN && !person->accepted && LrSentAgain(person))
     {

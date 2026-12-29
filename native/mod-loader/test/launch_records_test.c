@@ -327,12 +327,30 @@ static void LaunchRecordsFixture(void)
     assert(LrCheckDetour() == 0);
     LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES);
     LrTestTicks(100);
+    assert(LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* 0x88 twice: taken, before the advertisement changes (B208) */
     /* they say other weapons now: the record is wrong again */
     LrTestSays(LR_TEST_FRIEND, 0x77);
     LrTestTicks(100);
     assert(LrCheckDetour() == 0);
     for (int i = 0; i < 2; i++) { LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES); LrTestTicks(100); }
     assert(LrCheckDetour() == 1);
+
+    /* once a record is taken, a later switch to other weapons with no new SAY drops acceptance: the new weapons must
+     * earn it again, they are not carried on the acceptance the old ones won (checked on the person, so the launch is
+     * never passed and judging keeps running) */
+    LrTestSet(1, LR_TEST_FRIEND, 0x99, 1);
+    LrTestLaunch();
+    LrTestTicks(1200);
+    LrTestList(list, values, LR_TEST_FRIEND);
+    for (int i = 0; i < 2; i++) { LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES); LrTestTicks(100); }
+    assert(LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* 0x99 twice, differing from the SAY: taken as it is */
+    LrTestSet(1, LR_TEST_FRIEND, 0x44, 1); /* the record carries a third weapon now, and no new SAY arrives */
+    LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES);
+    LrTestTicks(100);
+    assert(!LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* acceptance dropped, not ridden on the old weapons */
+    LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES);
+    LrTestTicks(100);
+    assert(LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* 0x44 twice in a row: earned again */
 
     /* other stratagems: asked for once, nothing waits */
     LrTestSet(1, LR_TEST_FRIEND, 0x11, 1);
