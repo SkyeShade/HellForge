@@ -35,16 +35,22 @@ public sealed class MissionService
     readonly ProfileStore profile;
     readonly ConcurrentDictionary<long, int> operationDifficulty = new();
     readonly PickupRelay? pickups;
+    readonly MissionRewardRelay? settlements;
 
     // This session's mod weapons, set by LocalBackend: their packages earn too.
     public RegisteredItems? Registered { get; init; }
     // The player's Steam account, which picks them out of a report that lists the whole squad; set by the backend's program.
     public ulong? LocalAccount { get; init; }
 
-    public MissionService(ProfileStore profile, PickupRelay? pickups = null)
+    public MissionService(ProfileStore profile, PickupRelay? pickups = null, MissionRewardRelay? settlements = null)
     {
         this.profile = profile;
         this.pickups = pickups;
+        this.settlements = settlements;
+        if (settlements != null) settlements.Recover = store => DeferredMastery.Recover(store, ResolveTracks);
+        if (settlements != null) settlements.Store = account => LocalAccount == account ? profile : null;
+        if (settlements != null) settlements.Credit = (recipient, result, updates) =>
+            LocalAccount == recipient ? result.Credit(profile, recipient, ResolveTracks(result.Packages ?? []), updates) : null;
         if (pickups != null) pickups.Credit = Credit;
     }
 
@@ -61,7 +67,11 @@ public sealed class MissionService
         switch (path)
         {
             case "/Operation/Create": Reports?.OperationsCreated(body); break;
-            case "/Operation/Mission/Start": Reports?.MissionStarted(body, (string)answer.Reply["missionId"]!); break;
+            case "/Operation/Mission/Start":
+                var mission = (string)answer.Reply["missionId"]!;
+                settlements?.Started?.Invoke(mission);
+                Reports?.MissionStarted(body, mission);
+                break;
             case "/Operation/Mission/end": Reports?.MissionEnded(body); break;
             case "/Operation/Abandon": Reports?.OperationAbandoned(body); break;
         }
@@ -155,8 +165,7 @@ public sealed class MissionService
     JsonObject End(JsonElement body)
     {
         var success = FindBool(body, "missionSuccess") ?? FindBool(body, "succeeded") ?? false;
-        var difficulty = (int)(FindInt(body, "difficultyType") ?? (FindInt(body, "operationId") is { } op &&
-            operationDifficulty.TryGetValue(op, out var known) ? known : 1));
+        var difficulty = ResolveDifficulty(body);
         var objectives = CountSucceededObjectives(body);
         var experience = Rewards.Experience(difficulty, success, objectives);
         var looted = SumItems(body, "lootedItems");
@@ -175,11 +184,18 @@ public sealed class MissionService
         if (medals > 0) rewards.Add((JsonNode)new JsonObject { ["mixId"] = MedalsMixId, ["amount"] = medals });
         // A retried end (its reply was lost) is answered with nothing earned: the first one paid.
         var missionId = FindString(body, "missionId");
+        var identified = CanonicalMission(missionId);
         var player = LocalParticipant(body);
-        var tracks = ReportedTracks(player);
+        var packages = ReportedPackages(player).Distinct().Take(MaxPackageUpdates).ToArray();
+        var tracks = ResolveTracks(packages);
         var updates = new JsonArray();
-        var paid = profile.ApplyMissionRewards(experience, grants, missionId, (progression, inventory) =>
+        var deliveries = identified ? settlements?.Prepare(body, LocalAccount.GetValueOrDefault(), missionId, difficulty, success, objectives, grants) ?? [] : [];
+        var paid = identified && profile.ApplyMissionRewards(experience, grants, missionId, (progression, inventory) =>
         {
+            MissionRewardOutbox.Enqueue(progression, deliveries);
+            RecordDirectReceipt(progression, body, missionId, deliveries);
+            if (!string.IsNullOrEmpty(missionId) && MissionRewardOutbox.Recorded(progression, missionId))
+                DeferredMastery.Remember(progression, missionId, packages, tracks, experience);
             foreach (var track in tracks)
             {
                 var earned = WeaponMastery.Earn(track, progression, inventory, experience, id => profile.Grantable(id, inventory));
@@ -189,6 +205,7 @@ public sealed class MissionService
                 updates.Add((JsonNode)update);
             }
         });
+        if (paid && deliveries.Length > 0) AppendGuestUpdates(deliveries, updates);
         if (!paid)
         {
             experience = 0;
@@ -209,6 +226,36 @@ public sealed class MissionService
         };
     }
 
+    int ResolveDifficulty(JsonElement body)
+    {
+        if (FindInt(body, "difficultyType") is { } difficulty) return (int)difficulty;
+        return FindInt(body, "operationId") is { } op && operationDifficulty.TryGetValue(op, out var known) ? known : 1;
+    }
+
+    static bool CanonicalMission(string? missionId) =>
+        Guid.TryParseExact(missionId, "D", out var key) && key != Guid.Empty && key.ToString("D") == missionId;
+
+    void RecordDirectReceipt(JsonObject progression, JsonElement body, string? missionId, MissionRewardOutbox.Delivery[] deliveries)
+    {
+        if (settlements == null || deliveries.Length != 0 || string.IsNullOrEmpty(missionId) ||
+            body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("participants", out var peers) ||
+            peers.ValueKind != JsonValueKind.Array || peers.GetArrayLength() <= 1) return;
+        MissionRewardOutbox.Record(progression, missionId);
+    }
+
+    void AppendGuestUpdates(MissionRewardOutbox.Delivery[] deliveries, JsonArray updates)
+    {
+        if (settlements?.Paid?.Invoke(deliveries) is { } guests)
+        {
+            foreach (var (account, weapon) in guests.Take(MaxPackageUpdates - updates.Count))
+                updates.Add((JsonNode)new JsonObject
+                {
+                    ["platformAccountId"] = account.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["id32"] = weapon.Package, ["level"] = weapon.Level, ["progress"] = weapon.Progress
+                });
+        }
+    }
+
     // This player's entry of the report: the one with their account, else the first. A host's report lists every player, its
     // own first (captured); a friend's backend gets no report of its own, so a friend's weapon earns nothing yet.
     JsonElement? LocalParticipant(JsonElement body)
@@ -221,25 +268,32 @@ public sealed class MissionService
             if (LocalAccount is { } account && participant.TryGetProperty("platformAccountId", out var id) && id.ValueKind == JsonValueKind.String &&
                 id.GetString() == account.ToString(System.Globalization.CultureInfo.InvariantCulture)) return participant;
         }
-        return first;
+        return LocalAccount != null && participants.GetArrayLength() > 1 ? null : first;
     }
 
     // The packages reported for a player, each once, that can earn: a weapon's, or a mod weapon's the player may have. The
     // client's list holds 15, and it names one today.
-    List<MasteryTrack> ReportedTracks(JsonElement? participant)
+    internal static IEnumerable<uint> ReportedPackages(JsonElement? participant)
+    {
+        if (participant is not { } player || !player.TryGetProperty("progressedPackages", out var packages) || packages.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var package in packages.EnumerateArray())
+            if (TryInt(package, "id32", out var id) && id is > 0 and <= uint.MaxValue) yield return (uint)id;
+    }
+
+    List<MasteryTrack> ResolveTracks(IEnumerable<uint> packages)
     {
         var tracks = new List<MasteryTrack>();
-        if (participant is not { } player || !player.TryGetProperty("progressedPackages", out var packages) || packages.ValueKind != JsonValueKind.Array) return tracks;
-        foreach (var package in packages.EnumerateArray())
+        foreach (var id in packages)
         {
-            if (!TryInt(package, "id32", out var id) || id is <= 0 or > uint.MaxValue || tracks.Count == MaxPackageUpdates || tracks.Any(t => t.Package == id)) continue;
-            if (WeaponMastery.Vanilla((uint)id) is { } vanilla && WeaponMastery.IsWeapon(vanilla)) tracks.Add(vanilla);
-            else if (Registered?.Track((uint)id) is { } copy && !Registered.IsLeftOut(copy.Item!)) tracks.Add(copy);
+            if (tracks.Count == MaxPackageUpdates) break;
+            if (tracks.Any(t => t.Package == id)) continue;
+            if (WeaponMastery.Vanilla(id) is { } vanilla && WeaponMastery.IsWeapon(vanilla)) tracks.Add(vanilla);
+            else if (Registered?.Track(id) is { } copy && !Registered.IsLeftOut(copy.Item!)) tracks.Add(copy);
         }
         return tracks;
     }
 
-    const int MaxPackageUpdates = 15;
+    internal const int MaxPackageUpdates = 15;
 
     public static class Rewards
     {

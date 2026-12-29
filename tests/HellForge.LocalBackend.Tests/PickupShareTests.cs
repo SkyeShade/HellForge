@@ -13,25 +13,35 @@ static class PickupShareTests
     const ulong HostId = 0x110000100000031, FirstId = 0x110000100000032, SecondId = 0x110000100000033, StrangerId = 0x110000100000034;
     const uint Wallet = PaidContentSet.ForgeCreditsWallet;
 
-    sealed class Machine : IDisposable
+    internal sealed class Machine : IDisposable
     {
-        public readonly ProfileStore Store = ProfileStore.Open(null, "starter");
+        public readonly ProfileStore Store;
         public readonly BlockingCollection<Frame> Inbox = new();
         public readonly IPeerTransport Link;
         public readonly LobbyService Lobby;
         public readonly MissionService Missions;
+        public readonly MissionRewardShare Settlements;
+        public Func<Frame, bool>? Drop;
 
-        public Machine(InMemoryNetwork network, ulong id, ConcurrentQueue<string> log)
+        public Machine(InMemoryNetwork network, ulong id, ConcurrentQueue<string> log, string? directory = null, Func<IPeerTransport, IPeerTransport>? wrap = null, RegisteredItems? items = null)
         {
+            Store = ProfileStore.Open(directory, "starter");
             Link = network.Join(id);
+            if (wrap != null) Link = wrap(Link);
             Lobby = new LobbyService(Link, Inbox.Add, _ => { }, "mods");
             var relay = new PickupRelay();
-            Missions = new MissionService(Store, relay);
+            var settlements = new MissionRewardRelay();
+            Settlements = new MissionRewardShare(Link, Lobby, settlements, log.Enqueue);
+            Missions = new MissionService(Store, relay, settlements) { Registered = items, LocalAccount = directory == null ? null : id };
             var share = new PickupShare(Link, Lobby, relay, line => log.Enqueue($"{id:X}: {line}"));
             Link.Received += (peer, bytes) =>
             {
                 var frame = Frame.Decode(bytes);
-                if (frame.Type.StartsWith("pickup.", StringComparison.Ordinal)) share.FromPeer(peer, frame);
+                if (Drop?.Invoke(frame) == true) return;
+                if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
+                    or MissionRewardShare.ProfileHelloType or MissionRewardShare.ProfileAckType
+                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements.FromPeer(peer, frame);
+                else if (frame.Type.StartsWith("pickup.", StringComparison.Ordinal)) share.FromPeer(peer, frame);
                 else Lobby.FromPeer(peer, frame);
             };
         }
@@ -51,7 +61,7 @@ static class PickupShareTests
         public void Dispose() { Store.Dispose(); Link.Dispose(); }
     }
 
-    static bool Eventually(Func<bool> test)
+    internal static bool Eventually(Func<bool> test)
     {
         for (var deadline = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < deadline; Thread.Sleep(50)) if (test()) return true;
         return test();

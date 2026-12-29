@@ -25,6 +25,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
     public PartyService Party { get; }
     // The host's stats for joiners, and this game's when joined (null without a peer link or the session's mods folder).
     public StatsShare? Stats { get; private set; }
+    public MissionRewardShare? Settlements { get; private set; }
     public PickupShare? Pickups { get; private set; }
     public AssetShare? Assets { get; private set; }
     // The host's planet modifiers for its lobby, and the host's here when joined (null without a peer link).
@@ -113,6 +114,9 @@ public sealed class MultiplayerHost : IAsyncDisposable
                 else if (frame.Type.StartsWith("assets.", StringComparison.Ordinal)) Assets?.FromPeer(peer, frame);
                 else if (frame.Type is "mods.msg" or "mods.share" or "mods.sharesnap") Channel?.FromPeer(peer, frame);
                 else if (frame.Type.StartsWith("mods.", StringComparison.Ordinal)) Sync?.FromPeer(peer, frame);
+                else if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
+                    or MissionRewardShare.ProfileHelloType or MissionRewardShare.ProfileAckType
+                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements?.FromPeer(peer, frame);
                 else if (frame.Type.StartsWith("pickup.", StringComparison.Ordinal)) Pickups?.FromPeer(peer, frame);
                 else if (frame.Type == "war.clock") FromPeerWarClock(peer, frame);
                 else if (frame.Type == "war.planets") Planets?.FromPeer(peer, frame);
@@ -151,7 +155,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
             }
             catch (Exception error) when (error is ArgumentException or InvalidDataException or IOException) { host.Log("Stats sharing is off: " + error.Message); }
         }
-        if (host.transport != null && settings.Pickups != null) host.Pickups = new PickupShare(host.transport, host.Lobby, settings.Pickups, host.Log);
+        host.ConnectRewards(settings);
         host.StartPlanets(settings.Planets);
         if (host.transport != null && modsFolder != null) host.StartSync(modsFolder, settings.ModSetFile, evidenceDirectory, settings.Sandboxed);
         host.modsFolder = modsFolder;
@@ -402,6 +406,13 @@ public sealed class MultiplayerHost : IAsyncDisposable
         peersWritten = text;
     }
 
+    void ConnectRewards(MultiplayerSettings settings)
+    {
+        if (transport == null) return;
+        if (settings.Settlements != null) Settlements = new MissionRewardShare(transport, Lobby, settings.Settlements, Log);
+        if (settings.Pickups != null) Pickups = new PickupShare(transport, Lobby, settings.Pickups, Log);
+    }
+
     // Pings every friend this machine shares a lobby or network with; a friend unheard for PeerTimeout is gone.
     void Beat()
     {
@@ -423,6 +434,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
             }
             foreach (var peer in peers.Except(lost)) transport!.Send(peer, new Frame("peer.ping").Encode(), reliable: false);
             SharePresence(now);
+            Settlements?.Retry(now);
             foreach (var peer in lost)
             {
                 Log($"Peer {LobbyService.EntityId(peer)} stopped answering; treating it as gone.");
@@ -562,6 +574,7 @@ public sealed record MultiplayerSettings(string PipeName, string Link, string Mo
     public bool Sandboxed { get; init; }
     // The backend's pickups, shared with the lobby's other backends (PickupShare).
     public PickupRelay? Pickups { get; init; }
+    public MissionRewardRelay? Settlements { get; init; }
     // The backend's planet modifiers, a host's sent to its lobby (PlanetShare).
     public PlanetOverrides? Planets { get; init; }
 }

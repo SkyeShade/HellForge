@@ -152,6 +152,7 @@ try
     var accountKeys = new AccountKeys();
     var presence = new FriendPresence();
     var pickups = new PickupRelay();
+    var settlements = new MissionRewardRelay();
     // --sandbox: the session's game runs at low integrity, so it writes only into the run's game folder (PlaySession's
     // gameOut), and the pipes it opens carry a low label (PipeServer)
     var sandboxed = options.GetValueOrDefault("--sandbox") == "true";
@@ -231,7 +232,7 @@ try
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
         FixtureOverride = options.GetValueOrDefault("--fixture-override"), CaptureMissionBodies = options.GetValueOrDefault("--capture-mission-bodies") == "true",
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
-        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets,
+        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Settlements = settlements, Browse = browse, Planets = planets,
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null
     });
@@ -246,7 +247,7 @@ try
             WarClock = warClock, AccountKeys = accountKeys, Presence = presence, ModsFolder = options.GetValueOrDefault("--mods"), ModList = modList,
             ModSetFile = options.GetValueOrDefault("--modset"), DirectoryFolder = options.GetValueOrDefault("--directory"), RejoinFile = options.GetValueOrDefault("--rejoin"),
             SandboxStats = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null, Sandboxed = sandboxed,
-            Pickups = pickups, Planets = planets
+            Pickups = pickups, Settlements = settlements, Planets = planets
         })
         : null;
     // The game's live pipe: a multiplayer session's comes with stats sharing (StatsShare); a solo session's is served here
