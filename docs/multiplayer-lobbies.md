@@ -428,6 +428,16 @@ Off:
   ([Listings' hosts](#listings-hosts));
 - a join to a stranger's lobby is answered at once as not joinable, and the in-game editor shows why ("Couldn't join").
 
+On, a stranger's game also names the missions and piles this profile is paid for, and a modified one can name what never
+happened (`CoopRewardGuard.cs`):
+
+- The profile is backed up before each lobby's first co-op reward, a friend's lobby too. **Restore backup** in Profile >
+  Account sync puts it back, which also undoes what the player earned since. The newest ten are kept, apart from an
+  import's backups.
+- A host who is not a Steam friend has one mission paid here every 5 minutes. An earlier one is held, not lost: the host
+  sends it again for up to an hour while both are in the lobby. `multiplayer.log` says "held".
+- Piles have no limit.
+
 On, strangers' games send this one data nobody checks for them. HellForge is open source, anti-cheat is off and a
 modified build can lie about its mods. So a flaw in the game's network code could let a stranger run code on this PC
 (lockdown plan item 10). The launcher's warning says so. The sandbox, on by default since the 0.3.0 beta

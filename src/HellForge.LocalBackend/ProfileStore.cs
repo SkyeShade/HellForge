@@ -391,6 +391,12 @@ public sealed class ProfileStore : IDisposable
         lock (gate) return (JsonObject)profile.DeepClone();
     }
 
+    // A backup of the profile as it is saved now (HellForge.Core ProfileBackups): its path, or null without a file.
+    public string? BackUp(string reason)
+    {
+        lock (gate) return FilePath == null ? null : HellForge.Core.ProfileBackups.Save(Path.GetDirectoryName(FilePath)!, reason, DateTime.UtcNow);
+    }
+
     void Commit(JsonObject updated, string reason)
     {
         if (FilePath != null)

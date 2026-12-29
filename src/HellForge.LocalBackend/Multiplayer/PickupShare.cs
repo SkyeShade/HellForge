@@ -25,6 +25,9 @@ public sealed class PickupShare
         relay.Paid += Paid;
     }
 
+    // Backs the profile up before a lobby's first co-op reward; null does not.
+    public CoopRewardGuard? Guard { get; set; }
+
     // This machine's game picked up a pile and its backend paid it.
     void Paid(PickupRelay.Pickup pickup)
     {
@@ -50,8 +53,9 @@ public sealed class PickupShare
             return;
         }
         var local = transport.LocalId;
+        bool Credit() => relay.Credit?.Invoke(pickup) == true;
         if (pickup.Participants.Contains(local))
-            log(relay.Credit?.Invoke(pickup) == true ? $"Pickup: credited pile {pickup.Pile} (activity {pickup.Activity:X8}) a friend picked up."
+            log((Guard == null ? Credit() : Guard.Pickup(peer, Credit)) ? $"Pickup: credited pile {pickup.Pile} (activity {pickup.Activity:X8}) a friend picked up."
                 : $"Pickup: pile {pickup.Pile} already paid here.");
         if (!fromMember) return;
         var bytes = frame.Encode();

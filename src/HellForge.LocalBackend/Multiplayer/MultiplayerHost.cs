@@ -411,6 +411,9 @@ public sealed class MultiplayerHost : IAsyncDisposable
         if (transport == null) return;
         if (settings.Settlements != null) Settlements = new MissionRewardShare(transport, Lobby, settings.Settlements, Log);
         if (settings.Pickups != null) Pickups = new PickupShare(transport, Lobby, settings.Pickups, Log);
+        var guard = new CoopRewardGuard(transport, Lobby, () => settings.Settlements?.Store?.Invoke(transport.LocalId), Log);
+        if (Settlements != null) Settlements.Guard = guard;
+        if (Pickups != null) Pickups.Guard = guard;
     }
 
     // Pings every friend this machine shares a lobby or network with; a friend unheard for PeerTimeout is gone.

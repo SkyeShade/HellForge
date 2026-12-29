@@ -812,6 +812,7 @@ try
     results.Add(new { mode = "mission-reward-share", outcome = "passed" });
     Console.WriteLine("PASS mission rewards: squad samples, host and guest settlement, persisted receipts");
     RecordGuardTests.Run(root, Check);
+    CoopRewardGuardTests.Run(root, Check);
     await DirectoryTests.Run(root, Check);
     results.Add(new { mode = "directory", outcome = "passed" });
     Console.WriteLine("PASS lobby directory: the map's filter, listing values, publishing rules, search and records, edited stats, blocked and unjoinable mods, hostile listings, the listing switch, strangers");
