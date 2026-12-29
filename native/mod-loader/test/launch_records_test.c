@@ -344,12 +344,10 @@ static void LaunchRecordsFixture(void)
     LrTestList(list, values, LR_TEST_FRIEND);
     for (int i = 0; i < 2; i++) { LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES); LrTestTicks(100); }
     assert(LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* 0x99 twice, differing from the SAY: taken as it is */
-    LrTestSet(1, LR_TEST_FRIEND, 0x44, 1); /* the record carries a third weapon now, and no new SAY arrives */
-    LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES);
-    LrTestTicks(100);
-    assert(!LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* acceptance dropped, not ridden on the old weapons */
-    LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES);
-    LrTestTicks(100);
+    LrTestSet(1, LR_TEST_FRIEND, 0x44, 1); /* the record carries a third weapon now, with no new SAY and no judge tick before the gate runs */
+    LrTestState(HF_STATE_PREPARE_MISSION);
+    assert(LrCheckDetour() == 0 && !LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* the gate itself re-checks: it holds and drops the stale approval, not only LrJudge */
+    for (int i = 0; i < 2; i++) { LaunchRecordsReceived(LR_TEST_FRIEND, list, LR_ENTRIES); LrTestTicks(100); }
     assert(LrPersonOf(LR_TEST_FRIEND, 0)->accepted); /* 0x44 twice in a row: earned again */
 
     /* other stratagems: asked for once, nothing waits */

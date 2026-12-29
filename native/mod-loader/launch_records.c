@@ -484,26 +484,31 @@ static void LrAsk(LrPerson* person, ULONGLONG now, const char* what)
             posted ? "" : ", but the backend is not connected");
 }
 
+/* Acceptance holds only while the record still carries the weapons that earned it (person->sent). It is checked
+ * wherever acceptance is used, not only in LrJudge, because the launch gate (LrWrong) and the late loader run between
+ * judge passes; a record that has since changed to other weapons drops it and must earn it again. */
+static int LrAcceptable(LrPerson* person)
+{
+    LrCarried here;
+    if (!person->accepted) return 0;
+    if (LrCarriedOf(LrFind(person->id), &here) && !memcmp(here.weapon, person->sent, sizeof here.weapon)) return 1;
+    person->accepted = person->same = 0;
+    return 0;
+}
+
 /* One player: asked for again when this game's record of them is wrong. */
 static void LrJudge(LrPerson* person, ULONGLONG now)
 {
     if (person->saidAt == 0) return; /* their HellForge does not say, or not yet */
     int was = person->what, what = LrLook(person);
     if (what == LR_NOT_SYNCED && now - g_lrAt < LR_UNSYNCED_MS) return;
-    /* acceptance was earned for the weapons the record kept sending (person->sent); if the record now carries
-     * other weapons, drop it so those must earn it again rather than being passed as they are. */
-    if (person->accepted)
-    {
-        LrCarried seen;
-        if (LrCarriedOf(LrFind(person->id), &seen) && memcmp(seen.weapon, person->sent, sizeof seen.weapon)) person->accepted = person->same = 0;
-    }
     /* asked, their own game sent these weapons twice in a row: it is what they say that is off */
-    if (what == LR_OTHER_GUN && !person->accepted && LrSentAgain(person))
+    if (what == LR_OTHER_GUN && !LrAcceptable(person) && LrSentAgain(person))
     {
         person->accepted = 1;
         Note("player records: player ...%05u's game sent the same weapons again; their record is taken as it is", (unsigned)(person->id % 100000u));
     }
-    if (what == LR_OTHER_GUN && person->accepted) what = LR_RIGHT;
+    if (what == LR_OTHER_GUN && LrAcceptable(person)) what = LR_RIGHT;
     person->what = what;
     if (what != LR_RIGHT) { LrAsk(person, now, kLrWhat[what]); return; }
     if (was != LR_RIGHT) Note("player records: this game's record of player ...%05u is right now, %llu ms after the launch", (unsigned)(person->id % 100000u), now - g_lrAt);
@@ -521,7 +526,7 @@ static void LrLoadLate(LrPerson* person)
     uint32_t weapon[3], loaded[3], none = 0;
     uintptr_t record = LrFind(person->id);
     if (record == 0 || !LrWeapons(record + LR_LOADOUT, weapon) || !LrWeapons(record + LR_LOADED, loaded)) return;
-    if (memcmp(weapon, person->carries.weapon, sizeof weapon) && !person->accepted) return; /* still the wrong one */
+    if (memcmp(weapon, person->carries.weapon, sizeof weapon) && !LrAcceptable(person)) return; /* still the wrong one */
     int wanted = LrByte(record + LR_WANTED);
     if (wanted && !memcmp(weapon, loaded, sizeof weapon)) { person->late = 0; return; }
     if (wanted && !LrByte(record + LR_READY)) return;
@@ -605,7 +610,7 @@ static uint32_t LrWrong(int over, uint32_t* count, uint32_t* unsaid)
         LrPerson* person = LrPersonOf(others[i], 0);
         if (person == NULL || person->saidAt == 0) { ++*unsaid; continue; }
         int what = LrLook(person);
-        if (what == LR_RIGHT || (what == LR_OTHER_GUN && person->accepted)) continue;
+        if (what == LR_RIGHT || (what == LR_OTHER_GUN && LrAcceptable(person))) continue;
         wrong++;
         if (!over) continue;
         person->late = 1;
