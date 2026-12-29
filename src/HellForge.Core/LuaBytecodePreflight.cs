@@ -42,7 +42,7 @@ public static class LuaBytecodePreflight
 
     internal static bool Eligible(ModManifest mod, IReadOnlySet<string> hostMods) =>
         mod.Enabled && mod.Lua && mod.Unsupported == null && !LuaRuntimes.Identify(mod.Folder).Runtime && !hostMods.Contains(mod.Id) && !ModCatalog.Counted(mod) &&
-        !mod.NeedsLoader && !mod.HasSource && !mod.HasDataSpec && mod.GeneratedData == null && mod.AssetOutputs.Count == 0 &&
+        !mod.NeedsLoader && !mod.HasSource && !mod.HasRewards && !mod.HasDataSpec && mod.GeneratedData == null && mod.AssetOutputs.Count == 0 &&
         !File.Exists(Path.Combine(mod.Folder, ModWarbonds.FileName));
 
     static LuaBytecode.TargetProfile? VerifyTarget(InstallLayout install, SupportedBuild build)

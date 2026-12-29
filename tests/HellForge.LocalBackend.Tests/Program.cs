@@ -804,6 +804,10 @@ try
     await ModChannelTests.Run(root, Check);
     results.Add(new { mode = "mod-channel", outcome = "passed" });
     Console.WriteLine("PASS mod channel: the host's rows reach joiners and late joiners, messages to all/host/peer, reconnects, caps, the lobby's end and a protocol 1 game");
+    await SessionRewardsTests.Run(root, Check);
+    EvidenceLogTests.Run(root, Check);
+    results.Add(new { mode = "session-rewards", outcome = "passed" });
+    Console.WriteLine("PASS session rewards: the live game's values on real reports, a mod's, the player's own, the prices the game reads, and each player's own values in co-op");
     PickupShareTests.Run(root, Check);
     results.Add(new { mode = "pickup-share", outcome = "passed" });
     Console.WriteLine("PASS pickup share: a pickup pays every backend in the lobby once (a joiner's through the host), not players left out, not from outside the lobby; receipts survive a restart");

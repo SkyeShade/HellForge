@@ -23,7 +23,7 @@ static class PickupShareTests
         public readonly MissionRewardShare Settlements;
         public Func<Frame, bool>? Drop;
 
-        public Machine(InMemoryNetwork network, ulong id, ConcurrentQueue<string> log, string? directory = null, Func<IPeerTransport, IPeerTransport>? wrap = null, RegisteredItems? items = null)
+        public Machine(InMemoryNetwork network, ulong id, ConcurrentQueue<string> log, string? directory = null, Func<IPeerTransport, IPeerTransport>? wrap = null, RegisteredItems? items = null, SessionRewards? rewards = null)
         {
             Store = ProfileStore.Open(directory, "starter");
             Link = network.Join(id);
@@ -32,7 +32,7 @@ static class PickupShareTests
             var relay = new PickupRelay();
             var settlements = new MissionRewardRelay();
             Settlements = new MissionRewardShare(Link, Lobby, settlements, log.Enqueue);
-            Missions = new MissionService(Store, relay, settlements) { Registered = items, LocalAccount = directory == null ? null : id };
+            Missions = new MissionService(Store, relay, settlements) { Registered = items, LocalAccount = directory == null ? null : id, SessionRewards = rewards };
             var share = new PickupShare(Link, Lobby, relay, line => log.Enqueue($"{id:X}: {line}"));
             Link.Received += (peer, bytes) =>
             {

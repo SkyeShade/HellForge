@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HellForge.Core;
 
 namespace HellForge.LocalBackend;
 
@@ -30,7 +31,10 @@ public sealed class MissionService
     public const uint MedalRewardMixId = 0x3584C850;
 
     readonly ProfileStore profile;
-    internal EconomyRules Rules { get; init; } = EconomyRules.Hmo5;
+    internal EconomyRules Rules { get; private init; } = EconomyRules.Hmo5;
+    readonly Action<string>? log;
+    // What missions pay, and where each one paid is noted; the live game's values without it.
+    public SessionRewards? SessionRewards { init { if (value != null) (Rules, log) = (EconomyRules.From(value.Table), value.Log); } }
 
     readonly PickupRelay? pickups;
     readonly MissionRewardRelay? settlements;
@@ -48,9 +52,20 @@ public sealed class MissionService
         if (settlements != null) settlements.Recover = store => DeferredMastery.Recover(store, ResolveTracks);
         if (settlements != null) settlements.Store = account => LocalAccount == account ? profile : null;
         if (settlements != null) settlements.Credit = (recipient, result, updates) =>
-            LocalAccount == recipient ? result.Credit(profile, recipient, ResolveTracks(result.Packages ?? []), updates) : null;
+            LocalAccount == recipient ? CreditGuest(recipient, result, updates) : null;
         if (pickups != null) pickups.Credit = Credit;
     }
+
+    // A mission a friend hosted, paid to this player by this player's own values.
+    bool? CreditGuest(ulong recipient, MissionRewardRelay.Result result, List<WeaponMastery.Earned> updates)
+    {
+        var paid = result.Credit(profile, recipient, ResolveTracks(result.Packages ?? []), updates, Rules);
+        if (paid == true) Note("as a guest, ", result.Difficulty, result.Success, MissionEconomy.Calculate(new(result.Rows, result.Difficulty, result.Success, result.Objectives), Rules));
+        return paid;
+    }
+
+    void Note(string who, int difficulty, bool success, MissionEconomy.Payout pay) => log?.Invoke(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{who}D{difficulty} {(success ? "won" : "lost")}: {pay.XP} XP, {pay.Requisition} requisition, {pay.Medals} medals ({(pay.HasPrices ? $"x{pay.Factor:0.####}" : "the report had no usable rows, so the fallback paid")})."));
 
     // The HellForge war, told of each mission (HellForgeWar); its reports never change a reply.
     public HellForgeWar? Reports { get; init; }
@@ -168,14 +183,12 @@ public sealed class MissionService
     }
 
     static readonly uint[] EffectIds = [0U,1029670384U,2459419623U,2389643433U,4122185694U,33707031U,1237009911U,1155577500U,851354768U,1714937842U,1551907567U,2736093795U];
-    internal static string EconomyEntries() => EconomyEntries(EconomyRules.Hmo5);
-
     internal static string EconomyEntries(EconomyRules rules)
     {
         var list = new JsonArray();
-        foreach (var (id, xp, req, medals) in MissionEconomy.Entries(rules))
+        foreach (var (id, xp, req, medals, step) in MissionEconomy.Entries(rules))
         {
-            var item = new JsonObject { ["mixId"]=medals>0 ? MedalsMixId : RequisitionMixId, ["amount"]=medals>0 ? medals : req };
+            var item = new JsonObject { ["mixId"]=step ? MedalsMixId : RequisitionMixId, ["amount"]=step ? medals : req };
             list.Add((JsonNode)new JsonObject { ["id32"]=id, ["amount"]=id switch {1449100876L=>2,3973473708L=>1000,_=>0},
                 ["influence"]=xp, ["itemRewards"]=new JsonArray(item) });
         }
@@ -267,6 +280,7 @@ public sealed class MissionService
                 updates.Add((JsonNode)update);
             }
         });
+        if (paid) Note("", difficulty, success, economy);
         if (paid && deliveries.Length > 0) AppendGuestUpdates(deliveries, updates);
         if (!paid)
         {

@@ -39,6 +39,9 @@ On `dev`, since 0.5.0-beta.
 - **Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay by difficulty.** Their main objective pays its
   price for each level, as the game's message in the mission says, and the results screen counts it the same way. The live
   game's results screen counts it once.
+- **Mission rewards you can set.** `mission-rewards.json` in the installation's folder sets your own XP, requisition and
+  medals for a finished mission, with a multiplier for each difficulty
+  ([mission-rewards.md](docs/mission-rewards.md)).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -186,6 +189,10 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Mods can change mission rewards.** `hellforge-rewards.json` sets any of the values a mission pays by: prices,
+  difficulty multipliers, medals, the penalty for killing civilians and SEAF soldiers, and a lost mission's share. No
+  code is needed. A player's own values are never changed. `examples/mods/rewards-example` changes a few
+  ([mission rewards](docs/modding/rewards.md)).
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse

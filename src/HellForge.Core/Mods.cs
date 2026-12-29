@@ -74,6 +74,8 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     public int? CoopLevel { get; init; }
     // The picture the Mods page shows for it (a manifest's "icon", a pack's IconPath): a file in its folder, or null.
     public string? Icon { get; init; }
+    // It sets mission rewards (ModRewards: hellforge-rewards.json).
+    public bool HasRewards { get; init; }
     // A patch of it holds Lua scripts (ModCatalog.HoldsLua): an HD2Runtime or Bingus Shared Loader mod, or one made for them.
     public bool Lua { get; init; }
     // Where players get it (the manifest's "url", an https:// address: ModCatalog.WebAddress), or null. The Mods page links
@@ -184,7 +186,7 @@ public static partial class ModCatalog
         RemoveNativeConflicts(mods, problems);
         var ordered = Ordered(mods, settings.Order);
         StatsConflicts(ordered, problems);
-        problems.AddRange(LuaRuntimes.Problems(ordered.Where(m => m.Enabled)));
+        problems.AddRange([.. ModRewards.Load(LoadOrder(Active(ordered))).Problems, .. LuaRuntimes.Problems(ordered.Where(m => m.Enabled))]);
         problems.AddRange(ordered.Where(m => m.Unsupported != null).Select(m => $"{m.Name}: {m.Unsupported}"));
         return (ordered, problems);
     }
@@ -284,27 +286,28 @@ public static partial class ModCatalog
         var dataSpec = DataSpecs.Load(folder);
         var spec = dataSpec != null;
         var stats = StatsData.Load(folder, profile);
-        if (stats.Count > 0 || writes.Count > 0) gameplay = true;
+        bool warbonds = File.Exists(Path.Combine(folder, ModWarbonds.FileName)), rewards = ModRewards.In(folder); // its warbonds (ModWarbonds.Load) and mission rewards
+        if (stats.Count > 0 || writes.Count > 0 || rewards) gameplay = true;
         // A mod of Lua patches alone is the player's own: client-only, outside the modlist code.
         else if (lua && code == null && types.Count == 0 && !spec) gameplay = false;
-        var warbonds = File.Exists(Path.Combine(folder, ModWarbonds.FileName)); /* its warbonds (ModWarbonds.Load) */
-        if (types.Count == 0 && writes.Count == 0 && data.Count == 0 && code == null && !spec && stats.Count == 0 && !warbonds) throw new InvalidDataException("The mod changes nothing.");
+        if (types.Count == 0 && writes.Count == 0 && data.Count == 0 && code == null && !spec && stats.Count == 0 && !warbonds && !rewards) throw new InvalidDataException("The mod changes nothing.");
         var icon = ReadIcon(root, folder);
         // "url": where players get the mod; one that is not an https:// address (WebAddress) is left out
         var url = root.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String ? WebAddress(urlElement.GetString()) : null;
         var manifest = new ModManifest(id, name, version, description, gameplay, Path.GetFullPath(folder), types, writes, data)
             { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
               CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), Needs = ModNeeds.Read(root, id), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
-        return manifest with { Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes)) };
+        return manifest with { HasRewards = rewards, Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes, rewards && !warbonds)) };
     }
 
     // The changes a tier is read from, so DecideTier keeps a short argument list.
     readonly record struct TierFacts(string? Code, bool Source, IReadOnlyList<string> Data, bool Lua, bool Spec,
-        IReadOnlyList<StatsEdit> Stats, IReadOnlyList<NetworkFieldTypeEdit> Types, IReadOnlyList<ComponentWrite> Writes);
+        IReadOnlyList<StatsEdit> Stats, IReadOnlyList<NetworkFieldTypeEdit> Types, IReadOnlyList<ComponentWrite> Writes, bool Rewards);
 
     // The tier the manifest says, or the one its changes decide: a stat mod's edits are per player already
     // (docs/multiplayer.md "Stats in co-op"), so the same edits in a mod are the player's own too. A data patch whose every
-    // resource is client-only (a texture, material, sound, font or strings) is too; anything else is shared. The wire
+    // resource is client-only (a texture, material, sound, font or strings) is too, and mission rewards are, since each
+    // player's own backend pays them; anything else is shared. The wire
     // carries network field types to every machine, and a data spec's resources are numbered alike on every machine: a mod
     // with either cannot be the player's own.
     static CoopTier DecideTier(JsonElement root, ModManifest mod, TierFacts facts)
@@ -312,7 +315,7 @@ public static partial class ModCatalog
         // A rearm tick is not the player's own: every machine refills every player's uses (native/mod-loader/stratagem_rearm.c),
         // so the squad needs the same mod. Local Stats stays each player's (a host may share theirs).
         var rearms = mod.Id != LocalStatsId && facts.Stats.Any(s => s.Kind == "StratagemRearm");
-        var statsOnly = facts.Stats.Count > 0 && facts.Code == null && !facts.Source && !facts.Lua && facts.Data.Count == 0 && !facts.Spec &&
+        var statsOnly = (facts.Stats.Count > 0 || facts.Rewards) && facts.Code == null && !facts.Source && !facts.Lua && facts.Data.Count == 0 && !facts.Spec &&
             facts.Types.Count == 0 && facts.Writes.Count == 0 && !rearms;
         var dataOnly = facts.Data.Count > 0 && facts.Code == null && !facts.Source && !facts.Lua && !facts.Spec &&
             facts.Stats.Count == 0 && facts.Types.Count == 0 && facts.Writes.Count == 0;

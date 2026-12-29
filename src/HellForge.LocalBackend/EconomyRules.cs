@@ -1,80 +1,73 @@
 using System.Collections.Immutable;
+using HellForge.Core;
 
 namespace HellForge.LocalBackend;
 
+// The report's rows with the prices, factors and medals a mission pays by (HellForge.Core RewardTable), and the fallback's
+// amounts, which no setting changes.
 internal sealed record EconomyRules
 {
-    internal static EconomyRules Hmo5 { get; } = new();
-    internal ImmutableDictionary<long, (int X, int R, int D, int M)> Rows { get; init; }
-    internal ImmutableArray<long> Order { get; }
-    internal int CivilianPenalty { get; init; } = 25;
-    internal int ObjectiveXP { get; init; } = 50;
-    internal int RequisitionPerLevel { get; init; } = 200;
+    // D is the difficulty an operation step's row is for, 0 for a row with a price.
+    internal ImmutableDictionary<long, (int X, int R, int D, int M)> Rows { get; private init; } = ImmutableDictionary<long, (int X, int R, int D, int M)>.Empty;
+    // The rows in the order the game is told them; a difficulty's steps are in the order its missions are won.
+    internal ImmutableArray<long> Order { get; private init; } = [];
+    internal int CivilianPenalty { get; private init; }
+    // The share of its XP and requisition that a lost mission pays.
+    internal decimal LostShare { get; private init; }
+    internal ImmutableArray<decimal> Factors { get; private init; } = [];
+    internal int ObjectiveXP => 50;
+    internal int RequisitionPerLevel => 200;
+    internal ImmutableArray<int> DifficultyExperience { get; } = [100, 150, 200, 300, 400, 500, 650, 800, 1000, 1200, 1500, 2250];
+    internal ImmutableArray<int> DifficultyMedals { get; private init; } = FallbackMedals;
 
-    private EconomyRules()
+    static ImmutableArray<int> FallbackMedals => [0, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15];
+
+    // An outpost has a row per enemy. Five kinds of objective have a row whose amount already is the difficulty times how much
+    // of it was done.
+    static readonly RewardPrice CollectSamples = new(20, 100);
+    static readonly (long Id, RewardKind? Kind)[] Priced =
+    [
+        // Rescue is Retrieve Essential Personnel, and Repel Invasion is the Terminid Control System's missions too. The row without
+        // a kind is Collect Samples, a mission not known to be offered: no setting has its price.
+        (0xBDA0B0B3L, RewardKind.RepelInvasion), (0xB7177842L, RewardKind.Eradicate), (0x154BD1BCL, RewardKind.SearchAndDestroy),
+        (0x2C079C4AL, RewardKind.Rescue), (0xF6CA6BFCL, null),
+        (1449100876L, RewardKind.TimeLeft), (3973473708L, RewardKind.DiverExtracted), (889185878L, RewardKind.MainObjective), (1748229498L, RewardKind.SideObjective),
+        (1595769879L, RewardKind.SmallOutpost), (2701252726L, RewardKind.MediumOutpost), (4283980414L, RewardKind.LargeOutpost), (185689788L, RewardKind.MegaOutpost),
+        (1150782017L, RewardKind.SmallOutpost), (1497655096L, RewardKind.MediumOutpost), (3900407341L, RewardKind.LargeOutpost), (396353427L, RewardKind.MegaOutpost),
+        (2984854125L, RewardKind.SmallOutpost), (106414693L, RewardKind.MediumOutpost), (3412826211L, RewardKind.LargeOutpost), (1265668144L, RewardKind.MegaOutpost)
+    ];
+
+    // The rows of an operation's steps, by difficulty from 1.
+    static readonly long[][] Steps =
+    [
+        [792703122L], [201763195L], [3661601579L, 64984334L], [137631288L, 1382575844L], [1495751876L, 280848384L, 2320144617L],
+        [4142807363L, 1028127799L, 1923384995L], [1376484766L, 283480591L, 1945945030L], [1265652808L, 658544424L, 2283307406L],
+        [1039359204L, 3053361929L, 3532218295L], [2328168609L, 1544112617L, 3041491160L], [1685923544L, 2814129186L, 2995790519L]
+    ];
+
+    // The live game's values. Static fields are set in the order they are written, so this comes after the rows it reads.
+    internal static EconomyRules Hmo5 { get; } = From(new RewardTable());
+
+    internal static EconomyRules From(RewardTable table)
     {
-        var rows = Defaults();
-        // Keep the fixture order and operation step order independent of the hash table.
-        Order = [.. rows.Keys];
-        Rows = rows.ToImmutableDictionary();
+        var rows = ImmutableDictionary.CreateBuilder<long, (int X, int R, int D, int M)>();
+        foreach (var (id, kind) in Priced)
+        {
+            var price = kind is { } known ? table.Price(known) : CollectSamples;
+            rows[id] = (price.Experience, price.Requisition, 0, 0);
+        }
+        var medals = FallbackMedals.ToBuilder();
+        for (var level = 1; level <= Steps.Length; level++)
+        {
+            for (var step = 1; step <= Steps[level - 1].Length; step++) rows[Steps[level - 1][step - 1]] = (0, 0, level, table.Medals(level, step));
+            // A win whose report names no step pays a changed difficulty's first one.
+            if (table.ChangesMedals(level)) medals[level] = table.Medals(level, 1);
+        }
+        return new()
+        {
+            Rows = rows.ToImmutable(), Order = [.. Priced.Select(row => row.Id), .. Steps.SelectMany(ids => ids)],
+            CivilianPenalty = table.KillPenalty, LostShare = table.LostPercent / 100m, DifficultyMedals = medals.ToImmutable(),
+            Factors = [0m, .. Enumerable.Range(1, Steps.Length).Select(table.Multiplier)]
+        };
     }
-
-    internal ImmutableArray<int> DifficultyExperience { get; init; } = [100, 150, 200, 300, 400, 500, 650, 800, 1000, 1200, 1500, 2250];
-    internal ImmutableArray<int> DifficultyMedals { get; init; } = [0, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15];
-    internal ImmutableArray<decimal> Factors { get; init; } = [0m,1m,1m,1.25m,1.5m,1.75m,2m,2.5m,3m,3.5m,4m,6m];
-    static Dictionary<long, (int X, int R, int D, int M)> Defaults() => new()
-    {
-        // A special objective's amount is the difficulty times how much of it was done, so these are prices for a level.
-        // From live missions: the Terminid Control System's (0xBDA0B0B3, also Repel Invasion Fleet's), Exterminate's (0xB7177842),
-        // a blitz's (0x154BD1BC) and Retrieve Essential Personnel's (0x2C079C4A). The last one (Collect Samples) is provisional.
-        [0xBDA0B0B3L] = (25,125,0,0),
-        [0xB7177842L] = (20,100,0,0),
-        [0x154BD1BCL] = (25,125,0,0),
-        [0x2C079C4AL] = (25,125,0,0),
-        [0xF6CA6BFCL] = (20,100,0,0),
-        [1449100876L] = (1,4,0,0),
-        [3973473708L] = (20,50,0,0),
-        [889185878L] = (100,500,0,0),
-        [1748229498L] = (50,200,0,0),
-        [1595769879L] = (5,50,0,0),
-        [2701252726L] = (10,100,0,0),
-        [4283980414L] = (20,150,0,0),
-        [185689788L] = (40,200,0,0),
-        [1150782017L] = (5,50,0,0),
-        [1497655096L] = (10,100,0,0),
-        [3900407341L] = (20,150,0,0),
-        [396353427L] = (40,200,0,0),
-        [2984854125L] = (5,50,0,0),
-        [106414693L] = (10,100,0,0),
-        [3412826211L] = (20,150,0,0),
-        [1265668144L] = (40,200,0,0),
-        [792703122L] = (0,0,1,1),
-        [201763195L] = (0,0,2,2),
-        [3661601579L] = (0,0,3,2),
-        [64984334L] = (0,0,3,4),
-        [137631288L] = (0,0,4,3),
-        [1382575844L] = (0,0,4,5),
-        [1495751876L] = (0,0,5,4),
-        [280848384L] = (0,0,5,6),
-        [2320144617L] = (0,0,5,8),
-        [4142807363L] = (0,0,6,5),
-        [1028127799L] = (0,0,6,7),
-        [1923384995L] = (0,0,6,9),
-        [1376484766L] = (0,0,7,6),
-        [283480591L] = (0,0,7,8),
-        [1945945030L] = (0,0,7,10),
-        [1265652808L] = (0,0,8,7),
-        [658544424L] = (0,0,8,10),
-        [2283307406L] = (0,0,8,12),
-        [1039359204L] = (0,0,9,8),
-        [3053361929L] = (0,0,9,11),
-        [3532218295L] = (0,0,9,14),
-        [2328168609L] = (0,0,10,9),
-        [1544112617L] = (0,0,10,12),
-        [3041491160L] = (0,0,10,15),
-        // Level 11 is a mod's, so its medals and factor are HellForge's own: its missions are longer than level 10's.
-        [1685923544L] = (0,0,11,14),
-        [2814129186L] = (0,0,11,17),
-        [2995790519L] = (0,0,11,20),
-    };
 }

@@ -44,6 +44,8 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     // Pickups paid here go to the other players' backends, and theirs come in, through multiplayer (PickupShare).
     public PickupRelay? Pickups { get; init; }
     public MissionRewardRelay? Settlements { get; init; }
+    // What missions pay (backend --mission-rewards and --mod-rewards; docs/mission-rewards.md); null: the live game's values.
+    public SessionRewards? Rewards { get; init; }
     // The lobby browser's API (null: the routes answer that there is none); its multiplayer services are attached later.
     public Multiplayer.BrowseApi? Browse { get; init; }
 }
@@ -147,9 +149,15 @@ public static partial class LocalBackend
             if (path == "/Configuration/GameClient") body = IdleKick.TurnOff(body);
             fixtures.Add(path, body);
         }
-        using var prices = JsonDocument.Parse(MissionService.EconomyEntries());
-        fixtures["/Mission/RewardEntries"] = prices.RootElement.Clone();
+        fixtures["/Mission/RewardEntries"] = RewardEntries(EconomyRules.Hmo5);
         return fixtures;
+    }
+
+    // The prices the game shows beside a mission's rows; it reads them once, at login.
+    static JsonElement RewardEntries(EconomyRules rules)
+    {
+        using var prices = JsonDocument.Parse(MissionService.EconomyEntries(rules));
+        return prices.RootElement.Clone();
     }
 
     public static WebApplication Create(BackendSettings settings)
@@ -161,7 +169,7 @@ public static partial class LocalBackend
         if (settings.StartupFixtures) profile ??= ProfileStore.Open(null);
         var missions = profile != null ? new MissionService(profile, settings.Pickups, settings.Settlements)
         {
-            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar
+            Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar, SessionRewards = settings.Rewards
         } : null;
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();
@@ -289,8 +297,7 @@ public static partial class LocalBackend
             fixtures[$"/WarSeason/{LiveWar.WarId}/Status"] = OpenWar.Status(fixtures[$"/WarSeason/{LiveWar.WarId}/warinfo"], fixtures[$"/WarSeason/{LiveWar.WarId}/Status"], seed: settings.WarSeed,
                 dealSubfactions: settings.DealSubfactions, dealSeaf: settings.DealSeaf);
         }
-        using var prices = JsonDocument.Parse(MissionService.EconomyEntries());
-        fixtures["/Mission/RewardEntries"] = prices.RootElement.Clone();
+        fixtures["/Mission/RewardEntries"] = RewardEntries(settings.Rewards is { } rewards ? EconomyRules.From(rewards.Table) : EconomyRules.Hmo5);
         return fixtures;
     }
 

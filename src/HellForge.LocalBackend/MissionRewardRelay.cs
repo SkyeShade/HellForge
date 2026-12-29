@@ -14,13 +14,13 @@ public sealed class MissionRewardRelay
             (Packages == null || Packages.Length <= MissionService.MaxPackageUpdates && !Packages.Contains(0u) &&
                 Packages.Distinct().Count() == Packages.Length);
 
-        // Only the host reports Mission/end. Activity pickups already have their own receipts and network path.
-        internal bool? Credit(ProfileStore store, ulong recipient, List<MasteryTrack> tracks, List<WeaponMastery.Earned> updates)
+        // Paid by the recipient's own rules, never by the host's. Only the host reports Mission/end. Activity pickups already have their own receipts and network path.
+        internal bool? Credit(ProfileStore store, ulong recipient, List<MasteryTrack> tracks, List<WeaponMastery.Earned> updates, EconomyRules rules)
         {
             using var guard = MissionRewardOutbox.LockProfiles(store, out var profiles);
             if (profiles != null && MissionRewardOutbox.OtherReceipt(profiles, store.FilePath!, Mission, recipient) is { } known)
                 return known ? false : null;
-            var economy = MissionEconomy.Calculate(new(Rows, Difficulty, Success, Objectives));
+            var economy = MissionEconomy.Calculate(new(Rows, Difficulty, Success, Objectives), rules);
             var items = new Dictionary<uint, long>();
             if (economy.Medals > 0) items[MissionService.MedalsMixId] = economy.Medals;
             if (economy.Requisition > 0) items[MissionService.RequisitionMixId] = economy.Requisition;
