@@ -154,6 +154,16 @@ if($Test){
     if($LASTEXITCODE){throw 'The translation test did not compile.'}
     & (Join-Path $testOut 'translate_test.exe')
     if($LASTEXITCODE){throw 'The translation test failed.'}
+    $presetFolder=Join-Path $testOut ('preset-'+[Guid]::NewGuid().ToString('N')) # the preset test starts from an empty folder
+    New-Item -ItemType Directory $presetFolder|Out-Null
+    $presetObjects=@($built|Where-Object {[IO.Path]::GetFileName($_) -notlike 'imgui_impl_*'})
+    $presetSources=@($editorSources|Where-Object {[IO.Path]::GetFileName($_) -notin @('editor.cpp','app_presets.cpp')}) # the test includes app_presets.cpp
+    & $zig c++ -target x86_64-windows-gnu -O1 -std=c++17 -Wall -Werror -Wno-unused-parameter -I (Join-Path $project 'native/mod-sdk') -I $imgui `
+        -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS (Join-Path $project 'native/editor/test/preset_test.cpp') @presetSources @presetObjects `
+        -ldwmapi -lgdi32 -lole32 -luser32 -o (Join-Path $testOut 'preset_test.exe')
+    if($LASTEXITCODE){throw 'The preset test did not compile.'}
+    & (Join-Path $testOut 'preset_test.exe') $presetFolder
+    if($LASTEXITCODE){throw 'The preset test failed.'}
     & $zig c++ -target x86_64-windows-gnu -O1 -std=c++17 -Wall -Werror (Join-Path $project 'native/editor/test/range_test.cpp') `
         -o (Join-Path $testOut 'range_test.exe')
     if($LASTEXITCODE){throw 'The range test did not compile.'}
