@@ -133,7 +133,9 @@ public static class ModRewards
         using var json = JsonDocument.Parse(File.ReadAllText(path));
         var root = json.RootElement;
         if (root.GetProperty("format").GetInt32() != Format) throw new InvalidDataException(path + " is not a format " + Format + " rewards file.");
-        var values = root.GetProperty("values").EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetDecimal(), StringComparer.Ordinal);
+        var values = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var field in root.GetProperty("values").EnumerateObject())
+            if (!values.TryAdd(field.Name, field.Value.GetDecimal())) throw new InvalidDataException($"{path} sets \"{field.Name}\" twice.");
         foreach (var (name, value) in values)
             if (!RewardValues.All.TryGetValue(name, out var known) || known.Refuse(value) != null) throw new InvalidDataException($"{path} sets \"{name}\" to {value}, which is not a reward.");
         return new(values, [.. root.GetProperty("mods").EnumerateArray().Select(mod => mod.GetString()!)]);

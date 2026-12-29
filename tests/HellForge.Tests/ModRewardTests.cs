@@ -101,6 +101,10 @@ static class ModRewardTests
             var back = ModRewards.ReadSession(file);
             check(back.Mods.SequenceEqual(merged.Mods) && back.Values.OrderBy(v => v.Key).SequenceEqual(merged.Values.OrderBy(v => v.Key)), "The session's file does not hold the merged values.");
             check(ModRewards.ReadSession(null).Values.Count == 0 && ModRewards.ReadSession(Path.Combine(folder, "none.json")).Values.Count == 0, "A session without the file has rewards.");
+            var dup = Path.Combine(folder, "mod-rewards-dup.json");
+            File.WriteAllText(dup, """{"format":1,"mods":["m"],"values":{"killPenalty":1,"killPenalty":2}}""");
+            string dupResult; try { ModRewards.ReadSession(dup); dupResult = "taken"; } catch (InvalidDataException) { dupResult = "refused"; }
+            check(dupResult == "refused", $"A mod-rewards file with a repeated value key is {dupResult}, not refused cleanly.");
         });
         test("Mod rewards: they change the live game's values, never the player's own", () =>
         {
