@@ -7,32 +7,22 @@ set your own values for all of it, or let a mod change them.
 
 ## Set your own values
 
-1. Close the game and stop the session.
-2. Create `mission-rewards.json` in the installation's folder, with `custom` on and only the values you change:
+1. In the launcher, open **Settings** and find **MISSION REWARDS**, under **MULTIPLAYER**.
+2. Choose **CUSTOM HELLDIVERS II REWARDS**.
+3. Type a new value in a box. It is saved at once. An emptied box goes back to the live game's value.
+4. Start a session. Your missions pay by these values, and no mod changes them.
 
-   ```json
-   {
-     "custom": true,
-     "rewards": {
-       "prices": { "timeLeft": { "experience": 2 } },
-       "multipliers": { "11": 7.5 },
-       "medals": { "11": [16, 20, 24] },
-       "killPenalty": 15,
-       "lostMissionPercent": 80
-     }
-   }
-   ```
+**Default** puts every box back to the live game's values. **Accelerated** fills the page with
+[higher ones](#accelerated). You can still edit any box after either one. The section is locked while a session runs:
+stop the session to change a value.
 
-3. Start a session. Your missions pay by these values, and no mod changes them.
-
-With `custom` off or left out, your values are kept but not used. Deleting the file goes back to the live game's values.
-[The names and their limits](modding/rewards.md#the-values) are the same as in a mod's file. A value that cannot be read
-is left at its default, and the session's `backend/mission-rewards.log` says why.
+**DEFAULT HELLDIVERS II REWARDS** goes back to the live game's values and keeps yours for later. A new installation uses
+this page.
 
 ## Let a mod change them
 
-Turn the mod on, on the Mods page, and leave `custom` off. The mod's values replace the live game's, and the rest stay as
-they are. To make such a mod, see [Mission rewards for mod authors](modding/rewards.md).
+Turn the mod on, on the Mods page, and choose **DEFAULT HELLDIVERS II REWARDS**. The page names each mod that is on and
+changes rewards. The mod's values replace the live game's, and the rest stay as they are. To make such a mod, see [Mission rewards for mod authors](modding/rewards.md).
 
 ## What a mission pays
 
@@ -40,12 +30,12 @@ The mission's XP and requisition are the sum of these rows, times the difficulty
 
 | Row | XP | Requisition |
 | --- | --- | --- |
-| Main objective of a flat-reward mission | 100 | 500 |
+| Search and Destroy, for each difficulty level | 25 | 125 |
+| Eradicate, for each difficulty level | 20 | 100 |
+| Repel Invasion (Invasion Fleet and TCS Mission), for each difficulty level | 25 | 125 |
+| Rescue, for each difficulty level | 25 | 125 |
+| Flat-Reward Missions | 100 | 500 |
 | Each side objective | 50 | 200 |
-| Search and Destroy missions, per difficulty level | 25 | 125 |
-| Eradicate missions, per difficulty level | 20 | 100 |
-| Repel Invasion missions, per difficulty level | 25 | 125 |
-| Rescue missions, per difficulty level | 25 | 125 |
 | Each civilian or SEAF soldier killed by a Helldiver | 0 | -25 |
 | Each 1% of mission time left | 1 | 4 |
 | Each Helldiver extracted | 20 | 50 |
@@ -77,8 +67,8 @@ requisition.
 - Killing civilians and SEAF soldiers can take all of a mission's requisition, but nothing you already have. The game
   shows the penalty as it happens and on the results screen, before the multiplier. At 0 it shows nothing.
   A mission's requisition never goes below 0, and its XP and medals stay.
-- Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay their main objective for each difficulty level. The
-  Terminid Control System missions are Repel Invasion here, and Rescue is Retrieve Essential Personnel.
+- The first five rows are the main objective, by the mission's type. Rescue is Retrieve Essential Personnel. Flat-Reward
+  Missions are all the others, and pay the same on every difficulty before the multiplier.
 - The time bonus needs at least one Helldiver to extract.
 - Difficulty 11 is not in the live game, so its values are HellForge's own.
 - If the game's report of a mission cannot be used, the mission pays a set amount for its difficulty. These values do not
@@ -87,6 +77,48 @@ requisition.
 
 HellForge has no contact with the live game's server. The prices of time, extraction and outposts are in the game
 itself. The others are what players recorded from the live game.
+
+## Accelerated
+
+The **Accelerated** button raises the multipliers and medals:
+
+| Difficulty | Multiplier | Medals for missions 1, 2 and 3 |
+| --- | --- | --- |
+| 1 | 1 | 2 |
+| 2 | 1.5 | 4 |
+| 3 | 2 | 6, 8 |
+| 4 | 2.5 | 8, 10 |
+| 5 | 3 | 10, 12, 14 |
+| 6 | 3.5 | 13, 15, 18 |
+| 7 | 4 | 16, 19, 22 |
+| 8 | 5 | 20, 24, 28 |
+| 9 | 6 | 25, 30, 35 |
+| 10 | 8 | 30, 35, 40 |
+| 11 | 10 | 40, 50, 60 |
+
+A civilian or SEAF soldier killed takes 10 requisition in place of 25. Four XP prices change too: a light outpost gives
+10, a medium one 20, a heavy one 30, and each Helldiver extracted 10.
+
+## The file
+
+The installation's `mission-rewards.json` holds only the values you changed. Deleting it goes back to the default page and
+the live game's values.
+
+```json
+{
+  "custom": true,
+  "rewards": {
+    "prices": { "timeLeft": { "experience": 2 } },
+    "multipliers": { "11": 7.5 },
+    "medals": { "11": [16, 20, 24] },
+    "killPenalty": 15,
+    "lostMissionPercent": 80
+  }
+}
+```
+
+[The names and their limits](modding/rewards.md#the-values) are the same as in a mod's file. A value that cannot be read
+is left at its default, and the session's `backend/mission-rewards.log` says why.
 
 ## In co-op
 

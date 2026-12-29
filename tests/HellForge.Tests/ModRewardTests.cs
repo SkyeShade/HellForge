@@ -79,7 +79,8 @@ static class ModRewardTests
             check(LiveModPlan.Why(example)?.Contains("mission rewards", StringComparison.Ordinal) == true, "A rewards mod can change while the game runs.");
             var (mods, problems) = ModRewards.Load([example]);
             var table = ModRewards.Merge(mods).Table();
-            check(problems.Count == 0 && table.Multiplier(11) == 7 && table.Medals(11, 2) == 20 && table.KillPenalty == 15 && table.Price(RewardKind.TimeLeft) == new RewardPrice(2, 4), "The example does not set what it says: " + string.Join(" | ", problems));
+            check(problems.Count == 0 && table.Multiplier(11) == 7 && table.Medals(11, 2) == 20 && table.KillPenalty == 15 && table.Price(RewardKind.TimeLeft) == new RewardPrice(2, 4) &&
+                table.Price(RewardKind.Eradicate) == new RewardPrice(25, 125), "The example does not set what it says: " + string.Join(" | ", problems));
         });
         test("Mod rewards: mods apply in load order, a conflict and a broken file are named, and a mod that is off does nothing", () =>
         {

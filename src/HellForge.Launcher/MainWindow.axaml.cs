@@ -132,6 +132,7 @@ public partial class MainWindow : Window
         // follows it.
         InitializeSandboxSettings();
         InitializeStrangers();
+        InitializeMissionRewards();
         InitializeLiveChanges();
         InitializeLuaCompatibility();
         var war = ProfileStore.LoadWar(paths);
@@ -908,6 +909,7 @@ public partial class MainWindow : Window
         if (!running) SetLiveBackend(null);
         SetModsLocked(running);
         SetWeaponLevelsLocked(running);
+        SetMissionRewardsLocked(running);
         UpdateSettingsImport();
         UpdateLanguages();
     }
@@ -1028,7 +1030,7 @@ public partial class MainWindow : Window
 
         if (index == 3) ShowPlanets(); // the file and the war as they are now
         if (index == 4) QueueScroll();
-        if (index == 5) UpdateLanguages();  // Steam may have downloaded a pack since
+        if (index == 5) { UpdateLanguages(); ShowModRewards(); } // Steam may have downloaded a pack, or a mod been switched, since
     }
 
     // The HellForge Discord server: support, news and mods (the sidebar's Discord button).

@@ -39,9 +39,9 @@ On `dev`, since 0.5.0-beta.
 - **Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay by difficulty.** Their main objective pays its
   price for each level, as the game's message in the mission says, and the results screen counts it the same way. The live
   game's results screen counts it once.
-- **Mission rewards you can set.** `mission-rewards.json` in the installation's folder sets your own XP, requisition and
-  medals for a finished mission, with a multiplier for each difficulty
-  ([mission-rewards.md](docs/mission-rewards.md)).
+- **Mission rewards you can set.** Settings has a new Mission Rewards section. Default Helldivers II Rewards pays what the
+  live game pays, and mods can change it. Custom Helldivers II Rewards pays your own XP, requisition and medals, with a
+  multiplier for each difficulty ([mission-rewards.md](docs/mission-rewards.md)).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any

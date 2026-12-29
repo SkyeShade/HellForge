@@ -24,8 +24,9 @@ worked out and lists the values your mod starts from.
 
 ## When your values count
 
-Your mod changes the live game's values: the ones it sets, and no others. They count for every player who has the mod on,
-except a player who uses [values of their own](../mission-rewards.md#set-your-own-values). No mod changes those.
+Your mod changes the live game's values: the ones it sets, and no others. They count for every player who has the mod on
+and **Settings > MISSION REWARDS** on **DEFAULT HELLDIVERS II REWARDS**, which a new installation uses. That page names your
+mod and says how many values it sets. No mod changes the values on the custom page.
 
 ## The file
 
@@ -36,6 +37,7 @@ Put `hellforge-rewards.json` beside your mod's manifest, with only the values yo
   "format": 1,
   "rewards": {
     "prices": {
+      "eradicate": { "experience": 25, "requisition": 125 },
       "timeLeft": { "experience": 2 },
       "sideObjective": { "experience": 75, "requisition": 300 }
     },
@@ -48,7 +50,7 @@ Put `hellforge-rewards.json` beside your mod's manifest, with only the values yo
 ```
 
 A mod may hold this file alone, or beside code, stats or data. A player's own
-[mission-rewards.json](../mission-rewards.md#set-your-own-values) has the same `rewards`, so you can try values there and
+[mission-rewards.json](../mission-rewards.md#the-file) has the same `rewards`, so you can try values on the custom page and
 copy them into your mod.
 
 ## The values
@@ -91,7 +93,8 @@ To load after another mod, name it in your manifest's `loadAfter`
 ## Test it
 
 1. Copy your mod's folder into the installation's `mods` folder.
-2. If you have values of your own, turn `custom` off in `mission-rewards.json`.
+2. In the launcher, choose **Settings > MISSION REWARDS > DEFAULT HELLDIVERS II REWARDS**. The page should name your mod
+   and how many values it sets.
 3. Start a session and finish a mission.
 4. Open the session's `backend/mission-rewards.log`. Its first lines name the mods whose values count, and each mission's
    line says what it paid.
@@ -107,7 +110,7 @@ To load after another mod, name it in your manifest's `loadAfter`
 
 ## Where to go next
 
-- `examples/mods/rewards-example` (in `app/sdk/examples/mods` once installed): a multiplier, medals, a price and the
-  penalty for kills.
+- `examples/mods/rewards-example` (in `app/sdk/examples/mods` once installed): a multiplier, medals, the price of a
+  mission type and of time left, and the penalty for kills.
 - [Stats mods](stats-mods.md): weapon and stratagem numbers, also without code.
 - [Debugging](debugging.md): where the launcher's and the backend's messages are.

@@ -119,7 +119,7 @@ The example mods:
 | `more-voices` | calling a function the game's Wwise plugin exports (in the repository only) |
 | `machine-gun-10k` | the same as `machine-gun-10k-code` without code: the manifest's `native` edits |
 | `stats-example` | a stats mod without code |
-| `rewards-example` | mission rewards without code: a multiplier, medals, a price and the penalty for kills |
+| `rewards-example` | mission rewards without code: a multiplier, medals, a mission type's price and the penalty for kills |
 
 To try an example, copy its folder into the installation's `mods` folder. `hell-forge` and `vanilla-plus-megapack` come
 installed already, built and without their sources. To work on one of them, replace its folder in `mods` with the
