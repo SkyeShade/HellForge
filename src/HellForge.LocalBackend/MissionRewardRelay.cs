@@ -1,36 +1,33 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace HellForge.LocalBackend;
 
-// Co-op reward delivery using the standard HellForge Rewards.* economy.
 public sealed class MissionRewardRelay
 {
-    internal sealed record Result(string Mission, int Difficulty, bool Success, int Objectives, long Common, long Rare, long Super, uint[]? Packages = null)
+    internal sealed record Result(string Mission, int Difficulty, bool Success, int Objectives, long Common, long Rare, long Super, uint[]? Packages = null, string? Rows = null)
     {
         internal const uint CommonId = 0xEDF6EAF5, RareId = 0xB1ED1C41, SuperId = 0xDAC0E9DB;
         internal bool Valid => Guid.TryParseExact(Mission, "D", out var id) && id != Guid.Empty && id.ToString("D") == Mission &&
-            Difficulty is >= 1 and <= 11 && Objectives is >= 0 and <= 20 &&
+            (Rows == null || MissionRows.Parse(Rows, Difficulty, Success) != null) && Difficulty is >= 1 and <= 11 && Objectives is >= 0 and <= 20 &&
             Common is >= 0 and <= 500 && Rare is >= 0 and <= 250 && Super is >= 0 and <= 100 &&
             (Packages == null || Packages.Length <= MissionService.MaxPackageUpdates && !Packages.Contains(0u) &&
                 Packages.Distinct().Count() == Packages.Length);
 
+        // Only the host reports Mission/end. Activity pickups already have their own receipts and network path.
         internal bool? Credit(ProfileStore store, ulong recipient, List<MasteryTrack> tracks, List<WeaponMastery.Earned> updates)
         {
             using var guard = MissionRewardOutbox.LockProfiles(store, out var profiles);
             if (profiles != null && MissionRewardOutbox.OtherReceipt(profiles, store.FilePath!, Mission, recipient) is { } known)
                 return known ? false : null;
-            var xp = MissionService.Rewards.Experience(Difficulty, Success, Objectives);
+            var economy = MissionEconomy.Calculate(new(Rows, Difficulty, Success, Objectives));
             var items = new Dictionary<uint, long>();
-            if (Success)
-            {
-                items[MissionService.MedalsMixId] = MissionService.Rewards.Medals(Difficulty);
-                items[MissionService.RequisitionMixId] = MissionService.Rewards.Requisition(Difficulty);
-            }
+            if (economy.Medals > 0) items[MissionService.MedalsMixId] = economy.Medals;
+            if (economy.Requisition > 0) items[MissionService.RequisitionMixId] = economy.Requisition;
             if (Common > 0) items[CommonId] = Common;
             if (Rare > 0) items[RareId] = Rare;
             if (Super > 0) items[SuperId] = Super;
+            var xp = economy.XP;
             return store.ApplyMissionRewards(xp, items, Mission, (progress, inventory) =>
             {
                 foreach (var track in tracks)
@@ -42,8 +39,8 @@ public sealed class MissionRewardRelay
     }
 
     internal Action<string>? Started;
-    internal Action<ProfileStore>? Recover;
     internal Func<string, ulong, ulong, bool>? Observed;
+    internal Action<ProfileStore>? Recover;
     internal Func<ulong, ProfileStore?>? Store;
     internal Func<ulong, ulong, bool>? Eligible;
     // A Steam friend's undelivered payout is kept for 30 days, anyone else's for an hour: long enough to come back after a
@@ -57,8 +54,9 @@ public sealed class MissionRewardRelay
     internal Func<ulong, Result, List<WeaponMastery.Earned>, bool?>? Credit;
 
     internal MissionRewardOutbox.Delivery[] Prepare(JsonElement body, ulong host, string? mission,
-        int difficulty, bool success, int objectives, Dictionary<uint, long> grants)
+        MissionEconomy.Facts facts, Dictionary<uint, long> grants)
     {
+        var (rows, difficulty, success, objectives) = facts;
         if (host == 0 || Eligible == null || mission == null || body.ValueKind != JsonValueKind.Object ||
             !body.TryGetProperty("participants", out var players) || players.ValueKind != JsonValueKind.Array ||
             players.GetArrayLength() is < 2 or > 16) return [];
@@ -69,7 +67,7 @@ public sealed class MissionRewardRelay
                 !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
                 id == 0 || !roster.TryAdd(id, player)) return [];
         var result = new Result(mission, difficulty, success, Math.Min(objectives, 20),
-            grants.GetValueOrDefault(Result.CommonId), grants.GetValueOrDefault(Result.RareId), grants.GetValueOrDefault(Result.SuperId));
+            grants.GetValueOrDefault(Result.CommonId), grants.GetValueOrDefault(Result.RareId), grants.GetValueOrDefault(Result.SuperId), Rows: rows);
         if (!roster.ContainsKey(host) || !result.Valid) return [];
         var deliveries = new List<MissionRewardOutbox.Delivery>();
         foreach (var (id, player) in roster)

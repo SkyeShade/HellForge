@@ -38,9 +38,9 @@ static class PickupShareTests
             {
                 var frame = Frame.Decode(bytes);
                 if (Drop?.Invoke(frame) == true) return;
-                if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
+                if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.EconomyType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
                     or MissionRewardShare.ProfileHelloType or MissionRewardShare.ProfileAckType
-                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements.FromPeer(peer, frame);
+                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyEconomyType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements.FromPeer(peer, frame);
                 else if (frame.Type.StartsWith("pickup.", StringComparison.Ordinal)) share.FromPeer(peer, frame);
                 else Lobby.FromPeer(peer, frame);
             };

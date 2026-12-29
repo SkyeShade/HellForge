@@ -389,8 +389,8 @@ static class ProfileBindingTests
                 var dropped = 0;
                 pair.Host.Drop = frame => frame.Type == MissionRewardShare.AckType && Interlocked.Increment(ref dropped) == 1;
                 var mission = Start(pair.Host); // guest never calls Start/Activity
-                Require(Payout(End(pair.Host, EndBody(mission, pair.HostId, pair.GuestId))) == (550, 1000, 5), "normal host payout");
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 1), "normal guest credit / queue kept");
+                Require(Payout(End(pair.Host, EndBody(mission, pair.HostId, pair.GuestId))) == (175, 875, 8), "normal host payout");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 1), "normal guest credit / queue kept");
                 var entry = OutboxEntry(pair.Host, pair.GuestId, mission);
                 Require(entry["RecipientProfileId"]?.ToString() == pair.Guest.Store.ProfileId, "outbox must store recipient profile id");
                 var until = DateTime.Parse(entry["Until"]!.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
@@ -401,8 +401,8 @@ static class ProfileBindingTests
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
                 Require(Eventually(() => QueueCount(pair.Host) == 0), "lost ACK retry clears queue");
                 RequireNoRewardIdentifiers(pair.Log, pair);
-                Require(XP(pair.Guest) == 550 && XP(pair.Host) == 550, "normal balances once");
-                Console.WriteLine("PASS normal Start/no guest Start: recipientProfileId stored with payout, 30d Until, lost ACK retry 0+ACK, balances 550/1000/5");
+                Require(XP(pair.Guest) == 175 && XP(pair.Host) == 175, "normal balances once");
+                Console.WriteLine("PASS normal Start/no guest Start: recipientProfileId stored with payout, 30d Until, lost ACK retry 0+ACK, balances 175/875/8");
             }
             finally { pair.Dispose(); }
         }
@@ -417,7 +417,7 @@ static class ProfileBindingTests
                 Require(pair.JoinGuest(pair.Guest, pair.GuestId), "mid-mission join");
                 Require(Eventually(() => pair.Host.Settlements.PeerConfirmed(pair.GuestId) && pair.Guest.Settlements.PeerConfirmed(Host)), "mid-mission handshake");
                 End(pair.Host, EndBody(mission, pair.HostId, pair.GuestId));
-                Require(Eventually(() => XP(pair.Guest) == 550 && XP(pair.Host) == 550 && QueueCount(pair.Host) == 0), "mid-mission guest paid");
+                Require(Eventually(() => XP(pair.Guest) == 175 && XP(pair.Host) == 175 && QueueCount(pair.Host) == 0), "mid-mission guest paid");
                 Console.WriteLine("PASS mid-mission join: guest bound and paid once after Start");
             }
             finally { pair.Dispose(); }
@@ -438,8 +438,8 @@ static class ProfileBindingTests
                 Require(pair.JoinGuest(pair.Guest, pair.GuestId, "rejoin"), "departed guest rejoin");
                 Require(Eventually(() => pair.Host.Settlements.PeerConfirmed(pair.GuestId) && pair.Guest.Settlements.PeerConfirmed(Host)), "departed guest handshake");
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 0), "departed guest paid on return");
-                Console.WriteLine("PASS leave mid-mission: P1 binding kept in roster/outbox, P1 paid 550 once on return");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 0), "departed guest paid on return");
+                Console.WriteLine("PASS leave mid-mission: P1 binding kept in roster/outbox, P1 paid 175 once on return");
             }
             finally { pair.Dispose(); }
         }
@@ -493,15 +493,15 @@ static class ProfileBindingTests
                 Require(Eventually(() => host.Settlements.PeerConfirmed(Guest) && p1Return.Settlements.PeerConfirmed(Host)), "P1 return handshake");
                 Require(OutboxEntry(host, Guest, mission)["RecipientProfileId"]?.ToString() == p1Id, "outbox still P1");
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(40));
-                Require(Eventually(() => XP(p1Return) == 550 && QueueCount(host) == 0), "P1 return paid original once");
+                Require(Eventually(() => XP(p1Return) == 175 && QueueCount(host) == 0), "P1 return paid original once");
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(60));
                 Thread.Sleep(100);
                 using var p2Store = ProfileStore.Open(p2Dir);
-                Require(XP(p1Return) == 550 && long.Parse(p2Store.Current()["progression"]!["experience"]!.ToString(), CultureInfo.InvariantCulture) == 0,
+                Require(XP(p1Return) == 175 && long.Parse(p2Store.Current()["progression"]!["experience"]!.ToString(), CultureInfo.InvariantCulture) == 0,
                     "P1 paid once, P2 stays zero");
             }
             finally { p1Return.Dispose(); }
-            Console.WriteLine("PASS P1->P2 before delivery: outbox frozen to P1; P2=0/no ACK/queue kept; P1 return=550 once; late hello no rebind");
+            Console.WriteLine("PASS P1->P2 before delivery: outbox frozen to P1; P2=0/no ACK/queue kept; P1 return=175 once; late hello no rebind");
         }
 
         // 5. End without Start (guest Start is never used): no roster/mission record -> fail closed.
@@ -547,7 +547,7 @@ static class ProfileBindingTests
                 pair.Host.Drop = frame => frame.Type == MissionRewardShare.AckType && Interlocked.Increment(ref dropped) == 1;
                 var mission = Start(pair.Host);
                 End(pair.Host, EndBody(mission, pair.HostId, pair.GuestId));
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 1), "ACK test pending");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 1), "ACK test pending");
                 pair.Host.Settlements.FromPeer(pair.GuestId, new Frame(MissionRewardShare.LegacyAckType).Add(mission));
                 pair.Host.Settlements.FromPeer(pair.GuestId, new Frame(MissionRewardShare.AckType).Add(mission));
                 pair.Host.Settlements.FromPeer(pair.GuestId, new Frame(MissionRewardShare.AckType).Add(mission).Add(wrongId));
@@ -556,7 +556,7 @@ static class ProfileBindingTests
                 pair.Host.Drop = null;
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
                 Require(Eventually(() => QueueCount(pair.Host) == 0), "bound retry ACK clears outbox");
-                Require(XP(pair.Guest) == 550, "guest paid once");
+                Require(XP(pair.Guest) == 175, "guest paid once");
                 Console.WriteLine("PASS recipient/ACK checks: wrong id/legacy rejected before balance/weapon/display; forged/legacy ACK ignored; retry duplicate 0+bound ACK clears");
             }
             finally { pair.Dispose(); }
@@ -575,7 +575,7 @@ static class ProfileBindingTests
                 guest.Lobby.FromLocal(MultiplayerTests.Join("j", Guest, lobby!.Text(4)));
                 Require(Eventually(() => host.Lobby.InHostedLobby(Guest) && guest.Lobby.HostsJoinedLobby(Host)), "storage join");
                 Require(Eventually(() => host.Settlements.PeerConfirmed(Guest) && guest.Settlements.PeerConfirmed(Host)), "storage handshake");
-                guest.Drop = frame => frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType;
+                guest.Drop = frame => frame.Type is MissionRewardShare.FrameType or MissionRewardShare.EconomyType or MissionRewardShare.WeaponFrameType;
                 mission = Start(host);
                 End(host, EndBody(mission, Host, Guest));
                 Require(Eventually(() => QueueCount(host) == 1), "storage pending");
@@ -609,7 +609,7 @@ static class ProfileBindingTests
                     g.Lobby.FromLocal(MultiplayerTests.Join("j", Guest, lobby!.Text(4)));
                     Require(Eventually(() => h.Lobby.InHostedLobby(Guest) && g.Lobby.HostsJoinedLobby(Host)), "legacy join");
                     Require(Eventually(() => h.Settlements.PeerConfirmed(Guest) && g.Settlements.PeerConfirmed(Host)), "legacy handshake");
-                    g.Drop = frame => frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType;
+                    g.Drop = frame => frame.Type is MissionRewardShare.FrameType or MissionRewardShare.EconomyType or MissionRewardShare.WeaponFrameType;
                     m = Start(h); key = $"{Host:X}/{Guest:X}/{m}";
                     End(h, EndBody(m, Host, Guest));
                     Require(Eventually(() => QueueCount(h) == 1), "legacy pending");
@@ -649,7 +649,7 @@ static class ProfileBindingTests
     // ---------- Controlled loss, reorder, delay across lobby change ----------
 
     static bool IsRewardFrame(Frame frame) =>
-        frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType;
+        frame.Type is MissionRewardShare.FrameType or MissionRewardShare.EconomyType or MissionRewardShare.WeaponFrameType;
 
     static void TestLosses(string root)
     {
@@ -677,8 +677,8 @@ static class ProfileBindingTests
                 Require(Volatile.Read(ref dropped) == 1, "first hello not dropped");
                 var m = Start(pair.Host);
                 End(pair.Host, EndBody(m, Host, pair.GuestId));
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 0), "hello-loss mission paid once");
-                Console.WriteLine("PASS first profile hello lost: retry recovered handshake, recipient paid 550 once, queue=0");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 0), "hello-loss mission paid once");
+                Console.WriteLine("PASS first profile hello lost: retry recovered handshake, recipient paid 175 once, queue=0");
             }
             finally { pair.Dispose(); }
         }
@@ -703,8 +703,8 @@ static class ProfileBindingTests
                 Require(Volatile.Read(ref dropped) == 1, "first profile ack not dropped");
                 var m = Start(pair.Host);
                 End(pair.Host, EndBody(m, Host, pair.GuestId));
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 0), "profile-ack-loss mission paid once");
-                Console.WriteLine("PASS first profile confirmation lost: retry recovered, recipient paid 550 once, queue=0");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 0), "profile-ack-loss mission paid once");
+                Console.WriteLine("PASS first profile confirmation lost: retry recovered, recipient paid 175 once, queue=0");
             }
             finally { pair.Dispose(); }
         }
@@ -722,11 +722,11 @@ static class ProfileBindingTests
                 Require(Eventually(() => Volatile.Read(ref dropped) == 1 && XP(pair.Guest) == 0 && QueueCount(pair.Host) == 1), "first result dropped");
                 pair.Guest.Drop = null;
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
-                Require(Eventually(() => XP(pair.Guest) == 550 && QueueCount(pair.Host) == 0), "result retry paid once");
+                Require(Eventually(() => XP(pair.Guest) == 175 && QueueCount(pair.Host) == 0), "result retry paid once");
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(40));
                 Thread.Sleep(100);
-                Require(XP(pair.Guest) == 550, "result retry duplicate paid");
-                Console.WriteLine("PASS first result lost: queue=1, retry paid 550 once, duplicate 0, queue=0");
+                Require(XP(pair.Guest) == 175, "result retry duplicate paid");
+                Console.WriteLine("PASS first result lost: queue=1, retry paid 175 once, duplicate 0, queue=0");
             }
             finally { pair.Dispose(); }
         }
@@ -741,12 +741,12 @@ static class ProfileBindingTests
                 pair.Host.Drop = frame => frame.Type == MissionRewardShare.AckType && Interlocked.Increment(ref dropped) == 1;
                 var m = Start(pair.Host);
                 End(pair.Host, EndBody(m, Host, pair.GuestId));
-                Require(Eventually(() => Volatile.Read(ref dropped) == 1 && XP(pair.Guest) == 550 && QueueCount(pair.Host) == 1), "first reward ack dropped");
+                Require(Eventually(() => Volatile.Read(ref dropped) == 1 && XP(pair.Guest) == 175 && QueueCount(pair.Host) == 1), "first reward ack dropped");
                 pair.Host.Drop = null;
                 pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
                 Require(Eventually(() => QueueCount(pair.Host) == 0), "reward ack retry clears");
-                Require(XP(pair.Guest) == 550, "reward ack retry paid twice");
-                Console.WriteLine("PASS first reward ACK lost: guest=550 once, retry duplicate 0 + bound ACK, queue=0");
+                Require(XP(pair.Guest) == 175, "reward ack retry paid twice");
+                Console.WriteLine("PASS first reward ACK lost: guest=175 once, retry duplicate 0 + bound ACK, queue=0");
             }
             finally { pair.Dispose(); }
         }
@@ -767,12 +767,12 @@ static class ProfileBindingTests
                 var held = pair.Wires[Host].SnapshotHeld();
                 foreach (var item in held.AsEnumerable().Reverse())
                     pair.Guest.Settlements.FromPeer(Host, Frame.Decode(item.Bytes));
-                Require(Eventually(() => XP(pair.Guest) == 1100 && QueueCount(pair.Host) == 0), "reordered results paid both");
-                Require(Balance(pair.Guest) == (1100, 2000, 10), "reordered balance");
+                Require(Eventually(() => XP(pair.Guest) == 350 && QueueCount(pair.Host) == 0), "reordered results paid both");
+                Require(Balance(pair.Guest) == (350, 1750, 16), "reordered balance");
                 pair.Guest.Settlements.FromPeer(Host, Frame.Decode(held[0].Bytes));
                 Thread.Sleep(100);
-                Require(XP(pair.Guest) == 1100, "replayed reordered result paid twice");
-                Console.WriteLine("PASS reordered results (second then first): both paid once, balances 1100/2000/10, queue=0");
+                Require(XP(pair.Guest) == 350, "replayed reordered result paid twice");
+                Console.WriteLine("PASS reordered results (second then first): both paid once, balances 350/1750/16, queue=0");
             }
             finally { pair.Dispose(); }
         }
@@ -829,10 +829,10 @@ static class ProfileBindingTests
                 Require(Eventually(() => host.Settlements.PeerConfirmed(Guest) && p1Return.Settlements.PeerConfirmed(Host)), "delay P1 return handshake");
                 Require(OutboxEntry(host, Guest, mission)["RecipientProfileId"]?.ToString() == p1Id, "held delivery binding changed");
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
-                Require(Eventually(() => XP(p1Return) == 550 && QueueCount(host) == 0), "P1 return paid once");
+                Require(Eventually(() => XP(p1Return) == 175 && QueueCount(host) == 0), "P1 return paid once");
             }
             finally { p1Return.Dispose(); }
-            Console.WriteLine("PASS delayed result across lobby change: P2=0/no ACK/queue kept, binding stayed P1, P1 return=550 once");
+            Console.WriteLine("PASS delayed result across lobby change: P2=0/no ACK/queue kept, binding stayed P1, P1 return=175 once");
         }
 
         // 7. All profile hello/ack lost until mission end: unbound frozen, late hello must not rebind, expires day 31.
@@ -885,11 +885,11 @@ static class ProfileBindingTests
             {
                 var m = Start(pair.Host);
                 var reply = End(pair.Host, D5EndBody(3, m, (Host, Gun), (pair.GuestId, Gun)));
-                Require(Payout(reply) == (500, 1000, 5), "D5 fixture3 host payout");
-                Require(Eventually(() => Balance(pair.Guest) == (500L * i, 1000L * i, 5L * i) && QueueCount(pair.Host) == 0),
+                Require(Payout(reply) == (500, 2308, 8), "D5 fixture3 host payout");
+                Require(Eventually(() => Balance(pair.Guest) == (500L * i, 2308L * i, 8L * i) && QueueCount(pair.Host) == 0),
                     "D5 guest cumulative " + Format(Balance(pair.Guest)));
             }
-            Require(Balance(pair.Host) == (1000, 2000, 10), "host after two");
+            Require(Balance(pair.Host) == (1000, 4616, 16), "host after two");
             Require(Weapon(pair.Host, Gun) == Weapon(pair.Guest, Gun), "weapon after two differs");
             RequireNoRewardIdentifiers(pair.Log, pair);
         }
@@ -899,20 +899,20 @@ static class ProfileBindingTests
         try
         {
             reopened.Join();
-            Require(Balance(reopened.Host) == (1000, 2000, 10) && Balance(reopened.Guest) == (1000, 2000, 10), "balances after restart");
+            Require(Balance(reopened.Host) == (1000, 4616, 16) && Balance(reopened.Guest) == (1000, 4616, 16), "balances after restart");
             var weaponAfterTwo = Weapon(reopened.Host, Gun);
             Require(weaponAfterTwo == Weapon(reopened.Guest, Gun), "weapon after restart differs");
             for (var i = 3; i <= 5; i++)
             {
                 var m = Start(reopened.Host);
                 var reply = End(reopened.Host, D5EndBody(3, m, (Host, Gun), (reopened.GuestId, Gun)));
-                Require(Payout(reply) == (500, 1000, 5), "D5 host payout " + i);
-                Require(Eventually(() => Balance(reopened.Guest) == (500L * i, 1000L * i, 5L * i) && QueueCount(reopened.Host) == 0),
+                Require(Payout(reply) == (500, 2308, 8), "D5 host payout " + i);
+                Require(Eventually(() => Balance(reopened.Guest) == (500L * i, 2308L * i, 8L * i) && QueueCount(reopened.Host) == 0),
                     "D5 guest cumulative " + i + " " + Format(Balance(reopened.Guest)));
             }
-            Require(Balance(reopened.Host) == (2500, 5000, 25) && Balance(reopened.Guest) == (2500, 5000, 25), "five-mission totals");
+            Require(Balance(reopened.Host) == (2500, 11540, 40) && Balance(reopened.Guest) == (2500, 11540, 40), "five-mission totals");
             Require(Weapon(reopened.Host, Gun) == Weapon(reopened.Guest, Gun) && Weapon(reopened.Host, Gun) != (0, 0), "five-mission weapon state");
-            Console.WriteLine($"PASS two backends: 5 guest-no-Start/no-Activity D5 missions host/guest 2500/5000/25, weapon {Weapon(reopened.Host, Gun)}, per mission 500/1000/5, queue=0, restart preserved");
+            Console.WriteLine($"PASS two backends: 5 guest-no-Start/no-Activity D5 missions host/guest 2500/11540/40, weapon {Weapon(reopened.Host, Gun)}, per mission 500/2308/8, queue=0, restart preserved");
         }
         finally { reopened.Dispose(); }
 
@@ -937,7 +937,7 @@ static class ProfileBindingTests
                 mission = Start(host);
                 p1.Drop = IsRewardFrame;
                 var reply = End(host, D5EndBody(3, mission, (Host, Gun), (Guest, Gun)));
-                Require(Payout(reply) == (500, 1000, 5), "switch host payout");
+                Require(Payout(reply) == (500, 2308, 8), "switch host payout");
                 Require(Eventually(() => QueueCount(host) == 1) && XP(p1) == 0, "switch P1 first delivery lost");
                 Leave(p1, lobbyId, Guest);
                 Require(Eventually(() => !host.Lobby.InHostedLobby(Guest) && !p1.Lobby.HostsJoinedLobby(Host)), "switch P1 leave");
@@ -962,14 +962,14 @@ static class ProfileBindingTests
                 Require(Eventually(() => host.Lobby.InHostedLobby(Guest) && p1Return.Lobby.HostsJoinedLobby(Host)), "switch P1 return join");
                 Require(Eventually(() => host.Settlements.PeerConfirmed(Guest) && p1Return.Settlements.PeerConfirmed(Host)), "switch P1 return handshake");
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(40));
-                Require(Eventually(() => Balance(p1Return) == (500, 1000, 5) && QueueCount(host) == 0), "switch P1 return original payout");
+                Require(Eventually(() => Balance(p1Return) == (500, 2308, 8) && QueueCount(host) == 0), "switch P1 return original payout");
                 var p1Weapon = Weapon(p1Return, Gun);
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(60));
                 Thread.Sleep(100);
-                Require(Balance(p1Return) == (500, 1000, 5) && Weapon(p1Return, Gun) == p1Weapon, "switch P1 duplicate after return");
+                Require(Balance(p1Return) == (500, 2308, 8) && Weapon(p1Return, Gun) == p1Weapon, "switch P1 duplicate after return");
                 using var p2Store = ProfileStore.Open(p2Dir);
                 Require(long.Parse(p2Store.Current()["progression"]!["experience"]!.ToString(), CultureInfo.InvariantCulture) == 0, "switch P2 persisted 0");
-                Console.WriteLine($"PASS P1->P2 before delivery (D5): outbox frozen P1; P2 0/no ACK/queue kept; P1 return=500/1000/5 once, weapon {p1Weapon}");
+                Console.WriteLine($"PASS P1->P2 before delivery (D5): outbox frozen P1; P2 0/no ACK/queue kept; P1 return=500/2308/8 once, weapon {p1Weapon}");
             }
             finally { p1Return.Dispose(); }
         }
@@ -996,8 +996,8 @@ static class ProfileBindingTests
                 var dropped = 0;
                 host.Drop = frame => frame.Type == MissionRewardShare.AckType && Interlocked.Increment(ref dropped) == 1;
                 var reply = End(host, D5EndBody(3, mission, (Host, Gun), (Guest, Gun)));
-                Require(Payout(reply) == (500, 1000, 5), "ack host payout");
-                Require(Eventually(() => Balance(p1) == (500, 1000, 5) && QueueCount(host) == 1), "ack P1 credited/queue");
+                Require(Payout(reply) == (500, 2308, 8), "ack host payout");
+                Require(Eventually(() => Balance(p1) == (500, 2308, 8) && QueueCount(host) == 1), "ack P1 credited/queue");
                 host.Drop = null;
                 Leave(p1, lobbyId, Guest);
                 Require(Eventually(() => !host.Lobby.InHostedLobby(Guest) && !p1.Lobby.HostsJoinedLobby(Host)), "ack P1 leave");
@@ -1022,10 +1022,10 @@ static class ProfileBindingTests
                 Require(Eventually(() => host.Settlements.PeerConfirmed(Guest) && p1Return.Settlements.PeerConfirmed(Host)), "ack P1 return handshake");
                 host.Settlements.Retry(DateTime.UtcNow.AddSeconds(40));
                 Require(Eventually(() => QueueCount(host) == 0), "ack P1 return bound ACK");
-                Require(Balance(p1Return) == (500, 1000, 5), "ack P1 duplicate changed balance");
+                Require(Balance(p1Return) == (500, 2308, 8), "ack P1 duplicate changed balance");
             }
             finally { p1Return.Dispose(); }
-            Console.WriteLine("PASS P1->P2 after lost ACK (D5): P2=0/no ACK/queue kept; P1 return duplicate 0 + bound ACK, balance 500/1000/5 once");
+            Console.WriteLine("PASS P1->P2 after lost ACK (D5): P2=0/no ACK/queue kept; P1 return duplicate 0 + bound ACK, balance 500/2308/8 once");
         }
 
         // Late join and role swap (previous guest hosts, previous host joins).
@@ -1038,7 +1038,7 @@ static class ProfileBindingTests
                 Require(late.JoinGuest(late.Guest, late.GuestId), "two late join");
                 Require(Eventually(() => late.Host.Settlements.PeerConfirmed(late.GuestId) && late.Guest.Settlements.PeerConfirmed(Host)), "two late handshake");
                 End(late.Host, D5EndBody(3, mission, (Host, Gun), (late.GuestId, Gun)));
-                Require(Eventually(() => Balance(late.Guest) == (500, 1000, 5) && QueueCount(late.Host) == 0), "two late guest paid");
+                Require(Eventually(() => Balance(late.Guest) == (500, 2308, 8) && QueueCount(late.Host) == 0), "two late guest paid");
             }
             finally { late.Dispose(); }
         }
@@ -1054,7 +1054,7 @@ static class ProfileBindingTests
                 guestProfileId = first.Guest.Store.ProfileId;
                 var m = Start(first.Host);
                 End(first.Host, D5EndBody(3, m, (Host, Gun), (first.GuestId, Gun)));
-                Require(Eventually(() => Balance(first.Guest) == (500, 1000, 5) && QueueCount(first.Host) == 0), "swap seed");
+                Require(Eventually(() => Balance(first.Guest) == (500, 2308, 8) && QueueCount(first.Host) == 0), "swap seed");
             }
             finally { first.Dispose(); }
             var net = new InMemoryNetwork(); var log = new ConcurrentQueue<string>();
@@ -1068,9 +1068,9 @@ static class ProfileBindingTests
             Require(Eventually(() => newHost.Settlements.PeerConfirmed(Guest) && newGuest.Settlements.PeerConfirmed(Host)), "swap handshake");
             var mission = Start(newHost);
             End(newHost, D5EndBody(3, mission, (Host, Gun), (Guest, Gun)));
-            Require(Eventually(() => Balance(newGuest) == (1000, 2000, 10) && QueueCount(newHost) == 0), "role swap delivery");
-            Require(Balance(newHost) == (1000, 2000, 10), "role swap host balance");
-            Console.WriteLine("PASS late join and role change: guest joined mid-mission paid once; swapped roles bound and paid 500/1000/5, queue=0");
+            Require(Eventually(() => Balance(newGuest) == (1000, 4616, 16) && QueueCount(newHost) == 0), "role swap delivery");
+            Require(Balance(newHost) == (1000, 4616, 16), "role swap host balance");
+            Console.WriteLine("PASS late join and role change: guest joined mid-mission paid once; swapped roles bound and paid 500/2308/8, queue=0");
         }
     }
 
@@ -1097,17 +1097,17 @@ static class ProfileBindingTests
 
             // D5 fixture3 with host + 3 guests; independent recipient binding and ACK.
             var m1 = Start(pair.Host);
-            Require(Payout(End(pair.Host, D5EndBody(3, m1, (Host, Gun), (Guest, Gun), (SecondGuest, Gun), (ThirdGuest, Gun)))) == (500, 1000, 5), "multi host payout");
-            Require(Eventually(() => Balance(pair.Guest) == (500, 1000, 5) && Balance(g2) == (500, 1000, 5) && Balance(g3) == (500, 1000, 5) && QueueCount(pair.Host) == 0),
+            Require(Payout(End(pair.Host, D5EndBody(3, m1, (Host, Gun), (Guest, Gun), (SecondGuest, Gun), (ThirdGuest, Gun)))) == (500, 2308, 8), "multi host payout");
+            Require(Eventually(() => Balance(pair.Guest) == (500, 2308, 8) && Balance(g2) == (500, 2308, 8) && Balance(g3) == (500, 2308, 8) && QueueCount(pair.Host) == 0),
                 "three guests D5 settlement");
             Require(Weapon(pair.Guest, Gun) == Weapon(g2, Gun) && Weapon(g2, Gun) == Weapon(g3, Gun), "three guests weapon mismatch");
-            Console.WriteLine($"PASS three guests D5: each 500/1000/5 once, queue=0, weapon {Weapon(pair.Guest, Gun)}");
+            Console.WriteLine($"PASS three guests D5: each 500/2308/8 once, queue=0, weapon {Weapon(pair.Guest, Gun)}");
 
             // G2 ACK held -> only G2 remains pending; G2 leaves/rejoins, other queues unaffected; return clears with duplicate 0.
             pair.Wires[SecondGuest].Hold = (_, frame) => frame.Type == MissionRewardShare.AckType;
             var m2 = Start(pair.Host);
-            Require(Payout(End(pair.Host, D5EndBody(3, m2, (Host, Gun), (Guest, Gun), (SecondGuest, Gun), (ThirdGuest, Gun)))) == (500, 1000, 5), "multi2 host payout");
-            Require(Eventually(() => Balance(pair.Guest) == (1000, 2000, 10) && Balance(g2) == (1000, 2000, 10) && Balance(g3) == (1000, 2000, 10) && QueueCount(pair.Host) == 1),
+            Require(Payout(End(pair.Host, D5EndBody(3, m2, (Host, Gun), (Guest, Gun), (SecondGuest, Gun), (ThirdGuest, Gun)))) == (500, 2308, 8), "multi2 host payout");
+            Require(Eventually(() => Balance(pair.Guest) == (1000, 4616, 16) && Balance(g2) == (1000, 4616, 16) && Balance(g3) == (1000, 4616, 16) && QueueCount(pair.Host) == 1),
                 "only G2 ack missing");
             Require(OutboxEntry(pair.Host, SecondGuest, m2)["RecipientProfileId"]?.ToString() == g2.Store.ProfileId, "G2 pending binding wrong");
             pair.LeaveGuest(g2, SecondGuest);
@@ -1119,7 +1119,7 @@ static class ProfileBindingTests
             pair.Wires[SecondGuest].Hold = null;
             pair.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(40));
             Require(Eventually(() => QueueCount(pair.Host) == 0), "G2 bound retry ACK");
-            Require(Balance(g2) == (1000, 2000, 10) && Balance(pair.Guest) == (1000, 2000, 10) && Balance(g3) == (1000, 2000, 10), "G2 retry duplicate changed balances");
+            Require(Balance(g2) == (1000, 4616, 16) && Balance(pair.Guest) == (1000, 4616, 16) && Balance(g3) == (1000, 4616, 16), "G2 retry duplicate changed balances");
             Console.WriteLine("PASS one guest ACK held/left/rejoined: only G2 pending, G2 duplicate 0 + bound ACK, others untouched");
 
             // Incomplete report: success with no badges/objectives; each guest gets the same standard amount as host once.
@@ -1153,7 +1153,7 @@ static class ProfileBindingTests
             var isoG1Before = Balance(pair.Guest); var g2Before = Balance(g2); var g3Before = Balance(g3);
             var m5 = Start(pair.Host);
             End(pair.Host, D5EndBody(3, m5, (Host, Gun), (Guest, Gun)));
-            Require(Eventually(() => Balance(pair.Guest) == Add(isoG1Before, (500, 1000, 5)) && QueueCount(pair.Host) == 0), "isolation G1 payout");
+            Require(Eventually(() => Balance(pair.Guest) == Add(isoG1Before, (500, 2308, 8)) && QueueCount(pair.Host) == 0), "isolation G1 payout");
             Require(Balance(g2) == g2Before && Balance(g3) == g3Before, "G1-only mission changed G2/G3");
             Console.WriteLine("PASS recipient isolation: G1-only mission paid host/G1 only; G2/G3 unchanged");
 
@@ -1169,16 +1169,16 @@ static class ProfileBindingTests
         }
         finally { pair.Dispose(); }
 
-        // Ordinary solo with D5 fixture3: unchanged standard 500/1000/5, no outbox.
+        // Ordinary solo with D5 fixture3: unchanged standard 500/2308/8, no outbox.
         var soloDir = ReplayProfile(root, "solo");
         using (var solo = ProfileStore.Open(soloDir, "starter"))
         {
             var service = new MissionService(solo);
             var reply = Payout(service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(D5EndBody(3, Guid.NewGuid().ToString("D"), (Host, Gun)))).Reply);
-            Require(reply == (500, 1000, 5), "solo standard payout");
-            Require(solo.Current()["progression"]!["coopRewardOutboxV1"] == null && Held(solo, MissionService.RequisitionMixId) == 1000, "solo outbox/balance");
+            Require(reply == (500, 2308, 8), "solo standard payout");
+            Require(solo.Current()["progression"]!["coopRewardOutboxV1"] == null && Held(solo, MissionService.RequisitionMixId) == 2308, "solo outbox/balance");
         }
-        Console.WriteLine("PASS ordinary solo: D5 fixture3 500/1000/5, no outbox");
+        Console.WriteLine("PASS ordinary solo: D5 fixture3 500/2308/8, no outbox");
     }
 
     static (long XP, long R, long Medals) Add((long XP, long R, long Medals) a, (long XP, long R, long Medals) b) =>
@@ -1215,7 +1215,7 @@ static class ProfileBindingTests
             Require(QueueCount(reopened.Host) == 1 && OutboxEntry(reopened.Host, Guest, m29)["RecipientProfileId"]?.ToString() == guestId &&
                 OutboxEntry(reopened.Host, Guest, m29)["Until"]!.ToString() == until29, "binding/until changed after host+guest restart");
             reopened.Host.Settlements.Retry(now.AddDays(29));
-            Require(Eventually(() => XP(reopened.Guest) == 550 && QueueCount(reopened.Host) == 0), "day29 payout after restart");
+            Require(Eventually(() => XP(reopened.Guest) == 175 && QueueCount(reopened.Host) == 0), "day29 payout after restart");
             reopened.Guest.Drop = IsRewardFrame;
             m31 = Start(reopened.Host);
             End(reopened.Host, EndBody(m31, Host, Guest));
@@ -1226,8 +1226,8 @@ static class ProfileBindingTests
             Require(QueueCount(reopened.Host) == 1 && OutboxEntry(reopened.Host, Guest, m31)["Until"]!.ToString() == until31, "retry extended Until");
             reopened.Host.Settlements.Retry(now.AddDays(31));
             Require(Eventually(() => QueueCount(reopened.Host) == 0), "day31 expiry");
-            Require(XP(reopened.Guest) == 550, "day31 expired delivery paid");
-            Console.WriteLine("PASS restart/day29/day31: bound entry survived both restarts, day29 paid 550 once, retry did not extend Until, day31 expired unpaid");
+            Require(XP(reopened.Guest) == 175, "day31 expired delivery paid");
+            Console.WriteLine("PASS restart/day29/day31: bound entry survived both restarts, day29 paid 175 once, retry did not extend Until, day31 expired unpaid");
         }
         finally { reopened.Dispose(); }
 
@@ -1277,11 +1277,11 @@ static class ProfileBindingTests
                     var m = Start(p.Host);
                     End(p.Host, EndBody(m, Host, Guest));
                     Require(Eventually(() => QueueCount(p.Host) == 1 && XP(p.Guest) == guestBefore.XP), "guest write failure queue kept");
-                    Require(Balance(p.Host).XP == hostBefore.XP + 550, "host payout after failed guest save");
+                    Require(Balance(p.Host).XP == hostBefore.XP + 175, "host payout after failed guest save");
                 }
                 finally { Directory.Delete(guestBlocker); }
                 p.Host.Settlements.Retry(DateTime.UtcNow.AddSeconds(20));
-                Require(Eventually(() => QueueCount(p.Host) == 0 && XP(p.Guest) == guestBefore.XP + 550), "guest write failure retry recovery");
+                Require(Eventually(() => QueueCount(p.Host) == 0 && XP(p.Guest) == guestBefore.XP + 175), "guest write failure retry recovery");
                 Console.WriteLine("PASS write failures: host pre-commit failure leaves no payout/outbox; guest write failure leaves queue, retry pays once");
             }
             finally { p.Dispose(); }

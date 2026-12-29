@@ -114,9 +114,9 @@ public sealed class MultiplayerHost : IAsyncDisposable
                 else if (frame.Type.StartsWith("assets.", StringComparison.Ordinal)) Assets?.FromPeer(peer, frame);
                 else if (frame.Type is "mods.msg" or "mods.share" or "mods.sharesnap") Channel?.FromPeer(peer, frame);
                 else if (frame.Type.StartsWith("mods.", StringComparison.Ordinal)) Sync?.FromPeer(peer, frame);
-                else if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
+                else if (frame.Type is MissionRewardShare.FrameType or MissionRewardShare.EconomyType or MissionRewardShare.WeaponFrameType or MissionRewardShare.AckType or MissionRewardShare.DisplayType or MissionRewardShare.ReadType
                     or MissionRewardShare.ProfileHelloType or MissionRewardShare.ProfileAckType
-                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements?.FromPeer(peer, frame);
+                    or MissionRewardShare.LegacyFrameType or MissionRewardShare.LegacyEconomyType or MissionRewardShare.LegacyWeaponFrameType or MissionRewardShare.LegacyAckType) Settlements?.FromPeer(peer, frame);
                 else if (frame.Type.StartsWith("pickup.", StringComparison.Ordinal)) Pickups?.FromPeer(peer, frame);
                 else if (frame.Type == "war.clock") FromPeerWarClock(peer, frame);
                 else if (frame.Type == "war.planets") Planets?.FromPeer(peer, frame);

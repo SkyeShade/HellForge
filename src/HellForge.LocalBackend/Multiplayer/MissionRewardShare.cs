@@ -3,15 +3,17 @@ using System.Globalization;
 
 namespace HellForge.LocalBackend.Multiplayer;
 
-// Profile-bound co-op reward exchange with the standard HellForge economy.
 // Paid by lobby, not by Steam friendship: whoever may play in the lobby (Play with strangers, StrangerGate) is paid, and a
 // joiner takes results from the host of the lobby it joined only.
 public sealed class MissionRewardShare
 {
+    // v3/v4/hmo2 carry the recipient profile ID; old v1/hmo1/v2 frames are refused without it.
     public const string FrameType = "mission.settled.v3";
+    public const string EconomyType = "mission.settled.hmo2";
     public const string WeaponFrameType = "mission.settled.v4";
     public const string AckType = "mission.received.v2";
     public const string LegacyFrameType = "mission.settled.v1";
+    public const string LegacyEconomyType = "mission.settled.hmo1";
     public const string LegacyWeaponFrameType = "mission.settled.v2";
     public const string LegacyAckType = "mission.received.v1";
     public const string ProfileHelloType = "coop.profile.v1";
@@ -64,6 +66,7 @@ public sealed class MissionRewardShare
         state is { InLobby: true, OurHelloAcked: true } && CoopProfileIdentity.ValidId(state.AckProfileId) &&
         state.ProfileId == state.AckProfileId ? state.AckProfileId : null;
 
+    // Only the active mission can remember a departed friend. Sending still requires a live lobby.
     void ObserveLocked(Roster? active, ulong[] hosted, ulong[] joined)
     {
         if (active == null || joined.Length != 0) return;
@@ -184,6 +187,8 @@ public sealed class MissionRewardShare
         }
     }
 
+    // Host: the recipient profile comes only from the frozen roster of this mission. Without a matching roster
+    // (no host Start, host restart or another mission id) the delivery is unbound, never an account/current-peer guess.
     string? RecipientProfileFor(string mission, ulong guest)
     {
         if (string.IsNullOrEmpty(mission)) return null;
@@ -228,6 +233,7 @@ public sealed class MissionRewardShare
     sealed record Pending(uint[] Packages, TaskCompletionSource<WeaponMastery.Earned[]> Reply);
     readonly ConcurrentDictionary<(string Mission, ulong Guest), Pending> pending = new();
 
+    // Only the live Mission/end can use the display values. Delivery and receipts survive a missing display reply.
     void TrackPending(MissionRewardOutbox.Delivery delivery, Dictionary<(string Mission, ulong Guest), Pending> waiting)
     {
         if (!CoopProfileIdentity.ValidId(delivery.RecipientProfileId) || delivery.Result.Packages is not { Length: > 0 } packages ||
@@ -289,7 +295,7 @@ public sealed class MissionRewardShare
     void Display(ulong peer, Frame frame)
     {
         if (frame.Count < 1 || frame.Count > 1 + 3 * MissionService.MaxPackageUpdates || frame.Count % 3 != 1 ||
-            frame.Fields.Where((field, index) => field.Length > 36).Any() ||
+            frame.Fields.Where((field,index) => field.Length > (frame.Type == EconomyType && index == 9 ? 8192 : 36)).Any() ||
             !pending.TryGetValue((frame.Text(0), peer), out var request) || !Eligible(transport.LocalId, peer)) return;
         List<WeaponMastery.Earned> updates = [];
         for (var i = 1; i < frame.Count; i += 3)
@@ -313,10 +319,11 @@ public sealed class MissionRewardShare
             LogUnbound(delivery);
             return;
         }
-        var type = result.Packages is { Length: > 0 } ? WeaponFrameType : FrameType;
+        var type = result.Rows != null ? EconomyType : result.Packages is { Length: > 0 } ? WeaponFrameType : FrameType;
         var frame = new Frame(type).Add(host.ToString(CultureInfo.InvariantCulture)).Add(guest.ToString(CultureInfo.InvariantCulture))
             .Add(result.Mission).Add(result.Difficulty).Add(result.Success ? 1 : 0).Add(result.Objectives)
             .Add(result.Common).Add(result.Rare).Add(result.Super).Add(recipientProfileId!);
+        if (result.Rows != null) frame.Add(result.Rows);
         foreach (var package in result.Packages ?? []) frame.Add(package);
         Deliver(guest, frame.Encode());
     }
@@ -345,6 +352,7 @@ public sealed class MissionRewardShare
         SendAll(sends);
     }
 
+    // The disk-backed profile is authoritative even when this backend never saw the original Mission/end.
     void Announce(ProfileStore store, DateTime now)
     {
         try { relay.Recover?.Invoke(store); }
@@ -479,8 +487,8 @@ public sealed class MissionRewardShare
             else if (frame.Type == ProfileHelloType) ReceiveHello(peer, frame);
             else if (frame.Type == ProfileAckType) ReceiveAck(peer, frame);
             else if (frame.Type == AckType) Acknowledge(peer, frame);
-            else if (frame.Type is FrameType or WeaponFrameType) Receive(peer, frame);
-            else if (frame.Type is LegacyFrameType or LegacyWeaponFrameType or LegacyAckType)
+            else if (frame.Type is FrameType or WeaponFrameType or EconomyType) Receive(peer, frame);
+            else if (frame.Type is LegacyFrameType or LegacyEconomyType or LegacyWeaponFrameType or LegacyAckType)
                 log("Mission reward: legacy message without recipient binding ignored");
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -490,8 +498,9 @@ public sealed class MissionRewardShare
     }
 
     static bool InvalidPayload(Frame frame) =>
-        (frame.Type == FrameType ? frame.Count != 10 : frame.Count is < 11 or > 10 + MissionService.MaxPackageUpdates) ||
-        frame.Fields.Where(field => field.Length > 36).Any();
+        (frame.Type == EconomyType ? frame.Count is < 11 or > 11 + MissionService.MaxPackageUpdates :
+            frame.Type == FrameType ? frame.Count != 10 : frame.Count is < 11 or > 10 + MissionService.MaxPackageUpdates) ||
+        frame.Fields.Where((field, index) => field.Length > (frame.Type == EconomyType && index == 10 ? 8192 : 36)).Any();
 
     void Receive(ulong peer, Frame frame)
     {
@@ -501,10 +510,10 @@ public sealed class MissionRewardShare
             frame.Text(1) != transport.LocalId.ToString(CultureInfo.InvariantCulture)) return;
         if (frame.Text(4) is not ("0" or "1")) return;
         var recipientProfileId = frame.Text(9);
-        var start = 10;
+        var start = frame.Type == EconomyType ? 11 : 10;
         var result = new MissionRewardRelay.Result(frame.Text(2), frame.Int(3), frame.Text(4) == "1",
             frame.Int(5), frame.Int(6), frame.Int(7), frame.Int(8),
-            Enumerable.Range(start, frame.Count - start).Select(frame.UInt).ToArray());
+            Enumerable.Range(start, frame.Count - start).Select(frame.UInt).ToArray(), frame.Type == EconomyType ? frame.Text(10) : null);
         if (!result.Valid || !CoopProfileIdentity.ValidId(recipientProfileId)) return;
         var localProfileId = LocalProfileId();
         if (localProfileId == null || recipientProfileId != localProfileId)
@@ -521,7 +530,7 @@ public sealed class MissionRewardShare
 
     void SendMasteryDisplay(ulong peer, Frame frame, MissionRewardRelay.Result result, bool paid, List<WeaponMastery.Earned> updates)
     {
-        if (frame.Type != WeaponFrameType) return;
+        if (frame.Type is not (WeaponFrameType or EconomyType)) return;
         if (!paid)
         {
             ReplayDisplay(peer, result.Mission);

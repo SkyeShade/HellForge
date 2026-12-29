@@ -147,6 +147,8 @@ public static partial class LocalBackend
             if (path == "/Configuration/GameClient") body = IdleKick.TurnOff(body);
             fixtures.Add(path, body);
         }
+        using var prices = JsonDocument.Parse(MissionService.EconomyEntries());
+        fixtures["/Mission/RewardEntries"] = prices.RootElement.Clone();
         return fixtures;
     }
 
@@ -287,6 +289,8 @@ public static partial class LocalBackend
             fixtures[$"/WarSeason/{LiveWar.WarId}/Status"] = OpenWar.Status(fixtures[$"/WarSeason/{LiveWar.WarId}/warinfo"], fixtures[$"/WarSeason/{LiveWar.WarId}/Status"], seed: settings.WarSeed,
                 dealSubfactions: settings.DealSubfactions, dealSeaf: settings.DealSeaf);
         }
+        using var prices = JsonDocument.Parse(MissionService.EconomyEntries());
+        fixtures["/Mission/RewardEntries"] = prices.RootElement.Clone();
         return fixtures;
     }
 

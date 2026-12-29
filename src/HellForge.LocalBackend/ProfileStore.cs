@@ -156,10 +156,11 @@ public sealed class ProfileStore : IDisposable
     JsonNode? Served(string section)
     {
         if (section != "progression" || profile[section] is not JsonObject progression ||
-            !(progression.ContainsKey(ModPackages.Section) || progression.ContainsKey(MissionRewardOutbox.Pending) ||
+            !(progression.ContainsKey(OperationLevels) || progression.ContainsKey(ModPackages.Section) || progression.ContainsKey(MissionRewardOutbox.Pending) ||
               progression.ContainsKey(DeferredMastery.Section) || progression.ContainsKey(MissionRewardOutbox.Receipts) ||
               progression.ContainsKey(CoopProfileIdentity.Section))) return profile[section];
         var served = (JsonObject)progression.DeepClone();
+        served.Remove(OperationLevels);
         served.Remove(ModPackages.Section);
         served.Remove(DeferredMastery.Section);
         served.Remove(MissionRewardOutbox.Pending);
@@ -167,6 +168,45 @@ public sealed class ProfileStore : IDisposable
         served.Remove(CoopProfileIdentity.Section);
         return served;
     }
+
+    // Create can name several operations. End may omit the difficulty after a restart.
+    const string OperationLevels = "operationLevelsV1";
+
+    internal int? OperationLevel(long id)
+    {
+        lock (gate)
+        {
+            var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return profile["progression"]?[OperationLevels] is JsonObject levels &&
+                levels[key] is JsonValue value && value.TryGetValue<int>(out var level) && level is >= 1 and <= 11
+                ? level : null;
+        }
+    }
+
+    internal void UpdateOperationLevels(Dictionary<long, int> changes) =>
+        TryChange((progression, _) =>
+        {
+            var levels = progression[OperationLevels] as JsonObject ?? new JsonObject();
+            var changed = false;
+            foreach (var (id, level) in changes)
+            {
+                var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (level is < 1 or > 11)
+                {
+                    changed |= levels.Remove(key);
+                    continue;
+                }
+                if (levels[key] is JsonValue old && old.TryGetValue<int>(out var n) && n == level) continue;
+                levels.Remove(key);
+                levels[key] = level;
+                changed = true;
+            }
+            if (!changed) return false;
+            while (levels.Count > 256) levels.RemoveAt(0);
+            if (levels.Count == 0) progression.Remove(OperationLevels);
+            else if (levels.Parent == null) progression[OperationLevels] = levels;
+            return true;
+        });
 
     // What is saved about mod weapons (HellForge.Core ModPackages).
     public JsonArray? ModProgress()
