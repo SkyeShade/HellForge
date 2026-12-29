@@ -35,6 +35,14 @@ void ClearSupersededPending(const Row* row, double value, const RowView& applied
         RefLabel(row, value) + " now", PENDING);
 }
 
+/* Whether the field has this value already, saved and in the game: the game may hold another one than the saved, when
+ * something else wrote over it, and then the value still has to be applied. */
+static bool Holds(const Row* row, const RowView& applied, double value)
+{
+    double saved;
+    return applied.has && Same(row, value, applied.value) && (!Saved(row, &saved) || Same(row, value, saved));
+}
+
 void Stage(const Row* row, double value)
 {
     if (RefuseLocked()) return;
@@ -46,7 +54,7 @@ void Stage(const Row* row, double value)
     }
     RowView applied = ViewOf(row, false);
     ClearSupersededPending(row, value, applied, g_pending);
-    if (!applied.has || !Same(row, value, applied.value)) g_pending[row] = {value, false};
+    if (!Holds(row, applied, value)) g_pending[row] = {value, false};
     g_markVersion++;
 }
 

@@ -1,6 +1,6 @@
 /* The editor's presets (app_presets.cpp, included for its own functions) and its staging, with a small catalogue and a
- * stand-in SDK: one value on several pages, exported from each and imported again.
- * Usage: preset_test.exe <empty folder of its own> */
+ * stand-in SDK: one value on several pages, exported from each and imported again, and a saved value the game does not
+ * hold. Usage: preset_test.exe <empty folder of its own> */
 #include "../app_presets.cpp"
 
 using namespace editorapp;
@@ -38,6 +38,7 @@ static std::string PageRow(const char* key, int offset, const char* name, int mo
 }
 
 static const Row* Page(const char* key) { return g_catalog.Entry("weapons", "Gun", key); }
+static double SavedOn(const char* key) { double v; return localstats::Get("weapons", "Gun", key, &v) ? v : -1; }
 
 static void Clean()
 {
@@ -102,6 +103,19 @@ static void TestWideRange()
     Check(g_game[4] == 8, "a value no page allows is refused");
 }
 
+/* The game went back to its own value by itself, with another one saved. */
+static void TestGameDiffers()
+{
+    Clean();
+    Stage(Page("alone"), 20);
+    Apply();
+    g_game.erase(0);
+    Sleep(450); /* a value read from the game is kept for 400 ms */
+    Stage(Page("alone"), 10);
+    Apply();
+    Check(SavedOn("alone") == -1, "the game's own value replaces the saved one, though the game shows it already");
+}
+
 int main(int argc, char** argv)
 {
     std::string folder = argc > 1 ? argv[1] : ".";
@@ -127,6 +141,7 @@ int main(int argc, char** argv)
     Check(g_catalogOk && Page("own") != nullptr, "the editor is up");
     TestOneName();
     TestWideRange();
+    TestGameDiffers();
     printf("%d failure(s)\n", g_failures);
     return g_failures != 0;
 }

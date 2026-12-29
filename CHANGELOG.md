@@ -91,6 +91,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **The editor could keep a saved value you had changed back.** When the game showed its own value already, setting that value did
+  nothing, and the saved one stayed.
 - **Editor presets lost some values that are on several pages.** One typed on a page with a wide range could be refused by
   IMPORT, and its name in the file depended on the page. It has one name now, and any of its pages' ranges will do.
 - An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
