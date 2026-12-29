@@ -12,6 +12,7 @@
 #include "copied_projectile_fields_fixture.c"
 #include "channel_test.c"
 #include "rpc_test.c"
+#include "launch_records_test.c"
 #include "world_calls_test.c"
 #include "menu_tabs_test.c"
 #include "director_test.c"
@@ -5279,6 +5280,7 @@ int main(int argc, char** argv)
     ChannelGameFixture();
     ChannelFixture();
     RpcFixture();
+    LaunchRecordsFixture();
     WorldCallsFixture();
     ApiTextsFixture();
     MenuTabsFixture();

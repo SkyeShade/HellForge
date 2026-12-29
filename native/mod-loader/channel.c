@@ -22,6 +22,9 @@
 /* world_calls.c: shared effects ride the channel under an id of their own */
 #define WC_CHANNEL "@hellforge.effects" /* no mod can have it: mod ids start with a letter or digit */
 static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes);
+/* launch_records.c: what each player carries, at a launch */
+#define LR_CHANNEL "@hellforge.records"
+static void LrReceive(uint64_t from, const uint8_t* data, uint32_t bytes);
 
 #define CHANNEL_RATE 64u          /* messages a second a mod may send */
 #define CHANNEL_REFILL_MS 16u     /* a message's share of a second, in whole milliseconds */
@@ -401,7 +404,7 @@ static void ChannelDisconnected(void)
  * use). Nothing is hooked. */
 static void ChannelInstall(uintptr_t game)
 {
-    RpcInstall(game); /* rpc.c: the dispatch hook, once a mod listens */
+    RpcInstall(game); /* rpc.c: the dispatch hook */
     if (g_channelState != 0 || game == 0) return;
     if (strcmp(g_build, "25480438")) { g_channelState = -1; Note("channel: game build %s is not reviewed; no mod channel", g_build); return; }
     ULONGLONG now = GetTickCount64();
@@ -432,6 +435,7 @@ static void ChannelMessageRequest(char* line, char* reply, size_t size)
     if (!ChannelNumber(f[3], 16, &from) || !ChannelUnhex(f[4], data, HF_MESSAGE_MAX, &bytes))
     { snprintf(reply, size, "%s\trefused\tmalformed message", f[1]); return; }
     if (!strcmp(f[2], WC_CHANNEL)) { WcReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
+    if (!strcmp(f[2], LR_CHANNEL)) { LrReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
     HfMod* mod = ChannelModId(f[2]);
     if (mod == NULL) { ChannelMissing(f[2]); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
     if (AnyListener(HF_ON_MESSAGE))

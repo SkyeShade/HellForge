@@ -91,6 +91,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Co-op missions could start without a player's record.** The mission's result then left that player out, with their
+  samples and weapons. Each player's record is now checked while the mission loads, and asked for again when it is
+  missing or names other weapons. Loading waits 10 seconds more at most. Every player needs this version
+  ([player records](docs/multiplayer-in-game.md#player-records-at-a-launch)).
 - An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
   A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
   deleting HellForge. After a power loss, use **Play > Clean up**.

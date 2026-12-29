@@ -1,10 +1,11 @@
 /* The game's RPCs for mods (SDK 17, rpc_listen and rpc_send; docs/modding/networking.md, "How it works"). Included
  * at the top of channel.c (after live.c: the session's role; before live_mods.c: a mod taken out forgets its listeners
  * here). Build 25480438: every RPC this machine gets goes through RpcDispatch (game.dll 0xBC2D10, (u64 sender, u32 hash,
- * u32 index, RpcArg* args, u32 entries), the game thread); HellForge hooks it once a mod listens and runs the listeners
- * before it. RpcSend (game.dll 0xBDE430, (u32 hash, u64 target, RpcArg* args, u32 entries); target a peer, or -2 every
- * other member of the session) trusts its caller: an unknown hash crashes it, a short list is read past, a message over
- * 0x4B0 bytes goes out cut short. rpc_send checks all three against sdk_rpcs.h first. */
+ * u32 index, RpcArg* args, u32 entries), the game thread); HellForge hooks it, runs the listeners before it and files a
+ * player's record under the machine that sent it (launch_records.c). RpcSend (game.dll 0xBDE430, (u32 hash, u64 target,
+ * RpcArg* args, u32 entries); target a peer, or -2 every other member of the session) trusts its caller: an unknown hash
+ * crashes it, a short list is read past, a message over 0x4B0 bytes goes out cut short. rpc_send checks all three
+ * against sdk_rpcs.h first. */
 #include "sdk_rpcs.h"
 
 #define RPC_DISPATCH 0xBC2D10u
@@ -150,6 +151,9 @@ static int RpcRunListeners(const RpcListener* listeners, int n, const HfRpcEvent
     return 0;
 }
 
+#define LR_RPC 0xC953DB6Du /* rpc_sync_player_history */
+static const HfRpcArg* LaunchRecordsReceived(uint64_t sender, const HfRpcArg* args, uint32_t count); /* launch_records.c */
+
 /* RpcDispatch's detour: the mods' listeners first, then the game's receiver unless one dropped the message. */
 static void RpcDispatchDetour(uint64_t sender, uint32_t hash, uint32_t index, const HfRpcArg* args, uint32_t entries)
 {
@@ -162,14 +166,15 @@ static void RpcDispatchDetour(uint64_t sender, uint32_t hash, uint32_t index, co
         if (n > 0) dropped = RpcRunListeners(copy, n, &event);
         if (copy != NULL && copy != stack) free(copy);
     }
-    if (!dropped) g_rpcDispatch(sender, hash, index, args, entries);
+    if (dropped) return;
+    if (hash == LR_RPC) args = LaunchRecordsReceived(sender, args, entries);
+    g_rpcDispatch(sender, hash, index, args, entries);
 }
 
-/* The watch loop (ChannelInstall), after HF_EVENT_GAME_LOADED: hooks the dispatch once a mod listens and its bytes
- * read as reviewed. */
+/* The watch loop (ChannelInstall), after HF_EVENT_GAME_LOADED: hooks the dispatch once its bytes read as reviewed. */
 static void RpcInstall(uintptr_t game)
 {
-    if (g_rpcState != 0 || !g_rpcListening || game == 0) return;
+    if (g_rpcState != 0 || game == 0) return;
     ULONGLONG now = GetTickCount64();
     if (!g_rpcFirstTry) g_rpcFirstTry = now;
     if (strcmp(g_build, SDK_RPCS_BUILD)) { g_rpcState = -1; Note("rpc: not hooked (unsupported build); no RPC listeners"); return; }
