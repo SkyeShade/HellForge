@@ -59,7 +59,7 @@ static class MissionRewardTests
                 settings.Own.Medals(9, 1) == 1 && settings.Own.Medals(9, 2) == 11 && settings.Own.Medals(9, 3) == 3, "What could be read does not count.");
             check(settings.Own is { KillPenalty: 25, LostPercent: 100 }, "A penalty below 0, or a share over 100%, counts.");
             check(problems.Count == 8, $"{problems.Count} problems were named: {string.Join(" | ", problems)}");
-            foreach (var text in new[] { "not json", "[]", "null", "", """{"custom":true,"custom":true}""", """{"rewards":{"killPenalty":1,"killPenalty":2}}""", """{"rewards":7}""" })
+            foreach (var text in new[] { "not json", "[]", "null", "", """{"custom":true,"custom":true}""", """{"rewards":{"killPenalty":1,"killPenalty":2}}""", """{"rewards":7}""", """{"custom":true,"\ud800":1}""" })
                 check(MissionRewardSettings.Parse(text, problems.Add).IsDefault, "A file that is not settings changed the rewards: " + text);
             check(MissionRewardSettings.Load(Path.Combine(root, "mission-rewards", "missing.json")).IsDefault, "A missing file changed the rewards.");
         });

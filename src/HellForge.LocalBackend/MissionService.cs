@@ -307,6 +307,7 @@ public sealed class MissionService
             }
         });
         if (paid) Note("", difficulty, success, economy);
+        if (!identified) log?.Invoke($"D{difficulty} {(success ? "won" : "lost")}: nothing paid, as the game's report has no usable mission id.");
         if (paid && deliveries.Length > 0) AppendGuestUpdates(deliveries, updates);
         if (!paid)
         {
@@ -415,8 +416,8 @@ public sealed class MissionService
     static readonly HashSet<uint> Looted = [.. SampleMixIds, RequisitionMixId, MedalsMixId];
 
     // The High-Value Pickups, which a player carries and extracts with, by the id32 the report's heavyLootedItems has: a plain
-    // number for each one carried out, picked by the enemy (0x11e9e90). There is a third, 0xE8A4600A for the Illuminate, but
-    // the game has no item for it (0x11f3210).
+    // number for each one carried out, picked by the enemy (0x11e9e90). A third id, 0xE8A4600A, has no item in this
+    // build, so nothing is paid for it (0x11f3210).
     static readonly Dictionary<uint, string> HighValueItems = new() { [0xFF13E111] = "Mutated Egg", [0x90BFB6A6] = "Confidential Data" };
 
     // What they are worth, by this player's amounts, and the reply's list of it: {id32, rewards: [{mixId, amount}]} (parser
@@ -425,7 +426,11 @@ public sealed class MissionService
     {
         var (items, rewards) = (new Dictionary<uint, long>(), new JsonArray());
         if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("heavyLootedItems", out var list) || list.ValueKind != JsonValueKind.Array) return (items, rewards);
-        var carried = list.EnumerateArray().Take(4).Where(i => i.ValueKind == JsonValueKind.Number && i.TryGetInt64(out _)).Select(i => unchecked((uint)i.GetInt64()));
+        // Keep the numeric ids a uint can hold (a signed int32 may stand for a high id); a zero slot or a value past the
+        // range is dropped, not truncated onto a real id. The first four of what remains, as the client sends up to four.
+        var carried = list.EnumerateArray()
+            .Where(i => i.ValueKind == JsonValueKind.Number && i.TryGetInt64(out var id) && id != 0 && id >= int.MinValue && id <= uint.MaxValue)
+            .Take(4).Select(i => unchecked((uint)i.GetInt64()));
         foreach (var item in carried.GroupBy(id => id))
         {
             if (!HighValueItems.TryGetValue(item.Key, out var name))

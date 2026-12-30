@@ -210,7 +210,12 @@ static class MissionPickupPayoutTests
             ("some", Own(some), null, $"[{Egg}]", [0, 0, 7], [Egg]), ("none", Own(none), null, $"[{Egg}]", [0, 0, 0], []),
             ("mods", null, mods, $"[{Data}]", [9, 4, 2], [Data]), ("mods-own", Own(some), mods, $"[{Data}]", [0, 0, 7], [Data]),
             // not one HellForge knows, not an item at all, and the empty list of most missions
-            ("unknown", null, null, "[3903086602,1]", [0, 0, 0], []), ("odd", null, null, """["4279492881",null,1.5,{"mixId":3992382197,"amount":2},4279492881]""", [0, 0, 0], []), ("empty", null, null, "[]", [0, 0, 0], [])
+            ("unknown", null, null, "[3903086602,1]", [0, 0, 0], []), ("odd", null, null, """["4279492881",null,1.5,{"mixId":3992382197,"amount":2}]""", [0, 0, 0], []),
+            // a real id after non-numeric slots is still found (numbers are kept before the first four are taken); a zero
+            // slot and a value past uint are dropped, not truncated onto a real id
+            ("buried", null, null, """["4279492881",null,1.5,{"mixId":3992382197,"amount":2},""" + Data + "]", [0, 4, 2], [Data]),
+            ("zero", null, null, "[0]", [0, 0, 0], []), ("oversize", null, null, $"[{(long)Egg + 0x100000000L}]", [0, 0, 0], []),
+            ("empty", null, null, "[]", [0, 0, 0], [])
         })
             using (var player = new Machine(Path.Combine(folder, name), json, mod))
             {
