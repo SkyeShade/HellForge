@@ -69,7 +69,8 @@ public static class ModRewards
             using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(mod.Folder, FileName)), Reading);
             return Parse(json.RootElement);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        // a name with half a character in it (an unpaired surrogate) is an InvalidOperationException, as it is read
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             problems.Add($"{mod.Name}: {FileName} could not be read ({error.Message}); its rewards are not used.");
         }

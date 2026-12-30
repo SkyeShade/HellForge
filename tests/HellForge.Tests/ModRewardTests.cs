@@ -106,6 +106,16 @@ static class ModRewardTests
             string dupResult; try { ModRewards.ReadSession(dup); dupResult = "taken"; } catch (InvalidDataException) { dupResult = "refused"; }
             check(dupResult == "refused", $"A mod-rewards file with a repeated value key is {dupResult}, not refused cleanly.");
         });
+        test("Mod rewards: a file that cannot be read costs that mod its rewards, not the mods folder", () =>
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "mod-rewards-unreadable")).FullName;
+            MakeMod(folder, "test.half", """{"format":1,"rewards":{"\ud800":1}}""");
+            MakeMod(folder, "test.torn", """{"format":1,""");
+            MakeMod(folder, "test.good", """{"format":1,"rewards":{"killPenalty":5}}""");
+            var (loaded, problems) = ModCatalog.Load(folder);
+            check(loaded.Count == 3 && problems.Count == 2 && problems.All(p => p.Contains("could not be read", StringComparison.Ordinal)), $"{loaded.Count} mods load, with: {string.Join(" | ", problems)}");
+            check(ModRewards.Merge(ModRewards.Load(ModCatalog.LoadOrder(ModCatalog.Active(loaded))).Mods).Table().KillPenalty == 5, "Another mod's rewards were lost.");
+        });
         test("Mod rewards: they change the live game's values, never the player's own", () =>
         {
             var mods = ModRewards.Merge([new("a", "A", Read("""{"medals":{"10":[50,60,70]}}"""))]);

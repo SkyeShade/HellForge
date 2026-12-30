@@ -124,6 +124,10 @@ static class SessionRewardsTests
         var own = await Play("own", """{"custom":true,"rewards":{"multipliers":{"8":2},"killPenalty":0,"prices":{"sideObjective":{"requisition":300}}}}""", mod);
         check(Paid(own.D8) == (740, 4300, 7, 2) && Price(own.Prices, Killed) == null && Price(own.Prices, Side)?.Amount == 300 && own.Log.Contains("the player's own values."),
             $"The player's own values pay {Paid(own.D8)}, or a mod changed them: {own.Log}");
+        var noted = new List<string>();
+        var nameless = new MissionService(HellForge.LocalBackend.ProfileStore.Open(null, "starter")) { SessionRewards = new(new RewardTable(), noted.Add) };
+        nameless.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(new { missionId = "", difficultyType = 8, missionSuccess = true }));
+        check(noted is ["D8 won: nothing paid, as the game's report has no usable mission id."], "A report without a mission id pays nothing, and the log says: " + string.Join(" | ", noted));
         var broken = Directory.CreateDirectory(Path.Combine(root, "session-rewards-broken")).FullName;
         File.WriteAllText(Path.Combine(broken, "mods.json"), """{"format":1,"mods":["M"],"values":{"nope":1}}""");
         check(SessionRewards.Open(null, Path.Combine(broken, "mods.json"), broken).Table.IsDefault && File.ReadAllText(Path.Combine(broken, SessionRewards.LogName)).Contains("so none count"), "A session file that cannot be read stops the backend, or counts.");
