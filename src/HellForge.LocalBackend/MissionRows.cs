@@ -14,7 +14,7 @@ internal static class MissionRows
         1748229498L or 1595769879L or 2701252726L or 4283980414L => 0,
         185689788L or 1150782017L or 1497655096L or 3900407341L => 0,
         396353427L or 2984854125L or 106414693L or 3412826211L => 0,
-        1265668144L => 0,
+        1265668144L or HiveLordKilled => 0,
         792703122L => 1,
         201763195L => 2,
         3661601579L or 64984334L => 3,
@@ -32,6 +32,8 @@ internal static class MissionRows
     internal static bool Known(long id) => id == CivilianKilled || Level(id) >= 0;
 
     internal const long CivilianKilled = 0x8229B00EL;
+    // The game reports this row once, with an amount of 1.
+    const long HiveLordKilled = 0xADDD8C40L;
     internal static bool Special(long id) => id is 0xBDA0B0B3L or 0xB7177842L or 0x154BD1BCL or 0x2C079C4AL or 0xF6CA6BFCL;
 
     // Accept a single unambiguous operation step independently of XP and requisition.
@@ -64,7 +66,7 @@ internal static class MissionRows
     static bool ValidCount(long key, decimal value, int difficulty)
     {
         if (Special(key)) return value <= difficulty;
-        if (key == 3973473708L && value > 4 || key == 889185878L && value != 1) return false;
+        if (key == 3973473708L && value > 4 || key is 889185878L or HiveLordKilled && value != 1) return false;
         return key is 1748229498L or 1449100876L || decimal.Truncate(value) == value;
     }
 

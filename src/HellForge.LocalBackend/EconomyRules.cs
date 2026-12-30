@@ -32,6 +32,8 @@ internal sealed record EconomyRules
         (0xBDA0B0B3L, RewardKind.RepelInvasion), (0xB7177842L, RewardKind.Eradicate), (0x154BD1BCL, RewardKind.SearchAndDestroy),
         (0x2C079C4AL, RewardKind.Rescue), (0xF6CA6BFCL, null),
         (1449100876L, RewardKind.TimeLeft), (3973473708L, RewardKind.DiverExtracted), (889185878L, RewardKind.MainObjective), (1748229498L, RewardKind.SideObjective),
+        // The game's mission_badge_kill_hive_lord, reported once.
+        (0xADDD8C40L, RewardKind.HiveLord),
         (1595769879L, RewardKind.SmallOutpost), (2701252726L, RewardKind.MediumOutpost), (4283980414L, RewardKind.LargeOutpost), (185689788L, RewardKind.MegaOutpost),
         (1150782017L, RewardKind.SmallOutpost), (1497655096L, RewardKind.MediumOutpost), (3900407341L, RewardKind.LargeOutpost), (396353427L, RewardKind.MegaOutpost),
         (2984854125L, RewardKind.SmallOutpost), (106414693L, RewardKind.MediumOutpost), (3412826211L, RewardKind.LargeOutpost), (1265668144L, RewardKind.MegaOutpost)
