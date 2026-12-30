@@ -7,14 +7,14 @@
 
 #define RS_HIVE_THUNK 0x19C6100u
 
-typedef const uint32_t* (*RsRowOf)(uint32_t objective);
+typedef const uint32_t* (*RsRowOf)(uint32_t objective, const uint64_t** icon);
 typedef void (*RsAddPrice)(uint8_t* screen, const uint32_t* row, const uint8_t* mission, uint32_t experience);
 
 /* The lookup of an objective's row as it starts and ends; the site's bytes are the game's. */
 static RsRowOf RsHiveImage(uint8_t* image)
 {
-    static const uint8_t enter[] = {0x41,0x56, 0x57, 0x89,0xca}; /* push r14, rdi; mov edx, ecx */
-    static const uint8_t leave[] = {0x4c,0x89,0xf0, 0x5f, 0x41,0x5e, 0xc3}; /* mov rax, r14; pop rdi, r14; ret */
+    static const uint8_t enter[] = {0x41,0x56, 0x57, 0x49,0x89,0xd0, 0x89,0xca}; /* push r14, rdi; mov r8, rdx; mov edx, ecx */
+    static const uint8_t leave[] = {0x49,0x89,0x38, 0x4c,0x89,0xf0, 0x5f, 0x41,0x5e, 0xc3}; /* mov [r8], rdi; mov rax, r14; pop; ret */
     memcpy(image + RS_HIVE_THUNK, enter, sizeof enter);
     CgJump(image + RS_HIVE_THUNK + sizeof enter, (uintptr_t)image + RS_HIVE_SITE);
     memcpy(image + RS_HIVE_SITE, kRsHivePin, sizeof kRsHivePin);
@@ -41,6 +41,7 @@ static void ResultsScaleFixture(void)
 
     RsRowOf rowOf = RsHiveImage(image);
     const uint32_t* noRow = (const uint32_t*)(void*)(game + RS_NO_ROW);
+    const uint64_t *icon, *noIcon = (const uint64_t*)(void*)(game + RS_NO_ICON);
     RsAddPrice add = (RsAddPrice)(void*)(image + RS_THUNK);
     uint32_t* totals = (uint32_t*)(void*)(screen + RS_TOTALS);
     const uint32_t scaled = 0x154BD1BCu, flat = 0;
@@ -49,19 +50,20 @@ static void ResultsScaleFixture(void)
     FlushInstructionCache(GetCurrentProcess(), image, RS_IMAGE);
     add(screen, &scaled, mission, 25);
     assert(totals[0] == 25 && totals[2] == 125); /* the game's own: once */
-    assert(rowOf(RS_HIVE_OBJECTIVE) == noRow);
+    assert(rowOf(RS_HIVE_OBJECTIVE, &icon) == noRow && icon == noIcon);
     image[RS_HIVE_SITE + 8] ^= 1; /* a game whose lookup is another: the prices per level are still installed */
     assert(ResultsScaleInstallAt(game) == 2 && image[RS_HIVE_SITE] == 0x4c);
     image[RS_HIVE_SITE + 8] ^= 1;
     memcpy(image + RS_SITE, kRsPin, sizeof kRsPin);
     memcpy(image + RS_BACK + 6, leave, sizeof leave);
     assert(ResultsScaleInstallAt(game) == 1);
-    assert(!memcmp(image + RS_HIVE_BACK, kRsHivePin + 7, 9));
+    assert(!memcmp(image + RS_HIVE_BACK, kRsHivePin + 14, 2));
     assert(image[RS_SITE] == 0xe9 && image[RS_SITE + 5] == 0x90 && !memcmp(image + RS_BACK, kRsPin + 6, 6));
     FlushInstructionCache(GetCurrentProcess(), image, RS_IMAGE);
 
-    assert(*rowOf(RS_HIVE_OBJECTIVE) == RS_HIVE_ROW);
-    assert(rowOf(0) == noRow && rowOf(RS_HIVE_OBJECTIVE + 1) == noRow && rowOf(RS_HIVE_ROW) == noRow);
+    assert(*rowOf(RS_HIVE_OBJECTIVE, &icon) == RS_HIVE_ROW && *icon == RS_HIVE_ICON);
+    static const uint32_t others[] = {0, RS_HIVE_OBJECTIVE + 1, RS_HIVE_ROW};
+    for (size_t i = 0; i < sizeof others / sizeof *others; i++) assert(rowOf(others[i], &icon) == noRow && icon == noIcon);
 
     static const struct { uint32_t row; uint8_t level; uint32_t experience, xp; } cases[] = {
         {0x154BD1BCu, 5, 25, 125}, {0xB7177842u, 3, 20, 60}, {0xBDA0B0B3u, 11, 25, 275}, {0x2C079C4Au, 1, 25, 25},
@@ -74,5 +76,5 @@ static void ResultsScaleFixture(void)
         assert(totals[0] == 7 + cases[i].xp && totals[2] == 9 + 5 * cases[i].xp);
     }
     free(screen);
-    puts("PASS results screen: pinned, an objective paid by level counts for each level, an ordinary one once, and a Hive Lord has its own price");
+    puts("PASS results screen: pinned, an objective paid by level counts for each level, an ordinary one once, and a Hive Lord has its own price and icon");
 }
