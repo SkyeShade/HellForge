@@ -83,6 +83,7 @@ static class RewardDeliveryTests
         CheckRoster(host, guest, other, xp + 2250, otherXP, check);
         check(received == 4 && acknowledgements == 2, "Unexpected retry count.");
         check(PickupShareTests.Eventually(() => Pending(host) == 0), "Loss receipts still pending.");
+        CheckListing(host, guest, other, log, check);
         CheckWrites(host, guest, other, friends, log, check);
         medals = guest.Held(MedalsMixId);
         host.PickUp(mission, MedalsActivity, 5, Host, Guest);
@@ -145,10 +146,25 @@ static class RewardDeliveryTests
         var medals = guest.Held(MedalsMixId);
         var req = guest.Held(RequisitionMixId);
         End(host, StartMission(host), true, Guest, Other);
-        End(host, StartMission(host), true, Host, Guest, Guest);
         End(host, StartMission(host), false, Host, Guest, Other);
         check(PickupShareTests.Eventually(() => XP(guest) == xp + 75 && XP(other) == otherXP + 75),
             "Only the loss includes both guests and a valid host.");
         check(guest.Held(MedalsMixId) == medals && guest.Held(RequisitionMixId) == req, "A defeat paid victory rewards.");
+    }
+
+    // One entry that cannot be used costs that entry only: the others are paid, once each, and the log says so.
+    static void CheckListing(Machine host, Machine guest, Machine other, ConcurrentQueue<string> log, Action<bool, string> check)
+    {
+        foreach (var (name, listed) in new (string, ulong[])[] { ("listed twice", [Host, Guest, Guest, Other]), ("no account", [Host, 0, Guest, Other]) })
+        {
+            var (xp, otherXP, mission) = (XP(guest), XP(other), StartMission(host));
+            End(host, mission, false, listed);
+            check(PickupShareTests.Eventually(() => XP(guest) == xp + 75 && XP(other) == otherXP + 75) && PickupShareTests.Eventually(() => Pending(host) == 0),
+                $"A player {name}: the others were not paid once each.");
+            check(log.Any(line => line.Contains(mission + ": 1 of 4 listed players left out", StringComparison.Ordinal)), $"A player {name} is not in the log.");
+        }
+        var alone = StartMission(host);
+        End(host, alone, false, Guest, Other);
+        check(log.Any(line => line.Contains(alone + ": nobody else is paid", StringComparison.Ordinal)), "A report without its host pays nobody, and the log does not say so.");
     }
 }
