@@ -524,6 +524,7 @@ public sealed class MissionRewardShare
             log($"Mission reward {result.Mission}: not credited (recipient profile mismatch)");
             return;
         }
+        if (Guard != null) result = Guard.Limited(peer, result);
         List<WeaponMastery.Earned> updates = [];
         bool? Credit() => relay.Credit?.Invoke(transport.LocalId, result, updates);
         if ((Guard == null ? Credit() : Guard.Mission(peer, result.Mission, Credit)) is not bool paid) return;

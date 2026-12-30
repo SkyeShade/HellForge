@@ -9,7 +9,8 @@ using ProfileStore = HellForge.LocalBackend.ProfileStore;
 using static HellForge.LocalBackend.MissionService;
 
 // Co-op rewards are undoable and spaced out (CoopRewardGuard): one backup a lobby, from before its first reward; a mission
-// every five minutes from a host who is not a Steam friend, the next one kept by the host until then; piles without a limit.
+// every five minutes from a host who is not a Steam friend, the next one kept by the host until then, with limits on
+// the samples and piles such a player names.
 static class CoopRewardGuardTests
 {
     const ulong Host = 0x110000100000051, Guest = Host + 1;
@@ -21,9 +22,13 @@ static class CoopRewardGuardTests
         Missions(Path.Combine(root, "guard-friends"), friends: true, check);
         Missions(Path.Combine(root, "guard-not-friends"), friends: false, check);
         Pickups(Path.Combine(root, "guard-pickups"), check);
+        PileLimits(Path.Combine(root, "guard-piles-friend"), friends: true, check);
+        PileLimits(Path.Combine(root, "guard-piles-stranger"), friends: false, check);
+        Samples(Path.Combine(root, "guard-samples-friend"), friends: true, check);
+        Samples(Path.Combine(root, "guard-samples-stranger"), friends: false, check);
         BackupFails(Path.Combine(root, "guard-no-backup"), check);
         BackupLater(Path.Combine(root, "guard-later-backup"), check);
-        Console.WriteLine("PASS co-op reward guard: one backup a lobby and its restore, five minutes between a stranger's missions, no limit for friends or piles");
+        Console.WriteLine("PASS co-op reward guard: one backup a lobby and its restore, five minutes between a stranger's missions, and limits on the samples and piles they name, none for friends");
     }
 
     sealed class Lobby : IDisposable
@@ -131,13 +136,53 @@ static class CoopRewardGuardTests
     {
         using var lobby = new Lobby(root, friends: false, check);
         var saved = File.ReadAllText(Path.Combine(lobby.GuestFolder, ProfileStore.FileName));
-        for (var pile = 1; pile <= 40; pile++) lobby.Host.PickUp("m1", RequisitionActivity, pile, Host, Guest);
-        check(PickupShareTests.Eventually(() => lobby.Log.Count(l => l.Contains("Pickup: credited pile")) == 40), "A stranger's piles were not all paid.");
+        for (var pile = 1; pile <= 20; pile++) lobby.Host.PickUp("m1", RequisitionActivity, pile, Host, Guest);
+        check(PickupShareTests.Eventually(() => lobby.Log.Count(l => l.Contains("Pickup: credited pile")) == 20), "A stranger's piles were not all paid.");
         check(lobby.Backups.Count == 1 && File.ReadAllText(lobby.Backups[0].Path) == saved, "The profile was not backed up as it was before the first pile.");
         // the next lobby has its own
         lobby.Join(check);
         lobby.Host.PickUp("m2", RequisitionActivity, 41, Host, Guest);
         check(PickupShareTests.Eventually(() => lobby.Backups.Count == 2), "The next lobby's first reward did not back the profile up.");
+    }
+
+    // 30 piles of each kind: a friend's all count; a stranger's stop at 25 of each, and another mission id gives no more until
+    // five minutes after the first.
+    static void PileLimits(string root, bool friends, Action<bool, string> check)
+    {
+        using var lobby = new Lobby(root, friends, check);
+        int Paid() => lobby.Log.Count(l => l.Contains("Pickup: credited pile"));
+        void Name(string mission, int from, int count)
+        {
+            foreach (var activity in new[] { ForgeCreditsActivity, MedalsActivity, RequisitionActivity })
+                for (var pile = from; pile < from + count; pile++) lobby.Host.PickUp(mission, activity, activity % 1000 * 1000 + pile, Host, Guest);
+        }
+        Name("first", 1, 30);
+        var each = friends ? 30 : CoopRewardGuard.MaxPiles;
+        check(PickupShareTests.Eventually(() => Paid() + lobby.Log.Count(l => l.Contains("of its kind this mission")) == 90) && Paid() == 3 * each, $"{Paid()} of 90 piles were paid, not {3 * each}.");
+        if (friends) return;
+        Name("second", 101, 1);
+        check(PickupShareTests.Eventually(() => lobby.Log.Count(l => l.Contains("of its kind this mission")) == 18) && Paid() == 75, "Another mission id gave a stranger more piles at once.");
+        lobby.Now += CoopRewardGuard.BetweenMissions;
+        Name("second", 201, 1);
+        check(PickupShareTests.Eventually(() => Paid() == 78), "The next mission's piles were not paid.");
+    }
+
+    static void Samples(string root, bool friends, Action<bool, string> check)
+    {
+        using var lobby = new Lobby(root, friends, check);
+        uint[] kinds = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB]; // common, rare, super
+        var before = kinds.Select(lobby.Guest.Held).ToArray();
+        var mission = (string)lobby.Host.Missions.Handle("/Operation/Mission/Start", JsonSerializer.SerializeToElement(new { })).Reply["missionId"]!;
+        lobby.Host.Missions.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(new
+        {
+            missionId = mission, difficultyType = 1, missionSuccess = false,
+            participants = new[] { Host, Guest }.Select(id => new { platformAccountId = id.ToString(CultureInfo.InvariantCulture),
+                lootedItems = id == Host ? kinds.Zip([140, 130, 40], (mixId, amount) => new { mixId, amount }).ToArray() : [] })
+        }));
+        check(PickupShareTests.Eventually(() => lobby.Logged(mission + ": acknowledged")), "The mission was not paid.");
+        var gained = kinds.Select((kind, i) => lobby.Guest.Held(kind) - before[i]).ToArray();
+        check(gained.SequenceEqual(friends ? [140L, 130, 40] : [100L, 100, 25]), "The samples paid are " + string.Join("/", gained));
+        check(friends != lobby.Logged("samples cut from 140/130/40 to 100/100/25"), "The cut is not in the log, or a friend's is.");
     }
 
     // A file has the backups folder's name: the reward is still paid, and the backup is made once it can be.

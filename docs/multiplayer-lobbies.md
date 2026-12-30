@@ -436,7 +436,10 @@ happened (`CoopRewardGuard.cs`):
   import's backups.
 - A host who is not a Steam friend has one mission paid here every 5 minutes. An earlier one is held, not lost: the host
   sends it again for up to an hour while both are in the lobby. `multiplayer.log` says "held".
-- Piles have no limit.
+- That host's missions pay at most 100 common, 100 rare and 25 super samples each, High-Value Pickups' included.
+- A player who is not a Steam friend can name 25 Forge Credits, 25 medals and 25 requisition piles a mission. The rest pay
+  nothing here and are not passed on. A new mission counts afresh five minutes after the last one's first pile, so made-up
+  missions give no more. A joiner counts every pile its host passes on as the host's.
 
 On, strangers' games send this one data nobody checks for them. HellForge is open source, anti-cheat is off and a
 modified build can lie about its mods. So a flaw in the game's network code could let a stranger run code on this PC
