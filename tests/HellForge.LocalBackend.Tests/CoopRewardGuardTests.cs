@@ -173,16 +173,20 @@ static class CoopRewardGuardTests
         uint[] kinds = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB]; // common, rare, super
         var before = kinds.Select(lobby.Guest.Held).ToArray();
         var mission = (string)lobby.Host.Missions.Handle("/Operation/Mission/Start", JsonSerializer.SerializeToElement(new { })).Reply["missionId"]!;
-        lobby.Host.Missions.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(new
+        void End(string id) => lobby.Host.Missions.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(new
         {
-            missionId = mission, difficultyType = 1, missionSuccess = false,
-            participants = new[] { Host, Guest }.Select(id => new { platformAccountId = id.ToString(CultureInfo.InvariantCulture),
-                lootedItems = id == Host ? kinds.Zip([140, 130, 40], (mixId, amount) => new { mixId, amount }).ToArray() : [] })
+            missionId = id, difficultyType = 1, missionSuccess = false,
+            participants = new[] { Host, Guest }.Select(player => new { platformAccountId = player.ToString(CultureInfo.InvariantCulture),
+                lootedItems = player == Host ? kinds.Zip([140, 130, 40], (mixId, amount) => new { mixId, amount }).ToArray() : [] })
         }));
+        End(mission);
         check(PickupShareTests.Eventually(() => lobby.Logged(mission + ": acknowledged")), "The mission was not paid.");
         var gained = kinds.Select((kind, i) => lobby.Guest.Held(kind) - before[i]).ToArray();
         check(gained.SequenceEqual(friends ? [140L, 130, 40] : [100L, 100, 25]), "The samples paid are " + string.Join("/", gained));
         check(friends != lobby.Logged("samples cut from 140/130/40 to 100/100/25"), "The cut is not in the log, or a friend's is.");
+        if (friends) return;
+        End((string)lobby.Host.Missions.Handle("/Operation/Mission/Start", JsonSerializer.SerializeToElement(new { })).Reply["missionId"]!);
+        check(PickupShareTests.Eventually(() => lobby.Logged(": held;")) && lobby.Log.Count(l => l.Contains("samples cut")) == 1, "A held mission's cut is in the log before it is paid.");
     }
 
     // A file has the backups folder's name: the reward is still paid, and the backup is made once it can be.

@@ -45,10 +45,13 @@ public sealed class CoopRewardGuard(IPeerTransport transport, LobbyService lobby
         return limited;
     }
 
+    static bool Pays(uint activity) => activity is MissionService.ForgeCreditsActivity or MissionService.MedalsActivity or MissionService.RequisitionActivity;
+
     // Whether a pile counts, here and for the players it is passed on to. One named again is let through: it pays nothing twice.
     internal bool Allows(ulong peer, PickupRelay.Pickup pickup)
     {
-        if (transport.IsFriend(peer)) return true;
+        // A kind that pays nothing is not remembered: made-up ones would fill the memory.
+        if (transport.IsFriend(peer) || !Pays(pickup.Activity)) return true;
         lock (gate)
         {
             var now = clock?.Invoke() ?? DateTime.UtcNow;
