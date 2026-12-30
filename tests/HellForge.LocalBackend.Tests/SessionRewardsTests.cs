@@ -13,7 +13,7 @@ static class SessionRewardsTests
     // A won D1 mission with 88% of its time left; a won D8 one with four side objectives, four outposts and no time left.
     const string D1 = """{"type":1,"difficultyType":1,"race":2,"objectives":[{"id":1276162350,"succeeded":true}],"operationId":2,"missionId":"MISSION","missionIndex":0,"missionSuccess":true,"badges":[{"id32":792703122,"amount":1},{"id32":1449100876,"amount":88},{"id32":889185878,"amount":1},{"id32":1624799956,"amount":1},{"id32":3973473708,"amount":1}],"participants":[{"extracted":true,"loadout":[931633769,931633769],"lootedItems":[],"platformAccountId":"76561190000000001","progressedPackages":[{"id32":1350237306,"factor":1}]}],"heavyLootedItems":[]}""";
     const string D8 = """{"type":1,"difficultyType":8,"race":2,"objectives":[{"id":3397563563,"succeeded":true},{"id":3397563563,"succeeded":true},{"id":3397563563,"succeeded":true},{"id":4173830979,"succeeded":true},{"id":3017625790,"succeeded":true},{"id":3017625790,"succeeded":true},{"id":2261774043,"succeeded":true}],"operationId":2,"missionId":"MISSION","missionIndex":0,"missionSuccess":true,"badges":[{"id32":1265652808,"amount":1},{"id32":4184186012,"amount":4},{"id32":2365423054,"amount":70},{"id32":1150782017,"amount":2},{"id32":3900407341,"amount":2},{"id32":889185878,"amount":1},{"id32":1748229498,"amount":4},{"id32":1624799956,"amount":1},{"id32":3973473708,"amount":1}],"participants":[{"extracted":true,"loadout":[400301984,400301984],"lootedItems":[{"mixId":3992382197,"amount":35},{"mixId":2985106497,"amount":30},{"mixId":3670075867,"amount":5}],"platformAccountId":"76561190000000001","progressedPackages":[{"id32":1535490275,"factor":1}]}],"heavyLootedItems":[]}""";
-    const uint Main = 889185878, Side = 1748229498, Time = 1449100876, Diver = 3973473708, Killed = 0x8229B00E;
+    const uint Main = 889185878, Side = 1748229498, Time = 1449100876, Diver = 3973473708, Killed = 0x8229B00E, HiveLord = 0xADDD8C40;
 
     public static async Task Run(string root, Action<bool, string> check)
     {
@@ -150,7 +150,7 @@ static class SessionRewardsTests
         guest.Lobby.FromLocal(MultiplayerTests.Join("join", Guest, created!.Text(4)));
         check(PickupShareTests.Eventually(() => host.Settlements.PeerConfirmed(Guest) && guest.Settlements.PeerConfirmed(Host)), "The guest did not join.");
         static long XP(PickupShareTests.Machine m) => long.Parse(m.Store.Current()["progression"]!["experience"]!.ToString());
-        // D7: two side objectives and two kills. The host's (100, 400 - 50) x 2.5; the guest's (1000, 2000 - 50) x 1.
+        // D7: two side objectives, a Hive Lord and two kills. The host's (100 + 222, 400 - 50) x 2.5; the guest's (1000 + 222, 2000 - 50) x 1.
         foreach (var won in new[] { true, false })
         {
             var players = new[] { host, guest };
@@ -159,11 +159,11 @@ static class SessionRewardsTests
             {
                 missionId = (string)host.Missions.Handle("/Operation/Mission/Start", JsonSerializer.SerializeToElement(new { })).Reply["missionId"]!,
                 difficultyType = 7, missionSuccess = won, participants = new[] { Host, Guest }.Select(id => new { platformAccountId = id.ToString() }),
-                badges = new[] { new { id32 = Side, amount = 2 }, new { id32 = Killed, amount = 2 } }
+                badges = new[] { new { id32 = Side, amount = 2 }, new { id32 = HiveLord, amount = 1 }, new { id32 = Killed, amount = 2 } }
             }));
             check(PickupShareTests.Eventually(() => XP(guest) != before[1].XP), "The guest was not paid.");
-            check(XP(host) == before[0].XP + 250 && host.Held(MissionService.RequisitionMixId) == before[0].R + 875 &&
-                XP(guest) == before[1].XP + 1000 && guest.Held(MissionService.RequisitionMixId) == before[1].R + 1950, $"Each player's own values do not pay a {(won ? "won" : "lost")} mission.");
+            check(XP(host) == before[0].XP + 805 && host.Held(MissionService.RequisitionMixId) == before[0].R + 875 &&
+                XP(guest) == before[1].XP + 1222 && guest.Held(MissionService.RequisitionMixId) == before[1].R + 1950, $"Each player's own values do not pay a {(won ? "won" : "lost")} mission.");
         }
         check(noted.Count(line => line.StartsWith("as a guest, D7", StringComparison.Ordinal)) == 2, "The guest's log does not have its missions.");
     }
