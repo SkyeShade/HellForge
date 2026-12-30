@@ -288,6 +288,7 @@ public sealed class MissionService
             }
         });
         if (paid) Note("", difficulty, success, economy);
+        if (!identified) log?.Invoke($"D{difficulty} {(success ? "won" : "lost")}: nothing paid, as the game's report has no usable mission id.");
         if (paid && deliveries.Length > 0) AppendGuestUpdates(deliveries, updates);
         if (!paid)
         {

@@ -40,8 +40,9 @@ public sealed class MissionRewardSettings
     public static MissionRewardSettings Parse(string json, Action<string>? problem = null)
     {
         try { return Read(JsonNode.Parse(json), problem); }
-        // A repeated key is an ArgumentException, and it surfaces only when the object is read, so the reading is in the try too.
-        catch (Exception error) when (error is JsonException or ArgumentException)
+        // A repeated key is an ArgumentException and half a character (an unpaired surrogate) an InvalidOperationException, and
+        // they surface only when the object is read, so the reading is in the try too.
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
         {
             problem?.Invoke($"{FileName} is not valid JSON ({error.Message}); the defaults are used.");
             return new();

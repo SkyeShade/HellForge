@@ -31,6 +31,7 @@ public sealed class MissionRewardShare
     {
         if (live != null) relay.PaidHere = paid => _ = OwnResults.ShowAsync(live, paid, log);
         (this.transport, this.lobby, this.relay, this.log) = (transport, lobby, relay, log);
+        relay.Log = log;
         relay.Eligible = Eligible;
         relay.IsFriend = transport.IsFriend;
         relay.Paid = Send;
