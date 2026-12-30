@@ -9,13 +9,16 @@
 #define RS_BACK 0x19C5687u
 static const uint8_t kRsPin[] = {0x01,0xbe,0x58,0xc0,0x01,0x00, 0x01,0x8e,0x60,0xc0,0x01,0x00, 0x41,0x80,0x7d,0x08,0x00};
 
-/* A killed Hive Lord's objective is not in the game's table of them, so the screen has no reward row for it and takes a side
- * objective's price. Here edx is an objective's id and r14 gets the address of its row's id: the Hive Lord gets its own. */
+/* A killed Hive Lord's objective is not in the game's table of them, so the screen takes a side objective's price for it and
+ * shows no icon. Here edx is an objective's id the table does not have, and r14 and rdi get the addresses of an empty reward
+ * row's id and an empty icon: the Hive Lord gets its own. Its icon is in the game's atlas of the other objectives' icons. */
 #define RS_HIVE_SITE 0x19C5295u
-#define RS_HIVE_BACK 0x19C529Cu
+#define RS_HIVE_BACK 0x19C52A3u
 #define RS_NO_ROW 0x32EF8C4u
+#define RS_NO_ICON 0x32EF8B0u
 #define RS_HIVE_OBJECTIVE 0x68BFBB59u
 #define RS_HIVE_ROW 0xADDD8C40u /* mission_badge_kill_hive_lord */
+#define RS_HIVE_ICON 0xA1C688573B970CB9ull
 #define RS_HIVE_CAVE 0x80u      /* in the same page */
 static const uint8_t kRsHivePin[] = {0x4c,0x8d,0x35,0x28,0xa6,0x92,0x01, 0x48,0x8d,0x3d,0x0d,0xa6,0x92,0x01, 0xeb,0x16};
 static int g_rsState; /* 0 waiting for game.dll's code, 1 installed, -1 not */
@@ -45,32 +48,38 @@ static void RsCave(uint8_t* c, uintptr_t game)
     CgJump(c + sizeof scale, game + RS_BACK);
 }
 
-static uint8_t* RsLeaR14(uint8_t* c, uintptr_t to)
+/* lea r14, [row]; lea rdi, [icon]: they leave the flags as they are. */
+static uint8_t* RsRowAndIcon(uint8_t* c, uintptr_t row, uintptr_t icon)
 {
-    int32_t rel = (int32_t)((intptr_t)to - (intptr_t)(c + 7));
+    int32_t rel = (int32_t)((intptr_t)row - (intptr_t)(c + 7));
     c[0] = 0x4c; c[1] = 0x8d; c[2] = 0x35;
     memcpy(c + 3, &rel, 4);
-    return c + 7;
+    rel = (int32_t)((intptr_t)icon - (intptr_t)(c + 14));
+    c[7] = 0x48; c[8] = 0x8d; c[9] = 0x3d;
+    memcpy(c + 10, &rel, 4);
+    return c + 14;
 }
 
-/* The moved instruction (lea r14, no row), then the Hive Lord's row in its place. The lea leaves the flags as they are. */
+/* The moved instructions (the empty row and icon), then the Hive Lord's in their place. */
 static void RsHiveCave(uint8_t* c, uintptr_t game)
 {
     static const uint32_t objective = RS_HIVE_OBJECTIVE, row = RS_HIVE_ROW;
-    uint8_t* const id = c + 0x40;
-    memcpy(id, &row, 4);
+    static const uint64_t icon = RS_HIVE_ICON;
+    uint8_t* const own = c + 0x40;
+    memcpy(own, &icon, 8);
+    memcpy(own + 8, &row, 4);
     *c++ = 0x81; *c++ = 0xfa; /* cmp edx, objective */
     memcpy(c, &objective, 4);
-    c = RsLeaR14(c + 4, game + RS_NO_ROW);
-    *c++ = 0x75; *c++ = 0x07; /* jne past the next lea */
-    c = RsLeaR14(c, (uintptr_t)id);
+    c = RsRowAndIcon(c + 4, game + RS_NO_ROW, game + RS_NO_ICON);
+    *c++ = 0x75; *c++ = 14; /* jne past the next two */
+    c = RsRowAndIcon(c, (uintptr_t)own + 8, (uintptr_t)own);
     CgJump(c, game + RS_HIVE_BACK);
 }
 
 /* A jump to the cave over the site's `length` bytes; the nops after it never run. */
 static int RsPut(uintptr_t site, const uint8_t* cave, size_t length)
 {
-    uint8_t jump[8];
+    uint8_t jump[16];
     memset(jump, 0x90, sizeof jump);
     int32_t rel = (int32_t)((intptr_t)cave - (intptr_t)(site + 5));
     jump[0] = 0xe9;
@@ -78,7 +87,7 @@ static int RsPut(uintptr_t site, const uint8_t* cave, size_t length)
     return !JournalPut(site, jump, length);
 }
 
-/* 1 installed, 2 without the Hive Lord's price (its code is not the reviewed one), 0 not. */
+/* 1 installed, 2 without the Hive Lord's price and icon (its code is not the reviewed one), 0 not. */
 static int ResultsScaleInstallAt(uintptr_t game)
 {
     uint8_t* cave = AllocateNearGame(game, 0x1000);
@@ -108,7 +117,7 @@ static void ResultsScaleInstall(void)
     }
     int installed = ResultsScaleInstallAt(game);
     g_rsState = installed ? 1 : -1;
-    if (installed == 2) Note("results screen: a Hive Lord shows a side objective's price; its code is not the reviewed one");
+    if (installed == 2) Note("results screen: a Hive Lord shows a side objective's price and no icon; its code is not the reviewed one");
     Note(g_rsState == 1 ? "results screen: an objective paid by level counts for each level, as it is paid"
         : "results screen: not changed; no code could be placed near game.dll");
 }
