@@ -8,6 +8,16 @@
 #define RS_SITE 0x19C5681u
 #define RS_BACK 0x19C5687u
 static const uint8_t kRsPin[] = {0x01,0xbe,0x58,0xc0,0x01,0x00, 0x01,0x8e,0x60,0xc0,0x01,0x00, 0x41,0x80,0x7d,0x08,0x00};
+
+/* A killed Hive Lord's objective is not in the game's table of them, so the screen has no reward row for it and takes a side
+ * objective's price. Here edx is an objective's id and r14 gets the address of its row's id: the Hive Lord gets its own. */
+#define RS_HIVE_SITE 0x19C5295u
+#define RS_HIVE_BACK 0x19C529Cu
+#define RS_NO_ROW 0x32EF8C4u
+#define RS_HIVE_OBJECTIVE 0x68BFBB59u
+#define RS_HIVE_ROW 0xADDD8C40u /* mission_badge_kill_hive_lord */
+#define RS_HIVE_CAVE 0x80u      /* in the same page */
+static const uint8_t kRsHivePin[] = {0x4c,0x8d,0x35,0x28,0xa6,0x92,0x01, 0x48,0x8d,0x3d,0x0d,0xa6,0x92,0x01, 0xeb,0x16};
 static int g_rsState; /* 0 waiting for game.dll's code, 1 installed, -1 not */
 static ULONGLONG g_rsLoadedAt;
 
@@ -35,18 +45,52 @@ static void RsCave(uint8_t* c, uintptr_t game)
     CgJump(c + sizeof scale, game + RS_BACK);
 }
 
+static uint8_t* RsLeaR14(uint8_t* c, uintptr_t to)
+{
+    int32_t rel = (int32_t)((intptr_t)to - (intptr_t)(c + 7));
+    c[0] = 0x4c; c[1] = 0x8d; c[2] = 0x35;
+    memcpy(c + 3, &rel, 4);
+    return c + 7;
+}
+
+/* The moved instruction (lea r14, no row), then the Hive Lord's row in its place. The lea leaves the flags as they are. */
+static void RsHiveCave(uint8_t* c, uintptr_t game)
+{
+    static const uint32_t objective = RS_HIVE_OBJECTIVE, row = RS_HIVE_ROW;
+    uint8_t* const id = c + 0x40;
+    memcpy(id, &row, 4);
+    *c++ = 0x81; *c++ = 0xfa; /* cmp edx, objective */
+    memcpy(c, &objective, 4);
+    c = RsLeaR14(c + 4, game + RS_NO_ROW);
+    *c++ = 0x75; *c++ = 0x07; /* jne past the next lea */
+    c = RsLeaR14(c, (uintptr_t)id);
+    CgJump(c, game + RS_HIVE_BACK);
+}
+
+/* A jump to the cave over the site's `length` bytes; the nops after it never run. */
+static int RsPut(uintptr_t site, const uint8_t* cave, size_t length)
+{
+    uint8_t jump[8];
+    memset(jump, 0x90, sizeof jump);
+    int32_t rel = (int32_t)((intptr_t)cave - (intptr_t)(site + 5));
+    jump[0] = 0xe9;
+    memcpy(jump + 1, &rel, 4);
+    return !JournalPut(site, jump, length);
+}
+
+/* 1 installed, 2 without the Hive Lord's price (its code is not the reviewed one), 0 not. */
 static int ResultsScaleInstallAt(uintptr_t game)
 {
     uint8_t* cave = AllocateNearGame(game, 0x1000);
-    if (cave == NULL || !RsInReach((uintptr_t)cave, game + RS_SITE)) return 0;
+    if (cave == NULL || !RsInReach((uintptr_t)cave, game + RS_SITE) || !RsInReach((uintptr_t)cave, game + RS_NO_ROW)) return 0;
     RsCave(cave, game);
+    RsHiveCave(cave + RS_HIVE_CAVE, game);
     DWORD previous;
     VirtualProtect(cave, 0x1000, PAGE_EXECUTE_READ, &previous);
     FlushInstructionCache(GetCurrentProcess(), cave, 0x1000);
-    uint8_t jump[6] = {0xe9, 0, 0, 0, 0, 0x90};
-    int32_t rel = (int32_t)((intptr_t)cave - (intptr_t)(game + RS_SITE + 5));
-    memcpy(jump + 1, &rel, 4);
-    return !JournalPut(game + RS_SITE, jump, sizeof jump);
+    if (!RsPut(game + RS_SITE, cave, RS_BACK - RS_SITE)) return 0;
+    return PinMatches(game + RS_HIVE_SITE, kRsHivePin, sizeof kRsHivePin) &&
+        RsPut(game + RS_HIVE_SITE, cave + RS_HIVE_CAVE, RS_HIVE_BACK - RS_HIVE_SITE) ? 1 : 2;
 }
 
 /* After the game loaded. game.dll's code is decoded some time after; a minute later it never will be the reviewed one. */
@@ -62,7 +106,9 @@ static void ResultsScaleInstall(void)
         Note("results screen: not changed; its code is not the reviewed one, so it shows an objective paid by level once");
         return;
     }
-    g_rsState = ResultsScaleInstallAt(game) ? 1 : -1;
+    int installed = ResultsScaleInstallAt(game);
+    g_rsState = installed ? 1 : -1;
+    if (installed == 2) Note("results screen: a Hive Lord shows a side objective's price; its code is not the reviewed one");
     Note(g_rsState == 1 ? "results screen: an objective paid by level counts for each level, as it is paid"
         : "results screen: not changed; no code could be placed near game.dll");
 }

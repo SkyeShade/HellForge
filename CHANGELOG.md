@@ -39,7 +39,8 @@ On `dev`, since 0.5.0-beta.
 - **Missions pay as the live game does.** XP and requisition come from what the squad did: objectives, outposts, time left
   and Helldivers extracted, times the difficulty. Medals grow with each mission of an operation. Each civilian or SEAF
   soldier killed costs 25 requisition, which the game shows, and a mission's requisition never goes below 0. A lost mission
-  pays for what was done, without medals. Killing a Hive Lord adds 222 XP, times the difficulty.
+  pays for what was done, without medals. Killing a Hive Lord adds 222 XP, times the difficulty, and the
+  results screen counts it at that price.
 - **Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay by difficulty.** Their main objective pays its
   price for each level, as the game's message in the mission says, and the results screen counts it the same way. The live
   game's results screen counts it once.
