@@ -30,7 +30,7 @@ static class ModRewardTests
     {
         test("Mod rewards: every value has a name, and the name is the one the player's file uses", () =>
         {
-            check(RewardValues.All.Count == 12 * 2 + 2 + 11 + 27, $"There are {RewardValues.All.Count} names.");
+            check(RewardValues.All.Count == 13 * 2 + 2 + 11 + 27, $"There are {RewardValues.All.Count} names.");
             foreach (var value in RewardValues.All.Values)
             {
                 // one value changed alone, saved as the player's own and read back, is the same table

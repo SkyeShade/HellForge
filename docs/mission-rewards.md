@@ -42,6 +42,7 @@ The mission's XP and requisition are the sum of these rows, times the difficulty
 | --- | --- | --- |
 | Main objective of a flat-reward mission | 100 | 500 |
 | Each side objective | 50 | 200 |
+| A Hive Lord killed | 222 | 0 |
 | Search and Destroy missions, per difficulty level | 25 | 125 |
 | Eradicate missions, per difficulty level | 20 | 100 |
 | Repel Invasion missions, per difficulty level | 25 | 125 |

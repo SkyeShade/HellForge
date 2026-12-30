@@ -9,7 +9,7 @@ namespace HellForge.Core;
 // which takes a price it is sent before its own).
 // The objectives' prices, the multipliers, the medals and the penalty are the live game's as players recorded them: its
 // server has them.
-public enum RewardKind { MainObjective, SideObjective, SearchAndDestroy, Eradicate, RepelInvasion, Rescue, TimeLeft, DiverExtracted, SmallOutpost, MediumOutpost, LargeOutpost, MegaOutpost }
+public enum RewardKind { MainObjective, SideObjective, HiveLord, SearchAndDestroy, Eradicate, RepelInvasion, Rescue, TimeLeft, DiverExtracted, SmallOutpost, MediumOutpost, LargeOutpost, MegaOutpost }
 
 public sealed record RewardPrice(int Experience, int Requisition);
 
@@ -27,6 +27,7 @@ public sealed class RewardTable
     {
         [RewardKind.MainObjective] = ("mainObjective", new(100, 500)),
         [RewardKind.SideObjective] = ("sideObjective", new(50, 200)),
+        [RewardKind.HiveLord] = ("hiveLord", new(222, 0)),
         // The missions whose main objective pays for each difficulty level.
         [RewardKind.SearchAndDestroy] = ("searchAndDestroy", new(25, 125)),
         [RewardKind.Eradicate] = ("eradicate", new(20, 100)),
