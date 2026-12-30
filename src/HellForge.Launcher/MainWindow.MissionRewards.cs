@@ -20,6 +20,7 @@ public partial class MainWindow
         (RewardKind.Rescue, "Rescue, for each difficulty level"),
         (RewardKind.MainObjective, "Flat-Reward Missions"),
         (RewardKind.SideObjective, "Each side objective"),
+        (RewardKind.HiveLord, "A Hive Lord killed"),
         (RewardKind.TimeLeft, "Each 1% of mission time left"),
         (RewardKind.DiverExtracted, "Each Helldiver extracted"),
         (RewardKind.SmallOutpost, "Each light outpost destroyed"),

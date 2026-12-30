@@ -483,7 +483,7 @@ static class RewardRecoveryTests
 
         // /Mission/RewardEntries is the API table used to explain the same badge amounts; check it on its own.
         var entries = LocalBackend.LoadStartupFixtures()["/Mission/RewardEntries"].GetProperty("badges");
-        Require(entries.GetArrayLength() == 49, "RewardEntries count");
+        Require(entries.GetArrayLength() == 50, "RewardEntries count");
         JsonElement Entry(long id) => entries.EnumerateArray().Single(row => row.GetProperty("id32").GetInt64() == id);
         var sideEntry = Entry(185689788);
         Require(sideEntry.GetProperty("influence").GetInt32() == 40 &&
@@ -559,6 +559,10 @@ static class RewardRecoveryTests
             ("won D4, a blitz", 4, true, Badges((137631288, 1), (0x154BD1BC, 4), (1748229498, 1), (3973473708, 1), (1150782017, 1), (1449100876, 37)), 318, 1422, 3),
             ("won D5, a blitz", 5, true, Badges((1495751876, 1), (0x154BD1BC, 5), (3973473708, 1), (1150782017, 2), (3900407341, 1), (1449100876, 11)), 326, 1696, 4),
             ("lost D7, a special objective part done", 7, false, Badges((0xB7177842, 3.5m), (2183770126, 2)), 175, 750, 0),
+            // A Hive Lord is 222 XP before the factor and no requisition, once: a report that names more pays nothing for it.
+            ("won D7, a Hive Lord", 7, true, Badges((889185878, 1), (0xADDD8C40, 1), (1376484766, 1)), 805, 1250, 6),
+            ("lost D10, a Hive Lord", 10, false, Badges((0xADDD8C40, 1)), 888, 0, 0),
+            ("won D7, two Hive Lords", 7, true, Badges((889185878, 1), (0xADDD8C40, 2), (1376484766, 1)), 250, 1250, 6),
             ("won D11", 11, true, Badges((889185878, 1), (3973473708, 4), (2995790519, 1)), 1080, 4200, 20),
             ("lost D11", 11, false, Badges((1748229498, 1)), 300, 1200, 0)
         })
@@ -570,7 +574,7 @@ static class RewardRecoveryTests
             Require(reply["experience"]!.GetValue<long>() == xp && Reward(reply, MissionService.RequisitionMixId) == req && Reward(reply, MissionService.MedalsMixId) == medals, name);
             Require(Experience(store) == xp0 + xp && Held(store, MissionService.RequisitionMixId) == r0 + req && Held(store, MissionService.MedalsMixId) == m0 + medals, name + " balance");
             var factor = reply["multipliers"]!.AsArray().SingleOrDefault()?["factor"]!.GetValue<decimal>();
-            Require(factor == (badges == null ? null : difficulty switch { 4 => 1.5m, 5 => 1.75m, 7 => 2.5m, _ => 6m }), name + " multiplier");
+            Require(factor == (badges == null ? null : difficulty switch { 4 => 1.5m, 5 => 1.75m, 7 => 2.5m, 10 => 4m, _ => 6m }), name + " multiplier");
         }
         var card = service.Handle("/Operation/Create", JsonSerializer.SerializeToElement(new { operations = new[] { new { id = 77, difficulty = 11, missions = new[] { 1, 2, 3 } } } })).Reply;
         Require(card["operations"]![0]!["rewards"]![0]!["amount"]!.GetValue<long>() == 14 + 17 + 20, "D11 operation medals");
