@@ -30,6 +30,7 @@ public sealed class MissionRewardShare
     public MissionRewardShare(IPeerTransport transport, LobbyService lobby, MissionRewardRelay relay, Action<string> log)
     {
         (this.transport, this.lobby, this.relay, this.log) = (transport, lobby, relay, log);
+        relay.Log = log;
         relay.Eligible = Eligible;
         relay.IsFriend = transport.IsFriend;
         relay.Paid = Send;
