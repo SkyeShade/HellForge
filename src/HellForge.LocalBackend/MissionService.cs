@@ -256,6 +256,11 @@ public sealed class MissionService
         return grants;
     }
 
+    void NoteUnidentified(bool identified, int difficulty, bool success)
+    {
+        if (!identified) log?.Invoke($"D{difficulty} {(success ? "won" : "lost")}: nothing paid, as the game's report has no usable mission id.");
+    }
+
     JsonObject End(JsonElement body)
     {
         var success = FindBool(body, "missionSuccess") ?? FindBool(body, "succeeded") ?? false;
@@ -307,7 +312,7 @@ public sealed class MissionService
             }
         });
         if (paid) Note("", difficulty, success, economy);
-        if (!identified) log?.Invoke($"D{difficulty} {(success ? "won" : "lost")}: nothing paid, as the game's report has no usable mission id.");
+        NoteUnidentified(identified, difficulty, success);
         if (paid && deliveries.Length > 0) AppendGuestUpdates(deliveries, updates);
         if (!paid)
         {

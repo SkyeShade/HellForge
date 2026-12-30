@@ -64,15 +64,7 @@ public sealed class MissionRewardRelay
         if (host == 0 || Eligible == null || mission == null || body.ValueKind != JsonValueKind.Object ||
             !body.TryGetProperty("participants", out var players) || players.ValueKind != JsonValueKind.Array ||
             players.GetArrayLength() is < 2 or > 16) return [];
-        var roster = new Dictionary<ulong, JsonElement>();
-        // An entry that names no account, or one already listed, is left out alone: the rest of the squad is still paid.
-        var skipped = 0;
-        foreach (var player in players.EnumerateArray())
-            if (player.ValueKind != JsonValueKind.Object || !player.TryGetProperty("platformAccountId", out var account) ||
-                account.ValueKind != JsonValueKind.String ||
-                !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
-                id == 0 || !roster.TryAdd(id, player)) skipped++;
-        if (skipped > 0) Log?.Invoke($"Mission reward {mission}: {skipped} of {players.GetArrayLength()} listed players left out (no usable account, or listed twice)");
+        var roster = Listed(players, mission);
         // no more samples than a profile holds: a result over that is refused whole (Valid)
         var result = new Result(mission, difficulty, success, Math.Min(objectives, 20), Math.Min(grants.GetValueOrDefault(Result.CommonId), 500),
             Math.Min(grants.GetValueOrDefault(Result.RareId), 250), Math.Min(grants.GetValueOrDefault(Result.SuperId), 100), Rows: rows);
@@ -91,5 +83,20 @@ public sealed class MissionRewardRelay
             deliveries.Add(new(host, id, result with { Packages = packages }, KeptUntil(id), recipientProfileId));
         }
         return deliveries.ToArray();
+    }
+
+    // The report's players by account. An entry that names no account, or one already listed, is left out alone: the rest of
+    // the squad is still paid.
+    Dictionary<ulong, JsonElement> Listed(JsonElement players, string mission)
+    {
+        var roster = new Dictionary<ulong, JsonElement>();
+        var skipped = 0;
+        foreach (var player in players.EnumerateArray())
+            if (player.ValueKind != JsonValueKind.Object || !player.TryGetProperty("platformAccountId", out var account) ||
+                account.ValueKind != JsonValueKind.String ||
+                !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
+                id == 0 || !roster.TryAdd(id, player)) skipped++;
+        if (skipped > 0) Log?.Invoke($"Mission reward {mission}: {skipped} of {players.GetArrayLength()} listed players left out (no usable account, or listed twice)");
+        return roster;
     }
 }
