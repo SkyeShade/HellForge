@@ -11,7 +11,7 @@ static class MissionRewardTests
             var table = new RewardTable();
             check(new MissionRewardSettings() is { IsDefault: true, Custom: false } && table.IsDefault, "New settings have changes, or are the player's own.");
             check(table.Price(RewardKind.MainObjective) == new RewardPrice(100, 500) && table.Price(RewardKind.TimeLeft) == new RewardPrice(1, 4) &&
-                table.Price(RewardKind.MegaOutpost) == new RewardPrice(40, 200), "A price is not the live game's.");
+                table.Price(RewardKind.MegaOutpost) == new RewardPrice(40, 200) && table.Price(RewardKind.HiveLord) == new RewardPrice(222, 0), "A price is not the live game's.");
             check(table is { KillPenalty: 25, LostPercent: 100 }, "A kill's penalty or a lost mission's share is not the live game's.");
             check(table.Multiplier(3) == 1.25m && table.Multiplier(10) == 4 && table.Multiplier(11) == 6, "A multiplier is something else.");
             check(table.Medals(10, 1) == 9 && table.Medals(10, 3) == 15 && table.Medals(10, 9) == 15 && table.Medals(1, 2) == 1 && table.Medals(11, 3) == 20, "The medals by mission are something else.");

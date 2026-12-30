@@ -72,6 +72,7 @@ The rows of `prices`:
 |---|---|
 | `mainObjective` | the main objective of every other mission, the same on each difficulty |
 | `sideObjective` | each side objective |
+| `hiveLord` | killing a Hive Lord, once a mission |
 | `searchAndDestroy` | the main objective of a Search and Destroy (Blitz) mission, for each difficulty level |
 | `eradicate` | the main objective of an Eradicate mission, for each difficulty level |
 | `repelInvasion` | the main objective of Repel Invasion Fleet or a Terminid Control System mission, for each difficulty level |

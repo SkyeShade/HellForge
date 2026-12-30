@@ -36,6 +36,7 @@ The mission's XP and requisition are the sum of these rows, times the difficulty
 | Rescue, for each difficulty level | 25 | 125 |
 | Flat-Reward Missions | 100 | 500 |
 | Each side objective | 50 | 200 |
+| A Hive Lord killed | 222 | 0 |
 | Each civilian or SEAF soldier killed by a Helldiver | 0 | -25 |
 | Each 1% of mission time left | 1 | 4 |
 | Each Helldiver extracted | 20 | 50 |
