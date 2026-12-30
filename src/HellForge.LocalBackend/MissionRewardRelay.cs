@@ -38,6 +38,7 @@ public sealed class MissionRewardRelay
         }
     }
 
+    internal Action<string>? Log;
     internal Action<string>? Started;
     internal Func<string, ulong, ulong, bool>? Observed;
     internal Action<ProfileStore>? Recover;
@@ -61,14 +62,21 @@ public sealed class MissionRewardRelay
             !body.TryGetProperty("participants", out var players) || players.ValueKind != JsonValueKind.Array ||
             players.GetArrayLength() is < 2 or > 16) return [];
         var roster = new Dictionary<ulong, JsonElement>();
+        // An entry that names no account, or one already listed, is left out alone: the rest of the squad is still paid.
+        var skipped = 0;
         foreach (var player in players.EnumerateArray())
             if (player.ValueKind != JsonValueKind.Object || !player.TryGetProperty("platformAccountId", out var account) ||
                 account.ValueKind != JsonValueKind.String ||
                 !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
-                id == 0 || !roster.TryAdd(id, player)) return [];
+                id == 0 || !roster.TryAdd(id, player)) skipped++;
+        if (skipped > 0) Log?.Invoke($"Mission reward {mission}: {skipped} of {players.GetArrayLength()} listed players left out (no usable account, or listed twice)");
         var result = new Result(mission, difficulty, success, Math.Min(objectives, 20),
             grants.GetValueOrDefault(Result.CommonId), grants.GetValueOrDefault(Result.RareId), grants.GetValueOrDefault(Result.SuperId), Rows: rows);
-        if (!roster.ContainsKey(host) || !result.Valid) return [];
+        if (!roster.ContainsKey(host) || !result.Valid)
+        {
+            Log?.Invoke($"Mission reward {mission}: nobody else is paid ({(result.Valid ? "this player is not in the report" : "the report's result is out of range")})");
+            return [];
+        }
         var deliveries = new List<MissionRewardOutbox.Delivery>();
         foreach (var (id, player) in roster)
         {
