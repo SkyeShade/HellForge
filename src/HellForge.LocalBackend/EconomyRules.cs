@@ -36,6 +36,8 @@ internal sealed record EconomyRules
         [3973473708L] = (20,50,0,0),
         [889185878L] = (100,500,0,0),
         [1748229498L] = (50,200,0,0),
+        // A killed Hive Lord: the game's mission_badge_kill_hive_lord. The live game gives XP for it and no requisition.
+        [0xADDD8C40L] = (222,0,0,0),
         [1595769879L] = (5,50,0,0),
         [2701252726L] = (10,100,0,0),
         [4283980414L] = (20,150,0,0),
