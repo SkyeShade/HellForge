@@ -21,7 +21,8 @@ static class SettingsFile
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem?.Invoke($"{name} not read ({error.Message}); the defaults are used."); return new(); }
     }
 
-    // A repeated key is an ArgumentException, and it surfaces only when the object is read, so the reading is in the try too.
+    // A repeated key is an ArgumentException and half a character (an unpaired surrogate) an InvalidOperationException, and they
+    // surface only when the object is read, so the reading is in the try too.
     public static T Parse<T>(string json, string name, Func<JsonObject, bool, T> read, Action<string>? problem) where T : new()
     {
         try
@@ -29,7 +30,7 @@ static class SettingsFile
             if (JsonNode.Parse(json) is JsonObject top) return read(top, Custom(top, name, problem));
             problem?.Invoke($"{name} is not an object of settings; the defaults are used.");
         }
-        catch (Exception error) when (error is JsonException or ArgumentException) { problem?.Invoke($"{name} is not valid JSON ({error.Message}); the defaults are used."); }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException) { problem?.Invoke($"{name} is not valid JSON ({error.Message}); the defaults are used."); }
         return new();
     }
 
