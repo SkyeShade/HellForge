@@ -2182,6 +2182,65 @@ static void LiveFixture(void)
  * as the holder, Local Stats' saved values, vanilla record owners, the event queue. */
 static uint32_t MagazineCapacity(const uint8_t* magazine) { uint32_t v; memcpy(&v, magazine + 136, 4); return v; }
 
+/* load_package takes the packages the game's own data names: a LoadoutPackage record's (+0x08), a kit's (+0x20) and a
+ * vanilla stratagem's (+0xA8); an entity stands for its record's package. */
+static void GamePackagesFixture(HfMod* mod)
+{
+    static uint8_t lp[256], kit[64], row[256];
+    const uint64_t melee = 0x1234567890ABCDEFull, cape = 0x2234567890ABCDEFull, orbital = 0x3234567890ABCDEFull, other = 0x0BADC0DE0BADC0DEull;
+    const uint64_t entity = 0xE1E1E1E1E1E1E1E1ull;
+    const uintptr_t savedRegion = g_region, savedGame = g_packagesGame;
+    const uint64_t savedSize = g_regionSize;
+    const int held = g_heldCount;
+    assert(g_componentCount < MAX_COMPONENTS);
+    Component* l = &g_components[g_componentCount++];
+    memset(l, 0, sizeof *l);
+    strcpy(l->name, PKG_LOADOUT);
+    l->offset = 64; l->index = 28; l->indices = 2; l->recordOffset = 32; l->records = 2; l->stride = 32;
+    const uint32_t index = 28, extent = 96, second = 1;
+    memcpy(lp + 60, &index, 4);
+    memcpy(lp + 80, &extent, 4);
+    memcpy(l->header, lp + 64, sizeof l->header);
+    memcpy(lp + 92 + 16, &entity, 8);
+    memcpy(lp + 92 + 24, &second, 4);
+    memcpy(lp + 92 + 32 + 32 + 8, &melee, 8); /* the second record's package */
+    uint8_t* game = (uint8_t*)VirtualAlloc(NULL, STR_TABLE + 0x2000u, MEM_RESERVE, PAGE_READWRITE);
+    assert(game && VirtualAlloc(game + PKG_KITS, 8, MEM_COMMIT, PAGE_READWRITE) && VirtualAlloc(game + STR_TABLE, STR_VANILLA * 8u, MEM_COMMIT, PAGE_READWRITE));
+    g_packagesGame = (uintptr_t)game;
+    /* asked for before the game's data is there: not refused, judged once it is */
+    struct { uint8_t** rows; uint32_t count; } kits = {0};
+    uint8_t* kitRows[2] = {NULL, kit};
+    g_region = 0;
+    g_regionSize = sizeof lp;
+    assert(ApiLoadPackage(mod, other) == HF_PACKAGE_LOADING && g_heldCount == held);
+    g_region = (uintptr_t)lp;
+    assert(ApiLoadPackage(mod, other) == HF_PACKAGE_LOADING && g_heldCount == held); /* the kit list is not filled yet */
+    assert(ApiLoadPackage(mod, entity) == HF_PACKAGE_LOADING && g_heldCount == held + 1 && g_held[held].id == melee);
+    kits.rows = kitRows; kits.count = 2;
+    void* list = &kits;
+    memcpy(game + PKG_KITS, &list, 8);
+    assert(ApiLoadPackage(mod, other) == 0 && ApiLoadPackage(mod, 0) == 0 && ApiLoadPackage(mod, cape) == 0 && ApiLoadPackage(mod, orbital) == 0);
+    memcpy(kit + PKG_KIT_AT, &cape, 8);
+    memcpy(row + PKG_STRATAGEM_AT, &orbital, 8);
+    void* rowAt = row;
+    memcpy(game + STR_TABLE + 149 * 8, &rowAt, 8);
+    assert(ApiLoadPackage(mod, cape) == HF_PACKAGE_LOADING && ApiLoadPackage(mod, orbital) == HF_PACKAGE_LOADING && g_heldCount == held + 3);
+    assert(ApiLoadPackage(mod, melee) == HF_PACKAGE_LOADING && ApiLoadPackage(mod, entity) == HF_PACKAGE_LOADING && g_heldCount == held + 3);
+    assert(CataloguePackage(melee) == CataloguePackage(melee) && CataloguePackage(other) == NULL);
+    /* HellForge grew the table (table_growth.c), twice: the profile has the grown layout, the loaded data the vanilla one */
+    g_dataPackageCount = 0;
+    GrowComponentProfile(28, 2, 5, extent + 48);
+    GrowComponentProfile(28, 5, 9, extent + 112);
+    assert(l->indices == 9 && l->recordOffset == 144 && LoadoutPackageNamed(melee) && !LoadoutPackageNamed(other));
+    g_dataPackageCount = 0;
+    g_heldCount = held;
+    g_componentCount--;
+    g_region = savedRegion;
+    g_regionSize = savedSize;
+    g_packagesGame = savedGame;
+    VirtualFree(game, 0, MEM_RELEASE);
+}
+
 static void LuaBridgeFixture(void)
 {
     static const struct { const char* name; uint32_t index, stride; } tables[] = {
@@ -2302,6 +2361,7 @@ static void LuaBridgeFixture(void)
     assert(hellforge_lua_owner("WeaponMagazine", 1, &owners) == 0xB2 && owners == 2);
     assert(hellforge_lua_owner("WeaponMagazineComponentData", 3, &owners) == 0 && owners == 0);
     g_region = savedRegion;
+    GamePackagesFixture(lua);
 
     /* code HellForge may rewrite: the projectile list's instructions, a hooked function; not the rest */
     assert(hellforge_lua_rewrites(0x13A9715u, 7) && hellforge_lua_rewrites(0x13A9718u, 1) && !hellforge_lua_rewrites(0x13A971Cu, 4));
@@ -2472,7 +2532,7 @@ static uint8_t g_refExplosions[4][152];
 static uint32_t g_refExplosionTypes[4];
 static uint64_t g_refResident[8];
 static int g_refResidentCount;
-static uint64_t g_refRequested[8];
+static uint64_t g_refRequested[32];
 static int g_refRequestedCount;
 
 static uintptr_t RefTableRow(const char* component, uint64_t id, int* ready)
@@ -2507,6 +2567,28 @@ static uint64_t PadPackage(void)
     return id;
 }
 
+/* A game package a mod's data spec patches (the plan's archive lines): known to load_package, never asked for by itself. A
+ * catalogue one or a malformed line adds nothing, and a full list leaves a later package of a mod's own its room. */
+static void PatchedPackagesFixture(HfMod* mod)
+{
+    const int held = g_heldCount, own = g_modPackageCount;
+    char archive[] = "archive\tmod.a\t49fd919a67a5db66", malformed[] = "archive\tmod.a\t49fd919a", catalogue[80];
+    snprintf(catalogue, sizeof catalogue, "archive\tmod.a\t%016llx", (unsigned long long)kRefPackages[0].id);
+    assert(ApiLoadPackage(mod, 0x49FD919A67A5DB66ull) == 0);
+    assert(PlanLine(archive) == 0 && PlanLine(malformed) == 0 && PlanLine(catalogue) == 0 && g_modPackageCount == own && g_patchedCount == 1);
+    ModPackagesTick(); assert(g_heldCount == held);
+    assert(ApiLoadPackage(mod, 0x49FD919A67A5DB66ull) == HF_PACKAGE_LOADING && g_heldCount == held + 1);
+    for (int i = g_patchedCount; i < PKG_MAX_HELD; i++)
+    {
+        char line[64];
+        snprintf(line, sizeof line, "archive\tmod.b\t%016llx", 0x7700000000000000ull + (unsigned long long)i);
+        assert(PlanLine(line) == 0);
+    }
+    char ownAfter[] = "package\tmod.c\t00000000abcdef04\trequest";
+    assert(g_patchedCount == PKG_MAX_HELD && PlanLine(ownAfter) == 0 && g_modPackageCount == own + 1 && KnownPackage(0xABCDEF04ull) != NULL);
+    g_patchedCount = 0;
+}
+
 static void RefsFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, PKG_SYSTEM + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -2520,6 +2602,9 @@ static void RefsFixture(void)
     uintptr_t at = (uintptr_t)system; memcpy(game + PKG_SYSTEM, &at, 8);
     at = (uintptr_t)map; memcpy(system + PKG_MAP_ENTRIES_AT, &at, 8);
     uint32_t capacity = 1024; memcpy(system + PKG_MAP_CAPACITY_AT, &capacity, 4);
+    static uint64_t noKit, kitList[2] = {0, 1}; /* a filled kit list: an unknown package is judged */
+    kitList[0] = (uint64_t)(uintptr_t)&noKit;
+    at = (uintptr_t)kitList; memcpy(game + PKG_KITS, &at, 8);
     g_packagesGame = (uintptr_t)game; g_packagesExe = (uintptr_t)exe;
     g_packageState = RefPackageState; g_packageRequest = RefRequest;
     g_tickState = 1;
@@ -2606,6 +2691,21 @@ static void RefsFixture(void)
     v = (HfValue)HF_U32(40);
     assert(ApiSetLive(mod, 0x77, &projectile, &v, 0) == HF_APPLIES_RESPAWN);
 
+    /* a resident package the game unloads later is asked for again, not failed by its old request's 90 s */
+    {
+        const char *evictName, *evictWhy;
+        uint64_t evicted = g_held[0].id;
+        g_held[0].requested = 1; g_held[0].failed = 0; g_held[0].resident = 0; g_held[0].since = GetTickCount64();
+        g_refResident[g_refResidentCount++] = evicted;
+        assert(PackageWant(evicted, &evictName, &evictWhy) == PKG_RESIDENT && g_held[0].resident);
+        g_refResidentCount = 0;
+        g_held[0].since -= PKG_TIMEOUT_MS + 1;
+        assert(PackageWant(evicted, &evictName, &evictWhy) == PKG_WAITING && !g_held[0].requested && !g_held[0].failed);
+        int asked = g_refRequestedCount;
+        PackagesRequest();
+        assert(g_held[0].requested && g_refRequestedCount > asked && g_refRequested[asked] == evicted);
+    }
+
     /* the stats pass: a reference waits for its package and StatsRefsTick writes it */
     uint32_t zero = 0; memcpy(g_refRows[0] + REF_IMPACT, &zero, 4);
     g_held[0].requested = 1; g_held[0].failed = 0; g_held[0].since = GetTickCount64(); /* the explosion's package, loading again */
@@ -2680,6 +2780,7 @@ static void RefsFixture(void)
     assert(g_modPackagesWanted && g_heldCount == held + 1 && g_held[held].id == 0xABCDEF02ull && g_held[held].own);
     ModPackagesTick(); assert(g_heldCount == held + 1); /* once */
     assert(ApiLoadPackage(mod, 0xABCDEF01ull) == HF_PACKAGE_LOADING && g_heldCount == held + 2);
+    PatchedPackagesFixture(mod);
     g_modPackageCount = 0; g_modPackagesWanted = 0;
     /* this machine's own fill the rest; the backend takes 64 a player, so only that many are sent, catalogue ones first */
     while (g_heldCount < PKG_MAX_HELD) assert(ApiLoadPackage(mod, PadPackage()) == HF_PACKAGE_LOADING);

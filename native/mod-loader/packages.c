@@ -13,7 +13,7 @@
  * map has no overflow path (a full one writes to address 0), so nothing is requested with it 3/4 full, and HellForge
  * holds at most 256 packages. Residency is read from the engine's package list (helldivers2.exe; its has_loaded and
  * package lookup functions checked): known with every part in state 4; else loading, queued or absent. A package not
- * resident 90 s after its request has failed. Only catalogue and mods' own packages are requested.
+ * resident 90 s after its request has failed. Only packages known to exist are requested (known_packages.c).
  *
  * Co-op (docs/multiplayer.md "Assets in co-op"): every player keeps their own edits, and what a friend's edit puts in
  * the game (a vehicle's swapped weapon, a pod's pickup) is created on every machine, so each machine needs its package.
@@ -53,13 +53,11 @@ typedef struct HeldPackage
     int requested;
     int failed;
     int own;            /* for this machine's edits, mods or actions (sent to friends); else only for a friend's */
+    int resident;       /* seen with every part loaded since its last request */
     char why[160];
 } HeldPackage;
 static HeldPackage g_held[PKG_MAX_HELD];
 /* The mods' own packages from the plan; ref.name points at name. */
-typedef struct ModPackage { RefPackage ref; char name[96]; int session; } ModPackage;
-static ModPackage g_modPackages[PKG_MAX_HELD];
-static int g_modPackageCount;
 static int g_modPackagesWanted;         /* the session ones were asked for (ModPackagesTick) */
 static int g_heldCount;
 static SRWLOCK g_packagesLock = SRWLOCK_INIT;
@@ -150,30 +148,7 @@ static int PackageResident(uint64_t id)
     return PKG_WAITING;
 }
 
-static const RefPackage* CataloguePackage(uint64_t id)
-{
-    for (size_t i = 0; i < sizeof kRefPackages / sizeof kRefPackages[0]; i++) if (kRefPackages[i].id == id) return &kRefPackages[i];
-    for (int i = 0; i < g_modPackageCount; i++) if (g_modPackages[i].ref.id == id) return &g_modPackages[i].ref;
-    return NULL;
-}
-
-/* package <mod id> <id hex> <session|request>: a mod's own package. 1 when it is a package line; a malformed one is
- * skipped, as the other modules' plan lines are. */
-static int PackagePlanLine(char** f, int n)
-{
-    if (n < 1 || strcmp(f[0], "package")) return 0;
-    char* end = NULL;
-    uint64_t id = n == 4 && strlen(f[2]) == 16 ? strtoull(f[2], &end, 16) : 0;
-    int session = n == 4 && !strcmp(f[3], "session");
-    if (id == 0 || end == NULL || *end || (!session && strcmp(f[3], "request"))) return 1;
-    if (CataloguePackage(id) != NULL || g_modPackageCount == PKG_MAX_HELD) return 1; /* known already, or no room */
-    ModPackage* p = &g_modPackages[g_modPackageCount++];
-    snprintf(p->name, sizeof p->name, "%s's package", f[1]);
-    p->ref.id = id;
-    p->ref.name = p->name;
-    p->session = session;
-    return 1;
-}
+#include "known_packages.c" /* CataloguePackage: the packages load_package takes, and the plan's lines for them */
 
 static int PackageWant(uint64_t id, const char** name, const char** why);
 
@@ -221,7 +196,18 @@ static HeldPackage* PackageHold(uint64_t id, const RefPackage* known, int own, i
 static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
 {
     if (held->failed) return PKG_FAILED;
-    if (held->requested && PackageResident(id) == PKG_RESIDENT) return PKG_RESIDENT;
+    if (held->requested && PackageResident(id) == PKG_RESIDENT) { held->resident = 1; return PKG_RESIDENT; }
+    if (held->requested && held->resident)
+    {
+        /* The game let it go: a package the mission also loads is unloaded when the mission ends, our reference or
+         * not, and a unit spawned from it then crashes. Asked for again with a new 90 s, only when someone wants it, so
+         * nothing is asked for on the ship unless a mod asks there. */
+        held->requested = 0;
+        held->resident = 0;
+        held->since = GetTickCount64();
+        Note("package %016llx (%s) was unloaded by the game: asked for again", (unsigned long long)id, held->name);
+        return PKG_WAITING;
+    }
     if (GetTickCount64() - held->since > PKG_TIMEOUT_MS)
     {
         held->failed = 1;
@@ -239,7 +225,7 @@ static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
  * *added (may be NULL): 1 when this call asked for it first. */
 static int PackageWantAs(uint64_t id, int own, const char** name, const char** why, int* added)
 {
-    static const char* const notInCatalogue = "it is neither a package HellForge's catalogue names nor one of the mods' own";
+    static const char* const notInCatalogue = "no catalogue, mod, game item, armor kit or stratagem names such a package";
     const RefPackage* known = CataloguePackage(id);
     *name = known != NULL ? known->name : "?";
     if (added != NULL) *added = 0;
@@ -425,11 +411,16 @@ static int ApiOnGameThread(HfMod* mod, HfTickCallback callback, void* user)
     return 1;
 }
 
-/* SDK 6: a catalogue package, or a mod's own (SDK 17), loaded and held for the session. */
+/* SDK 6: a package that KnownPackage or the game's data proves real, or the one an entity's record names, loaded and
+ * held for the session. An id that can't be judged yet is still loading: the mod asks again. */
 static int ApiLoadPackage(HfMod* mod, uint64_t package)
 {
+    if (PackageUnjudged(package)) return HF_PACKAGE_LOADING;
+    const uint64_t named = KnownPackage(package) == NULL ? EntityPackage(package) : 0;
     const char *name, *why;
-    int state = PackageWant(package, &name, &why);
-    if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);
+    int state = PackageWant(named != 0 ? named : package, &name, &why);
+    if (state == PKG_FAILED && named != 0)
+        ApiLog(mod, "load_package(entity %016llx): its package %016llx, %s: %s", (unsigned long long)package, (unsigned long long)named, name, why);
+    else if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);
     return state == PKG_RESIDENT ? HF_PACKAGE_RESIDENT : state == PKG_WAITING ? HF_PACKAGE_LOADING : 0;
 }

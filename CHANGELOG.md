@@ -95,6 +95,8 @@ On `dev`, since 0.5.0-beta.
   its copy protection can't always handle, and the game crashed with 0xC0000005 before the menu. HellForge now keeps
   `game.dll` off these boundaries ([crash guards](docs/crash-guards.md), #437, #676, #683). The crashes in #503 and
   #652 were at the same address, so this is likely their cause too.
+- A package that a mod loaded and a mission also used is loaded again when the mod next asks for it. Before, the request
+  failed once the game had unloaded the package at the end of the mission (#684).
 - An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
   A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
   deleting HellForge. After a power loss, use **Play > Clean up**.
@@ -206,6 +208,9 @@ On `dev`, since 0.5.0-beta.
 - **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
   weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
   ([data](docs/modding/data.md#edit)) (#598).
+- **`load_package` loads any weapon, sentry, vehicle, backpack or pickup of the game (#684).** Mods can now load the
+  melee secondaries, for example. They can pass the item's entity instead of looking up its package. Packages of armor,
+  helmets, capes and vanilla stratagems work too, as do game packages a mod's data patches (#578).
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
