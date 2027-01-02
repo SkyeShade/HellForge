@@ -121,8 +121,8 @@ public sealed class AssetShare : IAsyncDisposable
         try
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            var entries = StatsData.Parse(stats, EntityProfile.Current)
-                .Where(e => !e.Own && (e.Kind is "ProjectileSettings" or "DamageInfo") && e.Record > 0 && e.Offset > 0 && e.Offset % 4 == 0 &&
+            var entries = StatsData.Parse(stats, EntityProfile.Current, editorStats: true)
+                .Where(e => !e.Own && e.ValueName == null && (e.Kind is "ProjectileSettings" or "DamageInfo") && e.Record > 0 && e.Offset > 0 && e.Offset % 4 == 0 &&
                     (e.Storage is "u32" or "f32" or "i32"))
                 .GroupBy(e => (e.Kind, e.Record, e.Offset)).Select(g => g.Last())
                 .OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Record).ThenBy(e => e.Offset)

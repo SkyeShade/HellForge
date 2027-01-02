@@ -16,7 +16,7 @@ public static partial class SandboxStats
     const long MaxChangesBytes = 4 << 20, MaxSettingsBytes = 64 << 10, MaxPresetBytes = 4 << 20;
     const int MaxText = 256, MaxPresets = 100;
 
-    public sealed record Change(string Category, string Target, string Key, double? Value);
+    public sealed record Change(string Category, string Target, string Key, double? Value, string? Reference = null);
 
     public sealed record Applied(int Stats, int ModValues, int Refused, bool Settings, int Presets);
 
@@ -92,18 +92,22 @@ public static partial class SandboxStats
         foreach (var node in list)
         {
             if (node is JsonObject item && Name(item["category"]) is { } category && Name(item["target"]) is { } target && Name(item["key"]) is { } key &&
-                category != "format" && Value(item) is var (ok, value) && ok)
-                changes.Add(new(category, target, key, value));
+                category != "format" && Value(item, key) is var (ok, value, reference) && ok)
+                changes.Add(new(category, target, key, value, reference));
             else refused++;
         }
         return (changes, refused);
 
         static string? Name(JsonNode? node) =>
             node is JsonValue value && value.TryGetValue<string>(out var text) && text.Length is > 0 and <= MaxText && !text.Any(char.IsControl) ? text : null;
-        static (bool, double?) Value(JsonObject item)
+        static (bool, double?, string?) Value(JsonObject item, string key)
         {
-            if (item["remove"] is JsonValue remove && remove.TryGetValue<bool>(out var gone) && gone) return (item["value"] == null, null);
-            return item["value"] is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? (true, number) : (false, null);
+            if (item["remove"] is JsonValue remove && remove.TryGetValue<bool>(out var gone) && gone)
+                return (item["value"] == null, null, null);
+            if (item["value"] is not JsonValue value) return (false, null, null);
+            if (value.TryGetValue<double>(out var number) && double.IsFinite(number)) return (true, number, null);
+            return StatsData.IsExplosionReference(key) && value.TryGetValue<string>(out var reference) &&
+                SandboxItemPresets.Qualified(reference) ? (true, null, reference) : (false, null, null);
         }
     }
 
@@ -154,7 +158,7 @@ public static partial class SandboxStats
     // As the editor's Apply: a removal takes its target, then its category, with it once nothing is left.
     static void Put(JsonObject document, Change change)
     {
-        if (change.Value is not { } value)
+        if (change.Value == null && change.Reference == null)
         {
             if (document[change.Category] is not JsonObject category || category[change.Target] is not JsonObject target) return;
             target.Remove(change.Key);
@@ -164,8 +168,11 @@ public static partial class SandboxStats
         }
         if (document[change.Category] is not JsonObject section) document[change.Category] = section = [];
         if (section[change.Target] is not JsonObject entry) section[change.Target] = entry = [];
-        entry[change.Key] = Math.Floor(value) == value && Math.Abs(value) < 1e15 ? JsonValue.Create((long)value) : JsonValue.Create(value);
+        entry[change.Key] = change.Reference is { } reference ? JsonValue.Create(reference) : NumericValue(change.Value!.Value);
     }
+
+    static JsonValue NumericValue(double value) =>
+        (Math.Floor(value) == value && Math.Abs(value) < 1e15 ? JsonValue.Create((long)value) : JsonValue.Create(value))!;
 
     // The editor's mod content values (mod-stats.json in its folder): read as the editor would (a broken file is a new
     // one), the changes put in, written whole.

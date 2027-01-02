@@ -558,7 +558,9 @@ typedef struct HfProjectileSettings
     uint64_t spawn_effect;                       /* +0x48 its main particle effect [now?] */
     uint8_t _unknown_50[32];
     uint64_t flight_effect;                      /* +0x70 its second particle effect (light and trail) [now?] */
-    uint8_t _unknown_78[24];
+    uint8_t _unknown_78[8];
+    uint64_t projectile_unit;                    /* +0x80 the projectile unit resource; zero means no visible unit [now?] */
+    uint8_t _unknown_88[8];
     uint32_t impact_explosion;                   /* +0x90 the explosion type where it hits (0: none) [now] */
     uint8_t _unknown_94[8];
     uint32_t expiry_explosion;                   /* +0x9C the explosion type when its lifetime runs out (0: none) [now] */
@@ -567,7 +569,9 @@ typedef struct HfProjectileSettings
     uint32_t ricochets;                          /* +0xB0 whether its rounds bounce off what they hit: 0 never; the update bounces a round only while this is not 0 and counts its bounces against it (grenade launchers and most bullets 1, lasers 0) (unverified) [now?] */
     float ricochet_angle;                        /* +0xB4 how flat a hit must be to bounce, in degrees off straight on (0: any hit, 360: never); a round still unarmed bounces anyway (unverified) [now?] */
     float ricochet_min_speed;                    /* +0xB8 the speed (m/s) a round must be faster than to bounce (unverified) [now?] */
-    uint8_t _unknown_BC[84];
+    uint8_t _unknown_BC[52];
+    uint16_t flight_flags;                       /* +0xF0 projectile flight flags; preserve unrelated bits when changing lifetime or inherited motion [now?] */
+    uint8_t _unknown_F2[30];
 } HfProjectileSettings;
 HF_ASSERT_SIZE(HfProjectileSettings, 272);
 HF_ASSERT_OFFSET(HfProjectileSettings, type, 0);
@@ -596,6 +600,8 @@ HF_ASSERT_OFFSET(HfProjectileSettings, spawn_effect, 72);
 #define HF_TYPE_ProjectileSettings_spawn_effect HF_TYPE_U64
 HF_ASSERT_OFFSET(HfProjectileSettings, flight_effect, 112);
 #define HF_TYPE_ProjectileSettings_flight_effect HF_TYPE_U64
+HF_ASSERT_OFFSET(HfProjectileSettings, projectile_unit, 128);
+#define HF_TYPE_ProjectileSettings_projectile_unit HF_TYPE_U64
 HF_ASSERT_OFFSET(HfProjectileSettings, impact_explosion, 144);
 #define HF_TYPE_ProjectileSettings_impact_explosion HF_TYPE_U32
 HF_ASSERT_OFFSET(HfProjectileSettings, expiry_explosion, 156);
@@ -608,6 +614,8 @@ HF_ASSERT_OFFSET(HfProjectileSettings, ricochet_angle, 180);
 #define HF_TYPE_ProjectileSettings_ricochet_angle HF_TYPE_F32
 HF_ASSERT_OFFSET(HfProjectileSettings, ricochet_min_speed, 184);
 #define HF_TYPE_ProjectileSettings_ricochet_min_speed HF_TYPE_F32
+HF_ASSERT_OFFSET(HfProjectileSettings, flight_flags, 240);
+#define HF_TYPE_ProjectileSettings_flight_flags HF_TYPE_U16
 
 /* StratagemCode (4-byte table rows, found by id): a vanilla stratagem's input code (by type), kept by HellForge: the row's code points at an array of HellForge's, which follows this packed value (native/mod-loader/stratagem_codes.c) */
 #define HfStratagemCode_INFO "StratagemCode", 25480438u
@@ -748,7 +756,8 @@ typedef struct HfExplosionSettings
     float cone_angle;                            /* +0x1C degrees off a round's flight its explosion's shrapnel flies within (0: no direction, all around; the Orbital Airburst shell 35) (unverified) [now?] */
     uint8_t _unknown_20[48];
     uint32_t shrapnel_count;                     /* +0x50 Shrapnel / bomblet count (projectiles) (unverified) [now?] */
-    uint8_t _unknown_54[12];
+    uint32_t shrapnel_projectile;                /* +0x54 the projectile type spawned by this explosion when shrapnel_count is nonzero [now?] */
+    uint8_t _unknown_58[8];
     uint32_t fire_template;                      /* +0x60 the fire it leaves where it goes off: 0 none, 1 small (the G/40-K Melta Mine's pillar), 2 medium, 3 large, 4 massive (the napalms) (unverified) [now?] */
     uint8_t _unknown_64[52];
 } HfExplosionSettings;
@@ -765,6 +774,8 @@ HF_ASSERT_OFFSET(HfExplosionSettings, cone_angle, 28);
 #define HF_TYPE_ExplosionSettings_cone_angle HF_TYPE_F32
 HF_ASSERT_OFFSET(HfExplosionSettings, shrapnel_count, 80);
 #define HF_TYPE_ExplosionSettings_shrapnel_count HF_TYPE_U32
+HF_ASSERT_OFFSET(HfExplosionSettings, shrapnel_projectile, 84);
+#define HF_TYPE_ExplosionSettings_shrapnel_projectile HF_TYPE_U32
 HF_ASSERT_OFFSET(HfExplosionSettings, fire_template, 96);
 #define HF_TYPE_ExplosionSettings_fire_template HF_TYPE_U32
 

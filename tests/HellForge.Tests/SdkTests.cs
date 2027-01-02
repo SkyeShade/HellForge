@@ -18,6 +18,10 @@ static class SdkTests
         {
             var stale = SdkMappings.Sync(Directory.GetCurrentDirectory(), check: true);
             check(stale.Count == 0, "Run `hellforge sdk-headers --repo .`; stale: " + string.Join(", ", stale));
+            var reference = File.ReadAllText(Path.Combine("docs", "sdk-reference.md"));
+            check(reference.Contains("- `status_receiver_profile`:", StringComparison.Ordinal) &&
+                reference.Contains("- `select_native_status_pulse`:", StringComparison.Ordinal),
+                "The reference must list the named-status API even though its declarations live in a separate header.");
         });
 
         test("Generated records pad unresearched bytes and catalog names become the SDK's constant names", () =>

@@ -268,6 +268,42 @@ bool ReadFile(const std::wstring& path, std::string* text, std::string* why)
     return ok;
 }
 
+PreparedWrite::~PreparedWrite() { Discard(); }
+
+void PreparedWrite::Discard()
+{
+    if (!pending.empty()) DeleteFileW(pending.c_str());
+    pending.clear();
+}
+
+bool PreparedWrite::Stage(const std::wstring& path, const std::string& text)
+{
+    if (path.empty() || !pending.empty() || text.size() > MAXDWORD) return false;
+    static volatile LONG serial = 0;
+    const auto candidate = path + L".status-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+        std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(InterlockedIncrement(&serial)) + L".tmp";
+    HANDLE file = CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    pending = candidate;
+    target = path;
+    DWORD written = 0;
+    const bool ok = WriteFile(file, text.data(), (DWORD)text.size(), &written, nullptr) &&
+        written == text.size() && FlushFileBuffers(file);
+    const bool closed = CloseHandle(file) != 0;
+    if (ok && closed) return true;
+    Discard();
+    return false;
+}
+
+bool PreparedWrite::Promote()
+{
+    if (pending.empty()) return false;
+    const bool changed = MoveFileExW(pending.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    if (changed) pending.clear();
+    else Discard();
+    return changed;
+}
+
 bool WriteAtomically(const std::wstring& path, const std::string& text)
 {
     std::wstring temporary = path + L".ingame.tmp";

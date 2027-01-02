@@ -160,6 +160,36 @@ static bool StableDamageSource()
     return ok;
 }
 
+static bool ExplosionCopies()
+{
+    catalog::Catalog c;
+    auto* donor = AddStock(c, "explosions", 175, "ExplosionSettings", {{"explosion.inner_radius", 16}});
+    donor->id = "explosions/Fixture detonation";
+    auto* damage = AddStock(c, "damage", 7, "DamageInfo", {{"standard_damage", 4}});
+    donor->page[0].parts[0].rows.push_back(damage->rows[0]);
+    donor->rows.push_back(damage->rows[0]);
+    c.references["explosion"].push_back({175, "Fixture detonation", "", "", "", {}, 0, {}});
+    c.references["explosion_names"] = c.references["explosion"];
+    auto a = Projectile(423, 175, "fixture.a", "fixture.a:field", nullptr);
+    auto b = Projectile(424, 8, "fixture.b", "fixture.b:field", nullptr);
+    a.kind = b.kind = HF_KIND_EXPLOSION;
+    c.SyncModExplosions({a, b});
+    auto pages = c.Of("explosions");
+    if (!Check(pages.size() == 3 && pages[1]->rows.size() == 1 && pages[2]->rows.size() == 1, "Both registered copies get only their own explosion fields")) return false;
+    const auto* first = pages[1]->rows.front();
+    const auto* second = pages[2]->rows.front();
+    bool ok = Check(first->key == second->key && first->target != second->target && first->ref == 423 && second->ref == 424 &&
+        pages[2]->subtitle.find("Explosion 8") != std::string::npos, "An uncatalogued donor uses the common explosion schema, never another copy's identity or damage");
+    ok &= Check(c.SavedEntry(first->category, first->target, first->key) == first && c.Setting("ExplosionSettings", 423, 16) == first,
+        "Local Stats and readback resolve the installed copy");
+    c.SyncModExplosions({b});
+    ok &= Check(first->RetiredCopy() && !second->RetiredCopy() && !catalog::Row{}.RetiredCopy() && c.Setting("ExplosionSettings", 424, 16) == second && !c.Setting("ExplosionSettings", 423, 16) &&
+        !c.SavedEntry(first->category, first->target, first->key) && c.Reference("explosion", 175) &&
+        donor->rows.front()->ref == 175 && c.Setting("DamageInfo", 7, 4) == damage->rows[0],
+        "Unloading one copy leaves stock references, shared damage and the other owner's copy intact");
+    return ok;
+}
+
 int main()
 {
     using catalog::Catalog;
@@ -208,5 +238,5 @@ int main()
                 "No stale lookup or visible page after owner is removed");
     ok &= Check(c.references.at("projectile").size() == 1 && c.Reference("projectile", 14)->label == "Vanilla donor",
                 "Retiring a mod clears only its ordinary picker entries");
-    return StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
+    return ExplosionCopies() && StableDamageSource() && ProjectileFields() && ok ? 0 : 1;
 }

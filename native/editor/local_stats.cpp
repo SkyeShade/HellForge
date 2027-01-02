@@ -11,7 +11,7 @@ using hfjson::Value;
 
 namespace
 {
-struct Change { std::string category, target, key; bool remove; double value; bool whole; };
+struct Change { std::string category, target, key; bool remove; double value; bool whole; std::string reference{}; };
 std::mutex g_lock;
 int g_savedEdits; /* the Local Stats file's edits after the last save (SavedEdits) */
 std::map<std::string, Change> g_pending; /* by category, target and key: the latest change of each field */
@@ -41,6 +41,8 @@ void AddEntries(const Value& document, std::vector<localstats::Entry>& out)
         for (auto& target : category.second.members)
             for (auto& field : target.second.members)
                 if (field.second.kind == Value::Number) out.push_back({category.first, target.first, field.first, field.second.AsNumber()});
+                else if (field.second.kind == Value::String && localstats::ExplosionReferenceKey(field.first))
+                    out.push_back({category.first, target.first, field.first, 0, field.second.text});
     }
 }
 
@@ -91,7 +93,7 @@ void Apply(Value& document, const Change& c)
         if (category->members.empty()) document.Erase(c.category);
         return;
     }
-    Value value = Value::MakeNumber(c.value, c.whole);
+    Value value = c.reference.empty() ? Value::MakeNumber(c.value, c.whole) : Value::MakeString(c.reference);
     Value& target = document.At(c.category).At(c.target);
     if (Value* old = target.Find(c.key)) *old = value; else target.members.emplace_back(c.key, value);
 }
@@ -129,7 +131,8 @@ std::string JournalText(const std::map<std::string, Change>& journal)
         item.members.emplace_back("target", Value::MakeString(c.target));
         item.members.emplace_back("key", Value::MakeString(c.key));
         if (c.remove) item.members.emplace_back("remove", Value::MakeBool(true));
-        else item.members.emplace_back("value", Value::MakeNumber(c.value, c.whole));
+        else item.members.emplace_back("value", c.reference.empty() ?
+            Value::MakeNumber(c.value, c.whole) : Value::MakeString(c.reference));
         list.items.push_back(item);
     }
     root.members.emplace_back("changes", list);
@@ -300,15 +303,32 @@ bool Load(const std::string& modsFolder, std::string* error)
     return true;
 }
 
-void Set(const std::string& category, const std::string& target, const std::string& key, double value, bool whole)
+static void SetChange(const Change& c)
 {
     std::lock_guard<std::mutex> hold(g_lock);
-    Change c{category, target, key, false, value, whole};
-    g_pending[Id(category, target, key)] = c;
-    Value& document = DocumentOf(category);
+    g_pending[Id(c.category, c.target, c.key)] = c;
+    Value& document = DocumentOf(c.category);
     if (document.kind != Value::Object) document.kind = Value::Object;
     Apply(document, c);
     g_version++;
+}
+
+void Set(const std::string& category, const std::string& target, const std::string& key, double value, bool whole)
+{
+    SetChange({category, target, key, false, value, whole});
+}
+
+void SetReference(const std::string& category, const std::string& target, const std::string& key, const std::string& reference)
+{
+    SetChange({category, target, key, false, 0, true, reference});
+}
+
+std::string Reference(const std::string& category, const std::string& target, const std::string& key)
+{
+    std::lock_guard<std::mutex> hold(g_lock);
+    const Value* c = ShownOf(category).Find(category);
+    const Value* t = c ? c->Find(target) : nullptr;
+    return t ? t->GetString(key) : std::string{};
 }
 
 void Remove(const std::string& category, const std::string& target, const std::string& key)

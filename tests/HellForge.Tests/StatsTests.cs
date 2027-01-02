@@ -19,6 +19,23 @@ static class StatsTests
             var uses = StatsData.Parse("""{"format":1,"stratagems":{"Orbital Precision Strike":{"uses":-1}}}""", profile).Single();
             check(uses.Kind == "StratagemDefinition" && uses.Offset == 80 && uses.Value == uint.MaxValue, "Unlimited uses sentinel is wrong.");
         });
+        test("F8 copied payloads use qualified choices while old slots are ignored", () =>
+        {
+            const string legacy = """{"format":1,"throwables":{"G-12 High Explosive":{"throwable.explosion":423,"throwable.explosion_delay":2}}}""";
+            var recovered = StatsData.Parse(legacy, profile, editorStats: true);
+            check(recovered.Count == 1 && recovered[0] is { Record: 57, Offset: 12 }, "Only the stale payload is skipped.");
+            var named = legacy.Replace("423", "\"example.mod:cyan_field\"", StringComparison.Ordinal);
+            var payload = StatsData.Parse(named, profile, editorStats: true).Single(e => e.ValueName != null);
+            check(payload.ValueName == "example.mod:cyan_field" && payload.ValueKind == 'e' &&
+                payload is { Component: "ExplosiveComponentData", Record: 57, Offset: 36 }, "The normal boot plan resolves the declaration after registration.");
+            check(StatsData.Parse(legacy.Replace("423", "175", StringComparison.Ordinal), profile, editorStats: true)
+                .Any(e => e.Value == 175), "Fixed stock payloads are unchanged.");
+            check(StatsData.Parse(legacy, profile).Any(e => e.Value == 423), "The authored stats parser is unchanged.");
+            var update = SandboxStats.Overlay(legacy, null,
+                """{"format":1,"changes":[{"category":"throwables","target":"G-12 High Explosive","key":"throwable.explosion","value":"example.mod:cyan_field"}]}""", profile);
+            check(update.Stats != null && StatsData.Parse(update.Stats, profile, editorStats: true)
+                .Any(e => e.ValueName == payload.ValueName), "Sandbox Local Stats preserves the declaration.");
+        });
         test("Stats reject unknown, blocked, duplicate and out-of-range fields", () =>
         {
             foreach (var json in new[]

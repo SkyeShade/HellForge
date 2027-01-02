@@ -67,9 +67,12 @@ static bool PickerTyping(const std::vector<std::string>& chars, bool ctrl)
 /* The picker's options filtered again, the one selected before (else the row's value) still selected. */
 static void Refilter()
 {
-    double was = PickerHas(g_picker.index) ? g_picker.entries[g_picker.index].value : ViewOf(g_picker.row).value;
+    const auto view = PickerCurrentStatusView();
+    const auto* selected = PickerHas(g_picker.index) ? &g_picker.entries[g_picker.index] : nullptr;
+    double was = selected ? selected->value : view.value;
+    auto status = selected ? selected->status : view.status;
     PickerFill();
-    PickerSelect(was);
+    PickerSelect(was, status);
     g_scroll["picker"] = 0;
 }
 
@@ -280,6 +283,16 @@ static void ProviderFieldKeys(const ProviderRow& row)
     if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS;
 }
 
+static bool JoinedStatusKeys(const Item& item)
+{
+    if (!item.namedStatus) return false;
+    if (Pressed(ImGuiKey_Enter) || Pressed(ImGuiKey_KeypadEnter)) BeginStatusEdit(item.row, item.namedStatus);
+    else if (Pressed(ImGuiKey_Delete)) Revert(JoinedStatusRevertRow(item));
+    else return false;
+    Sound(sounds::CLICK);
+    return true;
+}
+
 static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shift)
 {
     Object* object = Current();
@@ -293,6 +306,7 @@ static void FieldKeys(const std::vector<std::string>& chars, bool ctrl, bool shi
     if (item.header) { HeaderKeys(item); return; }
     if (item.provider && !item.row) { ProviderFieldKeys(item.provider); return; }
     if (item.row == nullptr) { if (Pressed(ImGuiKey_LeftArrow)) g_focus = OBJECTS; return; } /* a note */
+    if (JoinedStatusKeys(item)) return;
     RowKeys(item.row, chars, shift, ctrl, item.provider);
 }
 

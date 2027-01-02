@@ -2,7 +2,7 @@
 #pragma once
 #include <string>
 
-static int CountOverlayItemSnapshots()
+static int CountOverlayItemSnapshots(char prefix = 'p')
 {
     char pattern[MAX_PATH], child[MAX_PATH];
     snprintf(pattern, sizeof pattern, "%s\\presets\\items\\i-*", g_folder);
@@ -13,7 +13,7 @@ static int CountOverlayItemSnapshots()
     do
     {
         if (!(item.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        snprintf(child, sizeof child, "%s\\presets\\items\\%s\\p-*.json", g_folder, item.cFileName);
+        snprintf(child, sizeof child, "%s\\presets\\items\\%s\\%c-*.json", g_folder, item.cFileName, prefix);
         HANDLE docs = FindFirstFileA(child, &document);
         if (docs == INVALID_HANDLE_VALUE) continue;
         do { count++; } while (FindNextFileA(docs, &document));
@@ -21,6 +21,27 @@ static int CountOverlayItemSnapshots()
     } while (FindNextFileA(items, &item));
     FindClose(items);
     return count;
+}
+
+static POINT OverlayItemPresetPoint(UINT width, UINT height, int x, int y)
+{
+    float base = height / 1080.0f, requested = getenv("HELLFORGE_EDITOR_TEST_SCALE") ? (float)atof(getenv("HELLFORGE_EDITOR_TEST_SCALE")) : 1;
+    float scale = fmaxf(0.5f, fminf(requested, fminf((width / base) / 1284, 1080.0f / 684)));
+    float unit = base * scale, ox = floorf((width / unit - 1260) / 2 + 0.5f);
+    float h = floorf(fminf(930, height / unit - 24)), oy = floorf((height / unit - h) / 2 + 0.5f);
+    return {(LONG)((ox + x) * unit), (LONG)((oy + y) * unit)};
+}
+
+template<class Frames>
+static auto OverlayItemPresetClick(HWND window, UINT width, UINT height, Frames frames)
+{
+    return [=](int x, int y) {
+        POINT point = OverlayItemPresetPoint(width, height, x, y);
+        LPARAM at = MAKELPARAM(point.x, point.y);
+        SendMessageW(window, WM_MOUSEMOVE, 0, at); frames(1);
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, at); frames(1);
+        SendMessageW(window, WM_LBUTTONUP, 0, at); frames(1);
+    };
 }
 
 template<typename Frames>
@@ -31,16 +52,7 @@ static int CheckOverlayItemPresets(HWND window, UINT width, UINT height, Frames 
     auto key = [&](WPARAM k) { Key(window, k); frames(4); };
     auto edit = [&](const char* v) { Type(window, v); frames(4); key(VK_RETURN); key(VK_F9); };
 
-    float base = height / 1080.0f, requested = getenv("HELLFORGE_EDITOR_TEST_SCALE") ? (float)atof(getenv("HELLFORGE_EDITOR_TEST_SCALE")) : 1;
-    float scale = fmaxf(0.5f, fminf(requested, fminf((width / base) / 1284, 1080.0f / 684)));
-    float unit = base * scale, ox = floorf((width / unit - 1260) / 2 + 0.5f);
-    float h = floorf(fminf(930, height / unit - 24)), oy = floorf((height / unit - h) / 2 + 0.5f);
-    auto click = [&](int x, int y) {
-        LPARAM at = MAKELPARAM((int)((ox + x) * unit), (int)((oy + y) * unit));
-        SendMessageW(window, WM_MOUSEMOVE, 0, at); frames(1);
-        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, at); frames(1);
-        SendMessageW(window, WM_LBUTTONUP, 0, at); frames(1);
-    };
+    auto click = OverlayItemPresetClick(window, width, height, frames);
     auto popup = [&]() { click(1168, 102); frames(2); };
 
     edit("1201");
@@ -114,7 +126,7 @@ static int CheckOverlayItemPresets(HWND window, UINT width, UINT height, Frames 
         popup();
         if (useWheel)
         {
-            POINT at{(LONG)((ox + 960) * unit), (LONG)((oy + 265) * unit)};
+            POINT at = OverlayItemPresetPoint(width, height, 960, 265);
             SendMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(at.x, at.y)); frames(2);
             ClientToScreen(window, &at);
             SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)-WHEEL_DELTA), MAKELPARAM(at.x, at.y)); frames(3);

@@ -633,6 +633,11 @@ static void DrawToggle(const RowView& v, const Area& at, ImU32 edge, ImU32 colou
 }
 
 /* A field's value box: the value (or the number being typed) in its source's colour. */
+static std::string StatusValueText(const Row* row, const RowView& v)
+{
+    return v.status ? CustomStatusLabel(row, *v.status) : v.has ? Format(row, v.value) : "\xE2\x80\x94";
+}
+
 static void DrawValueBox(const Row* row, const RowView& v, const Area& at, bool error, bool held)
 {
     float y = at.y, rowH = at.h, cy = y + rowH / 2;
@@ -644,7 +649,8 @@ static void DrawValueBox(const Row* row, const RowView& v, const Area& at, bool 
     g_cv.Rect(bx, y + 4, bw2, rowH - 8, BOX, 3);
     g_cv.Frame(bx, y + 4, bw2, rowH - 8, edge, 4);
     if (editing) DrawEditBuffer(bx, bw2, y, rowH);
-    else g_cv.Text(v.has ? Format(row, v.value) : "\xE2\x80\x94", bx + bw2 - 10, cy, T(SZ_LABEL, v.has ? colour : FAINT, ui::BODY, ui::RIGHT, bw2 - 16));
+    else g_cv.Text(StatusValueText(row, v), bx + bw2 - 10, cy,
+        T(SZ_LABEL, v.has ? colour : FAINT, ui::BODY, ui::RIGHT, bw2 - 16));
 }
 
 /* A field's badge: ERROR, LOCKED, IN ORDER, PENDING (RESET), EDITED (NEXT BOOT), LUA or MOD. EDITED for every field the
@@ -656,7 +662,7 @@ static void DrawRowBadge(const Row* row, const RowView& v, float bxr, float cy, 
     else if (locked) Chip("LOCKED", bxr, cy, FAINT, LINE, true);
     else if (blocked && v.source != STAGED) Chip("IN ORDER", bxr, cy, FAINT, LINE, true);
     else if (v.source == STAGED) Chip(v.reset ? "PENDING RESET" : "PENDING", bxr, cy, PENDING, PENDING_SOFT, true);
-    else if (v.source == EDITED) Chip(row->Live() || LiveStat(row) ? "EDITED" : "NEXT BOOT", bxr, cy, GOLD, GOLD_WASH, true);
+    else if (v.source == EDITED) Chip(IsCustomStatusRow(row) || row->Live() || LiveStat(row) ? "EDITED" : "NEXT BOOT", bxr, cy, GOLD, GOLD_WASH, true);
     else if (v.source == MODDED && IsLuaHolder(v.holder)) Chip("LUA", bxr, cy, LUA, LUA_SOFT, true);
     else if (v.source == MODDED) Chip("MOD", bxr, cy, MOD, MOD_SOFT, true);
 }
@@ -722,7 +728,29 @@ static void ReadNativeProvider(const Item& item, RowView& value, bool& blocked)
     blocked |= !face || !face->editable;
 }
 
-/* A field's row (or a note): its label, default, value box, unit and badge. */
+static std::string DefaultStatusLabel(const Row* row, const RowView& v, bool namedOnly)
+{
+    if (v.defaultStatus)
+        return namedOnly && v.defaultStatus->empty() ? "No custom effect" : CustomStatusLabel(row, *v.defaultStatus);
+    return v.hasBase ? Format(row, v.base) : "\xE2\x80\x94";
+}
+
+static RowView JoinedDisplayValue(const Item& item, const JoinedStatusView& joined, bool& blocked)
+{
+    RowView value = joined.NamedOnly() ? joined.named : joined.stock;
+    ReadNativeProvider(item, value, blocked);
+    if (joined.named.source == STAGED && value.source != STAGED)
+    { value.source = STAGED; value.reset = joined.named.reset; }
+    return value;
+}
+
+static std::pair<bool, bool> FieldLocks(const Item& item, const Row* displayed)
+{
+    if (item.namedStatus && SameStatusSelector(item.namedStatus, item.row))
+        return {!LockOf(item.namedStatus).empty(), false};
+    return {!LockOf(displayed).empty(), !SlotBlock(displayed).empty()};
+}
+
 static void DrawRowItem(const Item& item, const Area& at, bool selected, bool focused, bool hovered)
 {
     float x = at.x, y = at.y, lw = at.w, rowH = at.h, cy = y + rowH / 2;
@@ -732,18 +760,19 @@ static void DrawRowItem(const Item& item, const Area& at, bool selected, bool fo
     float lx = FX_LABEL + (item.depth > 0 ? (item.depth + 1) * INDENT : 0);
     if (DrawNonNativeItem(item, at, lx, selected)) return;
     lx = DrawDifficultyBadge(row, x, lx, cy, rowH);
-    bool locked = !LockOf(row).empty(), blocked = !SlotBlock(row).empty();
-    RowView v = ViewOf(row);
-    ReadNativeProvider(item, v, blocked);
-    std::string def = v.hasBase ? Format(row, v.base) : "\xE2\x80\x94";
+    const auto joined = ReadJoinedStatus(row, item.namedStatus);
+    const Row* displayed = joined.NamedOnly() ? item.namedStatus : row;
+    auto [locked, blocked] = FieldLocks(item, displayed);
+    const RowView v = JoinedDisplayValue(item, joined, blocked);
+    const std::string def = DefaultStatusLabel(v.defaultStatus ? displayed : row, v, joined.NamedOnly());
     float dw = std::min(84.0f, g_cv.Measure(def, SZ_SMALL));
     float labelMax = FX_DEFAULT_RIGHT - std::max(dw, 24.0f) - 12 - lx;
     g_cv.Text(RowLabel(item, labelMax), x + lx, cy, T(SZ_LABEL, selected ? TEXT : DIM, ui::BODY, ui::LEFT, labelMax));
     g_cv.Text(def, x + FX_DEFAULT_RIGHT, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 84));
-    bool error = g_errors.count(row) > 0;
-    DrawValueBox(row, v, at, error, locked || blocked);
+    bool error = g_errors.count(CustomStatusEffectFor(row)) || g_errors.count(CustomStatusEffectFor(item.namedStatus));
+    DrawValueBox(displayed, v, at, error, locked || blocked);
     if (!row->unit.empty()) g_cv.Text(row->unit, x + FX_UNIT, cy, T(SZ_TINY, FAINT, ui::BODY, ui::LEFT, 56));
-    DrawRowBadge(row, v, x + lw + FX_BADGE_RIGHT, cy, error, locked, blocked);
+    DrawRowBadge(displayed, v, x + lw + FX_BADGE_RIGHT, cy, error, locked, blocked);
 }
 
 static void DrawFieldActions(const Object* object, float y0, float presetX, float collapseX, float bw)
@@ -778,6 +807,8 @@ void DrawFields(float y0, float h)
     for (const Row* row : object->rows) { double saved; if ((!Locked() && PendingOf(row)) || Saved(row, &saved)) edited++; }
     int fieldCount;
     auto items = Items(object, &fieldCount);
+    for (const Row* row : CustomStatusSavedRows(object))
+        if ((!Locked() && PendingOf(row)) || CustomStatusSaved(row)) edited++;
     std::string sub = (object->subtitle.empty() ? "" : object->subtitle + "   ") + std::to_string(fieldCount) + " fields" +
         (edited > 0 ? "   " + std::to_string(edited) + " edited" : "");
     g_cv.Text(sub, hx, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, collapseX - hx - 12));
@@ -800,12 +831,13 @@ void DrawFields(float y0, float h)
         float ux, uy;
         g_cv.ToUnits(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y, &ux, &uy);
         if (ux < x0 + FX_BOX || ux > x0 + FX_BOX + FX_BOX_W) return;
-        if (items[i].row) BeginEdit(items[i].row, "", true, items[i].provider);
+        if (items[i].namedStatus) BeginStatusEdit(items[i].row, items[i].namedStatus);
+        else if (items[i].row) BeginEdit(items[i].row, "", true, items[i].provider);
         else StartProviderEdit(items[i].provider);
     };
     o.rightClick = [&](int i) {
         if (items[i].provider) DiscardProviderEdit(items[i].provider);
-        else if (!items[i].header && items[i].row) Revert(items[i].row);
+        else if (!items[i].header && items[i].row) Revert(JoinedStatusRevertRow(items[i]));
     };
     o.draw = [&](int i, float x, float y, float lw, float rowH, bool hovered) {
         const Item& item = items[i];
@@ -826,7 +858,7 @@ static void StatusPick(const Row* row, float cy, float maxw)
     x += g_cv.Text(AppliesText(row), x, cy, T(SZ_SMALL, row->Live() ? FAINT : PENDING, ui::BODY, ui::LEFT, 220)) + 14;
     if (row->shared || !row->also.empty()) x += Chip("SHARED", x, cy, PENDING, PENDING_SOFT, false) + 6;
     std::string text = !row->note.empty() ? row->note : o != nullptr ? o->group + ": " + o->note :
-        "Enter picks " + std::string(row->pick == "status" ? "a status effect" : row->pick == "explosion" ? "an explosion" : "a projectile");
+        "Enter picks " + std::string((row->pick == "status" || CustomStatusEffectRow(row)) ? "a status effect" : row->pick == "explosion" ? "an explosion" : "a projectile");
     g_cv.Text(text, x + 6, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, std::max(40.0f, maxw - x - 6)));
 }
 
@@ -905,6 +937,20 @@ static void StatusField(const Row* row, float cy, float maxw)
     StatusAside(row, ViewOf(row), x, cy, maxw);
 }
 
+static bool BrowseFieldHint(const Item& item, float cy, float maxw)
+{
+    if (item.namedStatus && SameStatusSelector(item.namedStatus, item.row))
+    {
+        g_cv.Text(CombinedStatusPickerNote(item.namedStatus), 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
+        return true;
+    }
+    std::string blocked = LockOf(item.row);
+    if (blocked.empty()) blocked = SlotBlock(item.row);
+    if (blocked.empty()) return false;
+    g_cv.Text("Locked for now: " + blocked, 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
+    return true;
+}
+
 /* BROWSE's status bar: about the focused field (or note), or how to pick one. */
 static void StatusBrowse(float cy, float maxw)
 {
@@ -912,15 +958,10 @@ static void StatusBrowse(float cy, float maxw)
     const Row* row = g_focus == FIELDS && g_field < (int)items.size() ? items[g_field].row : nullptr;
     if (row == nullptr && g_focus == FIELDS && g_field < (int)items.size() && !items[g_field].note.empty())
     { g_cv.Text(items[g_field].note, 18, cy, T(SZ_SMALL, PENDING, ui::BODY, ui::LEFT, maxw)); return; }
-    if (row != nullptr && (!LockOf(row).empty() || !SlotBlock(row).empty()))
-    {
-        std::string why = LockOf(row);
-        g_cv.Text("Locked for now: " + (why.empty() ? SlotBlock(row) : why), 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw));
-        return;
-    }
+    if (row != nullptr && BrowseFieldHint(items[g_field], cy, maxw)) return;
     if (row != nullptr && !row->pick.empty()) { StatusPick(row, cy, maxw); return; }
     if (row == nullptr) { g_cv.Text("Pick a field: \xE2\x86\x91\xE2\x86\x93 to move, \xE2\x86\x92 to go deeper, Tab to switch panes", 18, cy, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, maxw)); return; }
-    auto error = g_errors.find(row);
+    auto error = g_errors.find(CustomStatusEffectFor(row));
     if (error != g_errors.end()) { g_cv.Text("Error: " + error->second, 18, cy, T(SZ_SMALL, ERROR_, ui::BODY, ui::LEFT, maxw)); return; }
     if (!row->choice.empty()) { StatusChoice(row, cy, maxw); return; }
     StatusField(row, cy, maxw);

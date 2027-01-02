@@ -79,20 +79,25 @@ struct Row
     bool Stat() const { return !statKind.empty(); }
     bool verified = false, unverified = false, shared = false;
     bool Live() const { return !component.empty(); }
+    bool RetiredCopy() const { return !ref && (category == "mod:copied-projectile" || category == "mod:copied-explosion"); }
     /* a field with named values only (a flag's No / Yes, an enum, a trait or fire mode slot): picked from its options */
     bool Valued() const { return choice.empty() && !options.empty(); }
     bool toggle = false;                      /* a flag drawn as a tick box: pressing it flips the value, with no list */
+    bool customStatus = false;                /* contextual status, not a native settings field */
     bool code = false;                        /* a stratagem's input code: shown and typed as arrows (app_values.cpp) */
     bool Whole() const;
 };
+
+/* Gaps are avoided by filling from the first slot and clearing from the last. */
+inline int StatusSlotOrder(int slot, bool empty) { return empty ? 13 - slot : 1 + slot; }
 
 /* Apply a new damage source before its overrides; status types must be present before their strengths. */
 inline int CopiedProjectileOrder(const Row& row, double value)
 {
     if (row.component == "CopiedProjectileLink") return -1;
     if (row.component != "ProjectileDamage" || !row.slot) return 0;
-    if (row.pick != "status") return 10;
-    return value != 0 ? 1 + row.slot : 10 - row.slot;
+    if (row.pick != "status") return 13;
+    return StatusSlotOrder(row.slot, value == 0);
 }
 
 struct Part { std::string title, key, prefix; bool fold = false; std::vector<Row*> rows; };
@@ -124,6 +129,8 @@ struct OwnPart { std::string category, title, role, component; uint64_t base, re
 
 constexpr const char* COPIED_DAMAGE_SOURCE = "damage.source/";
 
+struct CustomStatusOption { std::string label, owner; uint32_t definitionId = 0; };
+
 struct Catalog
 {
     std::string build;
@@ -140,16 +147,23 @@ struct Catalog
     std::map<double, std::string> outputOf, explosionOf, statusOf;
     std::string hd2rEditor, hd2rRuntime;
     std::map<std::string, Row*> bySetting;                 /* a settings row's field: component \t ref \t offset (the first) */
-    /* Keep copied projectile pages and the stock picker reference list in sync. */
-    std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
-    std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
-    std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
+    struct CopiedPages
+    {
+        std::map<std::pair<std::string, std::string>, Object*> pages; /* owner and identity, even when retired */
+        std::set<double> types; /* picker entries owned by the previous sync */
+        std::map<Object*, uint64_t> bases;
+    };
+    CopiedPages modProjectiles, modExplosions;
+    std::map<std::string, CustomStatusOption> customStatuses;
+    void SyncCustomStatusChoices(const std::vector<HfContent>& definitions);
+    const CustomStatusOption* CustomStatus(const std::string& qualified) const;
     std::map<uint64_t, std::string> modDamageKeys;
     std::map<std::string, uint64_t> modDamageIds;
     void SyncModDamage(const std::vector<HfContent>& installed);
     std::string CopiedDamageSaveKey(const Row& row, double value) const;
     bool CopiedDamageValue(const Row& row, const std::string& key, double stored, double* value) const;
     Row* SavedEntry(const std::string& category, const std::string& target, const std::string& key) const;
+    void SyncModExplosions(const std::vector<HfContent>& installed);
     void SyncModProjectiles(const std::vector<HfContent>& installed);
     const Row::Option* Reference(const std::string& pick, double value) const;
     /* The page's rows of a settings row (a mod's explosion, beam or arc, or its damage) under a part of category: copies of

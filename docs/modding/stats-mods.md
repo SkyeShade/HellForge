@@ -221,9 +221,13 @@ The PRESETS view imports and exports HD2R Editor presets (`.hd2rpreset.json`); F
 EXPORT is the quickest way to share a set of changes with other players. To ship changes as a mod, copy Local Stats'
 `hellforge-stats.json` into a mod of your own.
 
-In BROWSE, **Item Presets** saves named snapshots of the selected item's already-applied Local Stats edits. It is separate
-from the whole-editor PRESETS view. Type an unused name and choose SAVE, or search the drop-down for a saved name.
-Press Enter on the highlighted name or double-click it to apply that snapshot immediately. Unrelated pending edits
+In BROWSE, **Item Presets** saves named snapshots of the selected item's applied Local Stats changes and status choices.
+A status choice keeps its strength and exact source and slot, even if it is the only change. The exact source and any
+mod that provides the chosen status must be available when applying the preset. Item Presets is separate from the
+whole-editor PRESETS view.
+
+Type an unused name and choose SAVE, or search the drop-down for a saved name. Press Enter on the highlighted name
+or double-click it to apply that snapshot immediately. Unrelated pending edits
 stay pending. Shared fields have the same effect on other items as an ordinary F8 edit. DELETE PRESET removes only
 the currently applied preset's saved snapshot, without changing any item values.
 

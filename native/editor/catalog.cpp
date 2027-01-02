@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <algorithm>
 #include "catalog.h"
+#include "custom_status_choices.h"
 #include "hellforge_mod.h"
 #include "json.h"
 
@@ -47,12 +48,39 @@ const Row::Option* Catalog::Reference(const std::string& pick, double value) con
     return nullptr;
 }
 
-static std::string ProjectileTitle(const HfContent& content, const std::string& identity)
+static std::string ContentTitle(const HfContent& content, const std::string& identity)
 {
     if (content.size >= offsetof(HfContent, title) + sizeof content.title && content.title && content.title[0])
         return content.title;
     size_t colon = identity.rfind(':');
     return colon != std::string::npos && colon + 1 < identity.size() ? identity.substr(colon + 1) : identity;
+}
+
+void Catalog::SyncCustomStatusChoices(const std::vector<HfContent>& definitions)
+{
+    customStatuses.clear();
+    std::set<std::string> seen;
+    for (const HfContent& item : definitions)
+    {
+        if (item.size < offsetof(HfContent, name) + sizeof item.name || item.kind != HF_KIND_CUSTOM_STATUS ||
+            !item.mod || !item.name || !item.id || item.id > UINT32_MAX) continue;
+        std::string qualified(item.name);
+        size_t separator = customstatus::QualifiedSeparator(qualified);
+        if (separator == std::string::npos || qualified.compare(0, separator, item.mod)) continue;
+        if (!seen.insert(qualified).second) { customStatuses.erase(qualified); continue; }
+        auto& option = customStatuses[qualified];
+        option.owner = qualified.substr(0, separator);
+        option.definitionId = (uint32_t)item.id;
+        if (item.size >= offsetof(HfContent, title) + sizeof item.title && item.title && *item.title)
+            option.label = item.title;
+        if (option.label.empty() || option.label.size() > customstatus::TitleLimit) option.label = qualified.substr(separator + 1);
+    }
+}
+
+const CustomStatusOption* Catalog::CustomStatus(const std::string& qualified) const
+{
+    auto entry = customStatuses.find(qualified);
+    return entry != customStatuses.end() ? &entry->second : nullptr;
 }
 
 /* Whole values through 649 are stock damage IDs, not reassigned registration slots. */
@@ -100,23 +128,32 @@ static std::string SettingKey(const std::string& component, uint64_t ref, uint16
     return component + '\t' + std::to_string(ref) + '\t' + std::to_string(offset);
 }
 
-static void UnbindProjectileRows(Catalog& catalog, Object* page)
+static void UnbindCopiedRows(Catalog& catalog, Object* page)
 {
     for (Row* row : page->rows)
     {
         if (!row->ref) continue;
-        catalog.bySetting.erase(SettingKey(row->component, row->ref, (uint16_t)row->offset));
+        auto& group = catalog.byLink.at(row->link);
+        group.erase(std::remove(group.begin(), group.end(), row), group.end());
+        const auto setting = catalog.bySetting.find(SettingKey(row->component, row->ref, (uint16_t)row->offset));
+        if (setting != catalog.bySetting.end() && setting->second == row)
+        {
+            if (group.empty()) catalog.bySetting.erase(setting);
+            else setting->second = group.front();
+        }
+        if (group.empty()) catalog.byLink.erase(row->link);
         catalog.byEntry.erase(row->category + '\t' + row->target + '\t' + row->key);
-        catalog.byLink.erase(row->link);
         row->ref = 0;
     }
 }
 
-static void BindProjectileRows(Catalog& catalog, Object* page, uint64_t type)
+static void BindCopiedRows(Catalog& catalog, Object* page, uint64_t type)
 {
     for (Row* row : page->rows)
     {
         row->ref = type;
+        if (row->component == "ExplosionSettings")
+            row->link = "mod|ExplosionSettings:" + std::to_string(type) + ":" + std::to_string(row->offset);
         if (row->component == "CopiedProjectileLink" && row->hasMax)
             row->max = catalog.modDamageKeys.empty() ? 649 : (double)catalog.modDamageKeys.rbegin()->first;
         catalog.bySetting.emplace(SettingKey(row->component, type, (uint16_t)row->offset), row);
@@ -132,17 +169,18 @@ static const Object* StockPage(const Catalog& catalog, const char* section, uint
     return nullptr;
 }
 
-static Row* MakeProjectileRow(Catalog& catalog, Object* page, const Row& source, bool damage)
+static Row* MakePayloadRow(Catalog& catalog, Object* page, const Row& source, const std::string& component)
 {
     if (!source.Live() || source.Stat() || !source.choice.empty()) return nullptr;
-    if (source.component != (damage ? "DamageInfo" : "ProjectileSettings")) return nullptr;
+    if (source.component != component) return nullptr;
+    const bool damage = component == "DamageInfo";
     catalog.rows.push_back(source);
     Row& row = catalog.rows.back();
     row.object = page;
-    row.category = "mod:copied-projectile";
+    row.category = component == "ExplosionSettings" ? "mod:copied-explosion" : "mod:copied-projectile";
     row.target = page->id;
     if (damage) row.component = "ProjectileDamage";
-    else if (row.offset == 60) row.component = "CopiedProjectileLink";
+    else if (component == "ProjectileSettings" && row.offset == 60) row.component = "CopiedProjectileLink";
     if (damage) { row.key = "damage." + row.key; if (!row.slots.empty() || row.slot) row.slots = "damage." + row.slots; }
     row.ref = 0;
     row.link = page->id + "|" + row.component + "|" + std::to_string(row.offset);
@@ -156,12 +194,12 @@ static Row* MakeProjectileRow(Catalog& catalog, Object* page, const Row& source,
     return &row;
 }
 
-static Part ProjectilePart(Catalog& catalog, Object* page, const Part& source, const std::string& prefix, bool damage)
+static Part PayloadPart(Catalog& catalog, Object* page, const Part& source, const std::string& prefix, const std::string& component)
 {
     Part part{source.title, prefix + "|" + source.key, source.prefix, source.fold, {}};
     for (const Row* r : source.rows)
     {
-        if (Row* row = MakeProjectileRow(catalog, page, *r, damage))
+        if (Row* row = MakePayloadRow(catalog, page, *r, component))
         {
             part.rows.push_back(row);
             page->rows.push_back(row);
@@ -170,79 +208,117 @@ static Part ProjectilePart(Catalog& catalog, Object* page, const Part& source, c
     return part;
 }
 
-static void ProjectileGroups(Catalog& catalog, Object* page, const Object* model, bool damage)
+static void PayloadGroups(Catalog& catalog, Object* page, const Object* model, const std::string& component)
 {
     if (!model) return;
-    const std::string prefix = page->id + (damage ? "|damage" : "|projectile");
+    const std::string prefix = page->id + (component == "DamageInfo" ? "|damage" : component == "ExplosionSettings" ? "|explosion" : "|projectile");
     for (const Category& source : model->page)
     {
         Category category{source.title, prefix + "|" + source.key, source.prefix, source.flat, source.plain, {}};
         for (const Part& item : source.parts)
-            if (Part part = ProjectilePart(catalog, page, item, prefix, damage); !part.rows.empty())
+            if (Part part = PayloadPart(catalog, page, item, prefix, component); !part.rows.empty())
                 category.parts.push_back(std::move(part));
         if (!category.parts.empty()) page->page.push_back(std::move(category));
     }
 }
 
-static void SyncProjectileRows(Catalog& catalog, Object* page, const HfContent& content)
+/* Stock explosion pages have label-based IDs. ExplosionFields gives every type the same ExplosionSettings
+ * schema; even an unnamed donor can use it. DamageInfo belongs to a separate record and is never copied here. */
+static const Object* ExplosionModel(const Catalog& catalog, uint64_t base)
 {
-    auto old = catalog.modProjectileBases.find(page);
-    if (old == catalog.modProjectileBases.end() || old->second != content.base)
+    const Object* schema = nullptr;
+    for (const auto& model : catalog.objects)
+    {
+        if (model->id.rfind("explosions/", 0) != 0) continue;
+        const auto settings = std::find_if(model->rows.begin(), model->rows.end(), [](const Row* row) {
+            return row->component == "ExplosionSettings";
+        });
+        if (settings == model->rows.end()) continue;
+        if ((*settings)->ref == base) return model.get();
+        if (!schema) schema = model.get();
+    }
+    return schema;
+}
+
+static void SyncPayloadRows(Catalog& catalog, Catalog::CopiedPages& list, Object* page, const HfContent& content)
+{
+    auto old = list.bases.find(page);
+    if (old == list.bases.end() || old->second != content.base)
     {
         page->page.clear();
         page->rows.clear();
-        /* Damage type 1 supplies the stock damage fields and four status slots. Keep that schema even if the copy
-         * changes its selected damage source so the Local Stats keys do not change with it. */
-        ProjectileGroups(catalog, page, StockPage(catalog, "projectiles", content.base), false);
-        ProjectileGroups(catalog, page, StockPage(catalog, "damage", 1), true);
-        catalog.modProjectileBases[page] = content.base;
+        if (content.kind == HF_KIND_EXPLOSION)
+            PayloadGroups(catalog, page, ExplosionModel(catalog, content.base), "ExplosionSettings");
+        else
+        {
+            PayloadGroups(catalog, page, StockPage(catalog, "projectiles", content.base), "ProjectileSettings");
+            /* Type 1 supplies the stock damage schema regardless of a copy's selected damage source. */
+            PayloadGroups(catalog, page, StockPage(catalog, "damage", 1), "DamageInfo");
+        }
+        list.bases[page] = content.base;
     }
-    BindProjectileRows(catalog, page, content.id);
+    BindCopiedRows(catalog, page, content.id);
 }
 
-/* A mod can leave or change its assigned type without restarting. Pages keep their addresses for the editor's caches;
- * only active pages and the current type lookups are offered. */
-void Catalog::SyncModProjectiles(const std::vector<HfContent>& installed)
+static Row::Option PayloadOption(const Catalog& catalog, Object& page, const HfContent& content, const std::string& pick)
 {
-    for (auto& page : modProjectilePages)
+    const std::string owner = content.mod;
+    page.name = ContentTitle(content, content.name);
+    const Row::Option* donor = catalog.Reference(content.kind == HF_KIND_EXPLOSION ? "explosion_names" : pick, (double)content.base);
+    const std::string base = donor ? donor->label : (content.kind == HF_KIND_EXPLOSION ? "Explosion " : "Projectile ") + std::to_string(content.base);
+    page.subtitle = owner + " | " + base;
+    page.search = page.name + " " + page.subtitle + " " + content.name + " " + std::to_string(content.id);
+    for (char& c : page.search) c = (char)tolower((unsigned char)c);
+    page.detail = "Added by " + owner + " | Based on " + base + " | Type " + std::to_string(content.id) + " | " + content.name;
+    std::string note = page.subtitle + " | " + content.name + " | Type " + std::to_string(content.id);
+    return {(double)content.id, page.name, "", std::move(note), "Mods", {}, 0, content.kind == HF_KIND_EXPLOSION ? page.id : ""};
+}
+
+/* Pages keep their addresses for the editor's caches; only installed types stay in Browse and the picker. */
+static void SyncPayloads(Catalog& catalog, Catalog::CopiedPages& list, const std::vector<HfContent>& installed,
+    uint32_t kind, const std::string& pick)
+{
+    for (auto& page : list.pages)
     {
-        UnbindProjectileRows(*this, page.second);
+        UnbindCopiedRows(catalog, page.second);
         page.second->visible = false;
     }
-    auto& picks = references["projectile"];
+    auto& picks = catalog.references[pick];
     picks.erase(std::remove_if(picks.begin(), picks.end(), [&](const Row::Option& option) {
-        return modProjectileTypes.count(option.value) != 0;
+        return list.types.count(option.value) != 0;
     }), picks.end());
-    modProjectileTypes.clear();
+    list.types.clear();
     for (const HfContent& content : installed)
     {
-        if (content.size < offsetof(HfContent, name) + sizeof content.name || content.kind != HF_KIND_PROJECTILE ||
+        if (content.size < offsetof(HfContent, name) + sizeof content.name || content.kind != kind ||
             !content.id || content.id > UINT32_MAX || !content.name || !content.name[0] || !content.mod || !content.mod[0] ||
-            Reference("projectile", (double)content.id)) continue;
+            catalog.Reference(pick, (double)content.id)) continue;
         auto key = std::make_pair(std::string(content.mod), std::string(content.name));
-        Object*& page = modProjectilePages[key];
+        Object*& page = list.pages[key];
         if (page && page->visible) continue;
         if (!page)
         {
             auto object = std::make_unique<Object>();
             page = object.get();
-            page->id = "mod/projectile/" + key.first + "/" + key.second;
-            page->category = "projectiles";
-            objects.push_back(std::move(object));
+            page->id = "mod/" + pick + "/" + key.first + "/" + key.second;
+            page->category = pick + "s";
+            catalog.objects.push_back(std::move(object));
         }
         page->visible = true;
-        SyncProjectileRows(*this, page, content);
-        page->name = ProjectileTitle(content, key.second);
-        const Row::Option* donor = Reference("projectile", (double)content.base);
-        std::string base = donor ? donor->label : "Projectile " + std::to_string(content.base);
-        page->subtitle = key.first + " | " + base;
-        page->search = page->name + " " + page->subtitle + " " + key.second + " " + std::to_string(content.id);
-        for (char& c : page->search) c = (char)tolower((unsigned char)c);
-        page->detail = "Added by " + key.first + " | Based on " + base + " | Type " + std::to_string(content.id) + " | " + key.second;
-        std::string note = page->subtitle + " | " + key.second + " | Type " + std::to_string(content.id);
-        picks.push_back({(double)content.id, page->name, "", std::move(note), "Mods", {}, 0, ""});
-        modProjectileTypes.insert((double)content.id);
+        SyncPayloadRows(catalog, list, page, content);
+        picks.push_back(PayloadOption(catalog, *page, content, pick));
+        list.types.insert((double)content.id);
     }
+}
+
+void Catalog::SyncModProjectiles(const std::vector<HfContent>& installed)
+{
+    SyncPayloads(*this, modProjectiles, installed, HF_KIND_PROJECTILE, "projectile");
+}
+
+void Catalog::SyncModExplosions(const std::vector<HfContent>& installed)
+{
+    SyncPayloads(*this, modExplosions, installed, HF_KIND_EXPLOSION, "explosion");
 }
 
 Row* Catalog::Setting(const std::string& component, uint64_t ref, uint16_t offset) const

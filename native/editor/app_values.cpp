@@ -5,6 +5,7 @@
 #include <string.h>
 #include <algorithm>
 #include "app_internal.h"
+#include "custom_status_binding.h"
 #include "translate.h"
 
 namespace editorapp
@@ -76,11 +77,21 @@ static std::wstring SettingsWritePath()
     return sandbox.empty() ? SettingsPath() : sandbox + L"\\editor-settings.json";
 }
 
-void LoadSettings()
+static hfjson::Value g_loadedSettings;
+
+static bool ReadSettingsDocument(hfjson::Value& root)
 {
     std::string text;
+    return hfjson::ReadFile(SettingsPath(), &text) && hfjson::Parse(text, &root, nullptr) &&
+        root.kind == hfjson::Value::Object;
+}
+
+void LoadSettings()
+{
     hfjson::Value root;
-    if (!hfjson::ReadFile(SettingsPath(), &text) || !hfjson::Parse(text, &root, nullptr)) return;
+    if (!ReadSettingsDocument(root)) return;
+    g_loadedSettings = root;
+    LoadCustomStatusSettings(root);
     g_soundsOn = root.GetBool("ui_sounds", true);
     g_language = root.GetString("language", "auto");
     g_logSource = (int)root.GetNumber("log_source", 0);
@@ -98,29 +109,46 @@ void LoadSettings()
     }
 }
 
-void SaveSettings()
+static hfjson::Value SettingsDocument()
 {
-    hfjson::Value root;
+    auto root = g_loadedSettings;
     root.kind = hfjson::Value::Object;
-    root.members.emplace_back("ui_scale", hfjson::Value::MakeNumber(g_uiScale, false));
-    root.members.emplace_back("ui_sounds", hfjson::Value::MakeBool(g_soundsOn));
-    root.members.emplace_back("language", hfjson::Value::MakeString(g_language));
-    root.members.emplace_back("log_source", hfjson::Value::MakeNumber(g_logSource, true));
-    root.members.emplace_back("toggle_key", hfjson::Value::MakeNumber(ToggleKey(), true));
+    root.At("ui_scale") = hfjson::Value::MakeNumber(g_uiScale, false);
+    root.At("ui_sounds") = hfjson::Value::MakeBool(g_soundsOn);
+    root.At("language") = hfjson::Value::MakeString(g_language);
+    root.At("log_source") = hfjson::Value::MakeNumber(g_logSource, true);
+    root.At("toggle_key") = hfjson::Value::MakeNumber(ToggleKey(), true);
     hfjson::Value open;
     open.kind = hfjson::Value::Array;
     for (auto& key : g_open) open.items.push_back(hfjson::Value::MakeString(key));
-    root.members.emplace_back("open", open);
+    root.At("open") = open;
     hfjson::Value passives;
     passives.kind = hfjson::Value::Object;
     passives.members.emplace_back("armor", hfjson::Value::MakeNumber(g_choice[0], true));
     passives.members.emplace_back("second", hfjson::Value::MakeNumber(g_choice[1], true));
-    root.members.emplace_back("passives", passives);
+    root.At("passives") = passives;
     hfjson::Value mounts;
     mounts.kind = hfjson::Value::Object;
     for (auto& m : g_mounts) mounts.members.emplace_back(m.first, hfjson::Value::MakeNumber(m.second, true));
-    root.members.emplace_back("mounts", mounts);
-    hfjson::WriteAtomically(SettingsWritePath(), hfjson::Write(root));
+    root.At("mounts") = mounts;
+    return root;
+}
+
+void SaveSettings()
+{
+    auto root = SettingsDocument();
+    if (IncludeCustomStatusSettings(root)) hfjson::WriteAtomically(SettingsWritePath(), hfjson::Write(root));
+}
+
+customstatus::SaveResult SaveCustomStatusSettings(const customstatus::Overrides& values, uint64_t receipt)
+{
+    hfjson::PreparedWrite file;
+    auto stage = [&]() {
+        auto root = SettingsDocument();
+        return customstatus::WriteOverrides(root, values) && file.Stage(SettingsWritePath(), hfjson::Write(root));
+    };
+    auto finish = [&](uint64_t token, bool prepared) { return customstatus::FinishBinding(g_host.api, g_host.mod, token, prepared); };
+    return customstatus::CommitPreparedSelection(receipt, stage, finish, [&]() { return file.Promote(); });
 }
 
 void ApplyLanguage()
@@ -171,7 +199,11 @@ void ReadSession()
         g_markVersion++;
         g_live.clear(); /* the host's values: read again */
         if (!was && g_hostStats) Toast(std::string("Joined ") + now.host + ": you play with the host's stats; the editor is read-only", PENDING);
-        else if (was && !g_hostStats) Toast("Back to your own stats: the editor can change them again", OK);
+        else if (was && !g_hostStats)
+        {
+            RestoreCommittedCustomStatuses();
+            Toast("Back to your own stats: the editor can change them again", OK);
+        }
         else if (!joined && now.role == HF_SESSION_JOINER) Toast(std::string("Joined ") + now.host + ": everyone keeps their own changes", OK);
     }
 }
@@ -265,12 +297,14 @@ bool Same(const Row* row, double a, double b) { return row->Whole() ? llround(a)
 /* A reference value's label: the catalogue's name for it, None / Empty for 0, else its number. */
 std::string RefLabel(const Row* row, double v)
 {
-    if (v == 0 && row->pick != "projectile") return row->pick == "status" ? "Empty" : "None";
-    if (const Row::Option* o = g_catalog.Reference(row->pick, v)) return o->label;
+    static const std::string status="status";
+    const auto& type=row->pick=="custom_status" ? status : row->pick;
+    if (v==0 && type!="projectile") return type=="status" ? "Empty" : "None";
+    if (const Row::Option* o=g_catalog.Reference(type,v)) return o->label;
     if (row->pick == "explosion")
         if (const Row::Option* o = g_catalog.Reference("explosion_names", v)) return o->label;
     char text[48];
-    snprintf(text, sizeof text, "%s %.0f", row->pick.c_str(), v);
+    snprintf(text,sizeof text,"%s %.0f",type.c_str(),v);
     return text;
 }
 
@@ -333,13 +367,25 @@ static bool SavedCopiedDamage(const Row* row, double* value)
     return true;
 }
 
+static bool SavedExplosion(const Row* row, double* value)
+{
+    const auto reference = localstats::Reference(row->category, row->target, row->key);
+    double number = 0;
+    if (reference.empty() && !localstats::Get(row->category, row->target, row->key, &number)) return false;
+    if (ResolveExplosionSelection(row, number, reference, value)) return true;
+    const auto& live = Live(row);
+    *value = live.read ? live.now : 0;
+    return true;
+}
+
 /* A saved value of the row's bytes (its own entry, else a sibling's on the same bytes). */
-bool Saved(const Row* row, double* value, const Row** holder)
+static bool StockSaved(const Row* row, double* value, const Row** holder)
 {
     if (IsApLabel(row)) return false;
     if (!row->choice.empty()) { *value = ChoiceGet(row); if (holder) *holder = row; return ChoiceSaved(row); }
     auto get = [&](const Row* r) {
         if (r->component == "CopiedProjectileLink") return SavedCopiedDamage(r, value);
+        if (ExplosionSelector(r)) return SavedExplosion(r, value);
         if (!localstats::Get(r->category, r->target, r->key, value)) return false;
         if (r->unlimited && *value == -1) *value = 4294967295.0;
         return true;
@@ -350,8 +396,17 @@ bool Saved(const Row* row, double* value, const Row** holder)
     return false;
 }
 
+bool Saved(const Row* row, double* value, const Row** holder)
+{
+    if (!IsCustomStatusRow(row)) return StockSaved(row, value, holder);
+    if (holder) *holder = row;
+    *value = 0;
+    return CustomStatusSaved(row);
+}
+
 const Pend* PendingOf(const Row* row)
 {
+    row = CustomStatusEffectFor(row);
     auto found = g_pending.find(row);
     if (found != g_pending.end()) return &found->second;
     for (const Row* s : g_catalog.Siblings(row))
@@ -420,11 +475,13 @@ static void Staged(RowView& v, const Row* row, const Pend* p)
     v.source = STAGED;
     v.reset = p->reset || (v.hasBase && Same(row, p->value, v.base));
     if (p->reset) { v.has = v.hasBase; v.value = v.base; }
+    else if (ExplosionSelector(row)) v.has = ResolveStagedExplosion(row, *p, &v.value);
     else { v.has = true; v.value = p->value; }
 }
 
 static RowView ViewOfNow(const Row* row, bool withPending)
 {
+    if (IsCustomStatusRow(row)) return CustomStatusView(row, withPending);
     if (IsApLabel(row)) return ViewOfApLabel(row, withPending);
     RowView v = HeldView(row);
     if (withPending && !Locked())
@@ -571,6 +628,7 @@ static bool ExplosionLock(const Row* row, std::string* why)
 
 static std::string LockOfNow(const Row* row)
 {
+    if (IsCustomStatusRow(row)) return CustomStatusLock(row);
     std::string why;
     if (MountLock(row, &why) || RoundLock(row, &why)) return why;
     ExplosionLock(row, &why);
@@ -604,6 +662,7 @@ bool LaterSlotFilled(const Row* row)
 
 std::string AppliesText(const Row* row)
 {
+    if (IsCustomStatusRow(row)) return "applies now";
     if (LiveStat(row)) return "applies on respawn (expected)";
     std::string when = row->applies == "now" ? "applies now" : row->applies == "respawn" ? "applies on respawn" :
         row->applies == "mission" ? "applies next mission" : "applies from the next boot";
