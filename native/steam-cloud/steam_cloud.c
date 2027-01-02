@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "net_gate.h"
+#include "game_room.h"
 #include "tablet_gate.h"
 #include "steam_census.h"
 #include "bridge_channel.h"
@@ -583,6 +584,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
         g_self = instance;
         DisableThreadLibraryCalls(instance);
         InitializeCriticalSection(&g_lock);
+        GameRoomStart(); // before the exe loads game.dll (game_room.c)
         // the network gate first: hooked before the game's own code can reach the network (net_gate.c)
         NetGateStart();
         // sandboxed, the game is refused the Wintab tablet driver (tablet_gate.c); after the gate, so its census is open

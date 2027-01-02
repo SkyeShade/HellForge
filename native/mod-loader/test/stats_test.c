@@ -2,6 +2,7 @@
 #include "../hellforge_modloader.c"
 #undef NDEBUG
 #include <assert.h>
+#include "texts_test.c"
 #include "stratagem_categories_test.c"
 #include "item_picks_test.c"
 #include "loadout_preview_test.c"
@@ -63,6 +64,7 @@
 #include "perf_early_stamp_packages_test.c"
 #include "perf_overlap_grid_test.c"
 #include "perf_span_rescue_test.c"
+#include "package_reload_test.c"
 
 static StatEdit Edit(int mod, uint32_t value, uint32_t offset, int own)
 {
@@ -2182,6 +2184,65 @@ static void LiveFixture(void)
  * as the holder, Local Stats' saved values, vanilla record owners, the event queue. */
 static uint32_t MagazineCapacity(const uint8_t* magazine) { uint32_t v; memcpy(&v, magazine + 136, 4); return v; }
 
+/* load_package takes the packages the game's own data names: a LoadoutPackage record's (+0x08), a kit's (+0x20) and a
+ * vanilla stratagem's (+0xA8); an entity stands for its record's package. */
+static void GamePackagesFixture(HfMod* mod)
+{
+    static uint8_t lp[256], kit[64], row[256];
+    const uint64_t melee = 0x1234567890ABCDEFull, cape = 0x2234567890ABCDEFull, orbital = 0x3234567890ABCDEFull, other = 0x0BADC0DE0BADC0DEull;
+    const uint64_t entity = 0xE1E1E1E1E1E1E1E1ull;
+    const uintptr_t savedRegion = g_region, savedGame = g_packagesGame;
+    const uint64_t savedSize = g_regionSize;
+    const int held = g_heldCount;
+    assert(g_componentCount < MAX_COMPONENTS);
+    Component* l = &g_components[g_componentCount++];
+    memset(l, 0, sizeof *l);
+    strcpy(l->name, PKG_LOADOUT);
+    l->offset = 64; l->index = 28; l->indices = 2; l->recordOffset = 32; l->records = 2; l->stride = 32;
+    const uint32_t index = 28, extent = 96, second = 1;
+    memcpy(lp + 60, &index, 4);
+    memcpy(lp + 80, &extent, 4);
+    memcpy(l->header, lp + 64, sizeof l->header);
+    memcpy(lp + 92 + 16, &entity, 8);
+    memcpy(lp + 92 + 24, &second, 4);
+    memcpy(lp + 92 + 32 + 32 + 8, &melee, 8); /* the second record's package */
+    uint8_t* game = (uint8_t*)VirtualAlloc(NULL, STR_TABLE + 0x2000u, MEM_RESERVE, PAGE_READWRITE);
+    assert(game && VirtualAlloc(game + PKG_KITS, 8, MEM_COMMIT, PAGE_READWRITE) && VirtualAlloc(game + STR_TABLE, STR_VANILLA * 8u, MEM_COMMIT, PAGE_READWRITE));
+    g_packagesGame = (uintptr_t)game;
+    /* asked for before the game's data is there: not refused, judged once it is */
+    struct { uint8_t** rows; uint32_t count; } kits = {0};
+    uint8_t* kitRows[2] = {NULL, kit};
+    g_region = 0;
+    g_regionSize = sizeof lp;
+    assert(ApiLoadPackage(mod, other) == HF_PACKAGE_LOADING && g_heldCount == held);
+    g_region = (uintptr_t)lp;
+    assert(ApiLoadPackage(mod, other) == HF_PACKAGE_LOADING && g_heldCount == held); /* the kit list is not filled yet */
+    assert(ApiLoadPackage(mod, entity) == HF_PACKAGE_LOADING && g_heldCount == held + 1 && g_held[held].id == melee);
+    kits.rows = kitRows; kits.count = 2;
+    void* list = &kits;
+    memcpy(game + PKG_KITS, &list, 8);
+    assert(ApiLoadPackage(mod, other) == 0 && ApiLoadPackage(mod, 0) == 0 && ApiLoadPackage(mod, cape) == 0 && ApiLoadPackage(mod, orbital) == 0);
+    memcpy(kit + PKG_KIT_AT, &cape, 8);
+    memcpy(row + PKG_STRATAGEM_AT, &orbital, 8);
+    void* rowAt = row;
+    memcpy(game + STR_TABLE + 149 * 8, &rowAt, 8);
+    assert(ApiLoadPackage(mod, cape) == HF_PACKAGE_LOADING && ApiLoadPackage(mod, orbital) == HF_PACKAGE_LOADING && g_heldCount == held + 3);
+    assert(ApiLoadPackage(mod, melee) == HF_PACKAGE_LOADING && ApiLoadPackage(mod, entity) == HF_PACKAGE_LOADING && g_heldCount == held + 3);
+    assert(CataloguePackage(melee) == CataloguePackage(melee) && CataloguePackage(other) == NULL);
+    /* HellForge grew the table (table_growth.c), twice: the profile has the grown layout, the loaded data the vanilla one */
+    g_dataPackageCount = 0;
+    GrowComponentProfile(28, 2, 5, extent + 48);
+    GrowComponentProfile(28, 5, 9, extent + 112);
+    assert(l->indices == 9 && l->recordOffset == 144 && LoadoutPackageNamed(melee) && !LoadoutPackageNamed(other));
+    g_dataPackageCount = 0;
+    g_heldCount = held;
+    g_componentCount--;
+    g_region = savedRegion;
+    g_regionSize = savedSize;
+    g_packagesGame = savedGame;
+    VirtualFree(game, 0, MEM_RELEASE);
+}
+
 static void LuaBridgeFixture(void)
 {
     static const struct { const char* name; uint32_t index, stride; } tables[] = {
@@ -2302,6 +2363,7 @@ static void LuaBridgeFixture(void)
     assert(hellforge_lua_owner("WeaponMagazine", 1, &owners) == 0xB2 && owners == 2);
     assert(hellforge_lua_owner("WeaponMagazineComponentData", 3, &owners) == 0 && owners == 0);
     g_region = savedRegion;
+    GamePackagesFixture(lua);
 
     /* code HellForge may rewrite: the projectile list's instructions, a hooked function; not the rest */
     assert(hellforge_lua_rewrites(0x13A9715u, 7) && hellforge_lua_rewrites(0x13A9718u, 1) && !hellforge_lua_rewrites(0x13A971Cu, 4));
@@ -2472,7 +2534,7 @@ static uint8_t g_refExplosions[4][152];
 static uint32_t g_refExplosionTypes[4];
 static uint64_t g_refResident[8];
 static int g_refResidentCount;
-static uint64_t g_refRequested[8];
+static uint64_t g_refRequested[32];
 static int g_refRequestedCount;
 
 static uintptr_t RefTableRow(const char* component, uint64_t id, int* ready)
@@ -2507,6 +2569,28 @@ static uint64_t PadPackage(void)
     return id;
 }
 
+/* A game package a mod's data spec patches (the plan's archive lines): known to load_package, never asked for by itself. A
+ * catalogue one or a malformed line adds nothing, and a full list leaves a later package of a mod's own its room. */
+static void PatchedPackagesFixture(HfMod* mod)
+{
+    const int held = g_heldCount, own = g_modPackageCount;
+    char archive[] = "archive\tmod.a\t49fd919a67a5db66", malformed[] = "archive\tmod.a\t49fd919a", catalogue[80];
+    snprintf(catalogue, sizeof catalogue, "archive\tmod.a\t%016llx", (unsigned long long)kRefPackages[0].id);
+    assert(ApiLoadPackage(mod, 0x49FD919A67A5DB66ull) == 0);
+    assert(PlanLine(archive) == 0 && PlanLine(malformed) == 0 && PlanLine(catalogue) == 0 && g_modPackageCount == own && g_patchedCount == 1);
+    ModPackagesTick(); assert(g_heldCount == held);
+    assert(ApiLoadPackage(mod, 0x49FD919A67A5DB66ull) == HF_PACKAGE_LOADING && g_heldCount == held + 1);
+    for (int i = g_patchedCount; i < PKG_MAX_HELD; i++)
+    {
+        char line[64];
+        snprintf(line, sizeof line, "archive\tmod.b\t%016llx", 0x7700000000000000ull + (unsigned long long)i);
+        assert(PlanLine(line) == 0);
+    }
+    char ownAfter[] = "package\tmod.c\t00000000abcdef04\trequest";
+    assert(g_patchedCount == PKG_MAX_HELD && PlanLine(ownAfter) == 0 && g_modPackageCount == own + 1 && KnownPackage(0xABCDEF04ull) != NULL);
+    g_patchedCount = 0;
+}
+
 static void RefsFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, PKG_SYSTEM + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -2515,11 +2599,15 @@ static void RefsFixture(void)
     uint8_t* map = (uint8_t*)calloc(1024, PKG_MAP_STRIDE);
     assert(game && exe && system && map);
     memcpy(game + PKG_REQUEST, kPackageRequestPin, sizeof kPackageRequestPin);
+    memcpy(game + PKG_RELEASE, kPackageReleasePin, sizeof kPackageReleasePin);
     memcpy(exe + PKG_EXE_HAS_LOADED, kPackageHasLoadedPin, sizeof kPackageHasLoadedPin);
     memcpy(exe + PKG_EXE_FIND, kPackageFindPin, sizeof kPackageFindPin);
     uintptr_t at = (uintptr_t)system; memcpy(game + PKG_SYSTEM, &at, 8);
     at = (uintptr_t)map; memcpy(system + PKG_MAP_ENTRIES_AT, &at, 8);
     uint32_t capacity = 1024; memcpy(system + PKG_MAP_CAPACITY_AT, &capacity, 4);
+    static uint64_t noKit, kitList[2] = {0, 1}; /* a filled kit list: an unknown package is judged */
+    kitList[0] = (uint64_t)(uintptr_t)&noKit;
+    at = (uintptr_t)kitList; memcpy(game + PKG_KITS, &at, 8);
     g_packagesGame = (uintptr_t)game; g_packagesExe = (uintptr_t)exe;
     g_packageState = RefPackageState; g_packageRequest = RefRequest;
     g_tickState = 1;
@@ -2606,6 +2694,19 @@ static void RefsFixture(void)
     v = (HfValue)HF_U32(40);
     assert(ApiSetLive(mod, 0x77, &projectile, &v, 0) == HF_APPLIES_RESPAWN);
 
+    /* a resident package the game unloads later is asked for again, not failed by its old request's 90 s
+     * (package_reload_test.c has the reload itself) */
+    {
+        const char *evictName, *evictWhy;
+        uint64_t evicted = g_held[0].id;
+        g_held[0].requested = 1; g_held[0].failed = 0; g_held[0].resident = 0; g_held[0].since = GetTickCount64();
+        g_refResident[g_refResidentCount++] = evicted;
+        assert(PackageWant(evicted, &evictName, &evictWhy) == PKG_RESIDENT && g_held[0].resident);
+        g_refResidentCount = 0;
+        g_held[0].since -= PKG_TIMEOUT_MS + 1;
+        assert(PackageWant(evicted, &evictName, &evictWhy) == PKG_WAITING && !g_held[0].requested && !g_held[0].failed);
+    }
+
     /* the stats pass: a reference waits for its package and StatsRefsTick writes it */
     uint32_t zero = 0; memcpy(g_refRows[0] + REF_IMPACT, &zero, 4);
     g_held[0].requested = 1; g_held[0].failed = 0; g_held[0].since = GetTickCount64(); /* the explosion's package, loading again */
@@ -2680,6 +2781,7 @@ static void RefsFixture(void)
     assert(g_modPackagesWanted && g_heldCount == held + 1 && g_held[held].id == 0xABCDEF02ull && g_held[held].own);
     ModPackagesTick(); assert(g_heldCount == held + 1); /* once */
     assert(ApiLoadPackage(mod, 0xABCDEF01ull) == HF_PACKAGE_LOADING && g_heldCount == held + 2);
+    PatchedPackagesFixture(mod);
     g_modPackageCount = 0; g_modPackagesWanted = 0;
     /* this machine's own fill the rest; the backend takes 64 a player, so only that many are sent, catalogue ones first */
     while (g_heldCount < PKG_MAX_HELD) assert(ApiLoadPackage(mod, PadPackage()) == HF_PACKAGE_LOADING);
@@ -3858,10 +3960,12 @@ static void RegisteredItemsFixture(void)
     g_stratagemCount = savedStratagems;
 }
 
+#include "registered_once_test.c"
+
 /* Attachments (attachments.c): an item copied into HellForge's block appended to the game's item table, its base's
  * deltas copied under its own key in a grown delta storage swapped into the entity state, the base's unit replaced by
  * the mod's in the Customization delta, and both made again once only. */
-static void AttachmentsFixture(void)
+static void AttachmentsFixture(uint32_t slot, uint32_t member)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -3870,14 +3974,14 @@ static void AttachmentsFixture(void)
     memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
     memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
-    /* the game's items: a magazine (slot 5) whose add_path is its unit, a paint without deltas, and an ammunition item
-     * (slot 6) whose delta sets ProjectileWeapon's projectile */
+    /* The model's add_path selects the deltas but does not name its Unit. Include an unrelated ammunition setting
+     * and a paint without deltas. */
     static uint8_t items[3 * ATT_ITEM];
-    static uint32_t magazineSlot = 5, ammoSlot = 6;
+    uint32_t baseSlot = slot, ammoSlot = 6;
     const uint64_t ammoKey = 0x0A770000000000AAull;
-    const uint64_t baseUnit = 0x1111222233334444ull;
-    uint32_t id = 0xBA5E0001u; memcpy(items + 8, &id, 4); memcpy(items + 0x20, &baseUnit, 8);
-    uintptr_t slots = (uintptr_t)&magazineSlot; memcpy(items + 0x30, &slots, 8); uint32_t one = 1; memcpy(items + 0x38, &one, 4);
+    const uint64_t baseUnit = 0x1111222233334444ull, baseKey = 0xAAAABBBBCCCCDDDDull;
+    uint32_t id = 0xBA5E0001u; memcpy(items + 8, &id, 4); memcpy(items + 0x20, &baseKey, 8);
+    uintptr_t slots = (uintptr_t)&baseSlot; memcpy(items + 0x30, &slots, 8); uint32_t one = 1; memcpy(items + 0x38, &one, 4);
     id = 0xBA5E0002u; memcpy(items + ATT_ITEM + 8, &id, 4);
     id = 0xBA5E0003u; memcpy(items + 2 * ATT_ITEM + 8, &id, 4); memcpy(items + 2 * ATT_ITEM + 0x20, &ammoKey, 8);
     slots = (uintptr_t)&ammoSlot; memcpy(items + 2 * ATT_ITEM + 0x30, &slots, 8); memcpy(items + 2 * ATT_ITEM + 0x38, &one, 4);
@@ -3885,20 +3989,22 @@ static void AttachmentsFixture(void)
     block.items = items; block.count = 3;
     at = (uintptr_t)&block; memcpy(game + ATT_TABLE, &at, 8);
     uint32_t count = 1; memcpy(game + ATT_COUNT, &count, 4);
-    /* the delta storage: the magazine's key -> one Customization setting -> a delta writing its unit at +0x80 */
-    static uint8_t keys[16 * 3], data[16];
-    static uint32_t settings[4] = {1, 0, 1, 1}, comps[6] = {ATT_CUSTOMIZATION, 0, 1, 321, 1, 1}, deltas[6] = {0x80, 8, 0, 0, 4, 8};
-    memcpy(keys + 16 * (baseUnit % 3), &baseUnit, 8);
+    /* The delta covers the typed model field and a separate value equal to the add_path. */
+    static uint8_t keys[16 * 3], data[20];
+    static uint32_t settings[4] = {1, 0, 1, 1}, comps[6] = {ATT_CUSTOMIZATION, 0, 1, 321, 1, 1};
+    uint32_t deltas[6] = {member, 16, 0, 0, 4, 16};
+    memset(keys, 0, sizeof keys);
+    memcpy(keys + 16 * (baseKey % 3), &baseKey, 8);
     uint32_t ammoAt = (uint32_t)(ammoKey % 3), ammoIndex = 1;
     while (*(const uint64_t*)(keys + 16 * ammoAt) != 0) ammoAt = (ammoAt + 1) % 3;
     memcpy(keys + 16 * ammoAt, &ammoKey, 8); memcpy(keys + 16 * ammoAt + 8, &ammoIndex, 4);
-    memcpy(data, &baseUnit, 8);
-    uint32_t fmj = 276; memcpy(data + 8, &fmj, 4);
+    memcpy(data, &baseUnit, 8); memcpy(data + 8, &baseKey, 8);
+    uint32_t fmj = 276; memcpy(data + 16, &fmj, 4);
     static uint8_t storage[0x50];
     void* parts[5] = {keys, settings, comps, deltas, data};
     for (int p = 0; p < 5; p++) memcpy(storage + 0x10 * p, &parts[p], 8);
     uint32_t three = 3; memcpy(storage + 8, &three, 4);
-    uint32_t dataCount = 12; memcpy(storage + 0x48, &dataCount, 4); /* a word after a pointer holding its array's count */
+    uint32_t dataCount = sizeof data; memcpy(storage + 0x48, &dataCount, 4); /* a word after a pointer holding its array's count */
     at = (uintptr_t)storage; memcpy(state + ATT_DELTAS, &at, 8);
 
     uintptr_t savedGame = g_game;
@@ -3934,14 +4040,14 @@ static void AttachmentsFixture(void)
     uint8_t* grown = StatePointer(state, ATT_DELTAS);
     assert(grown == g_attGrown && grown != storage && g_attachments[0].state == 1 && g_attachments[1].state == -1); /* the paint has no deltas */
     const uint32_t* setting = AttDeltaSetting(grown, modUnit);
-    assert(setting != NULL && setting[0] == 1 && AttDeltaSetting(grown, baseUnit) != NULL);
+    assert(setting != NULL && setting[0] == 1 && AttDeltaSetting(grown, baseKey) != NULL);
     const uint32_t* newComp = *(uint32_t* const*)(grown + 0x20) + 3 * setting[1];
     const uint32_t* newDelta = *(uint32_t* const*)(grown + 0x30) + 3 * newComp[1];
-    assert(newComp[0] == ATT_CUSTOMIZATION && newDelta[0] == 0x80 && newDelta[1] == 8);
-    assert(*(const uint64_t*)(*(uint8_t* const*)(grown + 0x40) + newDelta[2]) == modUnit); /* the mod's unit */
-    /* 12 bytes of the game's, the drum's 8, the ammunition's 4 + 4 + 4 and the old copy's 4 */
-    assert(*(const uint64_t*)(*(uint8_t* const*)(grown + 0x40)) == baseUnit && *(const uint32_t*)(grown + 0x48) == 36);
+    assert(newComp[0] == ATT_CUSTOMIZATION && newDelta[0] == member && newDelta[1] == 16);
     const uint8_t* grownData = *(uint8_t* const*)(grown + 0x40);
+    assert(memcmp(grownData + newDelta[2], &modUnit, 8) == 0 && memcmp(grownData + newDelta[2] + 8, &baseKey, 8) == 0);
+    /* The game's 20 bytes, the model copy's 16, the ammunition's 4 + 4 + 4 and the old copy's 4. */
+    assert(memcmp(grownData, data, sizeof data) == 0 && *(const uint32_t*)(grown + 0x48) == 52);
     const uint32_t* grownComps = *(uint32_t* const*)(grown + 0x20);
     const uint32_t* grownDeltas = *(uint32_t* const*)(grown + 0x30);
     setting = AttDeltaSetting(grown, g_attachments[2].copy.addPath);
@@ -3952,14 +4058,14 @@ static void AttachmentsFixture(void)
     assert(d0[0] == 0 && d0[1] == 4 && *(const uint32_t*)(grownData + d0[2]) == 400);
     assert(d1[0] == 8 && d1[1] == 4 && *(const float*)(grownData + d1[2]) == 680.0f);
     assert(d2[0] == 0x88 && d2[1] == 4 && *(const uint32_t*)(grownData + d2[2]) == 40);
-    assert(*(const uint32_t*)(grownData + 8) == 276); /* the base's own delta keeps its projectile */
+    assert(*(const uint32_t*)(grownData + 16) == 276); /* the base's own delta keeps its projectile */
     setting = AttDeltaSetting(grown, g_attachments[3].copy.addPath); /* the old copy: the base's deltas as they are */
     assert(setting != NULL && setting[0] == 1);
     const uint32_t* oldDelta = grownDeltas + 3 * grownComps[3 * setting[1] + 1];
     assert(*(const uint32_t*)(grownData + oldDelta[2]) == 276);
     memcpy(&count, game + ATT_COUNT, 4);
     assert(count == 2 && *(uint8_t**)(game + ATT_TABLE + 8) == (uint8_t*)&g_attBlock && g_attBlock.count == 3);
-    assert(*(const uint32_t*)(g_attItems + 8) == drum && *(const uint64_t*)(g_attItems + 0x20) == modUnit && AttSlot(g_attItems) == 5);
+    assert(*(const uint32_t*)(g_attItems + 8) == drum && *(const uint64_t*)(g_attItems + 0x20) == modUnit && AttSlot(g_attItems) == slot);
     assert(*(const uint32_t*)(g_attItems + 0x10) != 0 && *(const uint32_t*)(g_attItems + 0x14) != 0); /* its own text */
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2); /* once */
     count = 1; memcpy(game + ATT_COUNT, &count, 4); /* the game loaded its items again */
@@ -3973,17 +4079,35 @@ static void AttachmentsFixture(void)
     g_attMirrorAt = 0;
     AttachmentsTick();
     assert(*(const uint32_t*)grownData == edited && *(const uint32_t*)(grownData + 4) == (uint32_t)(baseUnit >> 32));
-    assert(*(const uint64_t*)(grownData + newDelta[2]) == modUnit && StatePointer(state, ATT_DELTAS) == grown);
+    assert(memcmp(grownData + newDelta[2], &modUnit, 8) == 0 && StatePointer(state, ATT_DELTAS) == grown);
     memcpy(data, &baseUnit, 8); g_attMirrorAt = 0;
     AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit);
     static char text[REG_ITEM_ROOM + 512];
     int n = AttachmentItems(text, 0, sizeof text);
     text[n] = 0;
     assert(strstr(text, "\"attachments\":[{\"mixId\":") && strstr(text, "\"weapons\":[32343]}]") && Occurrences(text, "\"mixId\":") == 3);
+    Attachment option = g_attachments[0];
+    deltas[0] = member + 4;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* a partial model write */
+    deltas[0] = member;
+    comps[2] = 2; deltas[3] = member; deltas[4] = 8; deltas[5] = 0;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* two writes to the model */
+    comps[2] = 1; deltas[3] = 0; deltas[4] = 4; deltas[5] = 16;
+    memset(data, 0, 8);
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* no physical Unit */
+    memcpy(data, &baseUnit, 8);
+    comps[0] = ATT_UNIT_CUSTOMIZATION;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* a different component */
+    comps[0] = ATT_CUSTOMIZATION;
+    baseSlot = 3;
+    assert(AttWhy((uintptr_t)game, storage, &option) != NULL); /* paint does not override a physical Unit */
+    option.copy.unit = 0;
+    assert(AttWhy((uintptr_t)game, storage, &option) == NULL); /* no override requested */
+    baseSlot = slot;
     /* A storage with a named row past readable memory is left as it is, nothing measured, until it reads (#574). */
     static uint8_t brokenKeys[16 * 3], brokenStorage[0x50];
     static uint32_t brokenSettings[2] = {1, 0}, brokenComps[3] = {ATT_CUSTOMIZATION, 0, 1};
-    memcpy(brokenKeys + 16 * (baseUnit % 3), &baseUnit, 8);
+    memcpy(brokenKeys + 16 * (baseKey % 3), &baseKey, 8);
     void* gone = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     VirtualFree(gone, 0, MEM_RELEASE);
     void* brokenParts[5] = {brokenKeys, brokenSettings, brokenComps, gone, data};
@@ -4004,7 +4128,7 @@ static void AttachmentsFixture(void)
     VirtualFree(game, 0, MEM_RELEASE);
 }
 
-/* Room for 1,024 attachments (attachments.c ATT_MAX): 1,024 go in and one more is refused, a weapon pattern too; all of
+/* Room for 4,096 attachments (registry.c ATT_MAX): 4,096 go in and one more is refused, a weapon pattern too; all of
  * them go into HellForge's one item block and the grown deltas, the last one is found by the game's own walk
  * (0x11F46F0: every group the count names, every item of each), and the backend's text lists them all. Each add_path
  * gets its base's package in a copy of the game's package map grown to hold them (the game's 1,024 entries, 429 used,
@@ -4080,19 +4204,21 @@ static void AttachmentCapFixture(void)
     char name[64];
     HfAttachment mag = {sizeof mag, 0xBA5E0001u, name, 0, NULL, NULL, weapons, 1};
 
-    /* 1,024 attachments, then one more refused, and a weapon pattern (which counts among them) */
+    /* 4,096 attachments, then the 4,097th refused and logged, and a weapon pattern (which counts among them) */
     static uint32_t ids[ATT_MAX];
+    int refused = 0;
     for (int i = 0; i <= ATT_MAX; i++)
     {
         snprintf(name, sizeof name, "test/cap/mag-%d", i);
         uint32_t made = ApiAddAttachment(mod, &mag);
         if (i < ATT_MAX) { assert(made == Thin(name)); ids[i] = made; }
-        else assert(made == 0 && strstr(ApiLastLog(mod), "1024 attachments and weapon patterns already") != NULL);
+        refused += made == 0;
+        assert(g_attachmentCount == (i < ATT_MAX ? i + 1 : ATT_MAX)); /* 4,095 and 4,096 whole */
     }
-    assert(g_attachmentCount == ATT_MAX && ATT_MAX == 1024);
+    assert(ATT_MAX == 4096 && refused == 1 && strstr(ApiLastLog(mod), "4096 attachments and weapon patterns already") != NULL);
     snprintf(name, sizeof name, "test/cap/paint-late");
     HfPattern late = {sizeof late, 0x80FBE63Du, name};
-    assert(ApiAddPattern(mod, &late) == 0 && strstr(ApiLastLog(mod), "1024 attachments and weapon patterns already") != NULL);
+    assert(ApiAddPattern(mod, &late) == 0 && strstr(ApiLastLog(mod), "4096 attachments and weapon patterns already") != NULL);
 
     AttachmentsTick();
     uint8_t* grown = StatePointer(state, ATT_DELTAS);
@@ -4101,8 +4227,8 @@ static void AttachmentCapFixture(void)
     assert(grown == g_attGrown && grown != storage && in == ATT_MAX);
     memcpy(&count, game + ATT_COUNT, 4);
     assert(count == 2 && *(uint8_t**)(game + ATT_TABLE + 8) == (uint8_t*)&g_attBlock && g_attBlock.count == ATT_MAX);
-    /* the first, the 129th (past the old 128) and the last, by the game's walk: each its own item, add_path and deltas */
-    const int probes[] = {0, 128, ATT_MAX - 1};
+    /* the first, the 1,025th (past the old 1,024) and the last, by the game's walk: each its own item, add_path and deltas */
+    const int probes[] = {0, 1024, ATT_MAX - 1};
     for (size_t p = 0; p < sizeof probes / sizeof probes[0]; p++)
     {
         const Attachment* a = &g_attachments[probes[p]];
@@ -4115,11 +4241,11 @@ static void AttachmentCapFixture(void)
     }
     assert(GameItemById(game, 0xBA5E0001u) == items && AttDeltaSetting(grown, baseUnit) != NULL); /* the game's own stay */
 
-    /* the package map: grown to 2,048 (429 + 1,024 at most 3/4 full), every add_path with the magazine's package, the
+    /* the package map: grown to 8,192 (429 + 4,096 at most 3/4 full), every add_path with the magazine's package, the
      * game's entries kept, the game's own array untouched */
     uint8_t* map = *(uint8_t**)(game + PAT_PACKAGES);
     uint32_t mapCount; memcpy(&mapCount, game + PAT_PACKAGES + 8, 4);
-    assert(map == g_patMap && map != packages && mapCount == 2048 && g_patMapFrom == packages && g_patMapFromCount == 1024);
+    assert(map == g_patMap && map != packages && mapCount == 8192 && g_patMapFrom == packages && g_patMapFromCount == 1024);
     int mapped = 0;
     for (int i = 0; i < ATT_MAX; i++) mapped += PatMapGet(map, mapCount, 2, 0, g_attachments[i].copy.addPath) == basePackage;
     assert(mapped == ATT_MAX && PatMapGet(map, mapCount, 2, 0, baseUnit) == basePackage);
@@ -4132,7 +4258,7 @@ static void AttachmentCapFixture(void)
     AttachmentsTick();
     uint8_t* remap = *(uint8_t**)(game + PAT_PACKAGES);
     memcpy(&mapCount, game + PAT_PACKAGES + 8, 4);
-    assert(remap == g_patMap && remap != map && remap != reloaded && mapCount == 2048 && g_patMapFrom == reloaded && g_patMapFromCount == 512);
+    assert(remap == g_patMap && remap != map && remap != reloaded && mapCount == 8192 && g_patMapFrom == reloaded && g_patMapFromCount == 512);
     assert(PatMapGet(remap, mapCount, 2, 0, g_attachments[ATT_MAX - 1].copy.addPath) == basePackage + 1);
     /* a reader never sees a count past its entries: a smaller map's count goes in before its entries */
     PatMap small = {reloaded, 512, 2, 0, 0};
@@ -5287,6 +5413,7 @@ int main(int argc, char** argv)
     ActionsFixture();
     PassivesFixture();
     RefsFixture();
+    PackageReloadFixture();
     DirectorFixture();
     EnemyLimitsFixture();
     EnemyRostersFixture();
@@ -5323,12 +5450,16 @@ int main(int argc, char** argv)
     ShadowLaunchFixture();
     WeaponOrderFixture();
     RegisteredItemsFixture();
-    AttachmentsFixture();
+    AttachmentsFixture(2, offsetof(HfWeaponCustomization, optics_unit));
+    AttachmentsFixture(4, offsetof(HfWeaponCustomization, muzzle_unit));
+    AttachmentsFixture(5, offsetof(HfWeaponCustomization, magazine_unit));
     AttachmentCapFixture();
     AttachmentExtrasFixture();
     ItemPicksFixture();
     PatternsFixture();
     SetupOrderFixture();
+    RegisteredOnceFixture();
+    TextIndexFixture();
     BehaviourStubsFixture();
     ContentBehaviourFixture();
     ExtraFixtures();
@@ -5590,7 +5721,7 @@ int main(int argc, char** argv)
     EarlyStampPackagesFixture();
     PerfOverlapGridFixture();
     SpanRescueFixture();
-    puts("PASS stats: shared records, conflicts, guards, own records, moved tables, retained settings, attachment deltas, room for 1,024 attachments, patterns (weapon paints, unit skins, the package map), one-time settings; difficulty 11; "
+    puts("PASS stats: shared records, conflicts, guards, own records, moved tables, retained settings, attachment deltas, room for 4,096 attachments, patterns (weapon paints, unit skins, the package map), one-time settings; difficulty 11; "
         "named fields: definition blocks, inferred records, deferred and renewed edits, groups, tags, mounts, refusals, "
         "vanilla edits and conflicts, identities, find, inferred packages; live edits: table rows, waiting tables, replace and reset, "
         "shared records, array elements, pipe requests; mod sync: offers held until published, progress, refusals, cut text, answers over the overlapped pipe; mod channel: rows by host, size and row caps, messages' words and rate, the pipe's lines and their events, an absent mod dropped; lobby browser: lists held until published, refusals, asks, the terminal count, claims; Lua bridge: mods by name, any value of a record, edits stacked editor over Lua over code, Lua holders, saved values, record owners, the event queue; armor passives: record lookup, override kept through kit changes, solo only, "
