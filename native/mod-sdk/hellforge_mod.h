@@ -1408,13 +1408,14 @@ typedef struct HfApi
      * spawns, package requests), before the game's update. Keep it short; it runs every frame. Returns 1, or 0 when
      * the game thread's update could not be hooked (modloader.log says why). Check hf->size before calling. */
     int (*on_game_thread)(HfMod* mod, HfTickCallback callback, void* user);
-    /* Loads a package (by its resource name hash, as mappings/references.json lists them, or since SDK 17 a data spec's
-     * own "package" of any mod of the session) and holds it for the session, through the game's own package system on
-     * the game thread: HF_PACKAGE_RESIDENT once the engine has all of it, HF_PACKAGE_LOADING until then (call it again
-     * to see), 0 refused or failed (neither kind, HellForge's 256 held already, or not loaded within 90 seconds; the
-     * mod's log says why). Loading is per client: other players
-     * load their own. A reference set_live or a stats file writes (a donor projectile, an explosion) loads its packages
-     * itself. */
+    /* Loads a package and holds it for the session, through the game's own package system on the game thread. package is
+     * its resource name hash: one of mappings/references.json, a data spec's own "package" of any mod of the session (since
+     * SDK 17), a game package such a data spec patches in "archives", or one a game item (its LoadoutPackage record), an
+     * armor, helmet or cape kit, or a vanilla stratagem names. Or it is an entity (HF_ENTITY_..., or a mod's): the package its LoadoutPackage record names.
+     * HF_PACKAGE_RESIDENT once the engine has all of it, HF_PACKAGE_LOADING until then (call it again to see), 0 refused or
+     * failed (none of these, HellForge's 256 held already, or not loaded within 90 seconds; the mod's log says why).
+     * Loading is per client: other players load their own. A reference set_live or a stats file writes (a donor projectile,
+     * an explosion) loads its packages itself. */
     int (*load_package)(HfMod* mod, uint64_t package);
     /* The mod's last log line (say, why the call that just returned 0 was refused), and the session's logs folder
      * (UTF-8: modloader.log and every mod-<id>.log), or "". Check hf->size before calling. */
@@ -1628,9 +1629,10 @@ typedef struct HfApi
      * stay. */
     uintptr_t (*arc_row)(uint32_t type);
     /* Adds a weapon attachment (see HfAttachment). Call it from hellforge_mod_init, after add_weapon for its weapons.
-     * Returns its item id, or 0 (the mod's log says why). 1,024 across all mods, weapon patterns among them.
+     * Returns its item id, or 0 (the mod's log says why). 4,096 across all mods, weapon patterns among them.
      * Customization screens list it on its weapons once the game has loaded its items; the session's backend makes it
-     * the player's while the game's catalogue has room for its item on each weapon (the backend's log names the rest). */
+     * the player's while the game's catalogue has room for its item on each weapon and each weapon's screen a card for
+     * it: 127 cards, 64 on one tab, the weapon's own among them (the backend's log names the rest). */
     uint32_t (*add_attachment)(HfMod* mod, const HfAttachment* attachment);
 
     /* ---- SDK 17: enemies (check hf->size before calling) ----------------------------------------------------------- */
@@ -1673,7 +1675,7 @@ typedef struct HfApi
 
     /* ---- SDK 18: patterns (check hf->size before calling) ---------------------------------------------------------- */
     /* Adds a pattern (see HfPattern). Call it from hellforge_mod_init. Returns its id, or 0 (the mod's log says why).
-     * Weapon patterns count among add_attachment's 1,024 across all mods, unit patterns 128; a weapon takes 48 mods'
+     * Weapon patterns count among add_attachment's 4,096 across all mods, unit patterns 128; a weapon takes 48 mods'
      * patterns (16 when the game's customize list stays at 64 entries), and a vehicle, hellpod or Pelican collection 24
      * skins in all (16 to 19 are the game's). Its textures must be loaded: put them in a session package of the mod's
      * data. */
