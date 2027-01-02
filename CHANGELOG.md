@@ -31,7 +31,7 @@ On `dev`, since 0.5.0-beta.
   other items' settings.
 - **Everyone in your lobby is paid for the mission.** When the host finishes a mission, each player's own profile gets XP,
   medals, requisition, samples and weapon XP. A player who was cut off as the mission ended is paid once they join again:
-  a Steam friend within 30 days, anyone else within an hour.
+  a Steam friend within 30 days, anyone else within an hour (#694).
 - **Co-op rewards can be undone.** HellForge backs your profile up before the first reward another player's game gives you in
   a lobby. To go back, close the game and use **Restore backup** in Profile > Account sync. It also undoes what you earned
   yourself since then. A host who is not your Steam friend can have one mission paid to you every 5 minutes. It pays at
@@ -40,10 +40,10 @@ On `dev`, since 0.5.0-beta.
   and Helldivers extracted, times the difficulty. Medals grow with each mission of an operation. Each civilian or SEAF
   soldier killed costs 25 requisition, which the game shows, and a mission's requisition never goes below 0. A lost mission
   pays for what was done, without medals. Killing a Hive Lord adds 222 XP, times the difficulty, and the
-  results screen shows its icon and counts it at that price.
+  results screen shows its icon and counts it at that price (#695).
 - **Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay by difficulty.** Their main objective pays its
   price for each level, as the game's message in the mission says, and the results screen counts it the same way. The live
-  game's results screen counts it once.
+  game's results screen counts it once (#695).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
