@@ -178,9 +178,13 @@ typedef struct Weapon
  * its base's name. They grow as they are added (stable_array.c: TextDetour reads them on the game thread while a live
  * change adds more). */
 #define REG_STRATAGEM_TEXTS (1024 * 3)
-/* three for each attachment or weapon pattern and one for each unit pattern (attachments.c asserts ATT_MAX and PAT_MAX fit) */
-#define REG_ATTACHMENT_TEXTS (1024 * 3 + 128)
-typedef struct ModText { uint32_t id; char* text; } ModText;
+/* Mods' attachments and weapon patterns together (attachments.c says what the game bears), and their unit patterns
+ * (patterns.c). Every size that depends on them follows from here: their texts' room, HellForge's item block, the
+ * customize screen's frame (customize_list.c). */
+#define ATT_MAX 1024
+#define PAT_MAX 128
+#define REG_ATTACHMENT_TEXTS (ATT_MAX * 3 + PAT_MAX) /* three for each attachment or weapon pattern, one for each unit pattern */
+typedef struct ModText { uint32_t id; uint32_t older; char* text; } ModText; /* older: the text before it in its bucket (g_textBuckets) */
 /* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most, and two for
  * each booster (boosters.c: its title and description), 10 at most */
 #define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99 + 2 * 10)
@@ -192,6 +196,10 @@ static int g_textCount;
  * freed: the engine and ApiContent's callers may keep its pointer, as they keep the game's own. */
 static volatile LONG g_textsServed;
 static int g_textsHeld;
+/* The served texts by id, as the engine asks for every text it draws: each bucket's newest text as its place in g_texts
+ * plus one (0: none), which names the one before it. Only added to, so TextDetour reads it without a lock. */
+#define REG_TEXT_BUCKETS 16384u
+static volatile uint32_t g_textBuckets[REG_TEXT_BUCKETS];
 /* add_text's texts, in a table of their own: REG_TEXT_CEILING counts no room for them, they come from any thread, and
  * a live change's rollback of g_texts must not drop one a mod already holds the id of. Entries are only added (under
  * g_apiTextLock) and a text only replaced whole, so TextDetour reads the first g_apiTextCount without the lock. */
@@ -485,9 +493,13 @@ static int RegisteredItemsText(char* text, int size)
 
 /* Every weapon, stratagem, difficulty and booster mods registered, for the backend (RegisteredItems.cs). The text grows until all
  * of it fits: a fixed 16 KiB stopped, unsaid, at about 150 weapons, and the backend never heard of the rest or of any
- * stratagem. */
+ * stratagem. While the mods set up it waits for the last of them (RegisteredItemsReady): each write takes some
+ * milliseconds, and mods may add thousands of items. */
+static int g_registeredItemsWait;
 static void WriteRegisteredItems(void)
 {
+    if (g_modsSettingUp) { g_registeredItemsWait = 1; return; }
+    g_registeredItemsWait = 0;
     if (g_logs[0] == 0) return;
     for (int size = 16384; size <= (1 << 24); size *= 2)
     {
@@ -508,6 +520,12 @@ static void WriteRegisteredItems(void)
         }
         free(text);
     }
+}
+
+/* Every mod is set up, or refused: what they added is written once. The game has not started, so nobody has read the file. */
+static void RegisteredItemsReady(void)
+{
+    if (g_registeredItemsWait) WriteRegisteredItems();
 }
 
 /* The client's id of a weapon's child item (an attachment for that weapon), and its inverse (RegisteredItems.cs). */
@@ -1096,17 +1114,34 @@ static uint8_t* OwnRecord(uint8_t* state, uint32_t c, uint32_t stride, uint64_t 
 typedef const char* (*EngineTextFn)(uint32_t id, void* a, void* b, void* c);
 static EngineTextFn g_engineText;
 
-/* A mod text's text (AddText's id), or NULL for none. */
+/* The newest served text with the id, or the oldest, as its place in g_texts plus one; 0 for none. */
+static uint32_t TextAt(uint32_t id, int oldest)
+{
+    uint32_t served = (uint32_t)g_textsServed, found = 0;
+    for (uint32_t at = g_textBuckets[id % REG_TEXT_BUCKETS]; at != 0; at = g_texts[at - 1].older)
+    {
+        if (at > served || g_texts[at - 1].id != id) continue;
+        found = at;
+        if (!oldest) break;
+    }
+    return found;
+}
+
+/* A mod text's text (AddText's id), the first added, or NULL for none. */
 static const char* ModTextOf(uint32_t id)
 {
-    for (int i = 0; id != 0 && i < g_textCount; i++) if (g_texts[i].id == id) return g_texts[i].text;
+    if (id == 0) return NULL;
+    uint32_t at = TextAt(id, 1);
+    if (at != 0) return g_texts[at - 1].text;
+    for (int i = (int)g_textsServed; i < g_textCount; i++) if (g_texts[i].id == id) return g_texts[i].text; /* a live change's, not served yet */
     return NULL;
 }
 
 /* The engine's text function with the mods' text first (the served ones: not a live change's still staged). */
 static const char* TextDetour(uint32_t id, void* a, void* b, void* c)
 {
-    for (int i = (int)g_textsServed - 1; i >= 0; i--) if (g_texts[i].id == id) return g_texts[i].text; /* the newest: a live change's new version */
+    uint32_t at = TextAt(id, 0); /* the newest: a live change's new version */
+    if (at != 0) return g_texts[at - 1].text;
     for (LONG i = 0, count = g_apiTextCount; i < count; i++) if (g_apiTexts[i].id == id) return g_apiTexts[i].text;
     return g_engineText != NULL ? g_engineText(id, a, b, c) : "";
 }
@@ -1115,8 +1150,14 @@ static const char* TextDetour(uint32_t id, void* a, void* b, void* c)
 static void TextsPublish(void)
 {
     g_textsHeld = 0;
-    MemoryBarrier(); /* every entry whole before TextDetour reads it */
-    InterlockedExchange(&g_textsServed, g_textCount);
+    for (uint32_t i = (uint32_t)g_textsServed; i < (uint32_t)g_textCount; i++)
+    {
+        volatile uint32_t* bucket = &g_textBuckets[g_texts[i].id % REG_TEXT_BUCKETS];
+        g_texts[i].older = *bucket;
+        MemoryBarrier(); /* every entry whole before TextDetour reads it */
+        *bucket = i + 1;
+    }
+    InterlockedExchange(&g_textsServed, g_textCount); /* all of them together: TextAt passes over the ones past it */
 }
 
 /* Points the engine API's text slot at TextDetour once the API is set up (retried until then). */
@@ -1148,7 +1189,7 @@ static uint32_t AddText(const char* text, const char* key, uint32_t salt)
     memcpy(copy, text, length + 1);
     uint32_t id = (uint32_t)(Murmur64A(key, strlen(key)) >> 32) ^ salt;
     if (id == 0) id = salt;
-    g_texts[g_textCount] = (ModText){id, copy};
+    g_texts[g_textCount] = (ModText){id, 0, copy};
     MemoryBarrier(); /* the game thread looks texts up while a live change adds them (TextDetour) */
     g_textCount++;
     if (!g_textsHeld) TextsPublish();

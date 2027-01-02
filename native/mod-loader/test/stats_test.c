@@ -2,6 +2,7 @@
 #include "../hellforge_modloader.c"
 #undef NDEBUG
 #include <assert.h>
+#include "texts_test.c"
 #include "stratagem_categories_test.c"
 #include "item_picks_test.c"
 #include "loadout_preview_test.c"
@@ -3858,6 +3859,8 @@ static void RegisteredItemsFixture(void)
     g_stratagemCount = savedStratagems;
 }
 
+#include "registered_once_test.c"
+
 /* Attachments (attachments.c): an item copied into HellForge's block appended to the game's item table, its base's
  * deltas copied under its own key in a grown delta storage swapped into the entity state, the base's unit replaced by
  * the mod's in the Customization delta, and both made again once only. */
@@ -5329,6 +5332,8 @@ int main(int argc, char** argv)
     ItemPicksFixture();
     PatternsFixture();
     SetupOrderFixture();
+    RegisteredOnceFixture();
+    TextIndexFixture();
     BehaviourStubsFixture();
     ContentBehaviourFixture();
     ExtraFixtures();

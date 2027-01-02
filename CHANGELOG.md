@@ -86,6 +86,11 @@ On `dev`, since 0.5.0-beta.
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
+- **Games with many mod attachments start faster.** With 1,024 of them, adding them took about 4.6 seconds of the start;
+  it now takes about 10 ms. Looking up their names while you play is faster too.
+- **A weapon takes only the mod attachments its customize screen has cards for.** That is 127 cards, 64 on one tab, with
+  the weapon's own among them. An attachment that no longer fits is left out whole, the same one on every start, and
+  Console names it. Before, a weapon past that lost cards without a word.
 - **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
   no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
