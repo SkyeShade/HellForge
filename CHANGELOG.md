@@ -91,6 +91,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **The game no longer dies seconds after some starts.** Windows could place `game.dll` across a 4 GB boundary, which
+  its copy protection can't handle, and the game crashed with 0xC0000005 before the menu. HellForge now keeps
+  `game.dll` off these boundaries ([crash guards](docs/crash-guards.md), #676, #683).
 - An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
   A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
   deleting HellForge. After a power loss, use **Play > Clean up**.
