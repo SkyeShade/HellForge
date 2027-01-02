@@ -515,6 +515,7 @@ static int InstallNetSwitch(uintptr_t game, int pinsReady);
 static int g_reapState;
 static int InstallReaper(int pinsReady);
 /* SDK 7 events (events.c, after abilities.c: the silo countdowns listen for a mission's end). */
+static void InstallLaunchRecords(void); /* launch_records.c */
 static int ApiSubscribe(HfMod* mod, uint32_t kind, HfListener listener, void* user, int32_t priority);
 /* SDK 16's mod channel (channel.c, after live.c): its game functions, once they read as reviewed. */
 static void ChannelInstall(uintptr_t game);
@@ -788,6 +789,7 @@ static void WatchInstalls(void)
     if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
     ExplosionCoverReport();
     AiPathBudgetWatch();
+    InstallLaunchRecords();
     if (g_fired[HF_EVENT_GAME_LOADED]) PerfSpreadSortInstall();
     EarlyStampPackagesInstall();
     RenderGuardsWatch(); /* from the start: the shader build runs before the game has loaded */
@@ -1092,6 +1094,7 @@ static int ReadPlan(const wchar_t* path)
 #include "lua_bridge.c"
 #include "live_mods.c" /* after lua_bridge.c: it adds mods under the bridge's lock; after netapply.c: live weapons extend its switch */
 #include "world_calls.c" /* SDK 22: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
+#include "launch_records.c" /* after world_calls.c: the mod channel, rpc.c and the game's state */
 #include "netreap.c"
 #include "coop_diag.c" /* after live.c: the co-op role */
 

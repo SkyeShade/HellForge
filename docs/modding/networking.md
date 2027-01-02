@@ -80,7 +80,7 @@ Arguments are named after their network type where that name is known (`entity`,
 
 For contributors. On build 25480438 every RPC a machine receives goes through one game function, the RPC dispatch
 (`game.dll` 0xBC2D10), on the game thread inside the frame's network receive. It hands the receiver the sender's peer
-id and the decoded arguments. HellForge hooks it once a mod listens and runs the listeners before it.
+id and the decoded arguments. HellForge hooks it and runs the listeners before it.
 
 Sending goes through the game's RPC send (0xBDE430), which looks the RPC up by its hash and encodes each declared
 argument. It trusts its caller, which is why `rpc_send` checks every message against `native/mod-loader/sdk_rpcs.h`

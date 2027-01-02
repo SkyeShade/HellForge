@@ -266,6 +266,45 @@ thrower's edits; the work is on the others. Research: `HD2Mods\research\per-play
 - Not covered either: shots and shells of deployables (their projectile, damage and explosion rows), and a dropped pack
   another player picks up (it stays its thrower's).
 
+## Player records at a launch
+
+Every game keeps a record of each player in the session: their id and loadout. A player's game sends its own on joining
+and again at the launch (`rpc_sync_player_history`). While a mission loads, the game waits until each player's record is
+synced (game.dll 0x1366D20). A record it does not have counts as synced, though, and nothing compares a record with what
+the player carries. When the host has none for a player, its mission result leaves out their samples and weapon.
+
+`launch_records.c` closes that gap for every player in the session's list. That includes one the host has not announced
+yet, whom the game's own check passes over. The list has no empty places, so nobody is waited for who is not there.
+
+- **Say.** From a second after the launch, each game says what its player carries, once a second until the mission: three
+  weapon ids and the stratagems'. It goes over the mod channel, under the id `@hellforge.records`, which no mod id can
+  take.
+- **Ask.** A game whose record of a player is missing, names other weapons or is still not synced after 2 seconds asks
+  that player's game for it, once a second. The game sends its record again with the game's own function (0x13620A0), to
+  the machine that asked alone.
+- **Backup.** From the third time on it also sends the same message over the mod channel, in parts. The machine that
+  asked takes it only then, and never one older than it already has. It checks the message against its declaration and
+  hands it to the game's own receiver.
+- **Take.** A game can go on sending other weapons than it says its player carries. Once the same ones have come twice
+  in a row, their record is taken as it is.
+- **Wait.** The mission's loading waits for the records: 10 seconds more at most, and no later than 30 seconds after the
+  launch. Then it starts anyway. The game's own "not yet" is never overruled.
+- **Late.** A game goes on asking for a record that was still wrong then, until 2 minutes after the launch. One that
+  comes is loaded with the game's own function (0x1364C00), after what was loading for that player has arrived. The game
+  loaded everyone's by then.
+- **Sender.** The host files a record under the machine that sent it. The game takes the id the message names. A joined
+  game leaves that alone, as its host passes other players' records on.
+
+What it does not do:
+
+- A player whose game says nothing is left as the game has them, as one with an older HellForge does. If they are only
+  heard from after the loading has begun, their record is not repaired.
+- Other stratagems are asked for once, and nothing waits for them. Attachments are not compared.
+- A game answers only around a launch of its own player's, so nobody can ask for a record in the middle of a mission.
+
+The code's bytes are checked first, and everything is said in `modloader.log`, on lines that start with
+`player records:`. Fixture: `launch_records_test.c`.
+
 ## The mod channel in co-op
 
 A code mod can talk to the same mod on the other players' machines, and keep a small table its host owns (SDK 16;
