@@ -115,7 +115,7 @@ public static class LuaRuntimes
 
     static bool StagesOnlyRuntime(ModManifest mod)
     {
-        if (mod.NeedsLoader || mod.HasSource || mod.HasDataSpec || mod.GeneratedData != null || mod.AssetOutputs.Count > 0 ||
+        if (mod.NeedsLoader || mod.HasSource || mod.HasDataSpec || mod.GeneratedData != null || mod.AssetOutputs.Count > 0 || mod.HasRewards ||
             File.Exists(Path.Combine(mod.Folder, ModWarbonds.FileName))) return false;
 
         var runtime = new ResourceKey(ResourceTypes.Lua, ResourceTypes.Hash(HD2RuntimeResource));

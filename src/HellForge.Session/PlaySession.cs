@@ -362,11 +362,12 @@ sealed partial class PlaySession(PlayOptions options)
         // --modset: the gameplay mods with their content hashes, for the backend (mod sync); --session-mods: the mods the
         // session runs, which the backend can change without a restart (LiveMods); --sync: after a mod sync, the host's mods
         // instead of the player's own (ModSyncSession).
-        // --mod-warbonds: the warbonds the mods add (HellForge.Core ModWarbonds), for the backend.
+        // --mod-warbonds: the warbonds the mods add (HellForge.Core ModWarbonds), and --mod-rewards: the mission rewards they
+        // set (ModRewards), for the backend.
         // --premium-snapshot, --premium-locked: mods built on premium content follow the profile's account snapshot
         // (HellForge.Core PremiumMods); the locked ones' items stay out of the inventory (the backend's --premium-locked).
         string[] stage = ["mods-stage", "--install", install.Root, "--plan", loaderPlan, "--logs", gameOut, "--progress", Path.Combine(run, "mod-builds.json"),
-            "--modset", ModSetFile, "--session-mods", SessionModsFile, "--mod-warbonds", ModWarbondsFile, .. PremiumStageArguments(profileDirectory)];
+            "--modset", ModSetFile, "--session-mods", SessionModsFile, "--mod-warbonds", ModWarbondsFile, "--mod-rewards", ModRewardsFile, .. PremiumStageArguments(profileDirectory)];
         if (options.ModSync != null) stage = [.. stage, "--sync", Path.GetFullPath(options.ModSync), "--sandbox", options.Sandbox ? "yes" : "no"];
         var planText = HellForgeCli(stage);
         if (Tools.ParseJson(planText ?? "") is not JsonObject plan) throw new SessionFailure("Mods could not be loaded; see cli-output.txt in this session's log folder.");
@@ -522,6 +523,9 @@ sealed partial class PlaySession(PlayOptions options)
 
     // The warbonds the session's mods add (mods-stage --mod-warbonds), for the backend.
     string ModWarbondsFile => Path.Combine(run, "mod-warbonds.json");
+
+    // The mission rewards the session's mods set (mods-stage --mod-rewards), for the backend.
+    string ModRewardsFile => Path.Combine(run, "mod-rewards.json");
 
     // The mods whose items stay locked for this player (mods-stage --premium-locked), for the backend.
     string PremiumLockedFile => Path.Combine(run, "premium-locked.json");

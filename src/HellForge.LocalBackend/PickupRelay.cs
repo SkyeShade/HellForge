@@ -1,3 +1,5 @@
+using HellForge.Core;
+
 namespace HellForge.LocalBackend;
 
 // Between the backend's pickups (MissionService) and multiplayer (Multiplayer.PickupShare): a pile this backend paid, which
@@ -14,6 +16,12 @@ public sealed class PickupRelay
     // Credits this profile with a pile a friend's backend paid, once per pile: whether it changed anything. Set by the
     // backend's MissionService; null without a profile.
     public Func<Pickup, bool>? Credit { get; set; }
+
+    // This player's pile amounts, which multiplayer tells the lobby. Set by MissionService; null without a profile.
+    public Func<MissionPickupTable>? Own { get; set; }
+
+    // Another player's pile amounts, by account, as their HellForge told them; null when it told none. Set by multiplayer.
+    public Func<ulong, MissionPickupTable?>? AmountsOf { get; set; }
 
     internal void OnPaid(Pickup pickup) => Paid?.Invoke(pickup);
 }

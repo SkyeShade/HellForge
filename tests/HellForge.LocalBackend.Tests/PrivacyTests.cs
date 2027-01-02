@@ -53,7 +53,7 @@ static class PrivacyTests
         public void Drain() { while (Inbox.TryTake(out _)) { } while (PartyInbox.TryTake(out _)) { } }
     }
 
-    static Frame Create(string op, ulong creator, string? privacy) => new Frame("lobby.create").Add(op).Add(LobbyService.EntityId(creator)).Add("title_player_account")
+    internal static Frame Create(string op, ulong creator, string? privacy) => new Frame("lobby.create").Add(op).Add(LobbyService.EntityId(creator)).Add("title_player_account")
         .Add(8).Add(0).Add(0).Add(0)
         .Add(privacy == null ? new Dictionary<string, string> { ["1"] = "f8c9037f96047f7a" } : new Dictionary<string, string> { ["1"] = "f8c9037f96047f7a", ["19"] = privacy })
         .Add(privacy == null ? new Dictionary<string, string> { ["string_key1"] = "f8c9037f96047f7a" }

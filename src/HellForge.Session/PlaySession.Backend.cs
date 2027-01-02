@@ -25,6 +25,9 @@ sealed partial class PlaySession
         if (options.Template != null) { start.ArgumentList.Add("--profile-template"); start.ArgumentList.Add(options.Template); }
         if (options.Sandbox) { start.ArgumentList.Add("--sandbox"); start.ArgumentList.Add("true"); }
         WarArguments(start);
+        // Every war pays the player's mission rewards.
+        start.ArgumentList.Add("--mission-rewards"); start.ArgumentList.Add(HellForge.Core.MissionRewardSettings.PathFor(Path.GetFullPath(options.Install)));
+        start.ArgumentList.Add("--mod-rewards"); start.ArgumentList.Add(ModRewardsFile);
         // --modset: joiners lacking this session's mods may download them (ModSync); --mods: co-op plays with the host's
         // Local Stats (StatsShare).
         foreach (var argument in new[] { "--mods", install.Mods, "--modset", ModSetFile }) start.ArgumentList.Add(argument);
@@ -36,6 +39,8 @@ sealed partial class PlaySession
         if (liveChanges)
             foreach (var argument in new[] { "--live-run", (string)result["runId"]!, "--session-mods", SessionModsFile, "--cli", Cli })
                 start.ArgumentList.Add(argument);
+        // The amount each pile on the map pays; the backend reads the file whenever it changes.
+        start.ArgumentList.Add("--mission-pickups"); start.ArgumentList.Add(HellForge.Core.MissionPickupSettings.PathFor(Path.GetFullPath(options.Install)));
         if (options.Multiplayer) MultiplayerArguments(start, realSteamApi);
         // The block permits only this port, so the backend has no other: say so when another program holds it.
         if (System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == install.BackendPort))

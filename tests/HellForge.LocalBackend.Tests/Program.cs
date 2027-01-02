@@ -8,21 +8,35 @@ using HellForge.LocalBackend;
 // CI runner the pool grows too slowly for them and a stats share's 1 s tick missed an 8 s wait (CI, 2026-10-24).
 ThreadPool.GetMinThreads(out var workers, out var ports);
 ThreadPool.SetMinThreads(Math.Max(workers, 32), ports);
-// The game catalogues (HellForge.Core GameCatalog) are not in the repository, and almost every check below serves them:
-// HELLFORGE_TEST_CATALOGUE names a folder with the two files a Sync Inventory assembles (an installation's catalogue/
-// folder, or CI's private test data). Without it the suite says so and stops; CI sets it whenever it has the data.
-if (Environment.GetEnvironmentVariable("HELLFORGE_TEST_CATALOGUE") is not { Length: > 0 } testCatalogue ||
-    !File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ProgressionDataFile)) ||
-    !File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ItemCatalogFile)))
+var testCatalogue = Environment.GetEnvironmentVariable("HELLFORGE_TEST_CATALOGUE") ?? "";
+var hasCatalogue = !string.IsNullOrEmpty(testCatalogue) &&
+    File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ProgressionDataFile)) &&
+    File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ItemCatalogFile));
+if (hasCatalogue) LocalBackend.CatalogueDirectory = Path.GetFullPath(testCatalogue!);
+if (args is ["--d5-replay", _, _, ..]) return 2;
+if (args is ["--profile-binding"] or ["--binding-profile"] or ["--binding-lobby"]
+    or ["--binding-mission"] or ["--binding-loss"] or ["--binding-two"] or ["--binding-guests"] or ["--binding-retention"] or ["--binding-late-hello"] or ["--binding-roster"])
+{
+    var bindingRoot = Path.GetFullPath(Path.Combine("artifacts", "profile-binding", Guid.NewGuid().ToString("N")));
+    return ProfileBindingTests.Run(args[0], bindingRoot);
+}
+if (args is [] or ["--reward-recovery"] or ["--d5-replay"] or ["--d5-replay", _])
+{
+    var replayRoot = Path.Combine("artifacts", "local-backend-tests", Guid.NewGuid().ToString("N"));
+    var code = RewardRecoveryTests.Replay(replayRoot, args.Length == 2 ? args[1] : null);
+    if (code != 0 || args is ["--d5-replay", ..]) return code;
+}
+// Catalogue-dependent checks run only with both private files.
+if (!hasCatalogue)
 {
     Console.WriteLine("SKIPPED: no game catalogue. Set HELLFORGE_TEST_CATALOGUE to a folder holding " +
         HellForge.Core.GameCatalog.ProgressionDataFile + " and " + HellForge.Core.GameCatalog.ItemCatalogFile +
         " (an installation's catalogue folder after Sync Inventory).");
     if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         Console.WriteLine("::warning title=Local backend checks skipped::No game catalogue (private test data) for this run.");
-    return 0;
+    return args.Length == 0 ? 0 : 2;
 }
-LocalBackend.CatalogueDirectory = Path.GetFullPath(testCatalogue);
+
 var root = Path.GetFullPath(Path.Combine("artifacts", "local-backend-tests", Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
 var results = new List<object>();
@@ -31,6 +45,43 @@ void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidDataException(message);
     checks++;
+}
+if (args is ["--reward-crash-child", "result" or "ack"])
+{
+    Console.WriteLine(root);
+    Console.Out.Flush();
+    RewardCrashTests.Child(root, args[1], Check);
+    return 2;
+}
+if (args is ["--reward-recovery"])
+{
+    try
+    {
+        MasteryTests.Run(root, Check);
+        Console.WriteLine("PASS mastery");
+        return RewardRecoveryTests.Run(root);
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error);
+        return 1;
+    }
+}
+if (args is ["--mission-reward-share"])
+{
+    try
+    {
+        PickupShareTests.Run(root, Check);
+        Console.WriteLine("PASS pickup share control");
+        MissionRewardShareTests.Run(root, Check);
+        Console.WriteLine("PASS mission reward share");
+        return 0;
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error);
+        return 1;
+    }
 }
 var bodies = new[] { "{}", "{\"gmiStr\":null}", "{\"gmiStr\":\"\"}",
     "{\"gmiStr\":\"synthetic-gmi-secret\",\"ticket\":\"synthetic-ticket-secret\"}" };
@@ -525,25 +576,29 @@ try
                     "Looted samples or requisition not saved.");
                 Check(held.GetValueOrDefault(MissionService.MedalsMixId) == MissionService.Rewards.Medals(4), "A won mission's medals not saved.");
             }
-            // Level 11 pays half as much XP and medals again as level 10; the operation's card shows its medals; heavy loot
-            // is granted but its reply list stays empty (the client refuses {mixId, amount} there).
+            // Without rows level 11 pays half as much XP and medals again as level 10; its operation's card shows its missions' medals; a Mutated Egg
+            // (heavyLootedItems) pays its samples, in the only shape the client takes.
             Check(MissionService.Rewards.Experience(11, true, 0) * 2 == MissionService.Rewards.Experience(10, true, 0) * 3 &&
                 MissionService.Rewards.Medals(11) * 2 == MissionService.Rewards.Medals(10) * 3, "Level 11 does not pay 50% more XP and medals than level 10.");
             using (var created = await Post("/Operation/Create", "{\"operations\":[{\"id\":8,\"difficulty\":11,\"missions\":[{\"index\":0},{\"index\":1},{\"index\":2}]}]}"))
             {
                 var card = created.RootElement.GetProperty("operations")[0].GetProperty("rewards")[0];
-                Check(card.GetProperty("id32").GetUInt32() == MissionService.MedalRewardMixId && card.GetProperty("amount").GetInt64() == 3 * MissionService.Rewards.Medals(11) &&
+                Check(card.GetProperty("id32").GetUInt32() == MissionService.MedalRewardMixId && card.GetProperty("amount").GetInt64() == 14 + 17 + 20 &&
                     card.GetProperty("isFullReward").GetBoolean(), "The operation's medal card is wrong.");
             }
             for (var mission = 0; mission < 2; mission++)
-                using (var ended = await Post("/Operation/Mission/end", "{\"operationId\":8,\"missionIndex\":" + mission + ",\"missionSuccess\":true,\"difficultyType\":11," +
-                    "\"objectives\":[],\"heavyLootedItems\":[{\"mixId\":" + commonSamples + ",\"amount\":2}]}"))
+            {
+                using var start = await Post("/Operation/Mission/Start", "{}");
+                var run = start.RootElement.GetProperty("missionId").GetString();
+                using (var ended = await Post("/Operation/Mission/end", "{\"missionId\":\"" + run + "\",\"operationId\":8,\"missionIndex\":" + mission + ",\"missionSuccess\":true,\"difficultyType\":11," +
+                    "\"objectives\":[],\"heavyLootedItems\":[4279492881]}"))
                 {
                     var reply = ended.RootElement;
-                    Check(reply.GetProperty("lootedHeavyItemRewards").GetArrayLength() == 0 &&
+                    Check(reply.GetProperty("lootedHeavyItemRewards").GetRawText() == "[{\"id32\":4279492881,\"rewards\":[{\"mixId\":2985106497,\"amount\":4},{\"mixId\":3670075867,\"amount\":2}]}]" &&
                         reply.GetProperty("rewards").EnumerateArray().Any(r => r.GetProperty("mixId").GetUInt32() == MissionService.MedalsMixId &&
                             r.GetProperty("amount").GetInt64() == MissionService.Rewards.Medals(11)), "A level 11 mission's reply is wrong.");
                 }
+            }
             Dictionary<uint, long> Inventory()
             {
                 using var response = client.GetAsync("/Progression/inventory").Result;
@@ -552,7 +607,7 @@ try
             }
             var afterMissions = Inventory();
             Check(afterMissions[MissionService.MedalsMixId] == MissionService.Rewards.Medals(4) + 2 * MissionService.Rewards.Medals(11) &&
-                afterMissions[commonSamples] == 5 + 4, "Rewards of a second and third mission were not saved (each mission pays, not only the first).");
+                afterMissions[commonSamples] == 5 && afterMissions[0xB1ED1C41] == 2 * 4 && afterMissions[0xDAC0E9DB] == 2 * 2, "Rewards of a second and third mission were not saved (each mission pays, not only the first).");
             // Purchases: a warbond item for medals (Helldivers Mobilize item 1, page 0, 1 medal), once only; a stratagem for
             // requisition; a ship module level for samples; refused when the balance is short or the item is paid.
             async Task<(HttpStatusCode Status, string Body)> Buy(string path, string body)
@@ -749,9 +804,23 @@ try
     await ModChannelTests.Run(root, Check);
     results.Add(new { mode = "mod-channel", outcome = "passed" });
     Console.WriteLine("PASS mod channel: the host's rows reach joiners and late joiners, messages to all/host/peer, reconnects, caps, the lobby's end and a protocol 1 game");
+    OwnResultsTests.Run(root, Check);
+    results.Add(new { mode = "own-results", outcome = "passed" });
+    Console.WriteLine("PASS own results: a joiner's game is told this player's own pay and weapons for the host's mission, once");
+    await SessionRewardsTests.Run(root, Check);
+    EvidenceLogTests.Run(root, Check);
+    results.Add(new { mode = "session-rewards", outcome = "passed" });
+    Console.WriteLine("PASS session rewards: the live game's values on real reports, a mod's, the player's own, the prices the game reads, and each player's own values in co-op");
     PickupShareTests.Run(root, Check);
     results.Add(new { mode = "pickup-share", outcome = "passed" });
     Console.WriteLine("PASS pickup share: a pickup pays every backend in the lobby once (a joiner's through the host), not players left out, not from outside the lobby; receipts survive a restart");
+    MissionRewardShareTests.Run(root, Check);
+    Check(RewardRecoveryTests.Run(root) == 0, "Reward recovery regressions");
+    results.Add(new { mode = "mission-reward-share", outcome = "passed" });
+    Console.WriteLine("PASS mission rewards: squad samples, host and guest settlement, persisted receipts");
+    MissionPickupPayoutTests.Run(root, Check);
+    results.Add(new { mode = "mission-pickups", outcome = "passed" });
+    Console.WriteLine("PASS mission pickups: a pile pays this machine's own amounts (every amount of every kind), the picking game's backend answers its own, a joiner's profile is credited from its own table, the file is read again when it changes, a broken file pays the defaults; a High-Value Pickup pays the whole squad the host's samples");
     RecordGuardTests.Run(root, Check);
     await DirectoryTests.Run(root, Check);
     results.Add(new { mode = "directory", outcome = "passed" });

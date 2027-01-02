@@ -16,8 +16,11 @@ Every HellForge document, by who it is for, and what an installation holds. To i
 - [Lua mods](lua-bridge.md): Bingus Shared Loader, HD2Runtime and their mods on HellForge, and the Lua bridge behind them.
 - [The HellForge war](hellforge-war.md): the war every HellForge player shares, its server and its mission reports.
 - [War scripts](war-script.md): your own major orders, dispatches, reward mail and planet modifiers on top of the war.
+- [Mission pickups](mission-pickups.md): setting what a Forge Credits, medals or requisition pile and a High-Value Pickup
+  pay, in Settings.
 - [Custom planets](planet-modifiers.md): the war where you pick each planet's enemy, subfactions and surges (a Jet
   Brigade, a Hulk surge) on the launcher's Planets page, shared with your lobby.
+- [Mission rewards](mission-rewards.md): what your missions pay, and setting your own medals, XP and requisition.
 - [Co-op and public lobbies](multiplayer.md): playing with friends and in public lobbies, and which settings decide
   who can join.
 - [Linux (Proton)](linux.md): the experimental Linux setup: installing, updating, sessions, co-op, account sync and
@@ -52,6 +55,7 @@ The modding guide, in reading order:
    [New enemies](modding/enemies.md): enemies with roster rows and squads of their own, and replacement rules.
    [Patterns](modding/patterns.md): patterns of a mod's own for weapons, vehicles, the hellpod and the Pelican.
    [Warbonds](modding/warbonds.md): warbonds of a mod's own, selling game items and its weapons and stratagems.
+   [Mission rewards](modding/rewards.md): a mod's own prices, multipliers and medals for a finished mission.
 7. [Logic at run time](modding/runtime.md): events, actions, live edits and the game thread.
 8. [Hooks and game memory](modding/hooks.md): hooking game functions and reading and patching memory where the SDK has
    nothing yet.

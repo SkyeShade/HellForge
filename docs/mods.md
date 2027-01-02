@@ -85,7 +85,7 @@ cosmetic packs, Lua mods and mods that say they are not gameplay mods; friends n
 - Click a row's name for what the mod changes. Its ⋮ menu (or a right click) has Details, Move up and Move down, and
   Open folder. It also has Build now for a mod with sources, Prepare for sharing for your own folder mods, and Remove... for
   your own mods (not the bundled mods or Local Stats). Remove asks before it deletes the mod's files.
-- Tags on the right say what a mod is, among them CODE, DATA, STATS, PACK, LUA, ZIP and BUNDLED (shipped with
+- Tags on the right say what a mod is, among them CODE, DATA, STATS, REWARDS, PACK, LUA, ZIP and BUNDLED (shipped with
   HellForge). DID NOT COMPILE marks a source mod whose last build failed; it stays off until fixed (or Build now compiles
   it again), and its details show the compiler's message. A build that failed in the mod tools (Zig), not in the mod, is
   not marked: the next session unpacks Zig again and builds the mod.
@@ -214,7 +214,7 @@ play with friends who have none.
 The order is up to each of you. These are your own too, and friends need not match them:
 
 - cosmetic mods, packs and Lua mods
-- **per-player** gameplay mods: stats-only mods, texture/sound/text-only patch mods, and mods whose manifest says
+- **per-player** gameplay mods: mods of stats or mission rewards alone, texture/sound/text-only patch mods, and mods whose manifest says
   `"coop": "per-player"`. The Mods page puts those in the PER PLAYER group ("Only on your PC: friends do not need them,
   and each player plays with their own"), and they do not change the modlist code.
 
