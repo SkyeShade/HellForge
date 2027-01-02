@@ -391,11 +391,9 @@ drum.weapon_count = 1;
   or in a session package. The game finds the package of a vanilla attachment's unit, but not of yours.
 - At most 4,096 attachments across all mods, weapon patterns among them. Each takes one catalogue item on each of its
   weapons; when the catalogue is full, the session's backend log names the attachments left out.
-- A weapon takes as many as its customize screen has cards for: 127, and 64 on one tab (magazines, say). The cards its
-  base came with count too, 38 for the AR-23 Liberator. An attachment that does not fit on one of its weapons is left
-  out of all of them, the same one on every start, and the backend's log names it.
-- Spread a large set over several weapons. Players who join a host with more than 1,024 need a HellForge that holds
-  4,096 as well; an older one is refused and told to update.
+- A weapon's customize screen has 127 cards, 64 on one tab. The base's own count too, 38 for the AR-23 Liberator. An
+  attachment without a card on one of its weapons is left out of all of them, and the backend's log names it.
+- A host with more than 1,024 refuses players whose older HellForge holds fewer, and tells them to update.
 
 ### Ammunition of your own
 
