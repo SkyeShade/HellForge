@@ -191,7 +191,7 @@ public partial class MainWindow
         OlderVersionNote.IsVisible = true;
         SyncOlderNote.Text = runtime.Lacks("Inventory sync") + $" {runtime.Text} keeps the inventory it last synced.";
         SyncOlderNote.IsVisible = true;
-        SyncButton.IsEnabled = false;
+        SyncButton.IsEnabled = InventorySync.HasLeftoverRedirect() && !SyncBusy;
         RepairButton.IsEnabled = DownpatchMakeButton.IsEnabled = false;
         ToolTip.SetTip(RepairButton, runtime.Lacks("Check and repair"));
         ToolTip.SetTip(DownpatchMakeButton, runtime.Lacks("Making a downpatch file"));

@@ -510,7 +510,7 @@
                 </StackPanel>
                 <TextBlock x:Name="KeptVersionsText" Classes="muted" TextWrapping="Wrap" />
                 <TextBlock x:Name="UninstallDescription" Classes="muted" TextWrapping="Wrap" Margin="0,10,0,0"
-                           Text="Uninstall removes HellForge's network block (Windows asks for permission) and its shortcuts, then deletes this installation's folder once the launcher has closed. Your normal HELLDIVERS 2 and Steam are not touched." />
+                           Text="Uninstall cleans up any interrupted inventory sync, removes HellForge's network block (Windows asks for permission) and its shortcuts, then deletes this installation's folder once the launcher has closed. Your normal HELLDIVERS 2 and Steam are not touched." />
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Button x:Name="UninstallButton" Classes="ghost" Content="Uninstall HellForge..." />
                   <TextBlock x:Name="UninstallText" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />

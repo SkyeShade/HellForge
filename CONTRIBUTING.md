@@ -171,6 +171,10 @@ committed or shipped.
   `tests/HellForge.LocalBackend.Tests`). Some backend checks serve a synced catalogue: set `HELLFORGE_TEST_CATALOGUE`
   to an installation's `catalogue` folder after a Sync Inventory, or they are skipped. CI reads one from a private
   test-data repository with the `HELLFORGE_TEST_DATA_TOKEN` secret.
+- Changes to Windows inventory sync and cleanup on pull requests into `dev` and pushes to `dev` run
+  [Windows sync recovery](.github/workflows/test-windows-recovery.yml) on a disposable GitHub runner.
+  The test interrupts the published helper and checks the hosts file, certificate store and DNS after recovery.
+  It runs separately from local tests because it changes machine settings. It needs no game or Steam login.
 - `scripts/Build-Engine.ps1` builds the engine package, `artifacts/engine-package/hellforge-engine-<version>.zip` (the
   version is `EngineVersion` in `Directory.Build.props`), and runs its native and smoke tests. It needs HELLDIVERS 2
   installed through Steam. With `-NoSteamApi` it builds and tests without the game, but makes no package.

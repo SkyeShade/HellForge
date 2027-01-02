@@ -42,12 +42,11 @@ using System.Text;
 using System.Text.Json;
 using HellForge.Core;
 
-const string CaName = "HellForge Capture CA";
 // The redirect stays while the game runs (ForwardUntilGameExits), but never past the certificates' day.
 const int ForwardHoursAtMost = 12;
 var hostsPath = CapturePlatform.HostsPath;
 
-var host = "api.live.prod.thehelldiversgame.com";
+var host = CaptureUpstreamPins.ApiHost;
 var listenPort = 443;
 List<IPAddress>? fixedUpstream = null;
 var outputPath = Path.Combine(AppContext.BaseDirectory, "real-inventory.json");
@@ -65,6 +64,19 @@ ulong? steamAccount = null;
 // The launcher's Windows account, granted the sync folder beside this one's (it differs on a standard account).
 string? grantSid = null;
 string? caCertificatePath = null;
+
+if (OperatingSystem.IsWindows() && args is ["--recover", var parent, var token, var folder])
+{
+    try
+    {
+        if (!CaptureRecovery.NeedsCleanup(int.Parse(parent, CultureInfo.InvariantCulture), Guid.ParseExact(token, "N"))) return 0;
+    }
+    catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or InvalidOperationException
+        or WaitHandleCannotBeOpenedException or System.ComponentModel.Win32Exception or UnauthorizedAccessException) { return 2; }
+    evidenceDir = folder;
+    Log("the capture exited without confirming cleanup, retrying");
+    return CleanUpSystem() ? 0 : 1;
+}
 
 try
 {
@@ -128,10 +140,8 @@ if (cleanupOnly)
 {
     try { Directory.CreateDirectory(evidenceDir); }
     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("Cannot use " + evidenceDir + ": " + error.Message); }
-    // A capture still running would remove or re-add its lines as it ends.
-    var removed = StartProblems.StopOtherCaptures(Log) == null;
-    removed = Step("hosts cleanup", RemoveHosts) & Step("CA cleanup", () => RemoveCas(null)) & removed;
-    return removed ? 0 : 1;
+    if (StartProblems.OtherCaptures(Log) != null) return CaptureStart.ExitCode(CaptureProblem.LeftoverCapture);
+    return CleanUpSystem() ? 0 : 1;
 }
 
 try { Directory.CreateDirectory(evidenceDir); }
@@ -140,6 +150,7 @@ catch (Exception error) when (error is IOException or UnauthorizedAccessExceptio
     Console.Error.WriteLine("Cannot use " + evidenceDir + ": " + error.Message);
     return CaptureStart.ExitCode(CaptureProblem.EvidenceFolder);
 }
+if (StartProblems.OtherCaptures(Log) is { } stillRunning) return Fail(CaptureProblem.LeftoverCapture, stillRunning);
 var statePath = Path.Combine(evidenceDir, CaptureState.FileName);
 // An exception nothing catches is logged with its cause in proxy.log, and the hosts line and the CA are removed before
 // the process ends (the cleanup below runs only once the listener exists). Set as soon as the log's folder exists: a
@@ -164,9 +175,6 @@ if (OperatingSystem.IsWindows())
 }
 else CapturePlatform.RestrictDirectory(evidenceDir);
 
-// What a crashed or abandoned earlier sync left goes first, so a restart of the PC is never what clears it: its capture
-// (still holding port 443, and removing the hosts line when it times out), then its hosts line (below) and its CA.
-if (StartProblems.StopOtherCaptures(Log) is { } stillRunning) return Fail(CaptureProblem.LeftoverCapture, stillRunning);
 // Resolve the real host before the hosts line points it at loopback; clear a line an earlier killed run left first.
 if (manageHosts && HostsStep("hosts cleanup", RemoveHosts) is { } cleanupFailure) return Fail(cleanupFailure.Problem, cleanupFailure.Detail);
 List<IPAddress> upstreamIps;
@@ -187,6 +195,16 @@ Log("upstream " + string.Join(", ", upstreamIps) + ":443");
 var listener = new TcpListener(IPAddress.Loopback, listenPort);
 if (StartListener() is { } portFailure) return Fail(portFailure.Problem, portFailure.Detail);
 
+EventWaitHandle? recovery = null;
+if (OperatingSystem.IsWindows() && manageHosts && manageCa && host == CaptureUpstreamPins.ApiHost)
+{
+    try { recovery = CaptureRecovery.Arm(evidenceDir); }
+    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+    {
+        listener.Stop();
+        return Fail(CaptureProblem.HostsDenied, "Windows could not start the sync cleanup process. " + error.Message);
+    }
+}
 string? caThumbprint = null;
 X509Certificate2 serverCert;
 // Making the certificates can fail as well as installing the CA (a broken crypto provider; Wine's, 2026-10-30): either
@@ -199,7 +217,7 @@ try
         crlListener.Start();
         var cdp = EncodeCdp($"http://127.0.0.1:{((IPEndPoint)crlListener.LocalEndpoint).Port}/ca-{Guid.NewGuid():N}.crl");
         using var caKey = RSA.Create(2048);
-        var caRequest = new CertificateRequest("CN=" + CaName + ", O=HellForge", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var caRequest = new CertificateRequest(CaptureAccess.CertificateSubject, caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         caRequest.CertificateExtensions.Add(new X509Extension("2.5.29.31", cdp, false));
@@ -243,13 +261,17 @@ catch (CryptographicException error)
     return Fail(CaptureProblem.Certificate, error.Message);
 }
 
+var cleanupFailed = false;
 var cleaned = 0;
 void Cleanup()
 {
     if (Interlocked.Exchange(ref cleaned, 1) == 1) return;
     listener.Stop();
-    if (manageHosts) Step("hosts cleanup", RemoveHosts);
-    if (caThumbprint != null && CapturePlatform.ManagesSystemTrustStore) Step("CA cleanup", () => RemoveCas(caThumbprint));
+    var restored = !manageHosts || Step("hosts cleanup", RemoveHosts);
+    if (caThumbprint != null && CapturePlatform.ManagesSystemTrustStore) restored &= Step("CA cleanup", () => RemoveCas(caThumbprint));
+    if (restored) recovery?.Reset();
+    else cleanupFailed = true;
+    recovery?.Dispose();
     Step("state cleanup", () => File.Delete(statePath));
 }
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; Cleanup(); Environment.Exit(1); };
@@ -350,7 +372,9 @@ finally
 }
 Log(captured == 1 ? "capture complete" : "nothing captured");
 LogSummary();
-return captured == 1 && sealOk ? 0 : 1;
+return captured == 1 && sealOk && !cleanupFailed ? 0 : 1;
+
+bool CleanUpSystem() => Step("hosts cleanup", RemoveHosts) & Step("CA cleanup", () => RemoveCas(null));
 
 // Stops before listening: says why in proxy.log and capture-failure.json, for the launcher (CaptureStart).
 int Fail(CaptureProblem problem, string? detail)
@@ -1054,7 +1078,7 @@ void RemoveCas(string? thumbprint)
         store.Open(OpenFlags.ReadWrite);
         foreach (var certificate in store.Certificates)
         {
-            if (thumbprint != null ? certificate.Thumbprint == thumbprint : certificate.Subject.Contains("CN=" + CaName, StringComparison.Ordinal))
+            if (thumbprint != null ? certificate.Thumbprint == thumbprint : certificate.Subject.Equals(CaptureAccess.CertificateSubject, StringComparison.Ordinal))
             {
                 store.Remove(certificate);
                 Log("CA removed from " + location);

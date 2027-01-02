@@ -279,6 +279,7 @@ public partial class MainWindow : Window
     // modSync: start with a host's mods after a mod sync (the backend stopped the last session for it).
     void PlayClicked()
     {
+        if (uninstalling) return;
         if (runner.IsRunning) RequestStop();
         else if (SyncBusy) SetStatus("Inventory sync is running. Play once it finishes.", Phase.Idle);
         else if (!installingRuntimes && VisualCppRuntimes.Needed().Count > 0) _ = InstallRuntimesThenStart();

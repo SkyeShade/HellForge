@@ -28,7 +28,7 @@ public partial class MainWindow
 
     readonly List<(Border Dot, TextBlock Detail)> setupRows = [];
     CancellationTokenSource? setupCancel;
-    bool setupRunning;
+    bool setupRunning, uninstalling;
     // The latest Steam/Proton lookup; a result from an earlier one is ignored.
     int protonDiscovery;
     DispatcherTimer? downloadTimer;
@@ -944,16 +944,17 @@ public partial class MainWindow
         }
         // Under Wine, Windows PowerShell is a stub that does nothing.
         if (LinuxNetworkBlock.UnderWine) { UninstallText.Text = "On Linux, use the native launcher to uninstall HellForge."; return; }
-        var running = Process.GetProcesses().Where(p => p.Id != Environment.ProcessId && IsFrom(p, install.Root)).Select(p => p.ProcessName).Distinct().ToList();
+        var running = Process.GetProcesses().Select(p => InstallationProcess(p, install.Root)).OfType<string>().Distinct().ToList();
         if (running.Count > 0) { UninstallText.Text = "Close these first: " + string.Join(", ", running) + "."; return; }
         try { UninstallSafety(install.Root); }
         catch (InvalidDataException refused) { UninstallText.Text = Privacy.Scrub(refused.Message); return; }
-        UninstallButton.IsEnabled = false;
+        if (!await RestoreBeforeUninstall(install)) return;
         UninstallText.Text = "Removing the network block: Windows asks for permission...";
         try { await InstallNetworkBlock(install, uninstall: true); }
         catch (Exception error) when (error is SetupStopped or IOException or Win32Exception or InvalidOperationException or JsonException)
         {
-            UninstallText.Text = (error is Win32Exception ? "Windows did not give permission" : Privacy.Scrub(error.Message)) + ": nothing was removed.";
+            UninstallText.Text = (error is Win32Exception ? "Windows did not give permission" : Privacy.Scrub(error.Message)) + ". The installation was kept.";
+            uninstalling = false;
             UninstallButton.IsEnabled = true;
             return;
         }
@@ -968,6 +969,25 @@ public partial class MainWindow
         Process.Start(new ProcessStartInfo(PowerShell, $"-NoProfile -ExecutionPolicy Bypass -File {Arg(script)} -Root {Arg(install.Root)} -Launcher {Environment.ProcessId}")
         { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
         Close();
+    }
+
+    async Task<bool> RestoreBeforeUninstall(InstallLayout install)
+    {
+        if (uninstalling || syncStarting || syncProxy != null)
+        {
+            UninstallText.Text = "Wait for the sync or cleanup to finish first.";
+            return false;
+        }
+        uninstalling = true;
+        UninstallButton.IsEnabled = false;
+        UninstallText.Text = "Checking for an interrupted sync. Windows may ask for permission to clean up.";
+        var failure = await Task.Run(() => WindowsSyncCleanup.Restore(install));
+        UpdateSyncStatus();
+        if (failure == null) return true;
+        UninstallText.Text = "Uninstall stopped before deleting any files. Sync cleanup failed: " + Privacy.Scrub(failure);
+        uninstalling = false;
+        UninstallButton.IsEnabled = true;
+        return false;
     }
 
     static string LinuxDesktopShortcutPath()
@@ -1011,10 +1031,14 @@ public partial class MainWindow
         }
     }
 
-    static bool IsFrom(Process process, string root)
+    static string? InstallationProcess(Process process, string root)
     {
-        try { return process.MainModule?.FileName is { } file && LocalInstall.Within(file, root); }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return false; }
+        try
+        {
+            return process.Id != Environment.ProcessId && process.MainModule?.FileName is { } file && LocalInstall.Within(file, root)
+                ? process.ProcessName : null;
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return null; }
         finally { process.Dispose(); }
     }
 

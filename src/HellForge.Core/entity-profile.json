@@ -186,6 +186,26 @@
    "stride": 568,
    "type": 2844504406
   },
+  "InteractableComponentData": {
+   "offset": 26651752,
+   "header": "db29cafc4c444c4401000000db29cafcb0a709000100000000000000",
+   "index": 244,
+   "indices": 1114,
+   "records": 557,
+   "recordOffset": 17824,
+   "stride": 1104,
+   "type": 4241107419
+  },
+  "InteractableMinigameComponentData": {
+   "offset": 2081952,
+   "header": "42dbf9184c444c440100000042dbf91800200c000100000000000000",
+   "index": 101,
+   "indices": 150,
+   "records": 76,
+   "recordOffset": 2400,
+   "stride": 10424,
+   "type": 419027778
+  },
   "InventoryComponentData": {
    "offset": 26614280,
    "header": "3bb4da8a4c444c44010000003bb4da8ab03b00000100000000000000",

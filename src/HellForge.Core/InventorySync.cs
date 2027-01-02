@@ -115,7 +115,7 @@ public static class InventorySync
     {
         try
         {
-            return File.Exists(hostsPath) && File.ReadLines(hostsPath).Any(line => line.Contains(HostsMarker, StringComparison.OrdinalIgnoreCase));
+            return File.ReadLines(hostsPath).Any(CaptureHosts.IsMarker);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

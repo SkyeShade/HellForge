@@ -204,7 +204,11 @@ static class InventorySyncTests
         const string Host = "api.example.test";
         var folder = Directory.CreateDirectory(Path.Combine(root, "hosts")).FullName;
         // Notepad leaves no newline after the last entry; an empty file and one ending in a newline too.
-        foreach (var (name, original) in new[] { ("no-newline", "# player\r\n0.0.0.0 foo.com"), ("newline", "0.0.0.0 foo.com\r\n"), ("empty", "") })
+        foreach (var (name, original) in new[]
+        {
+            ("no-newline", "# player\r\n0.0.0.0 foo.com"), ("newline", "0.0.0.0 foo.com\r\n"),
+            ("mixed", "# player\n0.0.0.0 foo.com\r\n# last"), ("last-cr", "# last\r"), ("empty", "")
+        })
         {
             var hosts = Path.Combine(folder, name);
             File.WriteAllText(hosts, original);
@@ -215,7 +219,7 @@ static class InventorySyncTests
             check(!original.Contains("foo", StringComparison.Ordinal) || lines.Contains("0.0.0.0 foo.com"), name + ": the player's last entry was changed.");
             check(CaptureHosts.Remove(hosts, Host), name + ": cleanup found nothing.");
             check(!InventorySync.HasLeftoverRedirect(hosts), name + ": the Linux hosts path still reports a leftover marker.");
-            check(File.ReadAllText(hosts) == original.Replace("\r\n", Environment.NewLine, StringComparison.Ordinal), name + ": cleanup did not leave the file as it was, final newline or not.");
+            check(File.ReadAllBytes(hosts).SequenceEqual(Encoding.UTF8.GetBytes(original)), name + ": cleanup did not leave the file as it was, final newline or not.");
             check(!CaptureHosts.Remove(hosts, Host), name + ": a second cleanup removed more.");
         }
         check(!CaptureHosts.Remove(Path.Combine(folder, "missing"), Host), "Cleanup of a missing file removed something.");
@@ -250,7 +254,7 @@ static class InventorySyncTests
             File.SetAttributes(hosts, FileAttributes.Archive);
             check(CaptureHosts.Remove(hosts, Host), name + ": cleanup found nothing.");
             check(File.GetAttributes(hosts).HasFlag(FileAttributes.ReadOnly), name + ": cleanup after a crash left the hosts file writable.");
-            check(File.ReadAllText(hosts) == original.Replace("\r\n", Environment.NewLine, StringComparison.Ordinal), name + ": cleanup changed the player's entries or their final newline.");
+            check(File.ReadAllBytes(hosts).SequenceEqual(Encoding.UTF8.GetBytes(original)), name + ": cleanup changed the player's entries or their final newline.");
             File.SetAttributes(hosts, FileAttributes.Normal);
         }
 

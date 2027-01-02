@@ -8,6 +8,9 @@ namespace HellForge.Core;
 // HellForge.Core.
 public static class CaptureAccess
 {
+    // The launcher looks for the same temporary root that the capture creates and removes.
+    public const string CertificateSubject = "CN=HellForge Capture CA, O=HellForge";
+
     // A SID string (S-1-5-21-...), and nothing else: it goes onto icacls' command line.
     public static bool IsSid(string value) => Regex.IsMatch(value, @"^S-1-[0-9]{1,13}(-[0-9]{1,10}){1,15}\z");
 

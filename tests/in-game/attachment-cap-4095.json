@@ -1,0 +1,27 @@
+{
+  "about": "attachment-cap.json with one attachment fewer than mods may add: 4,095 go in, none refused.",
+  "mods": [
+    "attachment-cap-probe"
+  ],
+  "only": true,
+  "env": {
+    "HELLFORGE_CAP_PROBE_COUNT": "4095"
+  },
+  "mission": true,
+  "checks": [
+    {"name": "the probe loads", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE sdk ok"},
+    {"name": "4,095 attachments are added on 80 weapons, none refused", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE added ok: 4095 attachments on 80 weapons, 0 refused"},
+    {"name": "no attachment is refused", "log": "mod-hellforge.attachment-cap-probe.log", "absent": "add_attachment("},
+    {"name": "all 4,095 go into the entity deltas", "log": "modloader.log", "contains": "attachments: 4095 attachment(s) and pattern(s) added to the entity deltas"},
+    {"name": "the game's lookups are the reviewed ones", "log": "modloader.log", "absent": "lookup is not the reviewed one"},
+    {"name": "the customize screen's list is the longer one", "log": "modloader.log", "contains": "customize list: on; a weapon shows 127 cards"},
+    {"name": "every attachment has a card on its weapon", "log": "backend-stderr.txt", "absent": "is left out: "},
+    {"name": "the probe's pins hold and its hook is in", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE pins ok"},
+    {"name": "the game's item and delta lookups find attachments 1, 1,024, 1,025 and 4,095", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE lookup ok: attachments 1, 1024, 1025 and 4095 "},
+    {"name": "the 1st maps to the magazine's package and the last to the drum's", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE packages ok"},
+    {"name": "the package map grows to hold them", "log": "modloader.log", "regex": "patterns: 4[0-9]{3} attachment\\(s\\) and pattern\\(s\\) mapped to their base's package \\([0-9]+ entries"},
+    {"name": "set_item_pick puts the last one on the primary", "log": "mod-hellforge.attachment-cap-probe.log", "regex": "PROBE loadout ok: primary [0-9a-f]{8} with attachment 4095 \\("},
+    {"name": "the Helldiver holds that weapon", "log": "mod-hellforge.attachment-cap-probe.log", "contains": "PROBE holds ok"},
+    {"name": "no probe check failed", "log": "mod-hellforge.attachment-cap-probe.log", "absent": "FAIL"}
+  ]
+}

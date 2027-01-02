@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
   them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
   them (#634).
@@ -84,11 +86,30 @@ On `dev`, since 0.5.0-beta.
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
+- **Mods can add 4,096 attachments and weapon patterns between them**, up from 1,024. When your mods add more than 1,024,
+  friends need this HellForge to join you; an older one is refused and told to update. With 1,024 or fewer, 0.5's
+  players join as before.
+- **Games with many mod attachments start faster.** With 1,024 of them, adding them took about 4.6 seconds of the start;
+  it now takes about 10 ms. Looking up their names while you play is faster too.
+- **A weapon takes only the mod attachments its customize screen has cards for.** That is 127 cards, 64 on one tab, with
+  the weapon's own among them. An attachment that no longer fits is left out whole, the same one on every start, and
+  Console names it. Before, a weapon past that lost cards without a word.
 - **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
   no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
 
+- **The game no longer dies seconds after some starts.** Windows could place `game.dll` across a 4 GB boundary, which
+  its copy protection can't always handle, and the game crashed with 0xC0000005 before the menu. HellForge now keeps
+  `game.dll` off these boundaries ([crash guards](docs/crash-guards.md), #437, #676, #683). The crashes in #503 and
+  #652 were at the same address, so this is likely their cause too.
+- A package that a mod loaded and a mission also used is loaded again when the mod next asks for it. Before, the game
+  unloaded the package at the end of the mission and it stayed gone for the session (#684).
+- An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
+  A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
+  deleting HellForge. After a power loss, use **Play > Clean up**.
+- **Copied attachments use their own models (#646).** A mod's copied optic, muzzle or magazine can display its own model
+  when the original attachment's lookup key differs from its model's name. The original attachment is unchanged.
 - **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
   over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
   count and the limit, and the editor warns when a save goes past it (#665).
@@ -172,6 +193,9 @@ On `dev`, since 0.5.0-beta.
 ### For mod makers
 
 - **More exosuits.** Mods can register more than six additional exosuit variants between them.
+- **Room for 4,096 attachments and weapon patterns across all mods.** One weapon takes as many as its customize screen has
+  cards for: 127, and 64 on one tab, its base's among them. Spread a large set over several weapons
+  ([attachments](docs/modding/content.md#attachments-of-your-own)).
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
@@ -196,6 +220,9 @@ On `dev`, since 0.5.0-beta.
 - **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
   weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
   ([data](docs/modding/data.md#edit)) (#598).
+- **`load_package` loads any weapon, sentry, vehicle, backpack or pickup of the game (#684).** Mods can now load the
+  melee secondaries, for example. They can pass the item's entity instead of looking up its package. Packages of armor,
+  helmets, capes and vanilla stratagems work too, as do game packages a mod's data patches (#578).
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).

@@ -4,6 +4,9 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+if (OperatingSystem.IsWindows() && args is ["--recover" or "--fake-sync", ..])
+    return SyncRecoveryTests.Child(args);
+
 // Dependency-free integration checks. Every game file here is synthetic.
 var root = Path.GetFullPath(Path.Combine("artifacts", "tests", Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
@@ -822,6 +825,7 @@ InGameSpecTests.Register(Test, Check, Reject, root);
 WineserverWaitTests.Register(Test, Check, Reject, root);
 LinuxPrefixCaseTests.Register(Test, Check, Reject, root);
 InventorySyncTests.Register(Test, Check, Reject, root);
+SyncRecoveryTests.Register(Test, Check, root);
 GameCatalogTests.Register(Test, Check, Reject, root);
 EarlySessionFailureTests.Register(Test, Check, root);
 CaptureGameEndTests.Register(Test, Check, Reject, root);

@@ -174,6 +174,9 @@ static const HfEntityDef brute = {.size = sizeof brute, .name = "brute", .parts 
 - A part's record is shared with the entity it comes from. The block's changes, or `own_all`, give yours a record
   of its own, which you then edit freely.
 - A part may come from an entity your mod registered earlier.
+- Use `InteractableComponentData` for prompts and `InteractableMinigameComponentData` for the minigame.
+  For example, `{"InteractableMinigameComponentData", HF_ENTITY_B100_PORTABLE_HELLBOMB}` takes the B-100's minigame.
+  The prompt list stays unchanged. The network type rule below still applies.
 - Some components hold no records, and HellForge has no name for them. Name one by its number, as `"#52"`; its
   `from` is not read.
 - The game sends some components' state to other players. Those components of your entity, taken together, must be

@@ -28,4 +28,5 @@
   </ItemGroup>
   <!-- when a game that closed its window is ended (SessionJobTests) -->
   <ItemGroup><Compile Include="../../src/HellForge.Session/QuitWatch.cs" Link="Session/QuitWatch.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/HellForge.CaptureProxy/CaptureRecovery.cs" Link="Capture/CaptureRecovery.cs" /></ItemGroup>
 </Project>
