@@ -57,7 +57,7 @@ On `dev`, since 0.5.0-beta.
   the squad 4 rare and 2 super samples, and the results screen shows them. Mission Pickups can change the amounts
   (#699).
 - **Everyone sees their own pickup amounts.** When anyone in the lobby picks a pile up, each player's game shows the amount
-  that player is paid, not the amount of the one who picked it up.
+  that player is paid, not the amount of the one who picked it up (#700).
 - **Mods can add boosters (SDK 21).** `add_booster` puts a booster of the mod's own in the loadout's booster picker,
   with its own name, description and icon. Its effect is the mod's code (`booster_active` says when the mission has it)
   or its base booster's. All mods share 10 boosters. `examples/mods/booster-example` adds two
