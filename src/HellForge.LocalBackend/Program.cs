@@ -247,7 +247,7 @@ try
             WarClock = warClock, AccountKeys = accountKeys, Presence = presence, ModsFolder = options.GetValueOrDefault("--mods"), ModList = modList,
             ModSetFile = options.GetValueOrDefault("--modset"), DirectoryFolder = options.GetValueOrDefault("--directory"), RejoinFile = options.GetValueOrDefault("--rejoin"),
             SandboxStats = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null, Sandboxed = sandboxed,
-            Pickups = pickups, Settlements = settlements, Planets = planets
+            Pickups = pickups, Settlements = settlements, Planets = planets, ModAttachments = registeredItems.ModAttachments
         })
         : null;
     // The game's live pipe: a multiplayer session's comes with stats sharing (StatsShare); a solo session's is served here

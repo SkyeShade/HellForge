@@ -206,7 +206,7 @@ be one mod, or one of them loses its layers.
 
 | Limit | Value |
 |---|---|
-| Weapon patterns and attachments, all mods | 1,024 ([attachments](content.md#attachments-of-your-own)) |
+| Weapon patterns and attachments, all mods | 4,096 ([attachments](content.md#attachments-of-your-own)) |
 | Unit patterns, all mods | 128 |
 | Mods' patterns on one weapon | 48 with the mod loader's longer customize list (game build 25480438), else 16: the game's screen holds 64 entries over five slots |
 | Skins in one collection | 24 in all, the game's 16 to 19 among them: the hangar list shows no more |

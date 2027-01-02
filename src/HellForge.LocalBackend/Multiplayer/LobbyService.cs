@@ -84,14 +84,36 @@ public sealed class LobbyService
     // older games keep 2048 and crash past them, so a joiner without it is refused; this machine joining an older host
     // is fine, as the host's world is the smaller.
     public const string EntityRoom = "entities-4096";
-    static bool HoldsEntities(string capabilities) => capabilities.Split(',').Contains(EntityRoom);
+    // Mods' attachments and weapon patterns, in this HellForge's game: 4096 (registry.c ATT_MAX), where older ones take
+    // OlderAttachments and refuse the rest. A joiner without it would lack attachments its squad carries, so it is
+    // refused, but only by a host whose mods add more than the older number: below it the two games are alike.
+    public const string AttachmentRoom = "attachments-4096";
+    public const int OlderAttachments = 1024;
+    // All this HellForge's game holds, as a join or rejoin names it.
+    public const string Capabilities = EntityRoom + "," + AttachmentRoom;
     // Set by the session's host (MultiplayerHost) when its game holds the larger entity table.
     public bool RequireEntityRoom { get; set; }
+    // How many attachments and weapon patterns this session's mods added, asked at each join (mods can change live).
+    public Func<int>? ModAttachments { get; set; }
+
+    // Why a joiner's game cannot hold this host's world (capabilities: what the joiner named), or null when it can.
+    (string Reason, string[] JoinerLines, string[] HostLines)? TooSmall(string capabilities)
+    {
+        var holds = capabilities.Split(',');
+        if (RequireEntityRoom && !holds.Contains(EntityRoom))
+            return ("an older HellForge joining: its game holds 2048 entities, this host's 4096.",
+                ["The host's HellForge holds more enemies than yours.", "Update HellForge to join this host."],
+                ["An older HellForge tried to join: it must be updated to join you."]);
+        if (!holds.Contains(AttachmentRoom) && ModAttachments?.Invoke() is > OlderAttachments and var added)
+            return ($"an older HellForge joining: its game holds {OlderAttachments} mod attachments, this host's mods add {added}.",
+                [$"The host's mods add {added} attachments and patterns. Your HellForge holds {OlderAttachments}.", "Update HellForge to join this host."],
+                ["An older HellForge tried to join: it must be updated to hold your mods' attachments."]);
+        return null;
+    }
     // What a rejoiner of this protocol is told (its capabilities follow the protocol), or null when it may rejoin.
     IReadOnlyList<string>? VersionRefusal(string protocol, Frame rejoin) =>
         !Compatible(protocol) ? ["Your HellForge version is not the host's.", "Both players need the same HellForge installer."]
-        : RequireEntityRoom && !HoldsEntities(rejoin.Count > 3 ? rejoin.Text(3) : "") ? OlderJoinerLines : null;
-    static readonly string[] OlderJoinerLines = ["The host's HellForge holds more enemies than yours.", "Update HellForge to join this host."];
+        : TooSmall(rejoin.Count > 3 ? rejoin.Text(3) : "")?.JoinerLines;
     const int MemberRemovedForcibly = 1, MemberRemovedRemoteLeft = 2, DisconnectingNoLocalMembers = 0, DisconnectingLobbyDeleted = 1;
     static readonly HashSet<string> Requests = ["lobby.create", "lobby.join", "lobby.update", "lobby.leave", "lobby.kick", "lobby.invite"];
     // PlayFab's limits (PFLobby.h: PFLobbyMaxLobbyPropertyCount, ...MemberPropertyCount, ...SearchPropertyCount, 30 each),
@@ -525,7 +547,7 @@ public sealed class LobbyService
         if (protocol != Protocol) log($"Joining {EntityId(owner)}, whose HellForge is older, as {protocol}.");
         frame.Add(digest);
         frame.Add(protocol);
-        if (protocol == Protocol) { frame.Add(own.List ?? ""); frame.Add(EntityRoom); }
+        if (protocol == Protocol) { frame.Add(own.List ?? ""); frame.Add(Capabilities); }
         else if (own.List != null) frame.Add(own.List);
         return (owner, lobbyId);
     }
@@ -705,10 +727,9 @@ public sealed class LobbyService
                 ["Their HellForge version is not yours: both players need the same HellForge installer."]);
             return;
         }
-        if (RequireEntityRoom && node != LocalNode && !HoldsEntities(frame.Count > index + 3 ? frame.Text(index + 3) : ""))
+        if (node != LocalNode && TooSmall(frame.Count > index + 3 ? frame.Text(index + 3) : "") is { } small)
         {
-            Refuse(node, op, lobby.Id, "an older HellForge joining: its game holds 2048 entities, this host's 4096.", OlderJoinerLines,
-                ["An older HellForge tried to join: it must be updated to join you."]);
+            Refuse(node, op, lobby.Id, small.Reason, small.JoinerLines, small.HostLines);
             return;
         }
         if (hosting.Changing && node != LocalNode)

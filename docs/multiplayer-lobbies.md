@@ -207,6 +207,18 @@ once more than 50 are listed, the joinable ones could be cut.
 - Then it searches for 0.3's listings ([HellForge 0.3 players](#hellforge-03-players)).
 - Each listing counts once. Below the cut a search costs one Steam search more than before (0.3's).
 
+### What the joiner's game holds
+
+A join and a rejoin name what the joiner's game can hold, separated by commas (`LobbyService.Capabilities`). Older hosts
+ignore the names they do not know. A host refuses a joiner that lacks one it needs, and both games say why.
+
+| Name | The joiner's game holds | The host needs it |
+|---|---|---|
+| `entities-4096` | 4,096 entities a world, where older games hold 2,048 | always (`RequireEntityRoom`) |
+| `attachments-4096` | 4,096 mod attachments and weapon patterns, where older games hold 1,024 | when its mods added more than 1,024 (`ModAttachments`, counted in `registered-items.json` at each join) |
+
+So a host with 1,024 attachments or fewer still takes HellForge 0.5's players.
+
 ### HellForge 0.3 players
 
 Since 0.5 a host refuses every older HellForge's join, 0.3's and 0.4's (`LobbyService.RequireEntityRoom`): their games
