@@ -8,6 +8,8 @@ static class SyncRecoveryTests
 {
     const string Host = "api.example.test";
     const string Original = "# before\n0.0.0.0 example.test";
+    const int WatcherTimeoutMs = 10000;
+    const int MarkerRetryDelayMs = 50;
 
     public static void Register(Action<string, Action> test, Action<bool, string> check, string root)
     {
@@ -61,10 +63,34 @@ static class SyncRecoveryTests
             check(ready.Wait(15000) && ready.Result == "ready", "The fake capture did not start.");
             if (mode == "killed") child.Kill();
             check(child.WaitForExit(5000), "Fake capture did not end.");
-            check(SpinWait.SpinUntil(() => File.Exists(path + ".done"), 10000), "The watcher did not finish.");
-            check(File.ReadAllText(path + ".done") == mode && File.ReadAllText(path) == Original, "Wrong recovery outcome for " + mode);
+            var done = WaitForDone(path + ".done", mode);
+            check(done == mode && File.ReadAllText(path) == Original, "Wrong recovery outcome for " + mode);
         }
     }
+
+    static string WaitForDone(string path, string mode)
+    {
+        var elapsed = Stopwatch.StartNew();
+        var problem = "the marker is missing";
+        while (true)
+        {
+            try { return File.ReadAllText(path); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                problem = "the marker is missing";
+            }
+            catch (IOException error) when (IsTransientMarkerLock(error))
+            {
+                problem = $"the marker is locked (0x{error.HResult:X8})";
+            }
+            var remaining = WatcherTimeoutMs - (int)elapsed.ElapsedMilliseconds;
+            if (remaining <= 0) throw new Exception($"The watcher did not finish for {mode}: {problem}.");
+            Thread.Sleep(Math.Min(MarkerRetryDelayMs, remaining));
+        }
+    }
+
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION: another process still has the marker open.
+    static bool IsTransientMarkerLock(IOException error) => (error.HResult & 0xFFFF) is 32 or 33;
 
     [SupportedOSPlatform("windows")]
     public static int Child(string[] args)
