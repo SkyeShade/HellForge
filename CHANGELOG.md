@@ -42,7 +42,7 @@ On `dev`, since 0.5.0-beta.
   game's results screen counts it once (#695).
 - **Mission rewards you can set.** `mission-rewards.json` in the installation's folder sets your own XP, requisition and
   medals for a finished mission, with a multiplier for each difficulty
-  ([mission-rewards.md](docs/mission-rewards.md)).
+  ([mission-rewards.md](docs/mission-rewards.md)) (#696).
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -209,7 +209,7 @@ On `dev`, since 0.5.0-beta.
 - **Mods can change mission rewards.** `hellforge-rewards.json` sets any of the values a mission pays by: prices,
   difficulty multipliers, medals, the penalty for killing civilians and SEAF soldiers, and a lost mission's share. No
   code is needed. A player's own values are never changed. `examples/mods/rewards-example` changes a few
-  ([mission rewards](docs/modding/rewards.md)).
+  ([mission rewards](docs/modding/rewards.md)) (#696).
 - **Room for 4,096 attachments and weapon patterns across all mods.** One weapon takes as many as its customize screen has
   cards for: 127, and 64 on one tab, its base's among them. Spread a large set over several weapons
   ([attachments](docs/modding/content.md#attachments-of-your-own)).
