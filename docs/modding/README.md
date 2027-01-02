@@ -48,6 +48,7 @@ friends compare in co-op.
 | make the game spawn an enemy of your own beside the vanilla ones | [New enemies](enemies.md) |
 | add a pattern for weapons, vehicles, the hellpod or the Pelican | [Patterns](patterns.md) |
 | sell items on a warbond of your own, in a currency you choose | [Warbonds](warbonds.md) |
+| change what a finished mission pays | [Mission rewards](rewards.md) |
 | recolour a model or ship your own model, sound or icon | [Data mods](data.md) |
 | make effects with your own pixel shaders | [Shaders](shaders.md), after [Data mods](data.md) |
 | share patch files made from the game's resources (kitbashes, backports, cut content) without Arrowhead's bytes | [The asset kit](assets.md) |
@@ -118,6 +119,7 @@ The example mods:
 | `more-voices` | calling a function the game's Wwise plugin exports (in the repository only) |
 | `machine-gun-10k` | the same as `machine-gun-10k-code` without code: the manifest's `native` edits |
 | `stats-example` | a stats mod without code |
+| `rewards-example` | mission rewards without code: a multiplier, medals, a price and the penalty for kills |
 
 To try an example, copy its folder into the installation's `mods` folder. `hell-forge` and `vanilla-plus-megapack` come
 installed already, built and without their sources. To work on one of them, replace its folder in `mods` with the

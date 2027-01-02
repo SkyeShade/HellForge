@@ -91,6 +91,7 @@ public sealed record LiveModPlan(IReadOnlyList<LiveModChange> Changes, IReadOnly
         mod.HasCode && !mod.Live ? "it runs code that does not declare \"live\": true" :
         mod.Lua ? "it holds Lua scripts" :
         mod.Pack != null ? "it is a cosmetic pack" :
+        mod.HasRewards ? "it sets mission rewards, which are read at a session's start" :
         mod.Packages.Count > 0 ? "its data spec has packages of its own, which load at a session's start" : null;
 
     // Whether the change needs the session's tools first: a source mod's build, or game data to package.
@@ -115,7 +116,7 @@ public sealed record LiveModPlan(IReadOnlyList<LiveModChange> Changes, IReadOnly
         void Change(LiveModAction action, string id, string name, ModManifest? mod, SessionMod? old)
         {
             var why = mod != null ? Why(mod) : null;
-            why ??= old != null && !old.Live ? "it ran code that did not declare \"live\", Lua or a cosmetic pack" : null;
+            why ??= old != null && !old.Live ? "it ran code that did not declare \"live\", Lua, a cosmetic pack or mission rewards" : null;
             if (why != null) blocking.Add($"{name}: {why}");
             else changes.Add(new LiveModChange(id, name, action, mod, old));
         }

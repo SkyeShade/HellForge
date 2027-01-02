@@ -1,0 +1,114 @@
+# Mission rewards
+
+<!-- diataxis: how-to -->
+
+This chapter is for mod authors who want to change the XP, requisition and medals a finished mission pays.
+
+After reading it you will be able to:
+
+- change mission rewards with a `hellforge-rewards.json` file, no code needed;
+- tell players when your mod counts.
+
+You should know [how mods run](concepts.md) first. [Mission rewards](../mission-rewards.md) explains how a mission's pay is
+worked out and lists the values your mod starts from.
+
+## Contents
+
+- [When your values count](#when-your-values-count)
+- [The file](#the-file)
+- [The values](#the-values)
+- [Two mods, one value](#two-mods-one-value)
+- [Test it](#test-it)
+- [Limits](#limits)
+- [Where to go next](#where-to-go-next)
+
+## When your values count
+
+Your mod changes the live game's values: the ones it sets, and no others. They count for every player who has the mod on,
+except a player who uses [values of their own](../mission-rewards.md#set-your-own-values). No mod changes those.
+
+## The file
+
+Put `hellforge-rewards.json` beside your mod's manifest, with only the values you change:
+
+```json
+{
+  "format": 1,
+  "rewards": {
+    "prices": {
+      "timeLeft": { "experience": 2 },
+      "sideObjective": { "experience": 75, "requisition": 300 }
+    },
+    "multipliers": { "10": 5, "11": 7.5 },
+    "medals": { "11": [16, 20, 24] },
+    "killPenalty": 15,
+    "lostMissionPercent": 80
+  }
+}
+```
+
+A mod may hold this file alone, or beside code, stats or data. A player's own
+[mission-rewards.json](../mission-rewards.md#set-your-own-values) has the same `rewards`, so you can try values there and
+copy them into your mod.
+
+## The values
+
+| Field | Meaning | Takes |
+|---|---|---|
+| `format` | always `1` | |
+| `prices` | what each thing the squad did is worth: `experience`, `requisition` or both, for the rows below | whole numbers, 0 to 100,000 |
+| `multipliers` | what a difficulty, `"1"` to `"11"`, multiplies XP and requisition by | 0 to 100, decimals too |
+| `medals` | the medals of a difficulty's missions, in order: 1 number on difficulties 1 and 2, up to 2 on 3 and 4, up to 3 from 5 on. A shorter list leaves the later missions as they are | whole numbers, 0 to 250 |
+| `killPenalty` | the requisition each civilian or SEAF soldier killed by a Helldiver costs; `0` for none | a whole number, 0 to 999 |
+| `lostMissionPercent` | the share of its XP and requisition a lost mission pays | a whole number, 0 to 100 |
+
+The rows of `prices`:
+
+| Row | Paid for |
+|---|---|
+| `mainObjective` | the main objective of every other mission, the same on each difficulty |
+| `sideObjective` | each side objective |
+| `hiveLord` | killing a Hive Lord, once a mission |
+| `searchAndDestroy` | the main objective of a Search and Destroy (Blitz) mission, for each difficulty level |
+| `eradicate` | the main objective of an Eradicate mission, for each difficulty level |
+| `repelInvasion` | the main objective of Repel Invasion Fleet or a Terminid Control System mission, for each difficulty level |
+| `rescue` | the main objective of Retrieve Essential Personnel, for each difficulty level |
+| `timeLeft` | each 1% of the mission's time left |
+| `diverExtracted` | each Helldiver extracted |
+| `smallOutpost`, `mediumOutpost`, `largeOutpost`, `megaOutpost` | each outpost of that size destroyed |
+
+A name that is not in these tables, a value out of range or a value set twice is a mistake: HellForge refuses the whole
+file, and the launcher's Mods page says why. The mod's other parts still load. Comments and a comma after the last entry
+are fine.
+
+## Two mods, one value
+
+Mods apply in load order, value by value. When two set the same value to different numbers, the one that loads later,
+higher on the Mods page, counts, and the Mods page names the conflict. Values only one of them sets all count.
+
+To load after another mod, name it in your manifest's `loadAfter`
+([load order](concepts.md#required-mods-and-load-order)).
+
+## Test it
+
+1. Copy your mod's folder into the installation's `mods` folder.
+2. If you have values of your own, turn `custom` off in `mission-rewards.json`.
+3. Start a session and finish a mission.
+4. Open the session's `backend/mission-rewards.log`. Its first lines name the mods whose values count, and each mission's
+   line says what it paid.
+
+## Limits
+
+- Rewards are read when a session starts. A mod added or changed while the game runs counts from the next start.
+- A mod cannot change the weapon's XP (always the same as the player's), or the samples and items picked up in a mission.
+- When the game's report of a mission cannot be used, the mission pays a set amount, which a mod cannot change.
+- A mission pays at most what a profile holds: 250 medals and 50,000 requisition.
+- Each player's rewards are their own. A mod of rewards alone is per-player: friends do not need it, and it does not
+  change the modlist code. It never changes what a friend earns.
+
+## Where to go next
+
+- `examples/mods/rewards-example` (in `app/sdk/examples/mods` once installed): a multiplier, medals, a price and the
+  penalty for kills.
+- [Stats mods](stats-mods.md): weapon and stratagem numbers, also without code.
+- [Debugging](debugging.md): where the launcher's and the backend's messages are.

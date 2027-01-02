@@ -33,6 +33,7 @@
 #include "functions_test.c"
 #include "render_guards_test.c"
 #include "customize_guards_test.c"
+#include "results_scale_test.c"
 #include "overlay_cursor_test.c"
 #include "moved_fields_test.c"
 #include "generation_capacity_test.c"
@@ -5419,6 +5420,7 @@ int main(int argc, char** argv)
     EnemyRostersFixture();
     SpawnGuardsFixture();
     CustomizeGuardsFixture();
+    ResultsScaleFixture();
     ShotsFixture();
     RoundsFixture();
     DeploysFixture();
