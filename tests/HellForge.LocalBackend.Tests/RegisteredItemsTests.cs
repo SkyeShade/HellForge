@@ -85,14 +85,11 @@ static class RegisteredItemsTests
         check(goldFirst["rewards"]!.AsArray().Any(r => (int)r!["type"]! == 1 && (uint)r["id32"]! == RegisteredItems.WeaponChild(Fixed, Gold)),
             "An attachment whose base has no catalogue child is not a mastery reward.");
 
-        // Mods may add 1,024 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
+        // Mods may add 4,096 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
         // stay out whole and are logged once each, so the catalogue never passes what the game keeps (it would drop the
         // tail unsaid), and only the kept ones are held.
-        var vanillaItems = fixtures["/Progression/items"].GetArrayLength();
-        var roomLeft = RegisteredItems.CatalogueCap - vanillaItems - (baseChildren.Count + 1);
-        var many = Enumerable.Range(0, roomLeft + 10).Select(i => 0x0D130000u + (uint)i).ToList();
-        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"attachments":[""" +
-            string.Join(",", many.Select(m => $$"""{"mixId":{{m}},"copyOf":3441477456,"mod":"test.many","weapons":[{{Gold}},{{Gold}}]}""")) + "]}");
+        var (many, roomLeft, lastWeapon, crowd) = Crowd(fixtures);
+        File.WriteAllText(file, $$"""{"format":1,{{crowd}}}""");
         var attachmentLog = new List<string>();
         var crowdedAttachments = new RegisteredItems(file) { Source = items.Source, Log = attachmentLog.Add };
         catalogue = (JsonArray)JsonNode.Parse(crowdedAttachments.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!;
@@ -102,9 +99,10 @@ static class RegisteredItemsTests
         check(attachmentLog.Count == 10 && attachmentLog.All(l => l.StartsWith("test.many's attachment ", StringComparison.Ordinal) && l.Contains("4096 catalogue items")),
             "Each attachment left out is logged once: " + string.Join(" | ", attachmentLog.Take(2)));
         inventory = JsonNode.Parse(crowdedAttachments.Apply("/Progression/inventory", held).GetRawText())!["items"]!.AsArray().Select(i => (uint)i!["mixId"]!).ToList();
-        check(inventory.Contains(RegisteredItems.WeaponChild(many[0], Gold)) && !inventory.Contains(RegisteredItems.WeaponChild(many[^1], Gold)),
+        check(inventory.Contains(RegisteredItems.WeaponChild(many[0], Gold)) && !inventory.Contains(RegisteredItems.WeaponChild(many[^1], lastWeapon)),
             "Only the attachments in the catalogue are held.");
 
+        RegisteredItemsCardsTests.Run(file, fixtures, check);
         Patterns(file, fixtures, check);
         Paints(file, fixtures, check);
         SupportPaints(file, fixtures, check);
@@ -250,6 +248,23 @@ static class RegisteredItemsTests
         File.WriteAllText(file, Pack(Moved));
         check(late.Load().Count == before && Served(late, "/Progression/items").Count > RegisteredItems.CatalogueCap, "A loader's word that comes later counts.");
     }
+    // Ten attachments more than the game's own catalogue has room for, each named twice on one of many copies of the
+    // Liberator (Gold the first): a weapon's customize screen, the longer list here, has cards for only some of them.
+    static (List<uint> Attachments, int RoomLeft, uint LastWeapon, string Json) Crowd(Dictionary<string, JsonElement> fixtures)
+    {
+        var vanilla = fixtures["/Progression/items"];
+        var size = 1 + vanilla.EnumerateArray().Count(i => i.TryGetProperty("parentId", out var parent) && parent.ValueKind == JsonValueKind.Number && parent.GetUInt32() == Liberator);
+        var free = RegisteredItems.CatalogueCap - vanilla.GetArrayLength();
+        var weapons = Enumerable.Range(0, free / (size + 40)).Select(i => Gold + (uint)i).ToList();
+        var roomLeft = free - weapons.Count * size;
+        var attachments = Enumerable.Range(0, roomLeft + 10).Select(i => (Id: 0x0D130000u + (uint)i, Weapon: weapons[i % weapons.Count])).ToList();
+        return (attachments.Select(a => a.Id).ToList(), roomLeft, attachments[^1].Weapon, $$"""
+            "customizeCards":127,
+            "items":[{{string.Join(",", weapons.Select(w => $$"""{"mixId":{{w}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}"""))}}],
+            "attachments":[{{string.Join(",", attachments.Select(a => $$"""{"mixId":{{a.Id}},"copyOf":3441477456,"mod":"test.many","weapons":[{{a.Weapon}},{{a.Weapon}}]}"""))}}]
+            """);
+    }
+
     // A vanilla secondary the loader gave a paint package (registry_paints.c PaintWeapons, "paintItems"), the P-11 Stim
     // Pistol, and a mod's copy of it: each gets the 12 game paints as children in its run, its paint package with them
     // as level 1 rewards and nothing else, that package at level 1, and the paints held with the weapon. A mod pattern
@@ -303,11 +318,8 @@ static class RegisteredItemsTests
 
         // Mods' attachments are planned before the paints: with more attachments than the catalogue has room for, as many
         // fit as without a painted weapon, and the weapon a pattern names gets no paints (said).
-        var roomLeft = RegisteredItems.CatalogueCap - fixtures["/Progression/items"].GetArrayLength() - 1 -
-            fixtures["/Progression/items"].EnumerateArray().Count(i => i.TryGetProperty("parentId", out var parent) && parent.ValueKind == JsonValueKind.Number && parent.GetUInt32() == Liberator);
-        var many = Enumerable.Range(0, roomLeft + 10).Select(i => 0x0D130000u + (uint)i).ToList();
-        File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}],"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"mod":"test.tiger","kind":"weapon","weapons":[{{Stim}}]}],"attachments":[""" +
-            string.Join(",", many.Select(m => $$"""{"mixId":{{m}},"copyOf":3441477456,"mod":"test.many","weapons":[{{Gold}}]}""")) + "]}");
+        var (many, roomLeft, _, crowd) = Crowd(fixtures);
+        File.WriteAllText(file, $$"""{"format":1,"paintItems":[{{Stim}}],"patterns":[{"mixId":{{Tiger}},"copyOf":{{ArcticCamo}},"mod":"test.tiger","kind":"weapon","weapons":[{{Stim}}]}],{{crowd}}}""");
         var crowded = new RegisteredItems(file) { Source = items.Source, Log = log.Add };
         entries = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         packages = ((JsonArray)JsonNode.Parse(crowded.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
