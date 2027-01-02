@@ -10,7 +10,6 @@ namespace editorapp
 namespace provider { struct AuthorLayout; struct ExistingClaim; }
 struct Host;
 struct Item;
-struct Area;
 struct ProviderRow
 {
     std::string owner, group, field;
@@ -31,14 +30,29 @@ void InitProviderSettings(const Host& host);
 void ProviderSettingsTick(uint64_t now);
 void CloseProviderSettings();
 bool ProviderSettingsKeys(const std::vector<std::string>& chars, bool ctrl);
+ProviderRow FocusedProvider();
 void ApplyFocusedShortcut();
 void RememberProviderApplyFocus();
-bool ProviderDraftsPending();
-bool DrawProviderFooter(const Area& at);
+struct ProviderApplyWork
+{
+    int queued = 0, deferred = 0;
+    bool inputBlocked = false;
+    explicit operator bool() const { return queued || deferred || inputBlocked; }
+};
+int ProviderDraftCount();
+ProviderApplyWork QueueProviderEdits();
+bool HasProviderDrafts();
+void DiscardProviderEdits();
+bool HasProviderResets();
+int StageProviderResets();
+bool ProviderNumberOpen();
+void CommitProviderClick();
 void DrawProviderEnumPicker();
 std::optional<ProviderFace> ProviderDisplay(const ProviderRow& row);
 void StartProviderEdit(const ProviderRow& row);
-void DiscardProviderEdit(const ProviderRow& row);
+bool NudgeProvider(const ProviderRow& row, int direction, bool shift, bool ctrl);
+void RevertProviderEdit(const ProviderRow& row);
+bool RestoreProviderDefault(const ProviderRow& row, bool stage);
 }
 
 #include "catalog.h"
@@ -57,6 +71,7 @@ struct ProviderEntry
     }
 };
 const std::vector<ProviderEntry>& ProviderEntries();
+const std::vector<ProviderEntry>& LegacyModEntries();
 unsigned ProviderEntryVersion();
 void RevealProviderEntry(const ProviderEntry& entry);
 void RememberNativeReveal(const catalog::Row* row);

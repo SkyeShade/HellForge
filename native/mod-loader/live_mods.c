@@ -59,9 +59,9 @@ typedef struct TxnMod
 typedef struct TxnStat { StatEdit edit; int mod; uintptr_t at; } TxnStat;
 #define TXN_NETS 128
 typedef struct TxnNet { int mod; char name[64]; uint8_t kind, expectBits; int32_t min, bits; } TxnNet;
-/* A field the change touched: where, its size, what it held before any stats mod (known 0: a deferred edit holds it,
- * and keeps no original), and the difficulty row it is in (every copy of that row follows it: DifficultyMirror). */
-typedef struct TxnField { uintptr_t at; uint32_t size, bottom; int known; uintptr_t difficultyRow; } TxnField;
+/* A touched field and its base (unknown when a deferred edit holds it without an original). A source row is kept
+ * only when its difficulty or damage copies need the final value. */
+typedef struct TxnField { uintptr_t at, difficultyRow, damageRow; uint32_t size, bottom, damage; int known; } TxnField;
 
 static struct
 {

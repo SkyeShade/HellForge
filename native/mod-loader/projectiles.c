@@ -65,6 +65,7 @@ typedef struct Projectile
     const char* title;
     uint32_t damageSource, damageDefault;
     CopyDamage damageEdit;
+    uint32_t damageView[DMG_ROW / 4];
     uint8_t linkView[PRJ_DAMAGE_AT + 4];
 } Projectile;
 

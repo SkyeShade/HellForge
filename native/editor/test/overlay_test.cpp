@@ -27,6 +27,8 @@
 #include <stdlib.h>
 #include <math.h>
 #include <map>
+#include <tuple>
+#include <string>
 #include "MinHook.h"
 #include "hellforge_mod.h"
 
@@ -194,9 +196,13 @@ static const char* LastLog(HfMod*) { return "set_live: test: magazine capacities
 static const char* LogsFolder(HfMod*) { return g_logsFolder; }
 static double g_modCooldown = -2; /* the mod stratagem's cooldown as the editor last set it (-1: its edit undone) */
 static bool g_copiedReplay;
-static int g_replayLink, g_replayDamage, g_replayUnexpected;
+static int g_replayLink, g_replayDamage, g_replayImpact, g_replayExpiry, g_replayUnexpected;
 static uintptr_t ProjectileRow(uint32_t id) { return id == 400 || id == 401 ? 1 : 0; }
 static uintptr_t DamageRow(uint32_t id) { return id == 700 || id == 701 ? 1 : 0; }
+static uintptr_t ExplosionRow(uint32_t id) { return id == 423 || id == 424 ? 1 : 0; }
+/* The preset fixture checks the value the loader accepted, not just the requested value on disk. */
+static bool g_trackItemValues, g_refuseItemEdit;
+static std::map<std::tuple<HfRef, std::string, uint16_t>, double> g_itemValues;
 static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* value, uint32_t flags)
 {
     if (g_copiedReplay && field && (!strcmp(field->component, "CopiedProjectileLink") ||
@@ -207,11 +213,17 @@ static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* va
             value->number == 701 && !(flags & HF_LIVE_SHARED)) g_replayLink++;
         else if (target == 401 && value && !strcmp(field->component, "ProjectileDamage") && field->offset == 4 &&
             value->number == 234 && g_replayLink == 1 && !(flags & HF_LIVE_SHARED)) g_replayDamage++;
+        else if (target == 401 && value && !strcmp(field->component, "ProjectileSettings") && !(flags & HF_LIVE_SHARED) &&
+            field->offset == 144 && value->number == 424) g_replayImpact++;
+        else if (target == 401 && value && !strcmp(field->component, "ProjectileSettings") && !(flags & HF_LIVE_SHARED) &&
+            field->offset == 156 && value->number == 0) g_replayExpiry++;
         else g_replayUnexpected++;
     }
     if (g_refuseCapacity && value && field && field->offset == 136) return 0;
     if (target == 150 && value && value->number == 150 && field && !strcmp(field->component, "StratagemDefinition")) g_modApplied++;
     if (target == 150 && field && !strcmp(field->component, "StratagemDefinition")) g_modCooldown = value ? value->number : -1;
+    if (g_refuseItemEdit && value) return 0;
+    if (g_trackItemValues && field) g_itemValues[{target, field->component, field->offset}] = value ? value->number : 600;
     g_lives++;
     if (value) g_lastLive = value->number;
     else if (flags & HF_LIVE_BASE) g_resets++;
@@ -223,7 +235,7 @@ static int SetLive(HfMod*, HfRef target, const HfField* field, const HfValue* va
 static bool g_modsView, g_enemiesView; /* HELLFORGE_EDITOR_TEST_VIEW=enemies: a screenshot of an enemy's category at the end */
 /* HELLFORGE_EDITOR_TEST_LIVE_US=<n>: each get_live takes n microseconds, as a slow lookup in the mod loader can */
 static LONGLONG g_liveCostUs;
-static int GetLive(HfMod*, HfRef, const HfField* field, HfLiveValue* out)
+static int GetLive(HfMod*, HfRef target, const HfField* field, HfLiveValue* out)
 {
     if (g_liveCostUs > 0)
     {
@@ -233,6 +245,9 @@ static int GetLive(HfMod*, HfRef, const HfField* field, HfLiveValue* out)
     }
     out->now.type = out->base.type = field->type;
     out->now.number = field->type == HF_TYPE_U32 ? 600 : 640;
+    if (g_trackItemValues)
+        if (auto value = g_itemValues.find({target, field->component, field->offset}); value != g_itemValues.end())
+            out->now.number = value->second;
     out->base.number = 600;
     out->mod = NULL;
     if (g_modsView && !strcmp(field->component, "DamageInfo") && field->offset == 12)
@@ -294,6 +309,8 @@ static int Content(HfMod*, uint32_t index, HfContent* out)
         else if (index == 1) { c.id = 401; c.name = "round"; }
         else if (index == 2) { c.kind = HF_KIND_DAMAGE; c.id = 700; c.name = "new-damage"; }
         else if (index == 3) { c.kind = HF_KIND_DAMAGE; c.id = 701; c.name = "old-damage"; }
+        else if (index == 4) { c.kind = HF_KIND_EXPLOSION; c.id = 423; c.name = "new-blast"; }
+        else if (index == 5) { c.kind = HF_KIND_EXPLOSION; c.id = 424; c.name = "old-blast"; }
         else return 0;
         *out = c;
         return 1;
@@ -395,6 +412,7 @@ int main(int argc, char** argv)
         if (argc < 4 || providerFixture) { puts("FAIL copied replay needs the editor catalogue, without a provider fixture"); return 1; }
         g_api.projectile_row = ProjectileRow;
         g_api.damage_row = DamageRow;
+        g_api.explosion_row = ExplosionRow;
     }
     g_api.component_record = ComponentRecord;
     g_extraWeapons = getenv("HELLFORGE_EDITOR_TEST_WEAPONS") ? (uint32_t)atoi(getenv("HELLFORGE_EDITOR_TEST_WEAPONS")) : 0;
@@ -468,7 +486,9 @@ int main(int argc, char** argv)
         if (FILE* file = fopen(path, "wb"))
         {
             if (g_copiedReplay) fputs("{\"format\":1,\"mod:copied-projectile\":{\"mod/projectile/test.mod/round\":"
-                                    "{\"damage.source/8:test.modold-damage\":1,\"damage.standard_damage\":234}}}", file);
+                                    "{\"damage.source/8:test.modold-damage\":1,\"damage.standard_damage\":234,"
+                                    "\"terminal.impact.explosion.source/8:test.modold-blast\":1,\"terminal.expiry.explosion\":0},"
+                                    "\"mod/projectile/test.mod/sibling\":{\"terminal.expiry.explosion\":423}}}", file);
             else fputs("{\"format\":1,\"mod:test/mod/hmg\":{\"test/mod/hmg\":{\"stratagem.cooldown\":150}}}", file);
             fclose(file);
         }
@@ -494,6 +514,7 @@ int main(int argc, char** argv)
     {
         if (!WriteProviderCatalogue(g_folder)) { puts("FAIL the standalone provider catalogue was not written"); return 1; }
         g_api.content = EmptyOverlayContent;
+        g_api.mods = ProviderOverlayMods;
         editorApi = probe.start(&g_api, &editorMod);
         if (!editorApi || !editorMod) { puts("FAIL fixture provider registration"); return 1; }
     }
@@ -533,9 +554,10 @@ int main(int argc, char** argv)
     g_ready(editorMod, HF_EVENT_ENTITIES_READY, NULL);
     if (g_copiedReplay)
     {
-        const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayUnexpected == 0;
-        printf("%s copied projectile replay: relocated link %d, private damage %d, unexpected writes %d\n",
-            ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayUnexpected);
+        const bool ok = catalogued && g_replayLink == 1 && g_replayDamage == 1 && g_replayImpact == 1 &&
+            g_replayExpiry == 1 && g_replayUnexpected == 0;
+        printf("%s copied projectile replay: relocated link %d, private damage %d, impact %d, expiry %d, unexpected writes %d\n",
+            ok ? "PASS" : "FAIL", g_replayLink, g_replayDamage, g_replayImpact, g_replayExpiry, g_replayUnexpected);
         return ok ? 0 : 1;
     }
     if (catalogued && !providerFixture)
@@ -872,7 +894,9 @@ int main(int argc, char** argv)
             gone ? "no longer holds it (the mod is gone)" : "still holds it");
         if (staged != 0 || g_resets < 1) { puts("FAIL the reset was not staged, then applied"); failures++; }
         if (!gone) { puts("FAIL Local Stats still holds the reset field"); failures++; }
+        g_trackItemValues = true;
         failures += CheckOverlayItemPresets(window, width, height, frames);
+        g_trackItemValues = false;
         /* the projectile swap (two rows up): its picker, filtered, a donor staged (the weapon's own rows locked), applied */
         Key(window, VK_UP); frames(4);
         Key(window, VK_UP); frames(4);

@@ -121,8 +121,9 @@ static int TxnTouch(uintptr_t at, uint32_t size, const StatEdit* e)
         g_txn.fields = grown;
         g_txn.fieldCapacity = capacity;
     }
-    uintptr_t row = !strcmp(e->kind, "DifficultySettings") ? at - e->offset : 0;
-    g_txn.fields[g_txn.fieldCount++] = (TxnField){at, size, bottom, known, row};
+    uint32_t damage = !strcmp(e->kind, "DamageInfo") && e->record > 0 && e->record < DMG_VANILLA + DMG_MAX_NEW ? (uint32_t)e->record : 0;
+    uintptr_t row = at - e->offset, difficulty = !strcmp(e->kind, "DifficultySettings") ? row : 0;
+    g_txn.fields[g_txn.fieldCount++] = (TxnField){at, difficulty, damage ? row : 0, size, bottom, damage, known};
     return 1;
 }
 
@@ -154,8 +155,8 @@ static int TxnUnderExtra(const TxnField* f, uint32_t top)
     return 0;
 }
 
-/* The field's stats layers changed: their top goes where nothing above holds the field. Both locks held; 0 when the
- * write did not hold. */
+/* The field's stats layers changed: their top goes where nothing above holds the field. Both locks held.
+ * 0 on failure, 1 when nothing was written, 2 after a verified write. */
 static int TxnLayerApply(const TxnField* f)
 {
     uint32_t top = f->bottom;
@@ -175,7 +176,7 @@ static int TxnLayerApply(const TxnField* f)
     if (ApiWrite(f->at, &top, f->size) || SafeRead(f->at, &check, f->size) || memcmp(&check, &top, f->size)) return 0;
     /* a difficulty row of the game's own table: every copy that held the same bytes follows (stats-tables.c) */
     if (f->difficultyRow) DifficultyMirror(f->difficultyRow, (uint32_t)(f->at - f->difficultyRow), &now, &top, f->size);
-    return 1;
+    return 2;
 }
 
 /* A free slot for a stat entry: a retired one, else the next; -1 when g_stats is full. */
@@ -312,6 +313,27 @@ static void TxnPlaceStats(void)
     }
 }
 
+/* Publish each changed donor once, after all its fields are at the transaction's final values. */
+static void TxnApplyLayers(void)
+{
+    uint8_t donors[DMG_VANILLA + DMG_MAX_NEW] = {0};
+    int changed = 0;
+    for (int i = 0; i < g_txn.fieldCount; i++)
+    {
+        const TxnField* f = &g_txn.fields[i];
+        int wrote = TxnLayerApply(f);
+        if (!wrote) Note("live mod change %s: the write at 0x%llx did not hold", g_txn.id, (unsigned long long)f->at);
+        else if (wrote == 2 && f->damage) { donors[f->damage] = 1; changed = 1; }
+    }
+    for (int i = 0; changed && i < g_txn.fieldCount; i++)
+    {
+        const TxnField* f = &g_txn.fields[i];
+        if (!f->damage || !donors[f->damage]) continue;
+        CopyRefreshDonor(f->damage, (const uint8_t*)f->damageRow);
+        donors[f->damage] = 0;
+    }
+}
+
 /* The stats part of the change, once checked: removals and replacements retire their entries (the old version's), the
  * added lines take slots (the new version's), then each touched field gets its new top. Both locks held; after
  * TxnApplyMods. */
@@ -326,8 +348,7 @@ static void TxnStatsApply(void)
         for (int k = 0; k < g_statCount; k++) if (g_stats[k].mod == t->old) TxnRetire(&g_stats[k]);
     }
     TxnPlaceStats();
-    for (int i = 0; i < g_txn.fieldCount; i++)
-        if (!TxnLayerApply(&g_txn.fields[i])) Note("live mod change %s: the write at 0x%llx did not hold", g_txn.id, (unsigned long long)g_txn.fields[i].at);
+    TxnApplyLayers();
     for (int i = 0; i < g_statCount; i++)
     {
         const StatEdit* e = &g_stats[i];

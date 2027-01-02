@@ -310,6 +310,8 @@ static int FocusAfter(const std::vector<Item>& after, const Item& focused)
         if ((focused.row && after[i].row == focused.row) || (!focused.key.empty() && after[i].key == focused.key)) return i;
         if (focused.row && after[i].header && after[i].depth == 0 &&
             std::find(after[i].rows.begin(), after[i].rows.end(), focused.row) != after[i].rows.end()) field = i;
+        if (focused.provider && after[i].category && !after[i].providerOwner.empty() &&
+            focused.key == after[i].key + "|" + focused.provider.field) field = i;
     }
     return field;
 }
@@ -529,7 +531,7 @@ std::vector<Result> SearchResults(const std::string& text)
 
 /* ---- CHANGES ---- */
 
-const std::vector<Change>& Changes()
+static const std::vector<Change>& StockChanges()
 {
     static unsigned stats, version, errors;
     static std::vector<Change> out;
@@ -560,5 +562,30 @@ const std::vector<Change>& Changes()
     std::sort(keyed.begin(), keyed.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (size_t i = 0; i < keyed.size(); i++) out[i] = keyed[i].second;
     return out;
+}
+
+int ChangeCount() { return (int)StockChanges().size() + ProviderDraftCount(); }
+
+std::vector<Change> Changes()
+{
+    auto out = StockChanges();
+    AppendProviderChanges(out);
+    return out;
+}
+
+void RevertChange(const Change& change)
+{
+    if (change.row) Revert(change.row);
+    else UndoProviderChange(change);
+}
+
+uint64_t g_paintedChange;
+
+uint64_t ChangeId(const Change& change)
+{
+    if (change.row) return ui::Id("change", (uintptr_t)change.row);
+    const auto& f = change.provider.field;
+    const auto owner = ui::Id(f.owner, ui::Id("change-mod", f.generation));
+    return ui::Id(f.field, ui::Id(f.group, ui::Id("revision", owner ^ change.revision)));
 }
 } // namespace editorapp

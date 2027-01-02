@@ -66,15 +66,59 @@ public sealed class StatsSync
         {
             if (value == null || !target.Fields.TryGetValue(target.Aliases.GetValueOrDefault(key, key), out var field)) continue;
             if (LiveApplies.Of(field) == null && !PipeOnly(field)) { bootOnly++; continue; }
-            if (StatsCatalog.TryParse(field, value.ToJsonString(), out _, out var bits, out _)) values[field.AddressKey] = (field, bits);
+            if (StatsCatalog.TryParse(field, value.ToJsonString(), out _, out var bits, out _) && !StatsData.SessionProjectile(field, bits))
+                values[field.AddressKey] = (field, bits);
         }
+    }
+
+    // A weapon's named projectile is applied by F8, not by the numeric stats pipe. The pipe
+    // must not send a base/reset over the same address, in either order of arrival.
+    static HashSet<string> NamedProjectiles(string? json)
+    {
+        const string prefix = "mod:projectile-source/";
+        var addresses = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(json)) return addresses;
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject root) return addresses;
+            foreach (var (category, entries) in root)
+                if (category.StartsWith(prefix, StringComparison.Ordinal) && entries is JsonObject targets &&
+                    StatsSchema.Current.Targets.TryGetValue(category[prefix.Length..], out var schema))
+                    CollectSources(targets, schema, addresses);
+        }
+        catch (Exception error) when (error is System.Text.Json.JsonException or ArgumentException) { addresses.Clear(); }
+        return addresses;
+    }
+
+    static void CollectSources(JsonObject targets, Dictionary<string, StatsTarget> schema, HashSet<string> addresses)
+    {
+        foreach (var (item, values) in targets)
+        {
+            if (values is not JsonObject fields || !schema.TryGetValue(item, out var target)) continue;
+            foreach (var (key, marker) in fields)
+            {
+                var index = key.IndexOf(".source/", StringComparison.Ordinal);
+                if (index <= 0 || marker is not JsonValue value || !value.TryGetValue<double>(out var flag) || flag != 1) continue;
+                if (target.Fields.TryGetValue(key[..index], out var field) && StatsData.ProjectileField(field))
+                    addresses.Add(field.AddressKey);
+            }
+        }
+    }
+
+    // If a joiner's value is numeric, remember to restore it on leave even though
+    // there is no numeric request on joining a host whose choice is named.
+    void HandToEditor(string address, StatsField field, bool joined)
+    {
+        if (joined) applied[address] = (field, null);
+        else applied.Remove(address);
     }
 
     // The requests that take the game from what it holds now to the host's values (host not null: joined; "" the host has
     // none), or back to its own (host null: not joined, or the host left). own: this machine's Local Stats file now.
-    public List<StatsSyncRequest> Plan(string? host, string? own)
+    public List<StatsSyncRequest> Plan(string? host, string? own, string? destinationMods = null)
     {
         var mine = Values(own, out _);
+        var named = NamedProjectiles(destinationMods);
         var boot = 0;
         var theirs = host != null ? Values(host, out boot) : null;
         BootOnly = boot;
@@ -84,6 +128,11 @@ public sealed class StatsSync
         foreach (var address in addresses.Distinct(StringComparer.Ordinal).ToList())
         {
             var field = applied.TryGetValue(address, out var now) ? now.Field : theirs?.GetValueOrDefault(address).Field ?? mine[address].Field;
+            if (named.Contains(address))
+            {
+                HandToEditor(address, field, theirs != null);
+                continue;
+            }
             var tracked = applied.ContainsKey(address);
             var ownBits = mine.TryGetValue(address, out var o) ? o.Bits : (uint?)null;
             StatsSyncRequest? request = null;

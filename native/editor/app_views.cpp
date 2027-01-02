@@ -43,6 +43,17 @@ void DrawSearch(float y0, float h)
     List(o);
 }
 
+static void DrawPendingSetting(const ProviderEntry& entry, float x, float cy, float w, float rh)
+{
+    if (entry.object) DrawIcon(entry.object, x + 18, cy - rh / 2 + 4, rh - 8);
+    const auto& owner = entry.field.owner;
+    g_cv.Text(entry.object ? entry.object->name : owner, x + 18 + rh, cy, Raw(T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 300 - rh)));
+    g_cv.Text(entry.object ? entry.label + SEP + owner : entry.label, x + 330, cy, Raw(T(SZ_SMALL, TEXT, ui::BODY, ui::LEFT, w - 780)));
+    g_cv.Text(entry.base, x + w - 420, cy, Raw(T(SZ_SMALL, FAINT, ui::BODY, ui::RIGHT, 150)));
+    g_cv.Text(entry.now, x + w - 250, cy, Raw(T(SZ_LABEL, PENDING, ui::BODY, ui::RIGHT, 160)));
+    Chip("PENDING", x + w - 112, cy, PENDING, PENDING_SOFT, true);
+}
+
 void DrawChanges(float y0, float h)
 {
     float W = PANEL_W;
@@ -51,13 +62,15 @@ void DrawChanges(float y0, float h)
     g_cv.Rect(0, y0, W, h, PANEL, 1);
     g_cv.Text("CHANGES", 20, y0 + 24, T(20, TEXT, ui::TITLE));
     int saved = (int)SavedRows().size();
+    const int drafts = ProviderDraftCount();
+    const auto pending = std::to_string(PendingCount() + drafts) + " pending";
     if (Locked())
         g_cv.Text(Named("The changes {1} saved, which everyone in the lobby plays with (read-only).", {g_session.host[0] ? std::string(g_session.host) :
-            Translated("the host")}) + "   " + Translated(std::to_string(saved) + " saved"), 20, y0 + 47, Raw(T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, W - 300)));
+            Translated("the host")}) + "   " + Translated(std::to_string(saved) + " saved") + (drafts ? ", " + Translated(pending) : ""), 20, y0 + 47, Raw(T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, W - 300)));
     else
         g_cv.Text("Values the editors saved into Local Stats (also the launcher's STATS page), and pending ones.   " + std::to_string(saved) + " saved, " +
-            std::to_string(PendingCount()) + " pending, " + std::to_string(g_errors.size()) + " failed", 20, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, W - 300));
-    if (Button("REVERT ALL", {W - 216, y0 + 16, 196, 34}, !Locked() && (saved > 0 || PendingCount() > 0) ? DANGER : DISABLED, ui::Id("revertall"))) StageResetAll();
+            pending + ", " + std::to_string(g_errors.size()) + " failed", 20, y0 + 47, T(SZ_SMALL, FAINT, ui::BODY, ui::LEFT, W - 300));
+    if (Button("REVERT ALL", {W - 216, y0 + 16, 196, 34}, CanResetAll() ? DANGER : DISABLED, ui::Id("revertall"))) StageResetAll();
     float hy = y0 + 66;
     g_cv.Rect(0, hy, W, 22, HEADER, 2);
     g_cv.Text("OBJECT", 20, hy + 11, T(SZ_TINY, FAINT, ui::TITLE));
@@ -68,13 +81,15 @@ void DrawChanges(float y0, float h)
     if (list.empty()) g_cv.Text(Locked() ? "The host plays without saved changes." : "No editor changes. Edit a field in Browse, then Apply.", 20, hy + 44, T(SZ_SMALL, FAINT));
     ListOpts o;
     o.x = 0; o.y = hy + 24; o.w = W; o.h = y0 + h - hy - 28; o.rowH = 32; o.count = (int)list.size(); o.selected = g_change; o.key = "changes"; o.focused = true;
-    o.click = [&](int i) { if (g_change == i) { Reveal(list[i].row); Sound(sounds::OPEN); } else g_change = i; };
+    o.rowId = [&](int i) { return ChangeId(list[i]); };
+    o.click = [&](int i) { if (g_change == i) { RevealChange(list[i]); Sound(sounds::OPEN); } else g_change = i; };
     o.draw = [&](int i, float x, float y, float lw, float rh, bool hovered) {
         const Change& e = list[i];
         bool selected = i == g_change;
         if (selected) { g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, SELECT, 2); g_cv.Rect(x + 8, y + 2, 3, rh - 4, GOLD, 3); }
         else if (hovered) g_cv.Rect(x + 8, y + 2, lw - 16, rh - 4, HOVER, 2);
         float cy = y + rh / 2;
+        if (!e.row) { DrawPendingSetting(e.provider, x, cy, lw, rh); return; }
         DrawIcon(e.row->object, x + 18, y + 4, rh - 8);
         g_cv.Text(e.row->object->name, x + 18 + rh, cy, T(SZ_SMALL, DIM, ui::BODY, ui::LEFT, 300 - rh));
         g_cv.Text(e.row->label, x + 330, cy, T(SZ_SMALL, TEXT, ui::BODY, ui::LEFT, lw - 330 - 450));
@@ -86,11 +101,13 @@ void DrawChanges(float y0, float h)
         else Chip(e.row->Live() || LiveStat(e.row) ? "EDITED" : "NEXT BOOT", x + lw - 112, cy, GOLD, GOLD_WASH, true);
     };
     o.after = [&](int i, float x, float y, float lw, float rh) {
-        if (Locked()) return; /* the host's: nothing to reset here */
-        if (Button(list[i].state == 1 ? "UNDO" : "RESET", {x + lw - 96, y + 4, 80, rh - 8}, list[i].state == 1 ? NORMAL : DANGER, ui::Id("changereset", (uint64_t)i)))
-            Revert(list[i].row);
+        if (list[i].row ? Locked() : !list[i].canUndo) return;
+        auto id = ui::Id(list[i].state == 1 ? "changeundo" : "changereset", ChangeId(list[i]));
+        if (Button(list[i].state == 1 ? "UNDO" : "RESET", {x + lw - 96, y + 4, 80, rh - 8}, list[i].state == 1 ? NORMAL : DANGER, id))
+            RevertChange(list[i]);
     };
     List(o);
+    g_paintedChange = list.empty() ? 0 : ChangeId(list[g_change]);
 }
 
 /* The language: auto, English, then each list in the translations folder; a click moves to the next. The folder is read

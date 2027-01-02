@@ -65,7 +65,12 @@ order:
 | `HF_EVENT_NETWORK_READY` | the engine's network configuration exists | read or widen network field types |
 | `HF_EVENT_ENTITIES_READY` | the entity data has loaded, with every entity mods added; again after a reload | read records, log what loaded |
 | `HF_EVENT_PROJECTILES_READY` | the projectile and damage lists have loaded, with mods' | change your projectile and damage rows |
+| `HF_EVENT_ENTITY_DELTA_READY` | the boot stats pass finished with a validated entity-delta table | apply saved attachment or magazine overrides |
+| `HF_EVENT_ENTITY_DELTA_UNAVAILABLE` | the same pass finished without a validated table | stop waiting for that table |
 | `HF_EVENT_SESSION_END` (SDK 16) | the session is ending: the launcher stops it, or the game quits normally | save or flush your files |
+
+Only one entity-delta outcome fires. Readiness does not validate any individual row; `set_stat` still can refuse it.
+Older loaders refuse to register these two callbacks, so check the return from `on`.
 
 `HF_EVENT_SESSION_END` comes once, last. A stop from the launcher delivers it on the watch thread, and the session
 runner waits up to 2 seconds for your callback before it ends the game. A normal quit delivers it on the quitting thread

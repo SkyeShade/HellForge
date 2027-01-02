@@ -1,6 +1,7 @@
 #pragma once
 
 #define HF_OVERLAY_PROVIDER_PAGE "weapons/Provider fixture"
+#define HF_OVERLAY_PROVIDER_OWNER "overlay.author"
 
 #ifdef __cplusplus
 /* Included by the Windows overlay test after its window/input and screenshot helpers. */
@@ -9,6 +10,10 @@ struct OverlayProviderProbe
     using Start = const HfApi* (*)(const HfApi*, HfMod**);
     using Step = void (*)(void);
     using Read = void (*)(unsigned*, unsigned*, unsigned*);
+    using ReadAmount = void (*)(unsigned*, unsigned*, uint64_t*);
+    using ReadWide = void (*)(unsigned*, unsigned*);
+    ReadAmount readAmount = nullptr;
+    ReadWide readWide = nullptr;
     Start start = nullptr;
     Step tick = nullptr, retire = nullptr;
     Read read = nullptr;
@@ -21,7 +26,9 @@ struct OverlayProviderProbe
         tick = (Step)(void*)GetProcAddress(fixture, "hf_overlay_provider_tick");
         retire = (Step)(void*)GetProcAddress(fixture, "hf_overlay_provider_retire");
         read = (Read)(void*)GetProcAddress(fixture, "hf_overlay_provider_read");
-        return start && tick && retire && read;
+        readAmount = (ReadAmount)(void*)GetProcAddress(fixture, "hf_overlay_provider_read_amount");
+        readWide = (ReadWide)(void*)GetProcAddress(fixture, "hf_overlay_provider_read_wide");
+        return start && tick && retire && read && readAmount && readWide;
     }
 };
 
@@ -56,6 +63,13 @@ static bool WriteProviderCatalogue(const char* folder)
 
 static int EmptyOverlayContent(HfMod*, uint32_t, HfContent*) { return 0; }
 
+static int ProviderOverlayMods(HfMod*, uint32_t index, HfModInfo* out)
+{
+    if (index != 0) return 0;
+    *out = {sizeof *out, HF_MOD_CODE, HF_OVERLAY_PROVIDER_OWNER, "", "", 1};
+    return 1;
+}
+
 template<class Frames>
 static int CheckProviderOverlay(const OverlayProviderProbe& probe, HWND window, UINT width, UINT height,
                                 const char* screenshot, Frames frames)
@@ -73,6 +87,27 @@ static int CheckProviderOverlay(const OverlayProviderProbe& probe, HWND window, 
         return calls == expectedCalls && bad == 0 && value == expectedValue;
     };
 
+    auto readAmount = [&](unsigned expected, unsigned expectedFlags, uint64_t expectedValue) {
+        unsigned calls = 0, flags = 0;
+        uint64_t value = 0;
+        probe.readAmount(&calls, &flags, &value);
+        return calls == expected && flags == expectedFlags && value == expectedValue;
+    };
+    auto readWide = [&](unsigned expectedCalls, unsigned expectedValue) {
+        unsigned calls = 0, value = 0;
+        probe.readWide(&calls, &value);
+        return calls == expectedCalls && value == expectedValue;
+    };
+    auto footer = [&](float x) {
+        const float unit = (float)height / 1080.0f;
+        const float left = floorf(((float)width / unit - 1260) / 2 + 0.5f);
+        const float y = (1080 - 930) / 2.0f + 930 - 28;
+        LPARAM at = MAKELPARAM((int)((left + x) * unit), (int)(y * unit));
+        SendMessageW(window, WM_MOUSEMOVE, 0, at); frames(3);
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, at); frames(2);
+        SendMessageW(window, WM_LBUTTONUP, 0, at); frames(4);
+    };
+
     check(g_drawing > 0, "the real editor did not render");
     settle();
     key(VK_TAB); key(VK_TAB); /* categories -> objects -> fields, ordinary stock row */
@@ -84,19 +119,48 @@ static int CheckProviderOverlay(const OverlayProviderProbe& probe, HWND window, 
     check(g_lives == writes && read(0, 0), "toggling the authored field wrote before Apply");
     Screenshot(screenshot, width, height);
     key(VK_F9); settle();
-    check(g_lives == writes && read(1, 1), "authored Apply did not send exactly the toggle without the staged stock value");
-    key(VK_UP); key(VK_UP); key(VK_F9); settle();
-    check(g_lives == writes + 1 && g_lastLive == 650 && read(1, 1), "native Apply did not save only the staged native value");
+    check(g_lives == writes + 1 && g_lastLive == 650 && read(1, 1),
+        "the same F9 did not apply both the staged stock value and the mod toggle");
+    key(VK_DOWN); key(VK_RETURN); Type(window, "12"); frames(4); key(VK_RETURN);
+    key(VK_RETURN); Type(window, "9007199254740994"); frames(4);
+    footer(845); settle();
+    check(readAmount(0, 0, 0), "invalid active text submitted the previous draft");
+    key(VK_ESCAPE); key(VK_RETURN); Type(window, "9007199254740993"); frames(4);
+    footer(845); settle();
+    check(readAmount(1, HF_PROVIDER_PRESENT, 9007199254740993ULL), "mouse Apply sent a stale or rounded numeric draft");
+    key(VK_RETURN); Type(window, "0"); frames(4); key(VK_F9); settle();
+    check(readAmount(1, HF_PROVIDER_PRESENT, 9007199254740993ULL), "F9 applied during an active numeric edit");
+    key(VK_RETURN); key(VK_F9); settle();
+    check(readAmount(2, HF_PROVIDER_PRESENT, 0), "F9 did not submit the staged explicit zero");
+    key(VK_RETURN); key(VK_BACK); key(VK_F9); settle();
+    check(readAmount(2, HF_PROVIDER_PRESENT, 0), "erasing the input applied a value or a reset");
+    key(VK_ESCAPE); key(VK_DELETE); key(VK_F9); settle();
+    check(readAmount(3, HF_PROVIDER_AUTO, 0), "explicit reset did not retain the loader's reset protocol");
+    key(VK_UP); key(VK_DELETE); key(VK_F9); settle();
+    check(read(2, 0), "mod reset without AUTO did not send the concrete author default");
+    key(VK_UP); key(VK_UP);
+    Type(window, "640"); frames(4); key(VK_RETURN); key(VK_F9); settle();
+    check(g_lives == writes + 2 && g_lastLive == 640 && read(2, 0), "stock-only F9 did not save just the second stock value");
+    check(readWide(0, 0), "Browse changed the untargeted mod setting");
+
+    for (int i = 0; i < 3; ++i) key(VK_F6); /* Browse to Mods. The settings row sorts before the item. */
+    settle(); key(VK_RETURN);
+    check(readWide(0, 0), "staging the mod-wide toggle wrote before Apply");
+    key(VK_F9); settle();
+    check(readWide(1, 1) && read(2, 0) && g_lives == writes + 2,
+        "Mods Apply did not change only the untargeted setting");
+    for (int i = 0; i < 4; ++i) key(VK_F6); /* Mods back to Browse. */
+    settle();
 
     key(VK_TAB); key(VK_TAB); key(VK_DOWN); settle(); /* neighboring object with no provider */
     key(VK_TAB); key(VK_DOWN); key(VK_RIGHT); key(VK_DOWN); key(VK_RETURN); key(VK_F9); settle();
-    check(g_lives == writes + 1 && read(1, 1), "provider rows leaked onto the neighbor page");
+    check(g_lives == writes + 2 && read(2, 0), "provider rows leaked onto the neighbor page");
 
     key(VK_TAB); key(VK_TAB); key(VK_UP); settle(); /* back to the target; its authored header is still open */
-    key(VK_TAB); key(VK_DOWN); key(VK_DOWN); key(VK_RETURN); /* stage the toggle back off */
+    key(VK_TAB); key(VK_DOWN); key(VK_DOWN); key(VK_RETURN); /* stage the toggle again */
     probe.retire(); settle(); key(VK_F9); settle();
-    check(g_lives == writes + 1 && read(1, 1), "a draft survived owner retirement and reached Apply");
-    if (!failures) puts("PASS provider overlay: attested registry, F8 custom field, scoped Apply, neighbor isolation, retirement");
+    check(g_lives == writes + 2 && read(2, 0), "a draft survived owner retirement and reached Apply");
+    if (!failures) puts("PASS provider overlay: attested registry, Browse and Mods settings, combined Apply, defaults, neighbor isolation, retirement");
     return failures;
 }
 #endif

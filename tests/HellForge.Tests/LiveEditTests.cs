@@ -61,6 +61,23 @@ static class LiveEditTests
             check(refused, "A pipe name is letters, digits, '-' and '_' only.");
         });
     
+        test("F8 and the stats pipe hand a projectile swap to each other on host changes and leave", () =>
+        {
+            const string numeric = """{"weapons":{"AR-23 Liberator":{"ammunition.projectile":14}}}""";
+            const string named = """{"mod:projectile-source/weapons":{"AR-23 Liberator":{"ammunition.projectile.source/5:ownerowner:round":1}}}""";
+            var sync = new StatsSync();
+            check(sync.Plan("", numeric, named).Count == 0, "A base request would erase the host's named choice.");
+            var back = sync.Plan(null, numeric).Single();
+            check(back is { Verb: "set", Bits: 14 }, "Leaving restores the local number.");
+            sync.Done(back, joined: false);
+            sync.Done(sync.Plan(numeric, "").Single(), joined: true);
+            check(sync.Plan("", "", named).Count == 0, "The host changed from a number to a named projectile.");
+            var again = sync.Plan(numeric, "").Single();
+            check(again is { Verb: "set", Bits: 14 }, "A host returning to the same number still needs a new write.");
+            sync.Done(again, joined: true);
+            check(sync.Plan(null, "", named).Count == 0 && sync.Tracked == 0, "A reset would erase the local named choice.");
+        });
+
         test("Co-op plays with the host's Local Stats: a joiner's requests to the host's values and back to its own", () =>
         {
             static string Doc(string weapons) => "{\"format\":1,\"weapons\":{" + weapons + "}}";

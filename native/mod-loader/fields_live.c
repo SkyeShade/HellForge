@@ -11,6 +11,7 @@ static void RemoveEdit(int index)
 /* A live edit's value goes back to what it was before it (when it was applied in this load and nothing changed it since). */
 static void RestoreLive(FieldEdit* e)
 {
+    if (CopyField(e)) return;
     int waiting = 0;
     uint8_t* record = e->hasOriginal ? EditRecord(e, e->entity, 0, &waiting) : NULL;
     if (record == NULL) return;
@@ -70,7 +71,8 @@ static uint32_t FieldBase(uint64_t target, const SdkComponent* c, const SdkField
         Projectile* p = EditedProjectile(target);
         int ready = 1;
         uintptr_t source = p ? CopyDamageSourceRow(p, CopySource(p), &ready) : 0;
-        if (source) memcpy(&base, (const void*)(source + f->offset), f->size);
+        uint32_t donor = 0;
+        if (source && !SafeRead(source + f->offset, &donor, f->size)) base = donor;
     }
     *holder = OtherHolder(target, c, f, at);
     /* a Lua or code mod's live edit is another mod's value as well (the top one; the editors' own are not) */
@@ -265,20 +267,76 @@ static int PlaceLiveEdit(HfMod* mod, FieldEdit* e, int index)
     return index >= 0 && ApplyLive(index, replaced, &previous);
 }
 
-/* A copy's damage link is restored as well as its visible bytes. A remaining lower-ranked edit still owns its field. */
-static void RemoveLiveValue(HfMod* mod, uint64_t target, const SdkComponent* c, const SdkField* f, int index, uint32_t flags)
+static uint8_t* CopyDonorBefore(const FieldEdit* e, uint8_t* before)
 {
-    FieldEdit previous = {0};
-    if (index >= 0) { previous = g_edits[index]; LiveLeave(index); RemoveEdit(index); }
-    if (flags & HF_LIVE_BASE) RestoreBase(mod, target, c, f);
-    if (index < 0 || (c != &kCopyDamage && c != &kCopyLink)) return;
-    for (int i = g_editCount - 1; i >= 0; --i)
+    int waiting = 0;
+    if (!CopyDonorField(e) || e->field->size > FIELD_BEFORE) return NULL;
+    uint8_t* row = EditRecord(e, e->entity, 0, &waiting);
+    return !row || SafeRead((uintptr_t)row + e->field->offset, before, e->field->size) ? NULL : row;
+}
+
+/* A rejected copied reset keeps the current edit; the editor still needs it as well as its saved value. */
+static int ResetCopyField(const FieldEdit* field, int index)
+{
+    if (!CopyResetReady(field)) return 0;
+    if (index < 0) return 1;
+    if (LiveAbove(index) < 0)
     {
-        if (!SameField(&previous, &g_edits[i]) || g_edits[i].failed) continue;
-        CopyFieldChanged(&previous, g_edits[i].value, 0);
-        return;
+        int failed = g_edits[index].failed;
+        g_edits[index].failed = 1;
+        int ok = FieldRestack(field, NULL);
+        g_edits[index].failed = failed;
+        if (!ok) return 0;
     }
-    CopyFieldChanged(&previous, previous.original, 1);
+    LiveLeave(index);
+    RemoveEdit(index);
+    return 1;
+}
+
+static int RestoreCopiedSetting(const FieldEdit* e, uintptr_t at)
+{
+    if (!MatchesEditBytes(at, e->value, e->field->size)) return 0;
+    if (MatchesEditBytes(at, e->original, e->field->size)) return 1;
+    return !ApiWrite(at, e->original, e->field->size) && MatchesEditBytes(at, e->original, e->field->size);
+}
+
+static int ResetCopiedSetting(const FieldEdit* field, int index)
+{
+    int waiting = 0;
+    if (!EditedProjectile(field->entity)) return 0;
+    uint8_t* row = EditRecord(field, field->entity, 0, &waiting);
+    uint8_t before[8];
+    if (!row || field->field->size > sizeof before) return 0;
+    uintptr_t at = (uintptr_t)row + field->field->offset;
+    if (SafeRead(at, before, field->field->size)) return 0;
+    if (index < 0) return 1;
+    FieldEdit* e = &g_edits[index];
+    if (e->hasOriginal && LiveAbove(index) < 0 && !RestoreCopiedSetting(e, at)) return 0;
+    if (LiveAbove(index) >= 0) LiveLeave(index);
+    RemoveEdit(index);
+    return 1;
+}
+
+/* Reload a donor's copies only if the completed change altered its bytes. */
+static void CopyDonorAfter(const FieldEdit* e, const uint8_t* record, const uint8_t* before)
+{
+    uint8_t after[FIELD_BEFORE];
+    if (record && !SafeRead((uintptr_t)record + e->field->offset, after, e->field->size) &&
+        memcmp(after, before, e->field->size)) CopyDonorWritten(e, record);
+}
+
+static int RemoveLiveValue(HfMod* mod, uint64_t target, const SdkComponent* c, const SdkField* f, int index, uint32_t flags)
+{
+    FieldEdit field = {mod, EDIT_SET, target, 0, c, f};
+    field.table = c->table;
+    if (CopyField(&field)) return ResetCopyField(&field, index);
+    if (CopySettingField(&field)) return ResetCopiedSetting(&field, index);
+    uint8_t before[FIELD_BEFORE];
+    uint8_t* donor = CopyDonorBefore(&field, before);
+    if (index >= 0) { LiveLeave(index); RemoveEdit(index); }
+    if (flags & HF_LIVE_BASE) RestoreBase(mod, target, c, f);
+    CopyDonorAfter(&field, donor, before);
+    return 1;
 }
 
 /* Changes a field now (SDK 6, set_live): the same deferred edit as set_field, applied at once and kept for later loads.
@@ -295,8 +353,8 @@ static int ApiSetLive(HfMod* mod, HfRef target, const HfField* field, const HfVa
     int index = LiveEditOf(mod, target, c, f), result = 0;
     if (value == NULL)
     {
-        RemoveLiveValue(mod, target, c, f, index, flags);
-        result = (int)f->applies;
+        if (RemoveLiveValue(mod, target, c, f, index, flags)) result = (int)f->applies;
+        else ApiLog(mod, "set_live: %s.%s could not be reset", c->name, f->name);
     }
     else
     {
