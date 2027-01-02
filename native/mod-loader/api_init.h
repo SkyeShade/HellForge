@@ -15,5 +15,5 @@ static void ApiInit(void)
         ApiAddBooster, ApiBoosterActive,
         ApiProviderRegister, ApiProviderGroup, ApiProviderField, ApiProviderSubmit, ApiProviderPoll, ApiProviderReport, ApiProviderEnumChoice,
         ApiPlayEffect, ApiStopEffect, ApiFindEntities, ApiArmoryWeapon,
-        ApiAddText, ApiSetText, ApiAddMenuTab, ApiPlaceStratagem, ApiSetStratagemIcon, ApiItemPick, ApiSetItemPick};
+        ApiAddText, ApiSetText, ApiAddMenuTab, ApiPlaceStratagem, ApiSetStratagemIcon, ApiItemPick, ApiSetItemPick, ApiArmoryProject};
 }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HellForge.Core;
+using HellForge.Core.GameData;
 using Microsoft.Win32;
 
 namespace HellForge.Session;
@@ -381,6 +382,9 @@ sealed partial class PlaySession(PlayOptions options)
                 Environment.SetEnvironmentVariable("HELLFORGE_MODLOADER", Path.GetFullPath(loader));
                 Environment.SetEnvironmentVariable("HELLFORGE_MODLOADER_PLAN", loaderPlan);
             }
+            var planFolder = linuxSandbox ? Path.Combine(gameOut, "loader") : run;
+            if (!ArmorySkull.Prepare(bundle, Path.Combine(app, "session", "armory-art"), planFolder, SupportedBuild.Current.BuildId))
+                Say("Armory: the local skull texture was unavailable; Vanilla Weapons will use its text label.");
         }
         modDigest = (string?)plan["digest"] ?? "none";
         modList = (string?)plan["modlist"];
@@ -396,13 +400,7 @@ sealed partial class PlaySession(PlayOptions options)
             ["digest"] = modDigest,
             ["syncedWith"] = plan["syncedWith"]?.DeepClone()
         };
-        if ((string?)plan["syncedWith"] is { } syncedWith)
-        {
-            Say($"Playing with {syncedWith}'s mods (mod sync).");
-            if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
-        }
-        SayMods(loadedMods);
-        SayStageNotices(plan);
+        FinishModStaging(loadedMods, plan);
     }
 
     void SayStageNotices(JsonObject plan)
@@ -505,10 +503,16 @@ sealed partial class PlaySession(PlayOptions options)
     }
 
     // The session's mods, each with its version and content hash, for a bug report to say exactly which mods ran.
-    void SayMods(List<string> loaded)
+    void FinishModStaging(List<string> loaded, JsonObject plan)
     {
+        if ((string?)plan["syncedWith"] is { } syncedWith)
+        {
+            Say($"Playing with {syncedWith}'s mods (mod sync).");
+            if (options.ModSync != null) rejoinFile = Path.GetFullPath(options.ModSync);
+        }
         Say($"Mods: {loaded.Count} loaded, modlist digest {modDigest}");
         foreach (var line in SessionFacts.ModLines(loaded, SessionFiles.ReadJson(ModSetFile))) Say(line);
+        SayStageNotices(plan);
     }
 
     string modDigest = "none", profileDirectoryUsed = "";

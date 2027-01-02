@@ -18,6 +18,7 @@ For a screen drawn with HellForge's own drawing calls (a map, a graph), see [Scr
 - [Clicks and closing](#clicks-and-closing)
 - [Texts for the game's own widgets](#texts-for-the-games-own-widgets)
 - [Tabs on the game's tab bars](#tabs-on-the-games-tab-bars)
+- [Projecting an Armory list](#projecting-an-armory-list)
 - [Limits](#limits)
 
 ## A first screen
@@ -171,6 +172,26 @@ uint32_t tab = HAS(hf, add_menu_tab) ? hf->add_menu_tab(mod, HF_MENU_TABS_ARMORY
 - It returns 0 on another game build, so the mod can show its own UI. When the menus' code is not the reviewed one,
   the tab is not shown and the mod's log says so once the game has loaded.
 - A mod's tabs go when the mod is taken out while the game runs.
+
+## Projecting an Armory list
+
+Read `armory_group` from a registered weapon's `content` record. It reports `HF_CONTENT_ARMORY_MODDED` for copies and
+`HF_CONTENT_ARMORY_BACKPORT` for [declared backports](content.md#armory-presentation). Zero-initialize `HfContent`
+before each call and set its `size`. A zero group means the loader supplied no group. It cannot establish a stock identity.
+
+Use `armory_project` with the current list from a provider you control. Check `hf->size` before calling it. Set the request's
+`size` and slot, and supply the rows in display order. Only mark a row stock when the provider knows its exact identity.
+
+Use admitted `content` records from the same snapshot. Keep every weapon record that matches either the loadout ID or
+entity of a list row. A copy matches only when both identifiers agree. A declared backport goes in Vanilla Weapons.
+The `HF_ARMORY_MAX_COPIES` bound applies to this relevant subset, not the entire registry.
+
+The call returns indices into the original list without changing the rows, selection, ownership, or availability.
+`HF_ARMORY_VIEW_ALL` keeps unknown rows. Either narrower view refuses an unresolved row and leaves the outputs unchanged.
+Keep the original list on refusal.
+
+Hold the inputs still until the call returns, and keep the output buffers separate from the inputs. Project when the list
+or filter changes, not every draw. The call does not retrieve the stock Armory list or equip an item.
 
 ## Limits
 
