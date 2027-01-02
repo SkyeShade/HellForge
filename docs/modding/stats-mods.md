@@ -217,6 +217,28 @@ The in-game editor (F8) edits every field live, showing its default and where it
 changes into the game and saves them into the Local Stats mod (`mods/zz.local.stats/hellforge-stats.json`), so they come
 back every session.
 
+Under **Missions** or **Operations**, choose a faction and difficulty. **Any** shows all difficulties.
+**Reset Item** affects only the selected difficulty when a difficulty filter is active.
+
+Open **Mission rewards** for overrides, bonuses and rates. Rates set XP and requisition before the difficulty multiplier.
+Special objective rates appear for matching objectives. If the objective list is incomplete, all special rates stay available.
+Saved changes remain accessible even when an objective no longer matches.
+Enter 150 for 1.5 times the subtotal. Reset restores the displayed default. Zero turns that rate off.
+Objective overrides follow the mission rate until you set a value. Host-controlled lobbies use the host’s settings. A named objective price replaces
+its matching share of the main or side reward when the game identifies the objective.
+
+Under **Operations**, open **Operation completion** to set medals by win and add a separate bonus for finishing the operation.
+**Medal bonus** adds to the win award. It defaults to zero. Previously saved mission medal values also count as bonuses.
+Requisition shows **Calculated** until you set a fixed amount.
+A mission requisition override replaces the corresponding award on success. Loot, sample bonuses and Forge Credits stay separate.
+
+**Mission timers** shows base seconds. Map variants with different timers show **Varies**. A missing timer reading shows **Unavailable**.
+Set the mission time limit before launch. Mission modifiers can still change it.
+The normal extraction delay uses the call-in setting before the game applies eligible effects.
+Reset removes the edit and follows the game again.
+
+Apply reward changes before debrief. The initial tally can still show default prices because the client loads those at startup.
+
 The PRESETS view imports and exports HD2R Editor presets (`.hd2rpreset.json`); F6 or Shift+Tab move between views.
 EXPORT is the quickest way to share a set of changes with other players. To ship changes as a mod, copy Local Stats'
 `hellforge-stats.json` into a mod of your own.

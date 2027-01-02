@@ -117,8 +117,12 @@ static class HellForgeWarTests
                 });
                 await Post("/Operation/Create", "{\"operations\":[{\"id\":31,\"planetIndex\":126,\"difficulty\":11,\"race\":2,\"missions\":[{\"index\":0}]}]}");
                 var missionId = (await Post("/Operation/Mission/Start", "{\"operationId\":31,\"missionIndex\":0}")).GetProperty("missionId").GetString()!;
+                var retry = await Post("/Operation/Mission/Start", """{"operationId":31,"missionIndex":0}""");
+                check(retry.GetProperty("missionId").GetString() == missionId, "A Start retry changed the game's receipt.");
                 check(Poll.Until(() => server.Seen("/v1/mission/heartbeat").Count >= 2, 10), "No heartbeats while the mission ran.");
-                var start = server.Seen("/v1/mission/start").Single();
+                var starts = server.Seen("/v1/mission/start");
+                check(starts.Count == 1, "A Start retry opened a second war report.");
+                var start = starts.First();
                 using (var startBody = JsonDocument.Parse(start.Body))
                     check(start.Method == "POST" && startBody.RootElement.GetProperty("installId").GetString() == installId.ToString("D") &&
                         startBody.RootElement.GetProperty("planetIndex").GetInt32() == 126 && startBody.RootElement.GetProperty("difficulty").GetInt32() == 11 &&
@@ -150,6 +154,13 @@ static class HellForgeWarTests
                 var afterAbandon = server.Seen("/v1/mission/heartbeat").Count;
                 await Task.Delay(400);
                 check(server.Seen("/v1/mission/heartbeat").Count <= afterAbandon + 1, "An abandoned mission kept beating.");
+
+                var next = (await Post("/Operation/Mission/Start", """{"operationId":31,"missionIndex":0}""")).GetProperty("missionId").GetString()!;
+                await Post("/Operation/Mission/end", $$"""{"operationId":31,"missionIndex":0,"missionId":"{{missionId}}","missionSuccess":false,"difficultyType":11}""");
+                await Post("/Operation/Mission/end", $$"""{"operationId":31,"missionIndex":0,"missionId":"{{next}}","missionSuccess":true,"difficultyType":11}""");
+                check(Poll.Until(() => server.Seen("/v1/mission/end").Count == 4, 10) &&
+                    server.Seen("/v1/mission/end")[3].Body.EndsWith(",\"success\":true}", StringComparison.Ordinal),
+                    "A stale End with an explicit older receipt ended the newer war report.");
 
                 // A server that hangs, then one that refuses, then one that is gone: the game's replies are the same and prompt.
                 var withServer = ended;

@@ -253,7 +253,11 @@ public static class BundledMods
         var icons = Path.Combine(folder, EditorIcons.FileName);
         var stamp = Path.Combine(folder, IconStampFile);
         var current = File.Exists(icons) && !changed && File.Exists(stamp) && File.ReadAllText(stamp) == EditorIcons.Stamp;
-        if (current || !SupportedBuild.Current.IsComplete(install.Game)) return;
+        if (!SupportedBuild.Current.IsComplete(install.Game)) return;
+        try { MissionTitles.SyncIndex(install.Game, folder, log); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException)
+        { log?.Invoke($"In-game editor: local mission title index unavailable: {error.Message}"); }
+        if (current) return;
         var (count, missing) = EditorIcons.Write(gameData, icons);
         var fonts = EditorFonts.Write(gameData, folder);
         File.WriteAllText(stamp, EditorIcons.Stamp);

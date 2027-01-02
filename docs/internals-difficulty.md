@@ -86,8 +86,21 @@ lower of it and its own maximum. With a difficulty registered, the backend serve
 
 ## Rewards
 
-Level 11 pays half as much XP and medals again as level 10: 2250 XP and 15 medals for a won mission (level 10: 1500 and
-10), and 2200 requisition (`src/HellForge.LocalBackend/MissionService.cs`).
+**Mission rewards.** The backend builds `/Mission/RewardEntries` and settles the reported badge quantities from
+`MissionBadges.cs`. The client reads XP from `influence` and requisition from `itemRewards`. Special objectives already
+include difficulty in their quantity. The backend applies the difficulty bonus once to each subtotal and drops fractional units.
+
+The mission reply includes the difficulty modifier for the tally. The client can hide a neutral modifier and skip
+the final adjustment. The backend reports the XP and item amounts that fit after profile limits. A retry pays nothing.
+
+On builds with the matching Operation Status panel, the local backend writes a 64-byte session receipt
+(`operation-status.v1`) after a validated win. The editor matches the result's mission ID and each card's badge ID.
+Completed slots show medals credited after inventory limits, including mission bonuses and any final completion bonus.
+Loose pickups stay separate. Unplayed slots preview the configured win award. Earlier wins without a saved award
+keep the game's label. The display never changes the shared startup table or grants items.
+
+Level 11 uses the flat schedule in `src/HellForge.LocalBackend/MissionService.cs`. A win pays 2250 base XP, 15 medals
+and 2200 requisition before edits. The badge schedule covers levels 1 through 10.
 
 ## Patrols
 

@@ -5,6 +5,8 @@
 #include <string.h>
 #include <algorithm>
 #include "app_internal.h"
+#include "mission_pages.h"
+#include "mission_timer_values.h"
 #include "translate.h"
 
 namespace editorapp
@@ -241,16 +243,84 @@ static void ReadLive(LiveState& s, const Row* row, bool live, ULONGLONG now)
     frame.reads++;
 }
 
-LiveState& Live(const Row* row, bool fresh, bool budgeted)
+static missiontimer::DirectorTimes g_directorTimes;
+
+void StartMissionTimers()
 {
-    LiveState& s = g_live[row];
-    if (IsApLabel(row)) { LiveApLabel(s, row, fresh, budgeted); return s; }
+    const auto* api = g_host.api;
+    if (g_layout != 25480438 || api->version < 16 || api->size < offsetof(HfApi, hook_function) + sizeof api->hook_function ||
+        !api->function || !api->on_game_thread || !api->read) return;
+    static const bool registered = api->on_game_thread(g_host.mod, [](HfMod* mod, float, void*) {
+        g_directorTimes.Update(mod);
+    }, nullptr) != 0;
+    if (registered) g_directorTimes.Warm();
+    else api->log(g_host.mod, "editor: mission timer callback unavailable");
+}
+
+static bool ReadCountdown(const Row* row, double& base, bool& varies)
+{
+    const auto sources = row->object->timerSources.find(row->pageLevel);
+    if (sources == row->object->timerSources.end() || sources->second.empty()) return false;
+    size_t size = 0;
+    const auto game = g_host.api->module_base("game.dll", &size);
+    if (!game || size < 0x3773420 + 162 * 0x380) return false;
+    auto read = [](uintptr_t address, void* out, size_t bytes) { return g_host.api->read(address, out, bytes) == 0; };
+    std::optional<float> match;
+    for (const auto& source : sources->second)
+    {
+        float seconds = g_directorTimes.Get(source.director);
+        uint64_t delta;
+        if (!std::isfinite(seconds) || seconds <= 0 || !source.deltaAddress || !read(source.deltaAddress, &delta, 8)) return false;
+        if (!missiontimer::MissionDuration(game, delta, seconds, read) || !std::isfinite(seconds) || seconds <= 0) return false;
+        if (match && seconds != *match) { varies = true; return false; }
+        match = seconds;
+    }
+    base = *match;
+    return true;
+}
+
+// Read-only defaults. Saving a timer must still use its mission scope, never the shared director or Pelican row.
+static void ReadTimerBase(LiveState& state, const Row* row, ULONGLONG now)
+{
+    state = {};
+    state.at = now;
+    if (g_layout != 25480438) return;
+    if (row->key == "extraction_seconds")
+    {
+        if (!HasGetLive()) return;
+        HfField field{"StratagemDefinition", g_layout, 84, 4, HF_TYPE_F32, 0};
+        HfLiveValue live{};
+        if (!g_host.api->get_live(g_host.mod, 148, &field, &live) || live.base.type != HF_TYPE_F32 ||
+            !std::isfinite(live.base.number) || live.base.number < 0) return;
+        state.base = live.base.number;
+    }
+    else if (!ReadCountdown(row, state.base, state.varies)) return;
+    state.now = state.base;
+    state.read = true;
+}
+
+static bool ReadSpecialValue(LiveState& s, const Row* row, bool fresh)
+{
     if (!row->choice.empty())
     {
         s.read = true; s.now = ChoiceGet(row); s.mod.clear();
         s.base = IsMount(row) && !row->options.empty() ? row->options[0].value : -1;
-        return s;
+        return true;
     }
+    ULONGLONG now = GetTickCount64();
+    if (row->category == missionpages::MISSION && row->applies == "mission")
+    {
+        if (fresh || !s.at || now - s.at > 400) ReadTimerBase(s, row, now);
+        return true;
+    }
+    return false;
+}
+
+LiveState& Live(const Row* row, bool fresh, bool budgeted)
+{
+    LiveState& s = g_live[row];
+    if (IsApLabel(row)) { LiveApLabel(s, row, fresh, budgeted); return s; }
+    if (ReadSpecialValue(s, row, fresh)) return s;
     ULONGLONG now = GetTickCount64();
     bool live = row->Live() && HasGetLive(), stat = !row->Live() && row->Stat() && HasGetStat();
     if ((!live && !stat) || !(fresh || s.at == 0 || now - s.at > 400)) return s;
@@ -403,6 +473,7 @@ static RowView HeldView(const Row* row)
     double saved;
     /* joined: Saved answers with the host's saved changes, which the game holds (attachments' from the next respawn) */
     bool isSaved = Saved(row, &saved);
+    v.varies = live.varies;
     if (live.read)
     {
         v.has = true; v.hasBase = true; v.base = live.base; v.holder = live.mod;
@@ -418,7 +489,7 @@ static RowView HeldView(const Row* row)
 static void Staged(RowView& v, const Row* row, const Pend* p)
 {
     v.source = STAGED;
-    v.reset = p->reset || (v.hasBase && Same(row, p->value, v.base));
+    v.reset = p->reset || (row->applies != "debrief" && v.hasBase && Same(row, p->value, v.base));
     if (p->reset) { v.has = v.hasBase; v.value = v.base; }
     else { v.has = true; v.value = p->value; }
 }
@@ -427,6 +498,13 @@ static RowView ViewOfNow(const Row* row, bool withPending)
 {
     if (IsApLabel(row)) return ViewOfApLabel(row, withPending);
     RowView v = HeldView(row);
+    if (const auto* rate = missionpages::InheritedRate(g_catalog, *row))
+    {
+        const auto parent = ViewOf(rate, withPending);
+        v.hasBase = parent.has;
+        v.base = parent.value;
+        if (!v.has) { v.has = parent.has; v.value = parent.value; }
+    }
     if (withPending && !Locked())
         if (const Pend* p = PendingOf(row)) Staged(v, row, p);
     return v;
@@ -605,6 +683,7 @@ bool LaterSlotFilled(const Row* row)
 std::string AppliesText(const Row* row)
 {
     if (LiveStat(row)) return "applies on respawn (expected)";
+    if (row->applies == "debrief") return "applies at debrief";
     std::string when = row->applies == "now" ? "applies now" : row->applies == "respawn" ? "applies on respawn" :
         row->applies == "mission" ? "applies next mission" : "applies from the next boot";
     return row->Live() && !row->verified ? when + " (expected)" : when;

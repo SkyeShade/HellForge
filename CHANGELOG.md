@@ -29,6 +29,8 @@ On `dev`, since 0.5.0-beta.
   even if the copy's numeric ID changes.
 - **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
   other items' settings.
+- **F8 mission and operation settings (#620).** Set Sandbox mission rewards, including objective XP, by faction,
+  mission type and difficulty; set operation bonuses by faction and difficulty and Pelican call-in delay per mission.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any

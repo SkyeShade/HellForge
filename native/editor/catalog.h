@@ -25,6 +25,8 @@ struct Row
     std::string component;                    /* set_live / get_live: the component record or settings table ("" none) */
     uint64_t ref = 0;                         /* the target: an entity's resource id or a table row id */
     uint32_t offset = 0;                      /* an entity delta's is its data offset (past 65535) */
+    int pageLevel = 0;
+    bool unusedRate = false;                  /* An unmatched objective rate stays reachable when edited. */
     int difficulty = 0;                       /* a roster row's weight at that difficulty: its icon beside the label (0 none) */
     uint32_t size = 0;                        /* a whole-row copy's bytes (choice "rowcopy") */
     uint32_t type = 0;                        /* HF_TYPE_F32, _U32 or _I32 */
@@ -44,7 +46,7 @@ struct Row
         }
         return r;
     }
-    std::string unit, applies, link;        /* applies: now, respawn, mission, boot */
+    std::string unit, applies, link;        /* applies: now, respawn, mission, debrief, boot */
     std::vector<std::string> also;            /* the other items a change reaches */
     std::vector<std::string> alsoIf;          /* ... only when they equip the same ammunition (alsoAmmo) */
     std::string alsoAmmo;
@@ -96,7 +98,15 @@ inline int CopiedProjectileOrder(const Row& row, double value)
 }
 
 struct Part { std::string title, key, prefix; bool fold = false; std::vector<Row*> rows; };
-struct Category { std::string title, key, prefix; bool flat = false, plain = false; std::vector<Part> parts; int Count() const; };
+struct Category
+{
+    std::string title, key, prefix;
+    bool flat = false, plain = false;
+    std::vector<Part> parts;
+    std::string note{};
+    int pageLevel = 0;
+    int Count() const;
+};
 
 struct Object
 {
@@ -105,12 +115,16 @@ struct Object
     std::string group;                        /* the filter chip it is under, where the line under its name (subtitle) is not it */
     std::string notOffered;                   /* why HD2R Editor offers no projectile swap for it, or "" */
     std::string sprite, detail;               /* its icon by another name (an armor perk's passive); what it is */
+    struct TimerSource { uint64_t director; uintptr_t deltaAddress; };
+    std::map<int, std::vector<TimerSource>> timerSources;
+    uint16_t authoredDifficulties = 0;         /* bit n: availability at difficulty n instead of a live spawn check */
+    bool SupportsDifficulty(int level) const { return level > 0 && level < 16 && (authoredDifficulties & (1u << level)); }
     std::vector<Category> page;
     std::vector<Row*> rows;
     bool visible = true;                      /* a registered copy may be removed while the editor is open */
 };
 
-/* levels: its objects filter by the difficulty they spawn at too (Spawn Rosters and Compositions), from their live values */
+/* levels: its objects filter by difficulty from authored availability or live spawn values. */
 struct Nav { std::string id, label, group, tone; std::vector<std::string> filters; bool hasFilters = false, levels = false; };
 
 /* Where a copy of a page points (Catalog::AddCopy): the page's ids for its kinds and the copy's own for each. */

@@ -30,6 +30,9 @@ public static class MissionSeed
         return Array(seed, ref at, 8, 8) && at == seed.Length;
     }
 
+    // The fixed serialized definition token is not the catalogue title. Resolve it through this build's map.
+    internal static uint? DefinitionToken(string? seed) => Valid(seed) ? Convert.ToUInt32(seed![52..60], 16) : null;
+
     // A count byte and its entries of `digits` hex digits each, at most `room` of them.
     static bool Array(string seed, ref int at, int room, int digits)
     {

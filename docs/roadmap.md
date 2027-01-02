@@ -286,9 +286,12 @@ Status: planned. The design isn't decided yet.
 
 A new profile starts from a template. `live-like` is the default: a starter profile until Sync Inventory, then your live
 account, with the premium warbonds you own open. `starter` is a fresh player just out of basic training, who buys owned
-premium warbonds with Forge Credits. `unlock-all` has everything, at the top level. For now the local backend pays out with simple placeholder rules (`MissionService.cs`):
-XP based on difficulty, success and objectives, requisition and medals based on difficulty, and whatever samples the
-game reports you looted. Your primary gains the same XP as you do.
+premium warbonds with Forge Credits. `unlock-all` has everything, at the top level.
+
+On difficulties 1 through 10, the local backend prices reported mission badges using the same rules it sends to the
+client for the tally. Objectives, outposts, extraction, remaining time and difficulty affect XP and requisition.
+Civilian deaths reduce requisition. The order of wins in the operation determines medals. Reports without a badge
+list and mod difficulties keep the flat schedule. Your primary earns mission XP.
 
 What a profile earns can be spent (`Purchases.cs`), each checked against the game's prices and the profile's balance:
 

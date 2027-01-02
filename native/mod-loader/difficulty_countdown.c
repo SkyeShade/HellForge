@@ -106,6 +106,7 @@ typedef struct DeltaTable
 
 static int g_deltaRefused, g_deltaPatched; /* DifficultyDelta: refused for good; the mission launch patched */
 static int AttDeltasSettled(uintptr_t table); /* attachments.c */
+static int AttDeltaIsCopy(uintptr_t table);  /* attachments.c */
 
 /* A table whose rows could not be read or copied is tried again after a pause that doubles to 12.8 s, and refused for
  * good after DIF_DELTA_TRIES (about five minutes); the first failure is logged. */
@@ -185,9 +186,10 @@ static int DeltaReach(DeltaTable* t)
 
 /* Copies of arrays 1 to 4 with the countdown delta's rows appended (HiveMind +0x74 = the level's seconds), in one
  * read-only block: 0 when it could not be made. */
-static int MoveDeltaArrays(const DeltaTable* t, uint8_t* moved[4])
+static int MoveDeltaArrays(const DeltaTable* t, const float* seconds, uint32_t added, uint8_t* moved[4])
 {
-    size_t bytes[4] = {((size_t)t->deltas + 1) * 8, ((size_t)t->components + 1) * 12, ((size_t)t->members + 1) * 12, (size_t)t->at + 4}, total = 0;
+    size_t bytes[4] = {((size_t)t->deltas + added) * 8, ((size_t)t->components + added) * 12,
+        ((size_t)t->members + added) * 12, (size_t)t->at + 4 * added}, total = 0;
     for (int i = 0; i < 4; i++) { moved[i] = (uint8_t*)total; total += (bytes[i] + 15) & ~(size_t)15; }
     uint8_t* block = (uint8_t*)VirtualAlloc(NULL, total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (block == NULL) return 0;
@@ -198,26 +200,45 @@ static int MoveDeltaArrays(const DeltaTable* t, uint8_t* moved[4])
         VirtualFree(block, 0, MEM_RELEASE);
         return 0;
     }
-    float seconds = g_difficulty.minutes * 60.0f;
-    uint32_t delta[2] = {1, t->components}, component[3] = {DIF_HIVEMIND, t->members, 1}, member[3] = {0x74, 4, t->at};
-    memcpy(moved[0] + (size_t)t->deltas * 8, delta, sizeof delta);
-    memcpy(moved[1] + (size_t)t->components * 12, component, sizeof component);
-    memcpy(moved[2] + (size_t)t->members * 12, member, sizeof member);
-    memcpy(moved[3] + t->at, &seconds, 4);
+    for (uint32_t i = 0; i < added; i++)
+    {
+        uint32_t delta[2] = {1, t->components + i}, component[3] = {DIF_HIVEMIND, t->members + i, 1};
+        uint32_t member[3] = {0x74, 4, t->at + 4 * i};
+        memcpy(moved[0] + (size_t)(t->deltas + i) * 8, delta, sizeof delta);
+        memcpy(moved[1] + (size_t)(t->components + i) * 12, component, sizeof component);
+        memcpy(moved[2] + (size_t)(t->members + i) * 12, member, sizeof member);
+        memcpy(moved[3] + t->at + 4 * i, &seconds[i], 4);
+    }
     DWORD protect;
     VirtualProtect(block, total, PAGE_READONLY, &protect);
     return 1;
 }
 
 /* The table's arrays 4 to 1 pointed at their copies: 0 if one could not be written. */
-static int PublishDeltaArrays(const DeltaTable* t, uint8_t* const moved[4])
+static int PublishDeltaArrays(DeltaTable* t, uint8_t* const moved[4], uint32_t added)
 {
-    uint32_t counts[4] = {t->deltas + 1, t->components + 1, t->members + 1, t->at + 4};
+    uint32_t counts[4] = {t->deltas + added, t->components + added, t->members + added, t->at + 4 * added};
     for (int i = 3; i >= 0; i--)
     {
         uint64_t pair[2] = {(uint64_t)(uintptr_t)moved[i], counts[i]};
         if (ApiWrite(t->table + 16 + (uintptr_t)i * 16, pair, sizeof pair)) return 0;
     }
+    /* Stats' validator owns the game's original table, not the temporary attachment copy. */
+    const int track = !AttDeltaIsCopy(t->table);
+    for (int i = 0; i < 4; i++)
+    {
+        if (track)
+        {
+            uint64_t original = t->arrays[3 + 2 * i];
+            if (g_deltaTable == t->table && g_deltaArrays[i + 1] == t->arrays[2 + 2 * i])
+                original -= g_deltaAdded[i + 1];
+            g_deltaArrays[i + 1] = (uintptr_t)moved[i];
+            g_deltaAdded[i + 1] = counts[i] - (uint32_t)original;
+        }
+        t->arrays[2 + 2 * i] = (uint64_t)(uintptr_t)moved[i];
+        t->arrays[3 + 2 * i] = counts[i];
+    }
+    if (track) { g_deltaTable = t->table; g_deltaArrays[0] = (uintptr_t)t->arrays[0]; }
     return 1;
 }
 
@@ -256,8 +277,9 @@ static int CountdownOn(uintptr_t game, const DeltaTable* t, volatile uint8_t* wa
 static void AddCountdownDelta(uintptr_t game, DeltaTable* t, volatile uint8_t* watch, const uint8_t* launchStub, uint64_t hash, uint32_t empty)
 {
     uint8_t* moved[4];
-    if (!MoveDeltaArrays(t, moved)) { DeltaFailed("the entity delta table's rows could not be copied"); return; }
-    if (!PublishDeltaArrays(t, moved)) { g_deltaRefused = 1; Note("difficulty: the entity delta table could not be extended"); return; }
+    float seconds = g_difficulty.minutes * 60.0f;
+    if (!MoveDeltaArrays(t, &seconds, 1, moved)) { DeltaFailed("the entity delta table's rows could not be copied"); return; }
+    if (!PublishDeltaArrays(t, moved, 1)) { g_deltaRefused = 1; Note("difficulty: the entity delta table could not be extended"); return; }
     uint64_t index = t->deltas;
     if (ApiWrite(t->arrays[0] + (uintptr_t)empty * 16 + 8, &index, 8) || ApiWrite(t->arrays[0] + (uintptr_t)empty * 16, &hash, 8))
     {
@@ -265,32 +287,33 @@ static void AddCountdownDelta(uintptr_t game, DeltaTable* t, volatile uint8_t* w
         Note("difficulty: the countdown delta could not be named");
         return;
     }
-    g_deltaTable = t->table;
-    g_deltaArrays[0] = (uintptr_t)t->arrays[0];
-    for (int i = 0; i < 4; i++) g_deltaArrays[i + 1] = (uintptr_t)moved[i];
-    g_deltaAdded[1] = t->deltas + 1 - (uint32_t)t->arrays[3];
-    g_deltaAdded[2] = t->components + 1 - (uint32_t)t->arrays[5];
-    g_deltaAdded[3] = t->members + 1 - (uint32_t)t->arrays[7];
-    g_deltaAdded[4] = t->at + 4 - (uint32_t)t->arrays[9];
-    for (int i = 0; i < 4; i++) t->arrays[2 + 2 * i] = (uint64_t)(uintptr_t)moved[i]; /* t as the table reads now */
     if (!CountdownOn(game, t, watch, launchStub, moved[3] + t->at)) return;
     Note("difficulty: countdown delta %016llx registered (delta %u: HiveMind +0x74 = %.0f s; table 0x%llx, hash slot %u of %u)",
         (unsigned long long)hash, t->deltas, (double)(g_difficulty.minutes * 60.0f), (unsigned long long)t->table, empty, t->slots);
 }
 
-/* The countdown delta already named in the table at `slot`: a copy of a table it was registered in, as the attachments'
- * grown one (attachments.c) copies every named delta. Read from there, as it is: 1, or 0 when the name's rows are not
- * the countdown's (one HiveMind component, its member +0x74 of 4 bytes). */
+/* The registered countdown's one float, without interpreting another mod's record as ours. */
+static uint8_t* CountdownSeconds(const DeltaTable* t, uint64_t index)
+{
+    uint32_t delta[2], component[3], member[3];
+    if (index >= t->deltas || SafeRead(t->arrays[2] + index * 8, delta, sizeof delta) ||
+        delta[0] != 1 || delta[1] >= t->components ||
+        SafeRead(t->arrays[4] + (uintptr_t)delta[1] * 12, component, sizeof component) ||
+        component[0] != DIF_HIVEMIND || component[2] != 1 || component[1] >= t->members ||
+        SafeRead(t->arrays[6] + (uintptr_t)component[1] * 12, member, sizeof member) ||
+        member[0] != 0x74 || member[1] != 4 || t->data < 4 || member[2] > t->data - 4) return NULL;
+    return (uint8_t*)(uintptr_t)(t->arrays[8] + member[2]);
+}
+
+/* The countdown delta already named in the table at 'slot': a copy of a table it was registered in. */
 static int AdoptCountdownDelta(uintptr_t game, const DeltaTable* t, volatile uint8_t* watch, const uint8_t* launchStub, uint64_t hash, uint32_t slot)
 {
-    uint32_t index, delta[2], component[3], member[3];
+    uint32_t index;
     float seconds;
-    if (SafeRead(t->arrays[0] + (uintptr_t)slot * 16 + 8, &index, 4) || index >= t->deltas ||
-        SafeRead(t->arrays[2] + (uintptr_t)index * 8, delta, sizeof delta) || delta[0] != 1 || delta[1] >= t->components ||
-        SafeRead(t->arrays[4] + (uintptr_t)delta[1] * 12, component, sizeof component) || component[0] != DIF_HIVEMIND || component[2] != 1 ||
-        component[1] >= t->members || SafeRead(t->arrays[6] + (uintptr_t)component[1] * 12, member, sizeof member) ||
-        member[0] != 0x74 || member[1] != 4 || member[2] + 4 > t->data || SafeRead(t->arrays[8] + member[2], &seconds, 4)) return 0;
-    if (!CountdownOn(game, t, watch, launchStub, (uint8_t*)(uintptr_t)t->arrays[8] + member[2])) return 1;
+    uint8_t* data;
+    if (SafeRead(t->arrays[0] + (uintptr_t)slot * 16 + 8, &index, 4) ||
+        !(data = CountdownSeconds(t, index)) || SafeRead((uintptr_t)data, &seconds, 4)) return 0;
+    if (!CountdownOn(game, t, watch, launchStub, data)) return 1;
     Note("difficulty: countdown delta %016llx kept from a copy of its table (delta %u: HiveMind +0x74 = %.0f s; table 0x%llx, hash slot %u of %u)",
         (unsigned long long)hash, index, (double)seconds, (unsigned long long)t->table, slot, t->slots);
     return 1;
@@ -306,6 +329,15 @@ static void PlaceCountdownDelta(uintptr_t game, DeltaTable* t, volatile uint8_t*
     if (found == -1) { g_deltaRefused = 1; ApiLog(g_difficulty.mod, "difficulty %s: the countdown delta's name is taken by rows that are not the countdown's; missions keep their own countdown", g_difficulty.name); return; }
     if (found == -2) { g_deltaRefused = 1; ApiLog(g_difficulty.mod, "difficulty %s: the entity delta table is full; missions keep their own countdown", g_difficulty.name); return; }
     AddCountdownDelta(game, t, watch, launchStub, hash, empty);
+}
+
+/* Shared bounds for the game and attachment-owned delta table. */
+static int CountdownTableBounds(DeltaTable* t)
+{
+    t->slots = (uint32_t)t->arrays[1]; t->deltas = (uint32_t)t->arrays[3]; t->components = (uint32_t)t->arrays[5];
+    t->members = (uint32_t)t->arrays[7]; t->data = (uint32_t)t->arrays[9]; t->at = (t->data + 3) & ~3u;
+    return t->slots != 0 && t->arrays[1] <= 0x100000 && t->arrays[3] <= 0x100000 &&
+        t->arrays[5] <= 0x100000 && t->arrays[7] <= 0x100000 && t->arrays[9] <= 0x1000000;
 }
 
 static void DifficultyDelta(uintptr_t game)
@@ -326,9 +358,7 @@ static void DifficultyDelta(uintptr_t game)
     }
     if (!AttDeltasSettled(t.table)) return; /* the attachments grow the table first (#574) */
     uint64_t hash = DifficultyDeltaHash();
-    t.slots = (uint32_t)t.arrays[1]; t.deltas = (uint32_t)t.arrays[3]; t.components = (uint32_t)t.arrays[5];
-    t.members = (uint32_t)t.arrays[7]; t.data = (uint32_t)t.arrays[9]; t.at = (t.data + 3) & ~3u;
-    if (t.slots == 0 || t.arrays[1] > 0x100000 || t.arrays[3] > 0x100000 || t.arrays[5] > 0x100000 || t.arrays[7] > 0x100000 || t.arrays[9] > 0x1000000)
+    if (!CountdownTableBounds(&t))
     {
         g_deltaRefused = 1;
         ApiLog(g_difficulty.mod, "difficulty %s: the entity delta table is not as reviewed (%u slots, %u deltas); missions keep their own countdown",

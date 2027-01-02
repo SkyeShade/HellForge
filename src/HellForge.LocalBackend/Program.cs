@@ -226,6 +226,7 @@ try
     {
         lock (planetLog) File.AppendAllText(planetLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
     });
+    HellForge.LocalBackend.Multiplayer.StatsShare? missionStats = null;
     await using var app = LocalBackend.Create(new BackendSettings(port, evidence, mode)
     {
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
@@ -233,7 +234,17 @@ try
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
         DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Browse = browse, Planets = planets,
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
-        WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null
+        WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null,
+        HostMissionValues = () => Volatile.Read(ref missionStats)?.HostMissionValues,
+        MissionStatsPath = options.GetValueOrDefault("--mission-stats"),
+        MissionStatsChangesPath = options.GetValueOrDefault("--mission-stats-changes"),
+        VerifiedGameBuild = options.GetValueOrDefault("--verified-game-build"),
+        MissionRoleAuthority = MissionObjectiveRoleSnapshot.LocalAuthority(evidence, options.GetValueOrDefault("--mission-role-session"),
+            options.GetValueOrDefault("--verified-game-build"), sandboxed,
+            startupFixtures && mode == LoginMode.LocalSession && options.ContainsKey("--mission-stats")),
+        SandboxStatsDirectory = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null,
+        MissionReceiptDirectory = !sandboxed && startupFixtures && options.ContainsKey("--mission-stats")
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "mission-deployment") : null
     });
     await app.StartAsync(lifetime.Token);
     var pipeName = options.GetValueOrDefault("--pipe");
@@ -249,6 +260,7 @@ try
             Pickups = pickups, Planets = planets
         })
         : null;
+    Volatile.Write(ref missionStats, multiplayer?.Stats);
     // The game's live pipe: a multiplayer session's comes with stats sharing (StatsShare); a solo session's is served here
     // (--live-run). With it the session's mods can change without a restart (LiveMods).
     await using var soloLive = multiplayer?.Stats == null && options.GetValueOrDefault("--live-run") is { } liveRun ? new HellForge.Core.LiveEditServer(liveRun) : null;
