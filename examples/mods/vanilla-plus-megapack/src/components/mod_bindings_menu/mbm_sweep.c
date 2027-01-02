@@ -18,6 +18,12 @@
  * Cost: per sweep two reads per registered action (its defaults and live records), a write only when a list changes. */
 #include <string.h>
 #include "mbm.h"
+#include "../../core/legacy_menu_parse.h"
+#include "../../core/legacy_binding_map.h"
+#include <stdio.h>
+#include <wchar.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 #define MBM_WORDS (MBM_RECORD_SIZE / 4u)
 #define MBM_KEYBOARD_DEVICE 3u
@@ -61,8 +67,66 @@ static struct
 /* The live record and the shipped defaults' record, read in place (static: 328 bytes each). */
 static uint32_t g_mbmLive[MBM_WORDS], g_mbmShipped[MBM_WORDS];
 
+/* A complete format-1 file is primary; incomplete files are never used.
+ * Keep valid source values in process only; neither legacy file is rewritten. */
+static struct {char id[128], value[1020];} s_legacy[512];
+static unsigned s_legacy_count;
+static int s_legacy_loaded;
+
+static int MbmReadLegacy(const wchar_t* root, const wchar_t* folder, const wchar_t* name)
+{
+    wchar_t path[MAX_PATH];
+    int n=swprintf(path,MAX_PATH,L"%ls\\CowboyBingus\\Helldivers2%ls\\%ls",root,folder,name);
+    if(n<0 || n>=MAX_PATH)return 0;
+    FILE *fp=_wfopen(path,L"rb");
+    if(!fp)return 0;
+    int complete=0;
+    char line[1200];
+    s_legacy_count=0;
+    if(fgets(line,sizeof line,fp)){
+        line[strcspn(line,"\r\n")]=0;
+        if(!strcmp(line,"format 1")){
+            for(unsigned i=0;i<8192 && fgets(line,sizeof line,fp);++i){
+                size_t len=strlen(line);
+                if(len==sizeof line-1 && line[len-1]!='\n')break;
+                line[strcspn(line,"\r\n")]=0;
+                if(!strcmp(line,"end")){complete=1;break;}
+                const char *key,*value;
+                if(s_legacy_count<512 && vpm_legacy_binding_line(line,&key,&value)){
+                    strcpy(s_legacy[s_legacy_count].id,key);
+                    strcpy(s_legacy[s_legacy_count].value,value);
+                    ++s_legacy_count;
+                }
+            }
+        }
+    }
+    fclose(fp);
+    if(!complete)s_legacy_count=0;
+    return complete;
+}
+
+unsigned mbm_legacy_mapping(const char* id, uint32_t out[16][5])
+{
+    const char *stored=vpm_setting(MBM_EXTENDED_SECTION,id);
+    if(stored) return !strncmp(stored,"set ",4) ? vpm_legacy_mapping_words(stored+4,out) : 0;
+    if(!s_legacy_loaded){
+        s_legacy_loaded=1;
+        wchar_t root[MAX_PATH];
+        DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",root,MAX_PATH);
+        if(n && n<MAX_PATH)
+            if(!MbmReadLegacy(root,L"\\Logs",L"ModBindingsMenu.bindings") &&
+               !MbmReadLegacy(root,L"\\Logs",L"ModBindingsMenu.bindings.bak") &&
+               !MbmReadLegacy(root,L"",L"ModBindingsMenu.bindings"))
+                (void)MbmReadLegacy(root,L"",L"ModBindingsMenu.bindings.bak");
+    }
+    for(unsigned i=0;i<s_legacy_count;++i)
+        if(!strcmp(s_legacy[i].id,id))return vpm_legacy_mapping_words(s_legacy[i].value,out);
+    return 0;
+}
+
 void mbm_sweep_reset(void)
 {
+    s_legacy_count=0; s_legacy_loaded=0;
     memset(&s_sweep, 0, sizeof s_sweep);
     memset(g_mbmLive, 0, sizeof g_mbmLive);
     memset(g_mbmShipped, 0, sizeof g_mbmShipped);
@@ -121,7 +185,7 @@ static int MbmRestoreAdded(int k, uintptr_t bucket, uint32_t* words, const char*
 {
     MbmAdded* entry = &s_sweep.added[k];
     if (!entry->placed || entry->stock == entry->added || mbm_fingerprint(words) != entry->stock) return 0;
-    if (!mbm_maps_writable(bucket)) return 0;
+    if (!mbm_maps_writable(bucket, words[0])) return 0;
     memcpy(words + 1, entry->record + 1, MBM_RECORD_SIZE - 4u);
     memcpy((void*)(bucket + 4u), entry->record + 1, MBM_RECORD_SIZE - 4u);
     s_sweep.writes++;
@@ -131,7 +195,7 @@ static int MbmRestoreAdded(int k, uintptr_t bucket, uint32_t* words, const char*
     return 1;
 }
 
-/* Reads code's record from a map into words, whole: its cached address (1 read), else the map indexed again. A fixed
+/* Reads code's record after checking the current owner/map header, else indexes the map again. A fixed
  * slot's record holding the stock list gets the added list first. Returns the record's address, or 0. */
 static uintptr_t MbmReadRecord(uint32_t map, uint32_t code, uint32_t* words)
 {
@@ -209,7 +273,7 @@ static int MbmPress(uint32_t index)
 /* Writes the live record's first count mappings, the rest zeroed, and the count over the game's record. */
 static int MbmWriteRecord(uintptr_t bucket, uint32_t count)
 {
-    if (!mbm_maps_writable(bucket)) return 0;
+    if (!mbm_maps_writable(bucket, g_mbmLive[0])) return 0;
     memset(g_mbmLive + MbmAt(count), 0, (MBM_MAX_MAPPINGS - count) * MBM_MAPPING_SIZE);
     g_mbmLive[1] = count;
     memcpy((void*)(bucket + MBM_MAPPINGS), g_mbmLive + 2, MBM_MAX_MAPPINGS * MBM_MAPPING_SIZE);
@@ -337,6 +401,29 @@ static int MbmPlanAll(void)
     return wholesale || restored > 1;
 }
 
+/* Import only into a vacant, existing native action. Never replace current
+ * mappings and never retry a successful import after the user clears it. */
+static void MbmMigrateKeys(MbmRecord* r)
+{
+    if(!r->session_external || r->legacy_checked)return;
+    if(vpm_setting("mod_bindings_menu.migrated",r->id)){r->legacy_checked=1;return;}
+    uint32_t keys[16][5];
+    unsigned count=mbm_legacy_mapping(r->id,keys);
+    if(!count){r->legacy_checked=1;return;}
+    uintptr_t bucket=MbmReadRecord(MBM_BINDING_MAP,r->code,g_mbmLive);
+    if(!bucket)return;
+    if(g_mbmLive[1]==0){
+        memcpy(g_mbmLive+2,keys,(size_t)count*MBM_MAPPING_SIZE);
+        if(!MbmWriteRecord(bucket,count))return;
+        r->swept_count=count;
+        mbm_mark_set(r->code,3,0,mbm_fingerprint(g_mbmLive));
+        vpm_log(mbm.self,"Imported %u legacy key mappings for %s.",count,r->id);
+    }
+    r->legacy_checked=1;
+    vpm_setting_put("mod_bindings_menu.migrated",r->id,"1");
+    vpm_settings_save_soon();
+}
+
 /* Sweeps the actions of the bindings registered this session. Restored lists are restores unless a binding page
  * closed since the last sweep and the only restored list is one a single capture can make. lint: per-frame */
 void mbm_sweep(void)
@@ -351,6 +438,7 @@ void mbm_sweep(void)
         MbmRecord* record = mbm.order[i];
         int count = record->plan != 0 ? MbmApply(record, wholesale) : 0;
         complete = count >= 0 && complete;
+        if(count>=0)MbmMigrateKeys(record);
         if (count > 0) removed += count;
         record->plan = 0;
     }

@@ -24,7 +24,7 @@
 
 #define LABEL_LIMIT 64 /* a component's name as a switch's label, as an option's label */
 #define TITLE_LIMIT 40 /* a component's name as a category title, as the Lua's mod name */
-#define MAX_CATEGORIES (MOM_MAX_SWITCHES + 1)
+#define MAX_CATEGORIES MOM_MAX_MODS
 #define DESCRIPTOR_SIZE 216u
 #define DESCRIPTOR_STRIDE 224u
 #define OFF_TEXT 0xA090BE2Eu
@@ -56,6 +56,7 @@ static MomItem g_control;
 static MomCategory g_controlCategory;
 /* The options', then one for every switch, then the page control's. */
 static _Alignas(16) uint8_t g_descriptors[MOM_MAX_OPTIONS + 2][DESCRIPTOR_STRIDE];
+static _Alignas(16) uint8_t g_externalDescriptors[MOM_OPTIONS][DESCRIPTOR_STRIDE];
 
 void mom_model_reset(void)
 {
@@ -70,7 +71,8 @@ void mom_model_reset(void)
 
 void mom_model_texts_changed(void) { g_revision = -1; }
 
-int mom_model_revision(void) { return vpm_option_count(); }
+int mom_model_revision(void) { return vpm_option_count() * (MOM_OPTIONS+1) + mom_external_count(); }
+uint64_t mom_values_revision(void) { return ((uint64_t)vpm_option_revision()<<32) | mom_external_revision(); }
 
 /* ---- descriptors ------------------------------------------------------------------------------------------------- */
 
@@ -250,17 +252,54 @@ static void AddSwitches(void)
     }
 }
 
+static void AddExternal(void)
+{
+    int count=mom_external_count();
+    for(int c=0;c<mom_external_categories();c++){
+        const char *title=mom_external_title(c);
+        if(!title)continue;
+        MomCategory *group=NULL;
+        for(int i=0;i<count;i++){
+            MomExternalRow r;
+            if(!mom_external_read(i,&r) || r.category!=(unsigned)c)continue;
+            if(!group){
+                const char *upper=mom_text_upper(title);
+                group=NewCategory(upper?upper:title,NULL);
+            }
+            if(!group || group->count>=MOM_MAX_ROWS)break;
+            MomItem *item=&g_items[MOM_EXTERNAL_FIRST+i];
+            memset(item,0,sizeof *item);
+            item->key=MOM_EXTERNAL_FIRST+i;item->kind=r.kind;
+            item->label=r.label;item->description=r.description;item->gap=r.gap;
+            if(r.kind==VPM_TOGGLE)ToggleFields(item);
+            else if(r.kind==VPM_CHOICE){
+                item->choiceCount=r.choice_count;
+                for(int j=0;j<r.choice_count;j++){
+                    const char *upper=mom_text_upper(r.choices[j]);
+                    item->choices[j]=upper?upper:r.choices[j];
+                    item->labels[j]=NativeWordLabel(item->choices[j]);
+                }
+            }else{
+                item->min=r.min;item->max=r.max;item->step=r.step;item->decimals=r.decimals;
+            }
+            item->descriptor=Descriptor(g_externalDescriptors[i],item);
+            group->items[group->count++]=item;
+        }
+    }
+}
+
 void mom_model_update(void)
 {
     int revision = mom_model_revision();
     if (revision == g_revision) return;
     g_revision = revision;
     g_categoryCount = 0;
-    for (int i = 0; i < revision && i < MOM_MAX_OPTIONS; i++)
+    for (int i = 0; i < vpm_option_count() && i < MOM_MAX_OPTIONS; i++)
         if (vpm_option_owner(vpm_option_at(i)) != vpm_pack()) AddOption(i);
     AddSwitches();
-    for (int i = 0; i < revision && i < MOM_MAX_OPTIONS; i++)
+    for (int i = 0; i < vpm_option_count() && i < MOM_MAX_OPTIONS; i++)
         if (vpm_option_owner(vpm_option_at(i)) == vpm_pack()) AddOption(i);
+    AddExternal();
 }
 
 /* Button order: alphabetical, categories with the same title in the order they were registered. */
@@ -330,6 +369,10 @@ double mom_applied(const MomItem* item)
 {
     if (item->option != NULL) return vpm_option_value(item->option);
     if (item->component != NULL) return vpm_component_switched_on(item->component) ? 1 : 0;
+    if(item->key>=MOM_EXTERNAL_FIRST){
+        MomExternalRow row;
+        if(mom_external_read(item->key-MOM_EXTERNAL_FIRST,&row))return row.value;
+    }
     return item->value;
 }
 
@@ -399,6 +442,7 @@ static void DropPending(int key)
 int mom_values_set(uint8_t* changed)
 {
     int count = Options(), n = 0;
+    memset(changed,0,MOM_MAX_KEYS);
     for (int i = 0; i < count; i++)
     {
         double value = vpm_option_value(vpm_option_at(i));
@@ -409,6 +453,10 @@ int mom_values_set(uint8_t* changed)
         n++;
     }
     g_seenCount = count;
+    for(int i=0;i<mom_external_count();i++){
+        if(!mom_external_take_cancel(i))continue;
+        changed[MOM_EXTERNAL_FIRST+i]=1;n++;
+    }
     return n;
 }
 
@@ -418,6 +466,10 @@ int mom_values_set(uint8_t* changed)
  * that one from its next step. */
 static void ApplyOne(int key, double value)
 {
+    if(key>=MOM_EXTERNAL_FIRST){
+        if(!mom_external_apply(key-MOM_EXTERNAL_FIRST,value))vpm_log(mom.self,"An external option change was refused: %g.",value);
+        return;
+    }
     if (key >= MOM_MAX_OPTIONS)
     {
         VpmComponent* component = vpm_component_at(key - MOM_MAX_OPTIONS);

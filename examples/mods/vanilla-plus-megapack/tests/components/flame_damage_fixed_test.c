@@ -484,14 +484,16 @@ static void EffectLookupCheckAndFix(void)
     Options o = {0};
     MakeAll(&o);
     Started();
-    uintptr_t data = 0;
+    uintptr_t data = 0, row = 0;
     FdfReason why = FDF_OK;
-    CHECK(fdf_resolve_effect(&data, &why) && data == (uintptr_t)w.data); /* through both hash chains */
+    CHECK(fdf_resolve_effect(&data, &row, &why) && data == (uintptr_t)w.data && row != 0); /* through both hash chains */
     /* Root (a plain load) -> manager, the type table, the decoy and the particles entry, the name, the record. */
     CHECK_EQ(CostNow().reads, 6);
     int writes = 0;
+    uint32_t owned = 0;
     CostReset();
-    CHECK(fdf_apply_effect(data, &writes, &why) && writes == 18 && EffectFixed());
+    CHECK(fdf_apply_effect(data, &owned, &writes, &why) && writes == 18 && EffectFixed());
+    CHECK_EQ(owned, (1u << FDF_PATCH_COUNT) - 1u);
     PIN(CostNow(), 2, 1, 0, 18); /* the Lua: 90 word reads, 1 writable_data, 18 writes */
     int changed = 0;
     uint8_t shipped[FDF_EFFECT_SIZE];
@@ -499,25 +501,25 @@ static void EffectLookupCheckAndFix(void)
     for (uint32_t i = 0; i < FDF_EFFECT_SIZE; i++) changed += w.data[i] != shipped[i];
     CHECK(changed <= 72); /* only the 18 patched words differ from the shipped file */
     CostReset();
-    CHECK(fdf_apply_effect(data, &writes, &why) && writes == 0);
+    CHECK(fdf_apply_effect(data, &owned, &writes, &why) && writes == 0);
     PIN(CostNow(), 1, 0, 0, 0); /* the Lua: 54 word reads */
 
     MakeGame(1);
-    CHECK(!fdf_resolve_effect(&data, &why) && why == FDF_EFFECT_NOT_LOADED);
+    CHECK(!fdf_resolve_effect(&data, &row, &why) && why == FDF_EFFECT_NOT_LOADED);
     MakeGame(0);
     Put32(w.data + fdf_patches[2].offset, 0x04030201u);
-    CHECK(!fdf_apply_effect((uintptr_t)w.data, &writes, &why) && why == FDF_REASON_AT(FDF_UNKNOWN_VALUE, 2));
+    CHECK(!fdf_apply_effect((uintptr_t)w.data, &owned, &writes, &why) && why == FDF_REASON_AT(FDF_UNKNOWN_VALUE, 2));
     char text[64];
     CHECK(strcmp(fdf_reason_text(why, text, sizeof text), "unknown value at 328") == 0);
     MakeGame(0);
     w.data[0] = 'X';
-    CHECK(!fdf_apply_effect((uintptr_t)w.data, &writes, &why) && why == FDF_HEADER_CHANGED);
+    CHECK(!fdf_apply_effect((uintptr_t)w.data, &owned, &writes, &why) && why == FDF_HEADER_CHANGED);
     MakeGame(0);
     Put32(w.data + fdf_effect_systems[5][0] + 0x100, 1);
-    CHECK(!fdf_apply_effect((uintptr_t)w.data, &writes, &why) && why == FDF_LAYOUT_CHANGED);
+    CHECK(!fdf_apply_effect((uintptr_t)w.data, &owned, &writes, &why) && why == FDF_LAYOUT_CHANGED);
     MakeGame(0);
     Protect(w.data, FDF_EFFECT_SIZE, PAGE_READONLY);
-    CHECK(!fdf_apply_effect((uintptr_t)w.data, &writes, &why) && why == FDF_EFFECT_WRITABLE);
+    CHECK(!fdf_apply_effect((uintptr_t)w.data, &owned, &writes, &why) && why == FDF_EFFECT_WRITABLE);
     Protect(w.data, FDF_EFFECT_SIZE, PAGE_READWRITE);
     CHECK(EffectShipped());
 }

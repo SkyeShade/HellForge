@@ -122,8 +122,8 @@ static const char* const kSceneNames[] = {"none", "mission extraction", "ship br
 #define NAMES(table) table, (uint32_t)(sizeof(table) / sizeof((table)[0]))
 
 /* The manager as read at one check. */
-typedef struct View { uintptr_t records, locals, nets, map; uint32_t active, map_capacity, map_empty, map_multiplier; } View;
-typedef struct Pod { uint32_t index, id; uintptr_t record; const PodKind* kind; } Pod;
+typedef struct View { uintptr_t records, locals, nets, map; uint32_t active, map_capacity, map_empty, map_multiplier; uintptr_t manager; } View;
+typedef struct Pod { uint32_t index, id; uintptr_t record; const PodKind* kind; uint32_t identity[5]; } Pod;
 /* address: where the held t was stored, for a stop that cannot read the manager (Stop). */
 typedef struct Held { int active; Pod pod; float saved, value; double held_for; const char* retry; uintptr_t address; } Held;
 /* Entity ids (the Lua's done and sighted tables): the oldest gives way when full. */
@@ -273,6 +273,7 @@ static int ReadManager(View* v)
     uint32_t w[HEADER_SIZE / 4]; /* w[i] holds manager + 36 + 4 * i */
     if (manager == 0) return NO_MANAGER;
     if (!vpm_read(manager + HEADER_AT, w, sizeof w)) return MANAGER_LAYOUT;
+    v->manager = manager;
     uint32_t capacity = w[0], total = w[2];
     v->active = w[3];
     if (capacity > MAX_CAPACITY || total > capacity || v->active > total) return MANAGER_LAYOUT;
@@ -348,6 +349,7 @@ static int Candidate(const View* v, uint32_t index, uintptr_t address, Pod* foun
     if (!PhaseOf(v, index, &phase) || (phase != 0 && phase != 1)) return 0;
     if (!MapIndex(v, record[2], &at) || at != index) return 0;
     *found = (Pod){index, record[2], address, kind};
+    memcpy(found->identity, record, sizeof found->identity);
     return 1;
 }
 
@@ -367,12 +369,21 @@ static int FindPod(const View* v, Pod* found)
 
 /* The pod at index still has the held pod's record, entity id, type and owner. The manager compacts its arrays when a
  * pod goes, so an index can change. */
+static int CurrentView(const View* v)
+{
+    View now;
+    return ReadManager(&now) == MANAGER_OK && now.manager == v->manager && now.records == v->records &&
+        now.locals == v->locals && now.nets == v->nets && now.map == v->map && now.active == v->active &&
+        now.map_capacity == v->map_capacity && now.map_empty == v->map_empty && now.map_multiplier == v->map_multiplier;
+}
+
 static int SamePod(const View* v, const Pod* held, uint32_t index)
 {
     uint64_t pointer;
     uint32_t record[6], at;
-    if (index >= v->active || !vpm_read_u64(v->records + (uintptr_t)index * 8u, &pointer) || pointer != held->record) return 0;
-    return OwnDropPod(held->record, record) == held->kind && record[2] == held->id && MapIndex(v, held->id, &at) && at == index;
+    if (!CurrentView(v) || index >= v->active || !vpm_read_u64(v->records + (uintptr_t)index * 8u, &pointer) || pointer != held->record) return 0;
+    return OwnDropPod(held->record, record) == held->kind && memcmp(record, held->identity, sizeof held->identity) == 0 &&
+        record[2] == held->id && MapIndex(v, held->id, &at) && at == index;
 }
 
 /* The held pod's index now into *index: PRESENT, GONE when the manager no longer has it, UNKNOWN when the manager could
@@ -529,6 +540,11 @@ static const char* Release(VpmComponent* self, const char* reason)
         vpm_log(self, "released pod %u (%s): left unchanged, its speed changed elsewhere", held.pod.id, reason);
         return NULL;
     }
+    if (!SamePod(&v, &held.pod, index))
+    {
+        vpm_log(self, "pod %u left unchanged (%s): its current storage changed before release", held.pod.id, reason);
+        return NULL;
+    }
     if (!Store(address, held.saved)) return "drop_pod_release_failed";
     vpm_log(self, "released pod %u (%s) after %.1f s at %.0f m", held.pod.id, reason, held.held_for, HeightOf(&v, index));
     return NULL;
@@ -649,20 +665,14 @@ static void Tick(VpmComponent* self, float dt)
     if (why != NULL) vpm_fail(self, "%s", why);
 }
 
-/* The core stopping the component (a switch-off, a refusal or a fault): the held pod is released, as the Lua's stop did.
- * When the manager cannot be read just now, no later poll comes to retry (the tick stops with the component, and the
- * next start forgets the hold), so the saved t goes back at the address it was held at, if that still holds exactly
- * the component's own value (after one page check). */
+/* Release through the current manager and pod identity. An unreadable manager cannot establish
+ * ownership of a retained address, even if the float there still equals our previous write. */
 static void Stop(VpmComponent* self)
 {
     (void)Release(self, "stopped");
     if (!s.held.active) return;
-    float now;
     s.held.active = 0;
-    if (vpm_read_f32(s.held.address, &now) && now == s.held.value && Store(s.held.address, s.held.saved))
-        vpm_log(self, "released pod %u (stopped) at its kept address: the manager could not be read", s.held.pod.id);
-    else
-        vpm_log(self, "pod %u left as it is (stopped): the manager could not be read and its speed changed", s.held.pod.id);
+    vpm_log(self, "pod %u left unchanged (stopped): its current manager identity could not be verified", s.held.pod.id);
 }
 
 static int Start(VpmComponent* self)

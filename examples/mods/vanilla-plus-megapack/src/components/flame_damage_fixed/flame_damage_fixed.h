@@ -66,13 +66,12 @@ extern const uint32_t fdf_effect_header[24];    /* the shipped file's first 0x60
 extern const uint32_t fdf_effect_systems[12][2]; /* every system's (offset, size), in file order */
 
 /* The loaded shared effect's data: 1 with *data, or 0 with *why. Reads only. */
-int fdf_resolve_effect(uintptr_t* data, FdfReason* why);
+int fdf_resolve_effect(uintptr_t* data, uintptr_t* row, FdfReason* why);
 /* Writes the fixed value of every patched word that still holds the shipped one, after checking the header, the
  * layout and every patched word: 1 with *writes, or 0 with *why. */
-int fdf_apply_effect(uintptr_t data, int* writes, FdfReason* why);
-/* The reverse, for a stop: the shipped value back in every patched word that holds the fixed one, after the same checks
- * (one read, one page check when a word changes): 1 with *writes, or 0 with *why. */
-int fdf_unapply_effect(uintptr_t data, int* writes, FdfReason* why);
+int fdf_apply_effect(uintptr_t data, uint32_t* owned, int* writes, FdfReason* why);
+/* Restore the shipped value in words this start wrote that still have the fixed value. */
+int fdf_unapply_effect(uintptr_t data, uint32_t owned, int* writes, FdfReason* why);
 
 /* ---- physics: filter, family, body scan, groups (flame_physics.c) -------------------------------------------- */
 
@@ -99,10 +98,13 @@ typedef struct FdfJob
 {
     uintptr_t bases[FDF_MAX_WORLDS];  /* each world's body array and index bound */
     uint32_t limits[FDF_MAX_WORLDS];
+    uintptr_t owners[FDF_MAX_WORLDS]; /* the world and its original slot in the engine */
+    uint32_t slots[FDF_MAX_WORLDS];
     int worlds, w;                    /* the world being scanned and the next body index in it */
     uint32_t i;
     int n;                            /* kept bodies */
     uintptr_t base[FDF_MAX_BODIES];   /* each kept body: its body array, index, layer, actor and unit */
+    uint8_t body_world[FDF_MAX_BODIES];
     uint32_t index[FDF_MAX_BODIES];
     uint32_t layer[FDF_MAX_BODIES];
     uint32_t actor[FDF_MAX_BODIES];

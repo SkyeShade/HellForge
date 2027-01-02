@@ -94,9 +94,6 @@ uintptr_t cv_input_address(uintptr_t manager, uint32_t ai)
 
 /* ---- stores ------------------------------------------------------------------------------------------------------ */
 
-#define WRITABLE_SPANS 8
-static struct { uintptr_t address; size_t size; } g_writable[WRITABLE_SPANS];
-static int g_writableNext;
 #ifdef VPM_TEST
 static CvTestCounts g_testCounts;
 CvTestCounts* cv_test_counts(void) { return &g_testCounts; }
@@ -104,8 +101,6 @@ CvTestCounts* cv_test_counts(void) { return &g_testCounts; }
 
 void cv_memory_reset(void)
 {
-    memset(g_writable, 0, sizeof g_writable);
-    g_writableNext = 0;
     g_error = "";
 #ifdef VPM_TEST
     memset(&g_testCounts, 0, sizeof g_testCounts);
@@ -114,18 +109,10 @@ void cv_memory_reset(void)
 
 int cv_writable(uintptr_t address, size_t size)
 {
-    for (int i = 0; i < WRITABLE_SPANS; i++)
-        if (g_writable[i].size != 0 && address >= g_writable[i].address &&
-            address + size <= g_writable[i].address + g_writable[i].size)
-            return 1;
 #ifdef VPM_TEST
     g_testCounts.queries++;
 #endif
-    if (!vpm_writable(address, size)) return 0;
-    g_writable[g_writableNext].address = address;
-    g_writable[g_writableNext].size = size;
-    g_writableNext = (g_writableNext + 1) % WRITABLE_SPANS;
-    return 1;
+    return vpm_writable(address, size);
 }
 
 void cv_store(uintptr_t address, const void* bytes, size_t size)

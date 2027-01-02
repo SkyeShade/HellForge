@@ -15,10 +15,8 @@
  * On HellForge: the Lua called the engine's Lua binding stingray.Wwise.set_state('environment_shiphub_room',
  * 'shiphub_view'). A C mod has no game Lua, so this calls Wwise directly: AK::SoundEngine::SetState(0xEC643124,
  * 0x08EEC31C), the same state by id (Wwise's FNV-1 ids of those two names), exported by the game's Wwise plugin
- * wwise_pluginw64_release.dll, after AK::SoundEngine::IsInitialized, as HellForge's examples/mods/more-voices reaches
- * the plugin (the research's live A/B set this state through the same export). Both exports are found once, by their
- * mangled names, at HF_EVENT_ENTITIES_READY (the plugin is loaded by then); without them the component stays off, as
- * the Lua did without the binding, and the watch starts only once they are found.
+ * wwise_pluginw64_release.dll, after AK::SoundEngine::IsInitialized. The exports are looked up at
+ * HF_EVENT_ENTITIES_READY before installing the watch, and refreshed before acting on a mission transition.
  *
  * The state's changes come from HellForge's HF_ON_STATE instead of the Lua's poll. HellForge's state source
  * (mod-loader/event_sources.c, EventSourcesTick, run from its game-thread hook before the game-thread callbacks) reads
@@ -28,7 +26,7 @@
  * so it sets the room on the same changes as the Lua, never in a later frame (the Lua saw a change at its next 0.25 s
  * check, the event on the update it happens), and also on changes the Lua's checks could miss (a state shorter than a
  * check). It
- * follows a moved game object at once, where the Lua kept reading the old one while it held a value up to 64.
+ * follows a moved game object at once. The fallback poll also resolves the live pointer before reading the state.
  * What the event cannot express is kept the Lua's way:
  *   - the first state: the watch's first frame reads it itself, with the Lua's rules (an unreadable or missing game
  *     object, or a value above 64, is read again 0.25 s later); the Lua's poll goes on until a state is known and
@@ -54,8 +52,8 @@
  * place yet).
  *
  * Cost per frame, with the event (once HellForge has delivered a state change): no tick at all, so every frame makes no
- * call and no read; a state change runs the listener (no read); a mission start adds IsInitialized and SetState (the
- * plugin's own; unmeasured in game) and one log line. HellForge's state source reads the state every update (2
+ * call and no read; a state change runs the listener (no read); a mission start looks up the plugin exports, calls
+ * IsInitialized and SetState, and logs the outcome. HellForge's state source reads the state every update (2
  * ReadProcessMemory calls in the loader) whenever a mod listens to a state event, which the core already does
  * (HF_ON_MISSION_START/END), so listening adds nothing to it. Until the event takes over, and for the whole session
  * without it: the Lua's poll, idle frames (all but one each 0.25 s) a double add and a compare, a check frame 1 read
@@ -86,8 +84,7 @@
 
 static struct
 {
-    SsrWwise wwise;     /* the plugin's exports, once found */
-    uintptr_t stateAt;  /* the game state's address; 0 until found, and again after a failed or implausible read */
+    int started;        /* the watch was installed */
     double elapsed;     /* game time since the last check */
     int inMission;      /* the last state seen was 6 or 4 */
     int missions;       /* mission starts that set the room */
@@ -111,39 +108,29 @@ static int (*g_lookup)(SsrWwise* out) = FindWwise;
 void sound_systems_rebalanced_test_wwise(int (*lookup)(SsrWwise* out)) { g_lookup = lookup != NULL ? lookup : FindWwise; }
 #endif
 
-/* The game state's address from the game object's static pointer (a plain load): 1, or 0 while there is no plausible
- * game object. */
-static int Resolve(void)
-{
-    s.stateAt = 0;
-    uint64_t object = vpm_game_u64(GAME_RVA);
-    if (object < LOWEST_OBJECT || object >= OBJECT_LIMIT) return 0;
-    s.stateAt = (uintptr_t)object + STATE_AT;
-    return 1;
-}
-
-/* The game state: 1 with *state set, or 0 while the game object is missing, unreadable or its value implausible (the
- * address is then found again at the next check). */
+/* Resolve the live game object at each timed check before reading its state. */
 static int GameState(uint32_t* state)
 {
-    if (s.stateAt == 0 && !Resolve()) return 0;
-    if (!vpm_read_u32(s.stateAt, state) || *state > MAX_STATE)
-    {
-        s.stateAt = 0;
-        return 0;
-    }
-    return 1;
+    uint64_t object = vpm_game_u64(GAME_RVA);
+    return object >= LOWEST_OBJECT && object < OBJECT_LIMIT &&
+        vpm_read_u32((uintptr_t)object + STATE_AT, state) && *state <= MAX_STATE;
 }
 
 /* Sets the room state once, on the frame the game enters a mission state. */
 static void EnterMission(VpmComponent* self, uint32_t state)
 {
-    if (!s.wwise.is_initialized())
+    SsrWwise current = {0};
+    if (g_lookup(&current) != SSR_WWISE_FOUND)
+    {
+        vpm_log(self, "Mission start (game state %u): Wwise exports are unavailable; the music level is unchanged.", state);
+        return;
+    }
+    if (!current.is_initialized())
     {
         vpm_log(self, "Mission start (game state %u): the sound engine is not initialised; the music level is unchanged.", state);
         return;
     }
-    int32_t result = s.wwise.set_state(GROUP, ROOM);
+    int32_t result = current.set_state(GROUP, ROOM);
     if (result != AK_SUCCESS)
     {
         vpm_log(self, "Mission start (game state %u): Wwise refused environment_shiphub_room = shiphub_view (AKRESULT %d).",
@@ -202,11 +189,11 @@ static void StateChanged(VpmComponent* self, const HfEventInfo* event)
  * HellForge's watch thread: the first state is read and acted on in the watch's first tick, on the game thread. */
 static void EntitiesReady(VpmComponent* self, HfEvent event)
 {
-    if (s.wwise.set_state != NULL) return;
-    int found = g_lookup(&s.wwise);
+    if (s.started) return;
+    SsrWwise initial = {0};
+    int found = g_lookup(&initial);
     if (found != SSR_WWISE_FOUND)
     {
-        memset(&s.wwise, 0, sizeof s.wwise);
         vpm_fail(self, "%s", found == SSR_WWISE_NO_PLUGIN ? "the game's Wwise plugin (wwise_pluginw64_release.dll) is not loaded"
             : "the game's Wwise plugin exports no AK::SoundEngine::SetState(AkStateGroupID, AkStateID) or IsInitialized()");
         return;
@@ -217,6 +204,7 @@ static void EntitiesReady(VpmComponent* self, HfEvent event)
         vpm_fail(self, "the game thread could not be reached");
         return;
     }
+    s.started = 1;
     vpm_set_status(self, "watching for mission starts");
     vpm_log(self, "watching for mission starts.");
 }

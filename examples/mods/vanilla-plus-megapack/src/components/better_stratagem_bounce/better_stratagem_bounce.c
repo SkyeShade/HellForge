@@ -1,4 +1,4 @@
-/* Better Stratagem Bounce v15.4.1 (Lua: components/BetterStratagemBounce/src/navigation_patch.lua and
+/* Better Stratagem Bounce v15.4.2 (Lua: components/BetterStratagemBounce/src/navigation_patch.lua and
  * archive_loader.lua), for build 25480438.
  *
  * Stratagem balls bounce off roofs, rocks and props. A stratagem whose settings row sets deploy_on_navmesh_only
@@ -26,9 +26,8 @@
  * - HellForge moves the stratagem list when mods add stratagems and rewrites every instruction that reads it, so the
  *   list the records are checked against is taken from the displacement of one of them (game.dll 0x62F087,
  *   `mov rax, [rcx + rdx*8 + list]` in 0x62EC20), not from the vanilla address 0x37CB600.
- * - Stratagems mods add (types 150 and up) are left as they are. Their rows are HellForge's copies of a vanilla row,
- *   made when the game loaded its stratagems (before this runs), so each keeps the beacon flags of the stratagem it
- *   copies. The Lua's rule names only the game's 149 types, and it refused any other record.
+ * - Added rows are checked through the SDK's content and live fields. Only rows with a reviewed base that still
+ *   carry that base's unmodified flags are eligible; the stock check remains unchanged.
  * - It runs at HF_EVENT_ENTITIES_READY, on HellForge's thread (the stratagem settings load before the entity data);
  *   the Lua ran on the game's first update after it loaded. The reader's code is checked first, with
  *   vpm_when_code_ready from HF_EVENT_GAME_LOADED: game.dll's code is decoded in parts after that event, and nothing
@@ -52,7 +51,8 @@
  * instruction cache flush, two ReadProcessMemory and two GetModuleHandleA: about 7 Windows calls, unmeasured in game),
  * so the one-off work is about 730 Windows calls where the Lua made 6 reads, 1 VirtualQuery and 103 WriteProcessMemory
  * (plus its two module hashes): the price of HellForge's identity route, paid once, at load. While HellForge cannot
- * read the rows yet: no call on 29 frames of 30, 1 get_live (4 Windows calls inside HellForge) on the 30th. */
+ * read the rows yet: no call on 29 frames of 30, 1 get_live (4 Windows calls inside HellForge) on the 30th. The
+ * same one-off attempt also enumerates added rows and checks each eligible row once through the SDK. */
 #include <stdio.h>
 #include <string.h>
 #include "../../core/vpm.h"
@@ -70,7 +70,8 @@
 #define LIST_SITE 0x62F087u          /* mov rax, qword ptr [rcx + rdx*8 + 0x37CB600]: a reader of the list */
 #define VANILLA_LIST 0x37CB600u
 #define SLOTS 150u                   /* the game's list: types 0 .. 149 */
-#define MOVED_SLOTS 198u             /* HellForge's moved list: 150, and room for 48 that mods add */
+#define MOVED_SLOTS 198u             /* prefix of the moved list read for the stock check */
+#define MAX_ADDED 1024u              /* HellForge's added stratagem capacity on this build */
 #define RETRY_FRAMES 30
 #define WAIT_SECONDS 600.0f
 
@@ -88,6 +89,8 @@ static struct
     int landed;             /* changes set_live took, in order: what Undo takes back */
     Change changes[NAVIGATION_TYPES];
     uint8_t seen[NAVIGATION_TYPES + 1];
+    uint32_t added_landed[MAX_ADDED];
+    unsigned added_count;
     int done;
     int code_ready;         /* the reader's bytes read as shipped (CodeReady) */
     int entities_ready;     /* HF_EVENT_ENTITIES_READY came first: CodeReady takes it up */
@@ -201,14 +204,6 @@ static Why ReadAll(uintptr_t list)
     return NULL;
 }
 
-static void LogMoved(VpmComponent* self)
-{
-    int added = 0;
-    for (uint32_t type = SLOTS; type < MOVED_SLOTS; type++) added += g_list[type] != 0;
-    vpm_log(self, "the stratagem list was moved by HellForge (game.dll %+d): %d stratagem(s) mods added (types 150 and up) "
-        "keep the beacon flags of the stratagem each copies", s.displacement, added);
-}
-
 static int SetFlags(const Change* change)
 {
     const HfValue value = HF_U8(change->value);
@@ -258,6 +253,67 @@ static int HellForgeReads(uint32_t type)
     return vpm_hf()->get_live(vpm_mod(), type, &kFlags, &now) != 0;
 }
 
+/* An added row is eligible only if the settings and live field still match its stock base. */
+static void ApplyAdded(VpmComponent* self)
+{
+    const HfApi* hf = vpm_hf();
+    HfMod* mod = vpm_mod();
+    if (hf->version < 7 || hf->size < offsetof(HfApi, content) + sizeof hf->content ||
+        !hf->content || !hf->stratagem_row) return;
+
+    unsigned applied = 0, skipped = 0;
+    for (uint32_t i = 0; i < MAX_ADDED; ++i)
+    {
+        HfContent item = {sizeof item};
+        if (!hf->content(mod, i, &item) || item.kind != HF_KIND_STRATAGEM) break;
+        if (item.id < SLOTS || item.id >= SLOTS + MAX_ADDED || item.base < 1 || item.base > NAVIGATION_TYPES)
+        {
+            ++skipped;
+            continue;
+        }
+        const uint8_t inherited = kNavigationFlags[item.base - 1];
+        if (!(inherited & OWNED)) continue;
+
+        const uint32_t kind = (uint32_t)item.id;
+        const uintptr_t row = hf->stratagem_row(kind);
+        uint32_t row_kind = 0;
+        uint8_t flags = 0;
+        HfLiveValue live = {0};
+        if (!row || !vpm_read_u32(row, &row_kind) || row_kind != kind ||
+            !vpm_read(row + AT_FLAGS, &flags, 1) || flags != inherited ||
+            !hf->get_live(mod, kind, &kFlags, &live) || live.mod ||
+            live.now.type != HF_TYPE_U8 || live.base.type != HF_TYPE_U8 ||
+            live.now.number != flags || live.base.number != flags)
+        {
+            ++skipped;
+            continue;
+        }
+
+        const uint8_t next = (uint8_t)(flags & ~OWNED);
+        const HfValue value = HF_U8(next);
+        if (!hf->set_live(mod, kind, &kFlags, &value, 0))
+        {
+            ++skipped;
+            continue;
+        }
+        if (hf->stratagem_row(kind) != row || !vpm_read_u32(row, &row_kind) || row_kind != kind ||
+            !vpm_read(row + AT_FLAGS, &flags, 1) || flags != next)
+        {
+            const int restored = hf->set_live(mod, kind, &kFlags, NULL, 0);
+            if (!restored) s.added_landed[s.added_count++] = kind;
+            vpm_log(self, "added stratagem %u: beacon flag readback failed, recovery %s", kind,
+                restored ? "accepted" : "refused");
+            ++skipped;
+            continue;
+        }
+        s.added_landed[s.added_count++] = kind;
+        ++applied;
+        vpm_log(self, "added stratagem %u (base %u): inherited navmesh-only flag cleared", kind, (uint32_t)item.base);
+    }
+    if (applied || skipped)
+        vpm_log(self, "added stratagem bounce: %u applied, %u skipped", applied, skipped);
+}
+
 /* 0 wait (HellForge cannot read the stratagem rows yet), 1 applied, -1 failed (vpm_fail called). */
 #define WAIT 0
 #define DONE 1
@@ -278,13 +334,15 @@ static int Attempt(VpmComponent* self)
     if (why == NULL) why = Plan();
     if (why != NULL) { vpm_fail(self, "%s", why); return FAILED; }
     if (s.count > 0 && !HellForgeReads(s.changes[0].kind)) return WAIT;
-    if (s.slots == MOVED_SLOTS) LogMoved(self);
+    if (s.slots == MOVED_SLOTS)
+        vpm_log(self, "the stratagem list was moved by HellForge (game.dll %+d)", s.displacement);
     if (s.count > 0 && (why = Write()) != NULL)
     {
         int restored = Undo(s.landed);
         vpm_fail(self, "%s; partial-edit recovery=%s", why, restored ? "true" : "false");
         return FAILED;
     }
+    ApplyAdded(self);
     return DONE;
 }
 
@@ -337,6 +395,11 @@ static void EntitiesReady(VpmComponent* self, HfEvent event)
 /* Takes back this session's changes (the core stopping the component). */
 static void Stop(VpmComponent* self)
 {
+    unsigned refused = 0;
+    const HfApi* hf = vpm_hf();
+    while (s.added_count)
+        refused += hf->set_live(vpm_mod(), s.added_landed[--s.added_count], &kFlags, NULL, 0) == 0;
+    if (refused) vpm_log(self, "stopped: %u added stratagem beacon flag restores refused", refused);
     int count = s.landed;
     if (count > 0 && !Undo(count))
         vpm_log(self, "stopped: not every one of the %d beacon flags changed could be put back (a row changed since)", count);
@@ -356,4 +419,4 @@ static int Start(VpmComponent* self)
     return vpm_on_load(self, HF_EVENT_ENTITIES_READY, EntitiesReady) ? 0 : 1;
 }
 
-const VpmComponentDef vpm_component_better_stratagem_bounce = {"better_stratagem_bounce", "Better Stratagem Bounce", "15.4.1", VPM_OVERLAPS_VANILLA_PLUS, Start, Stop};
+const VpmComponentDef vpm_component_better_stratagem_bounce = {"better_stratagem_bounce", "Better Stratagem Bounce", "15.4.2", VPM_OVERLAPS_VANILLA_PLUS, Start, Stop};

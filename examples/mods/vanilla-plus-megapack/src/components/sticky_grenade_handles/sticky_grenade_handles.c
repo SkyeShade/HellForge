@@ -44,6 +44,7 @@ static const Grenade kGrenades[] = {
 
 static struct
 {
+    uintptr_t library; /* the library that owned the entry when it was changed */
     uintptr_t tag;   /* the handle material's tag, once found */
     int index;
     int wrote;       /* this session gave it the throwable tag */
@@ -69,6 +70,7 @@ static int CheckGrenades(VpmComponent* self, const char** why)
         uint32_t stride = 0;
         records[i] = vpm_hf()->component_record("ThrowableComponentData", kGrenades[i].resource, &stride);
         if (records[i] == 0) { *why = "the throwable settings are not loaded yet"; return WAIT; }
+        if (stride < THROWABLE_SIZE) { vpm_fail(self, "Unexpected throwable record size"); return FAILED; }
     }
     for (int i = 0; i < 2; i++)
     {
@@ -83,30 +85,47 @@ static int CheckGrenades(VpmComponent* self, const char** why)
     return DONE;
 }
 
-/* The library's entries into g_entries; WAIT while it does not exist. */
-static int ReadLibrary(VpmComponent* self, uintptr_t* entries, uint32_t* count, const char** why)
+static const char* LibraryEntries(uintptr_t library, uintptr_t* entries, uint32_t* count)
 {
-    uintptr_t library = (uintptr_t)vpm_exe_u64(LIBRARY_RVA);
-    if (library == 0) { *why = "the material library does not exist yet"; return WAIT; }
     uint8_t header[HEADER_SIZE];
-    if (!vpm_read(library, header, sizeof header)) { vpm_fail(self, "Material library unreadable"); return FAILED; }
-    if (U64(header) != vpm_exe() + LIBRARY_VTABLE_RVA) { vpm_fail(self, "Unexpected material library"); return FAILED; }
+    if (!vpm_read(library, header, sizeof header)) return "Material library unreadable";
+    if (U64(header) != vpm_exe() + LIBRARY_VTABLE_RVA) return "Unexpected material library";
     *entries = (uintptr_t)U64(header + AT_ENTRIES);
     *count = U32(header + AT_COUNT);
     uint32_t capacity = U32(header + AT_CAPACITY) & 0x3FFFFFFFu;
-    if (*entries == 0) { vpm_fail(self, "Material entries unavailable"); return FAILED; }
-    if (*count == 0 || *count > MAX_ENTRIES || *count > capacity) { vpm_fail(self, "Unexpected material count"); return FAILED; }
+    if (*entries == 0) return "Material entries unavailable";
+    if (*count == 0 || *count > MAX_ENTRIES || *count > capacity) return "Unexpected material count";
+    return NULL;
+}
+
+/* The current library's entries into g_entries; WAIT while it does not exist. */
+static int ReadLibrary(VpmComponent* self, uintptr_t library, uintptr_t* entries, uint32_t* count, const char** why)
+{
+    if (library == 0) { *why = "the material library does not exist yet"; return WAIT; }
+    const char* error = LibraryEntries(library, entries, count);
+    if (error != NULL) { vpm_fail(self, "%s", error); return FAILED; }
     if (!vpm_read(*entries, g_entries, (size_t)*count * ENTRY_SIZE)) { vpm_fail(self, "Material entries unreadable"); return FAILED; }
     return DONE;
 }
 
-static int Named(uint32_t index, const char* expected)
+static int Named(uintptr_t pointer, const char* expected)
 {
     char name[32];
     size_t n = strlen(expected) + 1;
-    uintptr_t pointer = (uintptr_t)U64(g_entries + index * ENTRY_SIZE + AT_NAME);
     if (pointer == 0 || n > sizeof name) return 0;
     return vpm_read(pointer & ~(uintptr_t)1, name, n) && memcmp(name, expected, n) == 0;
+}
+
+static int CurrentHandle(uintptr_t library, uintptr_t tag, uint32_t index, uint32_t expected)
+{
+    uintptr_t entries;
+    uint32_t count;
+    if ((uintptr_t)vpm_exe_u64(LIBRARY_RVA) != library || LibraryEntries(library, &entries, &count) != NULL || index >= count)
+        return 0;
+    uintptr_t entry = entries + (uintptr_t)index * ENTRY_SIZE;
+    uint8_t row[ENTRY_SIZE];
+    return entry + AT_TAG == tag && vpm_read(entry, row, sizeof row) && U32(row + AT_TAG) == expected &&
+        Named((uintptr_t)U64(row + AT_NAME), "sticky_grenade_handle");
 }
 
 /* The handle and throwable materials' indexes (-1 when absent); FAILED when a name occurs twice. */
@@ -115,13 +134,15 @@ static int FindMaterials(VpmComponent* self, uint32_t count, int* handle, int* t
     *handle = *throwable = -1;
     for (uint32_t i = 0; i < count; i++)
     {
-        uint32_t tag = U32(g_entries + i * ENTRY_SIZE + AT_TAG);
-        if ((tag == HANDLE || tag == THROWABLE) && Named(i, "sticky_grenade_handle"))
+        const uint8_t* row = g_entries + i * ENTRY_SIZE;
+        uint32_t tag = U32(row + AT_TAG);
+        uintptr_t name = (uintptr_t)U64(row + AT_NAME);
+        if ((tag == HANDLE || tag == THROWABLE) && Named(name, "sticky_grenade_handle"))
         {
             if (*handle >= 0) { vpm_fail(self, "Two sticky_grenade_handle materials"); return FAILED; }
             *handle = (int)i;
         }
-        else if (tag == THROWABLE && Named(i, "throwable"))
+        else if (tag == THROWABLE && Named(name, "throwable"))
         {
             if (*throwable >= 0) { vpm_fail(self, "Two throwable materials"); return FAILED; }
             *throwable = (int)i;
@@ -135,28 +156,40 @@ static int FindMaterials(VpmComponent* self, uint32_t count, int* handle, int* t
 static int Attempt(VpmComponent* self, const char** why)
 {
     int result = CheckGrenades(self, why);
-    uintptr_t entries = 0;
+    uintptr_t entries = 0, library = 0;
     uint32_t count = 0;
-    if (result == DONE) result = ReadLibrary(self, &entries, &count, why);
+    if (result == DONE)
+    {
+        library = (uintptr_t)vpm_exe_u64(LIBRARY_RVA);
+        result = ReadLibrary(self, library, &entries, &count, why);
+    }
     int handle = -1, throwable = -1;
     if (result == DONE) result = FindMaterials(self, count, &handle, &throwable);
     if (result != DONE) return result;
     if (handle < 0 && throwable < 0) { *why = "the materials are not loaded yet"; return WAIT; }
     if (handle < 0) { vpm_fail(self, "No sticky_grenade_handle material"); return FAILED; }
     if (throwable < 0) { vpm_fail(self, "No throwable material"); return FAILED; }
-    s.tag = entries + (uintptr_t)handle * ENTRY_SIZE + AT_TAG;
+    uintptr_t tag = entries + (uintptr_t)handle * ENTRY_SIZE + AT_TAG;
+    uint32_t expected = U32(g_entries + (uint32_t)handle * ENTRY_SIZE + AT_TAG);
+    if (!CurrentHandle(library, tag, (uint32_t)handle, expected))
+    {
+        *why = "the handle material moved during validation";
+        return WAIT;
+    }
+    s.library = library;
+    s.tag = tag;
     s.index = handle;
-    if (U32(g_entries + (uint32_t)handle * ENTRY_SIZE + AT_TAG) == THROWABLE)
+    if (expected == THROWABLE)
     {
         snprintf(s.status, sizeof s.status, "already applied");
         return DONE;
     }
     const uint32_t value = THROWABLE;
-    uint32_t now = 0;
     if (!vpm_writable(s.tag, 4)) { vpm_fail(self, "Material write refused or failed"); return FAILED; }
     memcpy((void*)s.tag, &value, 4);
     s.wrote = 1;
-    if (!vpm_read_u32(s.tag, &now) || now != THROWABLE) { vpm_fail(self, "Material write did not hold"); return FAILED; }
+    if (!CurrentHandle(s.library, s.tag, (uint32_t)s.index, THROWABLE))
+    { vpm_fail(self, "Material write did not hold"); return FAILED; }
     snprintf(s.status, sizeof s.status, "applied");
     return DONE;
 }
@@ -200,13 +233,14 @@ static void EntitiesReady(VpmComponent* self, HfEvent event)
     vpm_tick_start(self, Wait);
 }
 
-/* Puts the handle material's own tag back if this session changed it. */
+/* Puts back only a tag this start wrote and the same live library still owns. */
 static void Stop(VpmComponent* self)
 {
-    uint32_t now = 0;
-    const uint32_t value = HANDLE;
-    if (s.wrote && vpm_read_u32(s.tag, &now) && now == THROWABLE && vpm_writable(s.tag, 4)) memcpy((void*)s.tag, &value, 4);
+    if (!s.wrote) return;
     s.wrote = 0;
+    if (!CurrentHandle(s.library, s.tag, (uint32_t)s.index, THROWABLE) || !vpm_writable(s.tag, 4)) return;
+    const uint32_t value = HANDLE;
+    memcpy((void*)s.tag, &value, 4);
 }
 
 static int Start(VpmComponent* self)

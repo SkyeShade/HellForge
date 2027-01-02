@@ -372,18 +372,22 @@ static void CodeReady(VpmComponent* self, HfEvent event)
     if (!vpm_tick_start(self, Wait)) vpm_fail(self, "the game thread could not be reached to wait for the stratagem settings");
 }
 
-/* Puts build 25480438's tables back where this session stored the expanded ones and they still hold them (the core
- * stopping the component). */
+static int RestoreTable(uint32_t rva, const uint8_t* expanded, const uint8_t* vanilla, size_t size)
+{
+    if (!vpm_game_read(rva, g_span, size) || memcmp(g_span, expanded, size) != 0) return 1;
+    uintptr_t game = vpm_game(), at = game + rva;
+    char seen[64];
+    return game && stratagem_hero_expanded_image_writable(game, at, size, seen, sizeof seen) && Store(at, vanilla, size);
+}
+
+/* Restore each still-owned table only while it occupies writable pages of the current game image. */
 static void Stop(VpmComponent* self)
 {
-    if (!s.wrote || !vpm_game_read(TIERS_RVA, g_span, SPAN)) return;
+    if (!s.wrote) return;
     s.wrote = 0;
-    uintptr_t game = vpm_game();
-    if (memcmp(g_span, s.expanded.tiers, sizeof s.expanded.tiers) == 0 &&
-        !Store(game + TIERS_RVA, s.vanilla.tiers, sizeof s.vanilla.tiers))
+    if (!RestoreTable(TIERS_RVA, s.expanded.tiers, s.vanilla.tiers, sizeof s.vanilla.tiers))
         vpm_log(self, "could not put the arcade's tier table back");
-    if (memcmp(g_span + AT_GROUPS, s.expanded.groups, sizeof s.expanded.groups) == 0 &&
-        !Store(game + GROUPS_RVA, s.vanilla.groups, sizeof s.vanilla.groups))
+    if (!RestoreTable(GROUPS_RVA, s.expanded.groups, s.vanilla.groups, sizeof s.vanilla.groups))
         vpm_log(self, "could not put the arcade's group table back");
 }
 

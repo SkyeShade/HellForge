@@ -211,6 +211,20 @@ static int Owned(const ApcWidget* b, uint64_t current, int* owned, uintptr_t* re
     return 1;
 }
 
+/* The setter can rebuild the binding. Only invalidate the original card. */
+static int InvalidateOwnedCard(const ApcWidget* b)
+{
+    uint64_t current;
+    int owned;
+    uintptr_t record;
+    if (!Read64(b->widget + 1984, &current) || !Owned(b, current, &owned, &record)) return 0;
+    if (!owned) return 1;
+    Store8(record + 68, 1);
+    g.set_alpha((void*)b->element, 0.0f);
+    g.set_alpha((void*)(b->widget + 616), 1.0f);
+    return 1;
+}
+
 /* One binding: 1 kept or released (*kept), 0 error. Fixed embedded widget offsets are valid only while this exact
  * controller remains registered: a departed UI is never dereferenced. */
 static int Reconcile1(const ApcWidget* b, int clear, uintptr_t owner, uint32_t kind, uintptr_t world, uintptr_t atlas, int* kept)
@@ -231,13 +245,7 @@ static int Reconcile1(const ApcWidget* b, int clear, uintptr_t owner, uint32_t k
     if (!clear && owned) { *kept = 1; return 1; }
     /* Our texture comes off before any detached atlas is freed; an old transparent snapshot is never restored. */
     SetTexture(b->element, atlas);
-    if (clear && owned)
-    {
-        Store8(record + 68, 1);
-        g.set_alpha((void*)b->element, 0.0f);
-        g.set_alpha((void*)(b->widget + 616), 1.0f);
-    }
-    return 1;
+    return !(clear && owned) || InvalidateOwnedCard(b);
 }
 
 /* Releases the bindings that are no longer ours (all of them with clear): how many, or -1 on error. */
@@ -643,10 +651,10 @@ static int Unbind(const ApcWidget* b, uintptr_t atlas)
     if (!Read64(b->widget + 1984, &first) || !Read64(b->element + 328, &material)) return 0;
     if (material != b->material_pointer) return 1;
     SetTexture(b->element, atlas);
-    uintptr_t record = ApcPlausible(first) ? (uintptr_t)first : 0;
-    if (!record) return 1;
+    if (first != b->record_pointer || !ApcPlausible(first)) return 1;
     if (!Read64(b->widget + 1984, &again)) return 0;
-    if (again != b->record_pointer) return 1;
+    if (again != first) return 1;
+    uintptr_t record = (uintptr_t)first;
     if (!Read64(record, &visual)) return 0;
     if (visual != b->visual) return 1;
     if (!Read64(record + 60, &indices)) return 0;

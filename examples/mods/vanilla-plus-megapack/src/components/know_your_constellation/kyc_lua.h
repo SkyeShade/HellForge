@@ -63,6 +63,10 @@ HF_MOD_EXPORT void vpm_kyc_lua_apply(void);
 
 /* From start(): the component the Lua part's work runs guarded for; the request starts empty. */
 void kyc_lua_bind(VpmComponent* self);
+int kyc_lua_has_dispatch(void);
+int kyc_lua_attach_native(KycLuaDispatch dispatch);
+int kyc_lua_uses_native(void);
+void kyc_lua_detach_native(void);
 /* At the start of a frame that may act: takes an attached Lua part as the panel's route (in place of kyc_gui.c's none
  * route only). 1 on the frame it does, -1 on the frame a refused one is first seen, else 0. */
 int kyc_lua_adopt(void);

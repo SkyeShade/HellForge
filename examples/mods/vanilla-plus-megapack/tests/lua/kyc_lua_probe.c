@@ -133,6 +133,7 @@ int kyc_panel_clear(void)
 }
 
 const KycPanelView* kyc_panel_view(void) { return &view; }
+void kyc_panel_reset(void) { memset(&view, 0, sizeof view); }
 
 /* ---- the test's calls -------------------------------------------------------------------------------------------- */
 

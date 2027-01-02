@@ -42,6 +42,11 @@ void myc_preview_retarget(MycWhere* where, int slot)
     where->units_at = where->record + UNITS;
 }
 
+int myc_preview_current(const MycWhere* where)
+{
+    return where->system != 0 && (uintptr_t)vpm_game_u64(MYC_PREVIEW_SYSTEM) == where->system;
+}
+
 void myc_preview_watch_init(MycPreviewWatch* w, MycWhere* where)
 {
     memset(w, 0, sizeof *w);
@@ -100,6 +105,7 @@ static int MycPvIdle(MycPreviewWatch* w)
 /* lint: per-frame */
 int myc_preview_poll(MycPreviewWatch* w)
 {
+    if (!myc_preview_current(w->where)) return -1;
     w->reads++;
     w->changes = 0;
     if (!(w->present[0] || w->present[1] || w->present[2] || w->present[3]) && MycPvIdle(w))

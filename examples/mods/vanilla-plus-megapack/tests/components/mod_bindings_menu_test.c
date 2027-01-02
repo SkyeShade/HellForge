@@ -134,6 +134,7 @@ static void StandInSetTabLabels(void* bar, const uint32_t* labels, int count)
 {
     g_labelCount = count;
     memcpy(g_labels, labels, sizeof *labels * (size_t)count);
+    memcpy((uint8_t*)bar + 57320, labels, sizeof *labels * (size_t)count);
     Put32((uint8_t*)bar + 57448, (uint32_t)count);
     for (int i = 0; i < 8; i++) Put32((uint8_t*)bar + 11004 + 3400 * i, i < count ? 1u : 0u);
 }
@@ -448,6 +449,29 @@ static void RegistersFixedSlotsAndAutomaticActions(void)
     CHECK(strcmp(vpm_setting(MBM_SECTION, "slot.2"), "1 ship_station_hotkeys.external") == 0);
 }
 
+static int CommentIdUserStart(VpmComponent* self)
+{
+    static const VpmBindingDef def = {"toggle#hud", "Toggle HUD", NULL, 0, 0};
+    const char lead = vpm_def(self)->id[0];
+    const int index = lead == '#' ? 0 : lead == ';' ? 1 : 2;
+    g_bindings[index] = vpm_binding(self, &def);
+    return 0;
+}
+
+static void RefusesBindingIdsThatWouldBeSettingsComments(void)
+{
+    static const VpmComponentDef hash = {"#tool", "Hash", "1", 0, CommentIdUserStart, NULL};
+    static const VpmComponentDef semicolon = {";tool", "Semicolon", "1", 0, CommentIdUserStart, NULL};
+    static const VpmComponentDef normal = {"tool", "Tool", "1", 0, CommentIdUserStart, NULL};
+    static const VpmComponentDef* const defs[] = {&hash, &semicolon, &normal, &vpm_component_mod_bindings_menu};
+    MakeWorld();
+    fake_start(defs, 4);
+    fake_fire(HF_EVENT_GAME_LOADED);
+    CHECK(Rec(0) == NULL && Rec(1) == NULL && Rec(2) != NULL);
+    CHECK_LOG("Cannot register #tool.toggle#hud: invalid binding registration.");
+    CHECK_LOG("Cannot register ;tool.toggle#hud: invalid binding registration.");
+}
+
 /* Slot 2's owner keeps it in any load order; an automatic reservation stays its holder's. */
 static void KeepsReservationsAcrossSessions(void)
 {
@@ -616,11 +640,16 @@ static const char* SlotText(uint32_t rva)
     return pointer != 0 ? (const char*)(uintptr_t)pointer : NULL;
 }
 
+static void SelectTab(uint32_t tab)
+{
+    Put32(w.screen + BAR + 57452, tab);
+    Put32(w.screen + 8, tab);
+}
+
 static void OpenPage(uint32_t tab)
 {
     Put32(w.screen + BAR + 57448, 3);
-    Put32(w.screen + BAR + 57452, 1);
-    Put32(w.screen + 8, tab);
+    SelectTab(tab);
     Page(1);
 }
 
@@ -632,7 +661,7 @@ static void ShowsTheModsTab(void)
     StockLists(0);
     fake_frames(3, DT);
     InstallStandIns();
-    OpenPage(0);
+    OpenPage(1);
     fake_counts_reset();
     fake_frames(1, DT);
     CHECK_EQ(g_labelCount, 4);
@@ -644,7 +673,7 @@ static void ShowsTheModsTab(void)
     fake_counts_reset();
     fake_frames(1, DT);
     CHECK_EQ(fake_counts().read, 11); /* a native tab: the page, 7 reset sources, the tab, the bar (Lua: 11) */
-    Put32(w.screen + 8, 3);
+    SelectTab(3);
     fake_counts_reset();
     fake_frames(1, DT);
     CHECK_EQ(g_builds, 1);
@@ -680,6 +709,28 @@ static void ShowsTheModsTab(void)
 }
 
 /* Unwritable game.dll pages: nothing is written there, and no tab is added (its title cannot be shown). */
+static void RelabelsTheRetainedModsTabAfterReopen(void)
+{
+    Ship();
+    Start();
+    StockLists(0);
+    fake_frames(3, DT);
+    InstallStandIns();
+    OpenPage(1);
+    fake_frames(1, DT);
+    CHECK_EQ(g_labelCount, 4);
+    Page(0);
+    fake_frames(1, DT);
+    CHECK(SlotText(MBM_MODS_TITLE_RVA) == NULL);
+    /* Keep the four-tab bar that was already built, rather than rebuilding a fresh stock page. */
+    Page(1);
+    fake_frames(3, DT);
+    CHECK_EQ(g_labelCount, 4);
+    CHECK(SlotText(MBM_MODS_TITLE_RVA) != NULL && strcmp(SlotText(MBM_MODS_TITLE_RVA), "MODS") == 0);
+    CHECK_LOG("Refreshed retained MODS title (current tab 1).");
+    CHECK_EQ(fake_log_count("Refreshed retained MODS title"), 1);
+}
+
 static void UnwritablePagesChangeNothing(void)
 {
     Ship();
@@ -899,7 +950,9 @@ static void ShowsTheMoreModsPanel(void)
         PutF(widgets[i] + 36, geometry[i][2]); PutF(widgets[i] + 40, geometry[i][3]); PutF(widgets[i] + 84, 1);
         PutF(widgets[i] + 100, 1); PutF(widgets[i] + 140, 1); PutF(widgets[i] + 148, geometry[i][0]); PutF(widgets[i] + 156, geometry[i][1]);
     }
-    OpenPage(4);
+    OpenPage(0);
+    fake_frames(1, DT);
+    SelectTab(4);
     fake_frames(3, DT);
     CHECK_EQ(g_labelCount, 5);
     CHECK_LOG("Added native MODS tab and MORE MODS tab (current tab 1).");
@@ -930,7 +983,7 @@ static void ShowsTheMoreModsPanel(void)
     CHECK(mbm_capture_phase(NULL, NULL) == MBM_IDLE && Shown("H"));
     g_kb.pressed = -1;
     /* Another tab: the panel closes. A mission starts: MORE MODS goes at the next check. */
-    Put32(w.screen + 8, 0);
+    SelectTab(0);
     fake_frames(1, DT);
     CHECK(!g_guiOpen);
     Put32(w.mission + 8, 1);
@@ -947,7 +1000,9 @@ static void StopGivesBackWhatAPageBorrowed(void)
     Start();
     fake_frames(1, DT);
     InstallStandIns();
-    OpenPage(3);
+    OpenPage(0);
+    fake_frames(1, DT);
+    SelectTab(3);
     fake_frames(2, DT);
     CHECK(SlotText(MBM_MODS_TITLE_RVA) != NULL);
     Page(0);
@@ -1013,12 +1068,14 @@ int main(void)
     CASE(TheCodeDecodedLaterActivatesThen);
     CASE(TheCodeNeverDecodedStopsItAfterAMinute);
     CASE(RegistersFixedSlotsAndAutomaticActions);
+    CASE(RefusesBindingIdsThatWouldBeSettingsComments);
     CASE(KeepsReservationsAcrossSessions);
     CASE(ReservationsExpireAfterThirtySessions);
     CASE(SweepClearsInheritedDefaultsOnce);
     CASE(KeepsASingleCaptureAfterAPage);
     CASE(DownReadsTheActionState);
     CASE(ShowsTheModsTab);
+    CASE(RelabelsTheRetainedModsTabAfterReopen);
     CASE(UnwritablePagesChangeNothing);
     CASE(ExtendedBindingsBeyondThePool);
     CASE(CapturesAKey);

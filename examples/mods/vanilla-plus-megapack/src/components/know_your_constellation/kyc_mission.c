@@ -130,12 +130,13 @@ static int Screen(int* screen)
     return 1;
 }
 
-/* The idle gate's one read: 1 when the kept manager's stack shows neither screen; 0 (the caller runs the full frame)
+/* The idle gate verifies the manager first: 1 when its stack shows neither screen; 0 (the caller runs the full frame)
  * when no manager is kept, the read fails or a forecast screen is on top. Never an error. lint: per-frame */
 static int Quiet(void)
 {
-    uint8_t stack[24];
-    if (s.kept_manager == 0 || !vpm_read(s.kept_manager + UI_STACK, stack, sizeof stack)) return 0;
+    uint8_t stack[24], owner[8];
+    if (s.kept_manager == 0 || !kyc_static(KYC_RVA_UI_MANAGER, owner, sizeof owner) ||
+        kyc_pointer_at(owner) != s.kept_manager || !vpm_read(s.kept_manager + UI_STACK, stack, sizeof stack)) return 0;
     return TopScreen(stack) == KYC_SCREEN_NONE;
 }
 

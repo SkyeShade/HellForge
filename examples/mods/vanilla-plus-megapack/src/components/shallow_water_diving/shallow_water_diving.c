@@ -344,7 +344,7 @@ static void Describe(VpmComponent* self, char* out, size_t size)
 static void Stop(VpmComponent* self)
 {
     const char* why = NULL;
-    if (swd_restore(0, &why)) swd.pending.valid = 0;
+    if (swd_restore(&why)) swd.pending.valid = 0;
     else vpm_log(self, "restore_failed (%s)", why);
     SwdCounters(self, "stopped");
 }
@@ -353,7 +353,7 @@ static int Start(VpmComponent* self)
 {
     /* A live switch-on after a stop that could not put the water record back: one more try before the reset forgets it. */
     const char* why = NULL;
-    if (swd.pending.valid && !swd_restore(0, &why)) vpm_log(self, "restore_failed (%s): kept as it is", why);
+    if (swd.pending.valid && !swd_restore(&why)) vpm_log(self, "restore_failed (%s): kept as it is", why);
     memset(&s, 0, sizeof s);
     vpm_text_table(self, &vpm_texts_shallow_water_diving);
     swd_reset();

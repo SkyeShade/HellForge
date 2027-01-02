@@ -17,7 +17,7 @@
  * and compact. Unknown input or a binding that cannot be read pauses the writes for at most 0.25 s (then a new fire command
  * is needed); a release, another weapon, another holder or another avatar ends the hold. A cycle stalled below a quarter of
  * the full charge for 1.2 s looks for a replacement binding. The entry's page must be committed private read-write memory
- * (one VirtualQuery per binding and page, before its first write); anything else stops the component.
+ * (checked before each write); anything else stops the component.
  * Frames are counted: every 60th tick a poll frame reads whether a mission runs (the mission record) and checks the charge
  * record; in a mission every 15th tick is a check frame, the full Fire check from the registry roots. Between them an idle
  * tick reads only the Fire slot kept from the last full check (one 4-byte read) and stops while Fire is up. Outside a
@@ -130,7 +130,6 @@ typedef struct Binding
     int indexed;           /* index: its row in the charge manager last time */
     uint32_t index;
     uintptr_t entry;       /* its charge entry */
-    uintptr_t checkedPage; /* the entry's page, checked for this binding (0: none) */
 } Binding;
 
 /* The last weapon-holder row that showed the local avatar holding a weapon. */
@@ -678,28 +677,17 @@ static void TrackProgress(VpmComponent* self, double value, double full)
     if (had && previous > full * 0.5 && value < full * 0.05 && vpm_detailed()) NoteShot(self, previous, value);
 }
 
-/* The charging flag, set when the engine has cleared it. The entry's page is checked right before the first write of a
- * binding and again whenever the entry moves to another page: committed private read-write memory, else nothing is
+/* The charging flag, set when the engine has cleared it. The entry is checked right before every write:
+ * committed private read-write memory, else nothing is
  * written and the component stops. */
 static void SetChargingFlag(VpmComponent* self)
 {
     Binding* b = &s.resolved;
-    uintptr_t address = b->entry + AT_CHARGING, page = address & ~(uintptr_t)0xFFFu;
-    if (b->checkedPage != page)
+    uintptr_t address = b->entry + AT_CHARGING;
+    if (!vpm_writable(address, 1))
     {
-        MEMORY_BASIC_INFORMATION info;
-        char text[96];
-        memset(&info, 0, sizeof info);
-        int known = VirtualQuery((const void*)address, &info, sizeof info) != 0; /* lint-ok: C4 once per binding and page, on the tick that writes */
-        if (!known || info.State != MEM_COMMIT || info.Type != MEM_PRIVATE || info.Protect != PAGE_READWRITE)
-        {
-            if (!known) snprintf(text, sizeof text, "protection query failed");
-            else snprintf(text, sizeof text, "state %#lx, protection %#lx, type %#lx", info.State, info.Protect, info.Type);
-            vpm_fail(self, "charge entry %#llx is not private read-write memory (%s)", (unsigned long long)b->entry, text);
-            return;
-        }
-        b->checkedPage = page;
-        vpm_log_detail(self, "charge entry 0x%llX: its page checked (private read-write)", (unsigned long long)b->entry);
+        vpm_fail(self, "charge entry %#llx is not private read-write memory", (unsigned long long)b->entry);
+        return;
     }
     *(volatile uint8_t*)address = 1;
 }

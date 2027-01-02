@@ -21,7 +21,7 @@ typedef struct SsrWwise
 #define SSR_WWISE_NO_EXPORT 2 /* it lacks SetState(AkStateGroupID, AkStateID) or IsInitialized() */
 
 #ifdef VPM_TEST
-/* Tests: the lookup the component uses at HF_EVENT_ENTITIES_READY instead of GetModuleHandleW and GetProcAddress; NULL
+/* Tests: the lookup the component uses instead of GetModuleHandleW and GetProcAddress; NULL
  * puts the real one back. */
 void sound_systems_rebalanced_test_wwise(int (*lookup)(SsrWwise* out));
 #endif

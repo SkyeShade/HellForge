@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mbm.h"
+#include "mbm_overflow.h"
+#include "mbm_registry_query.h"
+#include "mbm_external_v1.h"
+#include "../../core/vpm_core.h"
 
 #define MBM_EXPIRY_SESSIONS 30
 #define MBM_SHARED_SLOT 2u
@@ -301,7 +305,9 @@ static uint32_t MbmChooseAction(const char* id, uint32_t slot, const char** reas
 
 static int MbmValidId(const char* id)
 {
-    return id[0] != 0 && strpbrk(id, "\t\r\n=") == NULL && id[0] != ' ' && id[strlen(id) - 1] != ' ';
+    /* The settings reader treats a leading # or ; as a comment. */
+    return id[0] != 0 && id[0] != '#' && id[0] != ';' && id[0] != ' ' &&
+           strpbrk(id, "\t\r\n=") == NULL && id[strlen(id) - 1] != ' ';
 }
 
 /* The record's id, texts and slot from the definition; 0 with *reason when not usable. */
@@ -368,4 +374,195 @@ void* mbm_attach(VpmBinding* binding)
     else MbmAddNative(r, code);
     mbm.revision++;
     return r;
+}
+
+/* Expose only accepted records from the author's existing backend. A stale
+ * registration stays in the backend for reservation purposes, but cannot
+ * be reported as active after its owner stops. */
+int vpm_mbm_registry_query(const char *id, VpmMbmRegistryInfo *out)
+{
+    if (out == NULL) return 0;
+    *out = (VpmMbmRegistryInfo){0};
+    if (id == NULL || id[0] == 0 || !mbm.ready || !vpm_running(mbm.self)) return 0;
+    for (int i = 0; i < mbm.record_count; ++i)
+    {
+        const MbmRecord *r = &mbm.records[i];
+        if (strcmp(r->id, id) != 0) continue;
+        if (r->binding != NULL) {
+            if (!vpm_running(vpm_binding_owner(r->binding))) continue;
+        } else if (!r->session_external && !vpm_core_alive(r->external_owner, r->external_generation)) continue;
+        *out = (VpmMbmRegistryInfo){mbm.revision, r->slot, r->extended != 0};
+        return 1;
+    }
+    return 0;
+}
+
+static int RegisterNative(VpmComponent *owner, int session_external, const char *id,
+    const char *label, uint32_t label_id, const char *category, uint32_t slot, uint32_t mode, const char **error)
+{
+    const char *ignored;
+    if (!error) error = &ignored;
+    *error = "invalid or unavailable binding owner";
+    int known = 0;
+    for (int i = 0; owner && i < vpm_component_count(); ++i)
+        if (vpm_component_at(i) == owner) { known = 1; break; }
+    if ((!session_external && (!known || !vpm_running(owner))) || !vpm_running(mbm.self)) return 0;
+    *error = "invalid native binding registration";
+    if (!id || (!label && !label_id) || strlen(id) >= MBM_ID_SIZE || slot > MBM_SLOTS) return 0;
+    if (!MbmValidId(id)) {
+        *error = "binding ID cannot be saved in the settings file";
+        return 0;
+    }
+    for (int i = 0; i < vpm_component_count(); ++i) {
+        const char *prefix = vpm_def(vpm_component_at(i))->id;
+        size_t n = strlen(prefix);
+        if (strncmp(id, prefix, n) == 0 && id[n] == '.') {
+            *error = "binding id is reserved for the component registry";
+            return 0;
+        }
+    }
+    MbmRecord row = {0};
+    snprintf(row.id, sizeof row.id, "%s", id);
+    row.label_id = label ? 0 : label_id;
+    if ((label && !mbm_display_text(label, 127, row.text, sizeof row.text)) ||
+        !mbm_display_text(category ? category : "MODS", 64, row.category, sizeof row.category)) return 0;
+    for (int i = 0; i < mbm.record_count; ++i) {
+        MbmRecord *r = &mbm.records[i];
+        if (strcmp(r->id, id) != 0) continue;
+        if (session_external && mode == 2) { *error = "binding id is already registered natively"; return 0; }
+        if (r->binding || r->session_external != session_external || r->external_owner != owner || r->requested != slot ||
+            r->label_id != row.label_id || strcmp(r->text, row.text) || (!session_external && strcmp(r->category, row.category))) {
+            *error = "binding id is already registered";
+            return 0;
+        }
+        r->external_generation = owner ? owner->generation : 0;
+        *error = NULL;
+        return 1;
+    }
+    if (session_external && mbm_overflow_known(id) && (mode == 1 || slot)) {
+        *error = "binding id is already registered in overflow"; return 0;
+    }
+    int overflow_allowed = session_external && mode != 1 && slot == 0 && label != NULL;
+    uint32_t saved_key;
+    int saved_overflow = overflow_allowed && mbm_overflow_parse_key(
+        vpm_setting("mod_bindings_menu.overflow",id),&saved_key);
+    if (session_external && mode == 2 && !overflow_allowed) {
+        *error = "keyboard overflow requires a text label and automatic slot"; return 0;
+    }
+    /* An automatic registration can use an available native slot while F4 is off.
+     * Leave the saved F4 value, including an explicit clear, for when F4 returns. */
+    if (overflow_allowed && (mode == 2 || mbm_overflow_known(id) || (saved_overflow && mbm_overflow_available())))
+        return mbm_overflow_register_row(id,row.text,row.category,error);
+    if (mbm.record_count >= MBM_MAX_RECORDS) { *error = "binding registry is full"; return 0; }
+    uint32_t imported[16][5];
+    int migrate = slot == 0 && mbm_extended_known(id) && !MbmReserved(id) && mbm_legacy_mapping(id, imported)>0;
+    if (slot == 0 && mbm_extended_known(id) && !MbmReserved(id) && !migrate) {
+        *error = "binding already uses the extended backend";
+        return 0;
+    }
+    const char *reason = "no native action is available";
+    uint32_t code = migrate ? MbmAssignAction(id, &reason) : MbmChooseAction(id, slot, &reason);
+    if (code == MBM_REFUSED_CODE || code == MBM_EXTENDED_CODE) {
+        if (overflow_allowed && mbm_overflow_available() && reason &&
+            (!strcmp(reason,MBM_REASON_FULL) || !strcmp(reason,MBM_REASON_RESERVED)))
+            return mbm_overflow_register_row(id,row.text,row.category,error);
+        *error = reason ? reason : "no native action is available";
+        return 0;
+    }
+    row.session_external = (uint8_t)session_external;
+    row.external_owner = owner;
+    row.external_generation = owner ? owner->generation : 0;
+    row.requested = slot;
+    row.swept_count = UINT32_MAX;
+    row.epoch = -1;
+    row.frame = MBM_NO_FRAME;
+    MbmRecord *r = &mbm.records[mbm.record_count++];
+    *r = row;
+    MbmAddNative(r, code);
+    ++mbm.revision;
+    *error = NULL;
+    return 1;
+}
+
+int vpm_mbm_register_owned_native(VpmComponent *owner, const char *id,
+    const char *label, const char *category, uint32_t slot, const char **error)
+{
+    return RegisterNative(owner, 0, id, label, 0, category, slot, 1, error);
+}
+
+typedef struct {
+    const char *id;
+    const vpm_mbm_spec *spec;
+    const char **error;
+    int result;
+} ExternalRegister;
+static void RegisterExternal(void *arg)
+{
+    ExternalRegister *r = arg;
+    r->result = RegisterNative(NULL, 1, r->id, r->spec->label, r->spec->label_id, r->spec->category,
+                               r->spec->slot, r->spec->backend, r->error);
+}
+static int32_t ExternalRegisterApi(const char *id, const vpm_mbm_spec *spec, const char **error)
+{
+    const char *local;
+    if (!error) error = &local;
+    *error = "invalid native binding registration";
+    if (!id || !spec || spec->backend > 2 || (spec->backend == 2 && spec->slot)) return 0;
+    if (!spec->label && !spec->label_id) { *error = "a text label or localization ID is required"; return 0; }
+    if (!vpm_running(mbm.self)) { *error = "Mod Bindings Menu is not running"; return 0; }
+    ExternalRegister arg = {id, spec, error, 0};
+    if (!vpm_core_guarded(mbm.self, VPM_CALL_ATTACH, 0, RegisterExternal, &arg)) {
+        *error = "Mod Bindings Menu stopped";
+        return 0;
+    }
+    return arg.result;
+}
+static MbmRecord *ExternalFind(const char *id)
+{
+    if (!id || !vpm_running(mbm.self)) return NULL;
+    for (int i = 0; i < mbm.record_count; ++i) {
+        MbmRecord *r = &mbm.records[i];
+        if (r->session_external && strcmp(r->id, id) == 0) return r;
+    }
+    return NULL;
+}
+typedef struct { MbmRecord *record; int value; } ExternalSample;
+static void SampleExternal(void *arg)
+{
+    ExternalSample *s = arg;
+    s->value = mbm_native_down(s->record);
+}
+static int32_t ExternalDown(const char *id)
+{
+    MbmRecord *r = ExternalFind(id);
+    if (!mbm.ready) return -1;
+    if (!r) return mbm_overflow_down(id);
+    ExternalSample arg = {r, -1};
+    return vpm_core_guarded(mbm.self, VPM_CALL_BINDING, 0, SampleExternal, &arg)
+         ? arg.value : -1;
+}
+static int32_t ExternalInfo(const char *id, vpm_mbm_info *out)
+{
+    MbmRecord *r = ExternalFind(id);
+    if (out) *out = (vpm_mbm_info){0};
+    if (!r) {
+        if (!vpm_running(mbm.self) || !mbm_overflow_known(id)) return 0;
+        if (out) out->backend = 1; /* owned keyboard overflow, never a native action */
+        return 1;
+    }
+    if (out) out->slot = r->slot;
+    return 1;
+}
+static uint32_t ExternalRevision(void) { return mbm.revision; }
+static int32_t ExternalReady(void) { return vpm_running(mbm.self) && mbm.ready; }
+MBM_EXPORT const vpm_mbm_table *vpm_mbm_api(uint32_t version)
+{
+    static const vpm_mbm_table api = {1, sizeof(vpm_mbm_table), MBM_ACTIONS, 0,
+        ExternalRegisterApi, ExternalDown, ExternalInfo, ExternalRevision, ExternalReady};
+    return version == 1 ? &api : NULL;
+}
+
+MBM_EXPORT uint32_t vpm_mbm_total_capacity(void)
+{
+    return MBM_ACTIONS + (mbm_overflow_available() ? MBM_OVERFLOW_LIMIT : 0);
 }

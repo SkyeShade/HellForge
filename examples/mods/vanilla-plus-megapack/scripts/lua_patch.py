@@ -1,11 +1,11 @@
 """Builds the pack's Lua part into the game patch HellForge stages with the pack: data/9ba626afa44a3aa3.patch_0 (and its
-empty .stream and .gpu_resources), holding one plaintext lua resource that Bingus Shared Loader discovers by its first
+empty .stream and .gpu_resources), holding plaintext Lua resources that Bingus Shared Loader discovers by their first
 line ("-- HD2-Addon: mods/..."). The archive is the format the CowboyBingus Lua mods ship (KnowYourConstellation's
 scripts/archive.py): resource name hashed with seed-zero MurmurHash64A, a body of its length and version 2, then the
 source. HellForge renumbers the patch when it stages it; Bingus Shared Loader reads every patch number.
 
-Usage: python scripts/lua_patch.py <source.lua> <output folder>   (writes <output folder>/data/...)
-       python scripts/lua_patch.py --check <source.lua> <patch_0>  (the patch holds exactly that source)
+Usage: python scripts/lua_patch.py <source.lua> [<source.lua> ...] <output folder>   (writes <output folder>/data/...)
+       python scripts/lua_patch.py --check <source.lua> [<source.lua> ...] <patch_0>
 """
 import re
 import struct
@@ -33,16 +33,29 @@ def resource_hash(name):
     return value ^ (value >> 47)
 
 
-def archive(name, resource):
-    offset = (104 + 80 + 15) & ~15
+def archive_resources(resources):
+    count = len(resources)
+    offset = (104 + 80 * count + 15) & ~15
     body = bytearray(offset)
-    entry = struct.pack('<7Q6I', resource_hash(name), LUA, offset, 0, 0, 0, 0, len(resource), 0, 0, 16, 16, 0)
-    body += resource
-    body += b'\0' * (-len(body) % 16)
-    header = struct.pack('<III20sQQ24s', 0xF0000011, 1, 1, b'', len(body), 0, b'')
-    types = struct.pack('<IIQIIII', 0, 0, LUA, 1, 0, 16, 16)
-    body[:104 + len(entry)] = header + types + entry
+    entries = bytearray()
+    seen = set()
+    for name, resource in resources:
+        key = resource_hash(name)
+        if key in seen:
+            raise SystemExit(f'Duplicate Lua resource name or hash: {name}')
+        seen.add(key)
+        entries += struct.pack('<7Q6I', key, LUA, len(body), 0, 0, 0, 0,
+                               len(resource), 0, 0, 16, 16, 0)
+        body += resource
+        body += b'\0' * (-len(body) % 16)
+    header = struct.pack('<III20sQQ24s', 0xF0000011, 1, count, b'', len(body), 0, b'')
+    types = struct.pack('<IIQIIII', 0, 0, LUA, count, 0, 16, 16)
+    body[:104 + len(entries)] = header + types + entries
     return bytes(body)
+
+
+def archive(name, resource):
+    return archive_resources([(name, resource)])
 
 
 def source_resource(path):
@@ -57,21 +70,27 @@ def source_resource(path):
 
 
 def main(argv):
-    if len(argv) == 4 and argv[1] == '--check':
-        name, resource = source_resource(argv[2])
-        if Path(argv[3]).read_bytes() != archive(name, resource):
-            raise SystemExit(f'{argv[3]} does not hold {argv[2]} as {name}')
-        print(f'{argv[3]}: holds {name} ({len(resource)} bytes)')
-        return
-    if len(argv) != 3:
+    args = argv[1:]
+    check = args[:1] == ['--check']
+    if check:
+        args = args[1:]
+    if len(args) < 2:
         raise SystemExit(__doc__)
-    name, resource = source_resource(argv[1])
-    data = Path(argv[2]) / 'data'
+    resources = [source_resource(path) for path in args[:-1]]
+    expected = archive_resources(resources)
+    summary = ', '.join(f'{name} ({len(resource)} bytes)' for name, resource in resources)
+    output = Path(args[-1])
+    if check:
+        if output.read_bytes() != expected:
+            raise SystemExit(f'{output} does not hold exactly: {summary}')
+        print(f'{output}: holds {summary}')
+        return
+    data = output / 'data'
     data.mkdir(parents=True, exist_ok=True)
-    (data / ARCHIVE).write_bytes(archive(name, resource))
+    (data / ARCHIVE).write_bytes(expected)
     for suffix in ('.stream', '.gpu_resources'):
         (data / (ARCHIVE + suffix)).write_bytes(b'')
-    print(f'Built data/{ARCHIVE}: {name} ({len(resource)} bytes)')
+    print(f'Built data/{ARCHIVE}: {summary}')
 
 
 if __name__ == '__main__':
