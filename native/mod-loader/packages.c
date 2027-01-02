@@ -9,11 +9,11 @@
  * Packages (HD2Runtime 0.40.1 core/assets.lua and domains/package_residency.lua; reference_data.h): HellForge takes a
  * reference of its own on a package through the game's RefcountedPackageSystem, request(system, ids, 1) at game.dll
  * +0x12FE350 (its 384 bytes checked), with the system at [game.dll +0x347CEB0]. The request changes the system's
- * reference map with no lock, so it is made only on the game thread; once per package per session, never released. The
- * map has no overflow path (a full one writes to address 0), so nothing is requested with it 3/4 full, and HellForge
- * holds at most 256 packages. Residency is read from the engine's package list (helldivers2.exe; its has_loaded and
- * package lookup functions checked): known with every part in state 4; else loading, queued or absent. A package not
- * resident 90 s after its request has failed. Only packages known to exist are requested (known_packages.c).
+ * reference map with no lock, so it is made only on the game thread; released only to load a package again that the game
+ * unloaded (package_reload.c). The map has no overflow path (a full one writes to address 0), so nothing is requested
+ * with it 3/4 full, and HellForge holds at most 256 packages. Residency is read from the engine's package list
+ * (helldivers2.exe; its has_loaded and package lookup functions checked): known with every part in state 4; else loading,
+ * queued or absent. Not resident 90 s after its request, it has failed. Only known packages are requested (known_packages.c).
  *
  * Co-op (docs/multiplayer.md "Assets in co-op"): every player keeps their own edits, and what a friend's edit puts in
  * the game (a vehicle's swapped weapon, a pod's pickup) is created on every machine, so each machine needs its package.
@@ -54,6 +54,8 @@ typedef struct HeldPackage
     int failed;
     int own;            /* for this machine's edits, mods or actions (sent to friends); else only for a friend's */
     int resident;       /* seen with every part loaded since its last request */
+    int counted;        /* the game counts our reference: set by a request, cleared when it is given back */
+    int shared;         /* unloaded while the game counts another holder's reference too */
     char why[160];
 } HeldPackage;
 static HeldPackage g_held[PKG_MAX_HELD];
@@ -62,6 +64,7 @@ static int g_modPackagesWanted;         /* the session ones were asked for (ModP
 static int g_heldCount;
 static SRWLOCK g_packagesLock = SRWLOCK_INIT;
 static int g_packagesProven;            /* 1 the pins read as reviewed */
+static ULONGLONG g_packagesSeen;        /* when PackagesSeen last looked */
 static uintptr_t g_packagesGame, g_packagesExe; /* the native fixture's images (else game.dll and the executable) */
 static uint64_t (*g_packageState)(uint64_t id); /* the native fixture's engine (PKG_... states), else the list is read */
 static void (*g_packageRequest)(uintptr_t system, const uint64_t* ids, uint32_t count); /* the fixture's, else the game's */
@@ -75,12 +78,17 @@ static int PinMatches(uintptr_t at, const uint8_t* pin, size_t size)
     return at != 0 && size <= sizeof bytes && !HookedCode(at, bytes, size) && !memcmp(bytes, pin, size); /* a hook in front is no change */
 }
 
+static int PackageResident(uint64_t id);
+#include "package_reload.c" /* PackageGiveBack: a package the game unloaded, made ready for a new request */
+
 static int PackagesProve(char* why, size_t whySize)
 {
     if (g_packagesProven) return 1;
     uintptr_t game = PackagesGame(), exe = PackagesExe();
     if (!PinMatches(game + PKG_REQUEST, kPackageRequestPin, sizeof kPackageRequestPin))
     { snprintf(why, whySize, "game.dll's package request is not the reviewed one"); return 0; }
+    if (!PinMatches(game + PKG_RELEASE, kPackageReleasePin, sizeof kPackageReleasePin))
+    { snprintf(why, whySize, "game.dll's package release is not the reviewed one"); return 0; }
     if (!PinMatches(exe + PKG_EXE_HAS_LOADED, kPackageHasLoadedPin, sizeof kPackageHasLoadedPin) ||
         !PinMatches(exe + PKG_EXE_FIND, kPackageFindPin, sizeof kPackageFindPin))
     { snprintf(why, whySize, "the engine's package list is not the reviewed one"); return 0; }
@@ -200,8 +208,8 @@ static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
     if (held->requested && held->resident)
     {
         /* The game let it go: a package the mission also loads is unloaded when the mission ends, our reference or
-         * not, and a unit spawned from it then crashes. Asked for again with a new 90 s, only when someone wants it, so
-         * nothing is asked for on the ship unless a mod asks there. */
+         * not, and a unit spawned from it then crashes. PackagesRequest loads it again with a new 90 s, only when
+         * someone wants it, so nothing is loaded on the ship unless a mod asks there. */
         held->requested = 0;
         held->resident = 0;
         held->since = GetTickCount64();
@@ -212,7 +220,8 @@ static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
     {
         held->failed = 1;
         *changed |= held->own;
-        snprintf(held->why, sizeof held->why, "it was %s for 90 seconds", held->requested ? "not resident" : "not requested");
+        snprintf(held->why, sizeof held->why, "it was %s for 90 seconds", held->requested ? "not resident"
+            : held->shared ? "unloaded by the game, which counts another reference to it," : "not requested");
         Note("package %016llx (%s) failed: %s", (unsigned long long)id, held->name, held->why);
         return PKG_FAILED;
     }
@@ -294,12 +303,40 @@ static void PackagesForFriends(const uint64_t* ids, int count, int* resident, in
     }
 }
 
+/* On the game thread, once a second: notes which requested packages are loaded by now. A mod may ask for one only once
+ * before the game unloads it, and PackageHeldState would then take it for one that never loaded. */
+static void PackagesSeen(void)
+{
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_packagesSeen < 1000) return;
+    g_packagesSeen = now;
+    for (int i = 0; i < g_heldCount; i++)
+    {
+        HeldPackage* held = &g_held[i];
+        if (held->requested && !held->resident && !held->failed && now - held->since <= PKG_TIMEOUT_MS)
+            held->resident = PackageResident(held->id) == PKG_RESIDENT;
+    }
+}
+
+/* On the game thread: takes a reference on a package. Still in use or on its way after the game unloaded it, it is left
+ * alone until a later update (PackageGiveBack); the timeout ends that wait. */
+static void PackageRequest(HeldPackage* held, uintptr_t system, double fill)
+{
+    if (held->counted && !PackageGiveBack(held, system)) return;
+    typedef void (*RequestFn)(uintptr_t system, const uint64_t* ids, uint32_t count);
+    (g_packageRequest ? g_packageRequest : (RequestFn)(PackagesGame() + PKG_REQUEST))(system, &held->id, 1);
+    held->requested = held->counted = 1;
+    held->since = GetTickCount64();
+    Note("package %016llx (%s) requested (reference map %.0f%% full, %d held)", (unsigned long long)held->id, held->name, fill * 100, g_heldCount);
+}
+
 /* On the game thread: requests the packages wanted since the last update. */
 static void PackagesRequest(void)
 {
     if (g_heldCount == 0) return;
     int changed = 0;
     AcquireSRWLockExclusive(&g_packagesLock);
+    PackagesSeen();
     for (int i = 0; i < g_heldCount; i++)
     {
         HeldPackage* held = &g_held[i];
@@ -316,11 +353,7 @@ static void PackagesRequest(void)
             Note("package %016llx (%s) not requested: %s", (unsigned long long)held->id, held->name, held->why);
             continue;
         }
-        typedef void (*RequestFn)(uintptr_t system, const uint64_t* ids, uint32_t count);
-        (g_packageRequest ? g_packageRequest : (RequestFn)(PackagesGame() + PKG_REQUEST))(system, &held->id, 1);
-        held->requested = 1;
-        held->since = GetTickCount64();
-        Note("package %016llx (%s) requested (reference map %.0f%% full, %d held)", (unsigned long long)held->id, held->name, fill * 100, g_heldCount);
+        PackageRequest(held, system, fill);
     }
     ReleaseSRWLockExclusive(&g_packagesLock);
     if (changed) LivePackagesChanged();

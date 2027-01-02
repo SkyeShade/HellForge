@@ -63,6 +63,7 @@
 #include "perf_early_stamp_packages_test.c"
 #include "perf_overlap_grid_test.c"
 #include "perf_span_rescue_test.c"
+#include "package_reload_test.c"
 
 static StatEdit Edit(int mod, uint32_t value, uint32_t offset, int own)
 {
@@ -2597,6 +2598,7 @@ static void RefsFixture(void)
     uint8_t* map = (uint8_t*)calloc(1024, PKG_MAP_STRIDE);
     assert(game && exe && system && map);
     memcpy(game + PKG_REQUEST, kPackageRequestPin, sizeof kPackageRequestPin);
+    memcpy(game + PKG_RELEASE, kPackageReleasePin, sizeof kPackageReleasePin);
     memcpy(exe + PKG_EXE_HAS_LOADED, kPackageHasLoadedPin, sizeof kPackageHasLoadedPin);
     memcpy(exe + PKG_EXE_FIND, kPackageFindPin, sizeof kPackageFindPin);
     uintptr_t at = (uintptr_t)system; memcpy(game + PKG_SYSTEM, &at, 8);
@@ -2691,7 +2693,8 @@ static void RefsFixture(void)
     v = (HfValue)HF_U32(40);
     assert(ApiSetLive(mod, 0x77, &projectile, &v, 0) == HF_APPLIES_RESPAWN);
 
-    /* a resident package the game unloads later is asked for again, not failed by its old request's 90 s */
+    /* a resident package the game unloads later is asked for again, not failed by its old request's 90 s
+     * (package_reload_test.c has the reload itself) */
     {
         const char *evictName, *evictWhy;
         uint64_t evicted = g_held[0].id;
@@ -2701,9 +2704,6 @@ static void RefsFixture(void)
         g_refResidentCount = 0;
         g_held[0].since -= PKG_TIMEOUT_MS + 1;
         assert(PackageWant(evicted, &evictName, &evictWhy) == PKG_WAITING && !g_held[0].requested && !g_held[0].failed);
-        int asked = g_refRequestedCount;
-        PackagesRequest();
-        assert(g_held[0].requested && g_refRequestedCount > asked && g_refRequested[asked] == evicted);
     }
 
     /* the stats pass: a reference waits for its package and StatsRefsTick writes it */
@@ -5408,6 +5408,7 @@ int main(int argc, char** argv)
     ActionsFixture();
     PassivesFixture();
     RefsFixture();
+    PackageReloadFixture();
     DirectorFixture();
     EnemyLimitsFixture();
     EnemyRostersFixture();

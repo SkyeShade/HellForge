@@ -95,8 +95,8 @@ On `dev`, since 0.5.0-beta.
   its copy protection can't always handle, and the game crashed with 0xC0000005 before the menu. HellForge now keeps
   `game.dll` off these boundaries ([crash guards](docs/crash-guards.md), #437, #676, #683). The crashes in #503 and
   #652 were at the same address, so this is likely their cause too.
-- A package that a mod loaded and a mission also used is loaded again when the mod next asks for it. Before, the request
-  failed once the game had unloaded the package at the end of the mission (#684).
+- A package that a mod loaded and a mission also used is loaded again when the mod next asks for it. Before, the game
+  unloaded the package at the end of the mission and it stayed gone for the session (#684).
 - An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
   A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
   deleting HellForge. After a power loss, use **Play > Clean up**.

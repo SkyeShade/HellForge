@@ -356,8 +356,12 @@ refused. Before the game has loaded its item data, HellForge can't tell yet whet
 Loading a package only puts its models in memory. It doesn't unlock an item the player does not own.
 
 At most 256 packages are held, counting the ones HellForge loads for references and abilities. A package not resident
-within 90 seconds fails. The game can unload a package that a mission also uses when that mission ends. Ask again before
-you spawn something from it: HellForge then loads it again.
+within 90 seconds fails.
+
+The game can unload a package that a mission also uses when that mission ends, even while HellForge holds it. Ask again
+before you spawn something from it. HellForge then gives its old hold back and loads the package anew, so you get
+`HF_PACKAGE_LOADING` until it is there. This works after every mission. It can't work while something else in the game
+still holds the unloaded package: `load_package` then answers 0 after 90 seconds, and the log says so.
 
 Loading is per machine:
 what your mod loads is not told to other players. In co-op HellForge does share the packages it holds for each player's
