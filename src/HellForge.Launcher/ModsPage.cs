@@ -529,6 +529,7 @@ public partial class MainWindow
         if (mod.HasCode) tags.Add(("CODE", "#E05591"));
         if (mod.HasNative) tags.Add(("NATIVE", "#9B85FF"));
         if (mod.Stats.Count > 0) tags.Add(("STATS", "#9B85FF"));
+        if (mod.HasRewards) tags.Add(("REWARDS", "#9B85FF"));
         if (mod.HasDataSpec || mod.DataFiles.Count > 0) tags.Add(("DATA", "#5FD08A"));
         if (mod.Archive != null) tags.Add(("ZIP", "#9AA0A8"));
         if (mod.Premium.Count > 0) tags.Add(PremiumTag(mod));
@@ -665,7 +666,8 @@ public partial class MainWindow
         return details;
     }
 
-    // The one-line summaries of what a mod changes: network field types, component writes, stats, data files, a data spec, code.
+    // The one-line summaries of what a mod changes: network field types, component writes, stats, mission rewards, data files,
+    // a data spec, code.
     static List<string> ModChanges(ModManifest mod)
     {
         var changes = new List<string>();
@@ -673,6 +675,7 @@ public partial class MainWindow
         foreach (var write in mod.ComponentWrites)
             foreach (var field in write.Fields) changes.Add($"{write.Component} {field.Name}: {field.Expect} -> {field.Value}");
         if (mod.Stats.Count > 0) changes.Add($"{mod.Stats.Count} stats change{(mod.Stats.Count == 1 ? "" : "s")}");
+        if (mod.HasRewards) changes.Add("mission rewards, unless Settings > Mission Rewards is on Custom Helldivers II Rewards");
         if (mod.DataFiles.Count > 0) changes.Add($"{mod.DataFiles.Count} game data file{(mod.DataFiles.Count == 1 ? "" : "s")}");
         if (mod.HasDataSpec) changes.Add("game data built from your game copy (a data spec)");
         if (mod.HasCode) changes.Add($"runs code inside the game: {mod.CodeDll} (only enable mods from people you trust)");

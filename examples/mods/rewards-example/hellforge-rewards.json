@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "rewards": {
+    "prices": {
+      "eradicate": { "experience": 25, "requisition": 125 },
+      "timeLeft": { "experience": 2 }
+    },
+    "multipliers": { "11": 7 },
+    "medals": { "11": [16, 20, 24] },
+    "killPenalty": 15
+  }
+}

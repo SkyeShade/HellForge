@@ -39,10 +39,12 @@ static class MasteryTests
             System.IO.File.WriteAllText(File, "{\"format\":1,\"items\":[" +
                 string.Join(",", weapons.Select(w => $$"""{"mixId":{{w.Weapon}},"copyOf":{{Liberator}},"mod":"{{w.Mod}}"}""")) + "]}");
 
+        readonly Dictionary<string, Guid> runs = new();
         public JsonObject End(string mission, uint package, int difficulty = 4)
         {
+            runs.TryAdd(mission, Guid.NewGuid());
             using var body = JsonDocument.Parse($$"""
-                {"type":1,"difficultyType":{{difficulty}},"missionId":"{{mission}}","missionSuccess":true,"operationId":2,"missionIndex":0,
+                {"type":1,"difficultyType":{{difficulty}},"missionId":"{{runs[mission]}}","missionSuccess":true,"operationId":2,"missionIndex":0,
                  "objectives":[{"id":1,"succeeded":true}],"heavyLootedItems":[],
                  "participants":[
                    {"extracted":false,"loadout":[1,1],"lootedItems":[],"platformAccountId":"{{Friend}}","progressedPackages":[{"id32":{{FriendPackage}},"factor":1}]},
@@ -78,11 +80,123 @@ static class MasteryTests
     public static void Run(string root, Action<bool, string> check)
     {
         Earning(root, check);
+        IdentityAndAccount(root, check);
         Copies(root, check);
         Buying(root, check);
         Storage(root, check);
         Launcher(root, check);
         Caching(root, check);
+    }
+
+    static void IdentityAndAccount(string root, Action<bool, string> check)
+    {
+        const uint FriendWeapon = 1350237306;
+        var me = ulong.Parse(Me);
+        var friend = ulong.Parse(Friend);
+        static JsonObject Body(ulong first, uint firstWeapon, ulong second, uint secondWeapon, string? missionId = null, bool omitMissionId = false)
+        {
+            var body = new JsonObject
+            {
+                ["difficultyType"] = 4, ["missionSuccess"] = true, ["operationId"] = 2, ["missionIndex"] = 0,
+                ["objectives"] = new JsonArray(new JsonObject { ["succeeded"] = true }),
+                ["participants"] = new JsonArray(
+                    new JsonObject { ["platformAccountId"] = first.ToString(), ["progressedPackages"] = new JsonArray(new JsonObject { ["id32"] = firstWeapon }) },
+                    new JsonObject { ["platformAccountId"] = second.ToString(), ["progressedPackages"] = new JsonArray(new JsonObject { ["id32"] = secondWeapon }) })
+            };
+            if (!omitMissionId) body["missionId"] = missionId;
+            return body;
+        }
+        static long Held(ProfileStore store, uint mix) =>
+            store.Current()["inventory"]!["items"]!.AsArray().OfType<JsonObject>()
+                .Where(i => i["mixId"]!.GetValue<uint>() == mix).Sum(i => i["amount"]!.GetValue<long>());
+        static long Experience(ProfileStore store) => store.Current()["progression"]!["experience"]!.GetValue<long>();
+        static long Reward(JsonNode reply, uint mix) => reply["rewards"]!.AsArray()
+            .Where(x => x!["mixId"]!.GetValue<uint>() == mix).Sum(x => x!["amount"]!.GetValue<long>());
+        static bool HasPaid(ProfileStore store, string id) =>
+            store.Current()["progression"]!["paidMissions"] is JsonArray paid && paid.Any(x => x!.GetValue<string>() == id);
+        static void ExpectBalance(ProfileStore store, long xp, long r, long m, Action<bool, string> check, string why) =>
+            check(Experience(store) == xp && Held(store, MissionService.RequisitionMixId) == r && Held(store, MissionService.MedalsMixId) == m, why);
+
+        // Mission id: missing, empty, non-canonical, empty-GUID and uppercase ids pay nothing, write no receipt and change no weapon XP.
+        using (var rig = new Rig(root, "mission-id"))
+        {
+            var service = rig.Missions;
+            var xp = Experience(rig.Store); var r = Held(rig.Store, MissionService.RequisitionMixId); var m = Held(rig.Store, MissionService.MedalsMixId);
+            var paidBefore = rig.Store.Current()["progression"]!["paidMissions"] is JsonArray before ? before.Count : 0;
+            foreach (var (label, id, omit) in new[] { ("missing", (string?)null, true), ("empty", "", false), ("bad", "bad", false),
+                         ("empty-guid", Guid.Empty.ToString("D"), false), ("uppercase", Guid.NewGuid().ToString("D").ToUpperInvariant(), false) })
+            {
+                var reply = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(Body(friend, FriendWeapon, me, Package, id, omit))).Reply;
+                check((long)reply["experience"]! == 0 && reply["rewards"]!.AsArray().Count == 0 &&
+                    reply["progressionPackageUpdates"]!.AsArray().Count == 0, "Non-canonical mission id paid (" + label + ").");
+                ExpectBalance(rig.Store, xp, r, m, check, "Non-canonical mission id changed the balance (" + label + ").");
+                check((rig.Store.Current()["progression"]!["paidMissions"] is JsonArray now ? now.Count : 0) == paidBefore, "Non-canonical mission id wrote a receipt (" + label + ").");
+                check(Level(rig.Progression(), Package) == null && Level(rig.Progression(), FriendWeapon) == null, "Non-canonical mission id changed weapon XP (" + label + ").");
+            }
+            var validId = Guid.NewGuid().ToString("D");
+            var validBody = Body(friend, FriendWeapon, me, Package, validId);
+            var valid = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(validBody)).Reply;
+            check((long)valid["experience"]! == 450 && Reward(valid, MissionService.RequisitionMixId) == 800 && Reward(valid, MissionService.MedalsMixId) == 4, "Canonical mission id payout.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Canonical mission id balance.");
+            var updates = valid["progressionPackageUpdates"]!.AsArray();
+            check(updates.Count == 1 && (uint)updates[0]!["id32"]! == Package && (string?)updates[0]!["platformAccountId"] == Me, "Canonical mission id weapon update.");
+            check(Level(rig.Progression(), Package) == (2, 50) && Level(rig.Progression(), FriendWeapon) == null, "Canonical mission id changed the wrong weapon.");
+            check(HasPaid(rig.Store, validId), "Canonical mission id receipt.");
+            var validRepeat = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(validBody)).Reply;
+            check((long)validRepeat["experience"]! == 0 && validRepeat["rewards"]!.AsArray().Count == 0 &&
+                validRepeat["progressionPackageUpdates"]!.AsArray().Count == 0, "Canonical mission id repeat paid.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Canonical mission id repeat balance.");
+            check(rig.Store.Current()["progression"]!["paidMissions"]!.AsArray().Count(x => x!.GetValue<string>() == validId) == 1, "Canonical mission id duplicate receipt.");
+        }
+        // Local account matches the second participant: only its weapon earns; receipt prevents a second payout.
+        using (var rig = new Rig(root, "account-match"))
+        {
+            var service = rig.Missions;
+            var xp = Experience(rig.Store); var r = Held(rig.Store, MissionService.RequisitionMixId); var m = Held(rig.Store, MissionService.MedalsMixId);
+            var id = Guid.NewGuid().ToString("D"); var body = Body(friend, FriendWeapon, me, Package, id);
+            var reply = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            check((long)reply["experience"]! == 450 && Reward(reply, MissionService.RequisitionMixId) == 800 && Reward(reply, MissionService.MedalsMixId) == 4, "Matched account payout.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Matched account balance.");
+            var updates = reply["progressionPackageUpdates"]!.AsArray();
+            check(updates.Count == 1 && (uint)updates[0]!["id32"]! == Package && (string?)updates[0]!["platformAccountId"] == Me, "Matched account weapon update.");
+            check(Level(rig.Progression(), Package) == (2, 50) && Level(rig.Progression(), FriendWeapon) == null, "Matched account changed the wrong weapon.");
+            check(HasPaid(rig.Store, id), "Matched account receipt.");
+            var repeat = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            check((long)repeat["experience"]! == 0 && repeat["rewards"]!.AsArray().Count == 0 && repeat["progressionPackageUpdates"]!.AsArray().Count == 0, "Matched account repeat paid.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Matched account repeat balance.");
+            check(rig.Store.Current()["progression"]!["paidMissions"]!.AsArray().Count(x => x!.GetValue<string>() == id) == 1, "Matched account duplicate receipt.");
+        }
+        // Local account is set but matches neither participant: mission pays the profile, no weapon XP is assigned to either participant.
+        using (var rig = new Rig(root, "account-no-match"))
+        {
+            var service = new MissionService(rig.Store) { Registered = rig.Items, LocalAccount = friend + 10 };
+            var xp = Experience(rig.Store); var r = Held(rig.Store, MissionService.RequisitionMixId); var m = Held(rig.Store, MissionService.MedalsMixId);
+            var id = Guid.NewGuid().ToString("D"); var body = Body(friend, FriendWeapon, me, Package, id);
+            var reply = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            check((long)reply["experience"]! == 450 && reply["progressionPackageUpdates"]!.AsArray().Count == 0, "No-match account payout or foreign weapon update.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "No-match account balance.");
+            check(Level(rig.Progression(), Package) == null && Level(rig.Progression(), FriendWeapon) == null, "No-match account assigned weapon XP.");
+            check(HasPaid(rig.Store, id), "No-match account receipt.");
+            var repeat = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            check((long)repeat["experience"]! == 0 && repeat["rewards"]!.AsArray().Count == 0, "No-match account repeat paid.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "No-match account repeat balance.");
+        }
+        // No local account, two participants in the normal host report order (own first): the first participant is local.
+        using (var rig = new Rig(root, "account-absent-host-first"))
+        {
+            var service = new MissionService(rig.Store) { Registered = rig.Items };
+            var xp = Experience(rig.Store); var r = Held(rig.Store, MissionService.RequisitionMixId); var m = Held(rig.Store, MissionService.MedalsMixId);
+            var id = Guid.NewGuid().ToString("D"); var body = Body(me, Package, friend, FriendWeapon, id);
+            var reply = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            var updates = reply["progressionPackageUpdates"]!.AsArray();
+            check((long)reply["experience"]! == 450 && updates.Count == 1 && (uint)updates[0]!["id32"]! == Package && (string?)updates[0]!["platformAccountId"] == Me, "Absent account host-first update.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Absent account balance.");
+            check(Level(rig.Progression(), Package) == (2, 50) && Level(rig.Progression(), FriendWeapon) == null, "Absent account changed the wrong weapon.");
+            check(HasPaid(rig.Store, id), "Absent account receipt.");
+            var repeat = service.Handle("/Operation/Mission/end", JsonSerializer.SerializeToElement(body)).Reply;
+            check((long)repeat["experience"]! == 0 && repeat["progressionPackageUpdates"]!.AsArray().Count == 0, "Absent account repeat.");
+            ExpectBalance(rig.Store, xp + 450, r + 800, m + 4, check, "Absent account repeat balance.");
+        }
     }
 
     static void Earning(string root, Action<bool, string> check)
@@ -113,7 +227,7 @@ static class MasteryTests
         check(Level(rig.Progression(), Package) == (3, 100), "XP does not carry between missions: " + Level(rig.Progression(), Package));
 
         // Without the account known, the first participant, as a host's own report lists it.
-        using var unknown = JsonDocument.Parse($$"""{"missionId":"m3","participants":[{"platformAccountId":"{{Friend}}","progressedPackages":[{"id32":{{Package}},"factor":1}]}]}""");
+        using var unknown = JsonDocument.Parse($$"""{"missionId":"00000000-0000-0000-0000-000000000003","participants":[{"platformAccountId":"{{Friend}}","progressedPackages":[{"id32":{{Package}},"factor":1}]}]}""");
         var noAccount = new MissionService(rig.Store) { Registered = rig.Items };
         check(((JsonObject)noAccount.Handle("/Operation/Mission/end", unknown.RootElement).Reply)["progressionPackageUpdates"]!.AsArray().Count == 1, "A one-player report was not paid.");
 
@@ -122,7 +236,7 @@ static class MasteryTests
         check(rig.End("m5", 12345)["progressionPackageUpdates"]!.AsArray().Count == 0, "An unknown package earned XP.");
 
         // A report without participants, as before.
-        using var plain = JsonDocument.Parse("""{"missionId":"m6","difficultyType":1}""");
+        using var plain = JsonDocument.Parse("""{"missionId":"00000000-0000-0000-0000-000000000006","difficultyType":1}""");
         check(((JsonObject)rig.Missions.Handle("/Operation/Mission/end", plain.RootElement).Reply)["progressionPackageUpdates"]!.AsArray().Count == 0, "A report with no players has updates.");
 
         // The last level: nothing past it, and no progress towards a level that does not exist.

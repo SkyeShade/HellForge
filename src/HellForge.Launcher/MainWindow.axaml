@@ -604,6 +604,38 @@
                            Text="Strangers' games send yours data you cannot check: a modified game can lie about its mods, and a flaw in the game's network code could let it run code on your PC. Turn this on only if you accept that risk. It applies within a few seconds, also during a session." />
               </StackPanel>
             </Border>
+            <Border x:Name="MissionRewardsCard" Classes="card">
+              <StackPanel Spacing="8">
+                <TextBlock Text="MISSION REWARDS" Classes="h2" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="What a finished mission pays, worked out as the live game does: everything the squad did is added up, requisition is taken off for civilians and SEAF soldiers killed, then XP and requisition are multiplied by the difficulty. Your missions pay by the page chosen here. A change is saved at once and applies to the next session. In co-op each player is paid by their own page." />
+                <TextBlock x:Name="MissionRewardsLockedText" Foreground="#FFA235" TextWrapping="Wrap" IsVisible="False" Text="Locked while a session runs: stop the session to change these." />
+                <StackPanel x:Name="MissionRewardsPanel" Spacing="8">
+                  <WrapPanel>
+                    <Button x:Name="DefaultRewardsTab" Classes="tab" Content="DEFAULT HELLDIVERS II REWARDS" />
+                    <Button x:Name="CustomRewardsTab" Classes="tab" Content="CUSTOM HELLDIVERS II REWARDS" />
+                  </WrapPanel>
+                  <StackPanel x:Name="DefaultRewardsPage" Spacing="10">
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Missions pay what the live game pays, with nothing to set here. Mods can change these values, never the ones on the custom page." />
+                    <TextBlock x:Name="ModRewardsText" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel x:Name="CustomRewardsPage" Spacing="10" IsVisible="False">
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Your own values, which no mod changes. Medals depend on the difficulty and on how many missions of the operation are won. A lost mission still pays for what was done, without the medals and the time bonus." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button x:Name="RealRewardsButton" Classes="ghost" Content="Default" />
+                      <Button x:Name="AcceleratedRewardsButton" Classes="ghost" Content="Accelerated" />
+                    </StackPanel>
+                    <Grid x:Name="RewardPricesGrid" ColumnDefinitions="*,130,130" RowSpacing="4" ColumnSpacing="8" />
+                    <Grid x:Name="RewardExtrasGrid" ColumnDefinitions="*,160" RowSpacing="4" ColumnSpacing="8" />
+                    <Grid x:Name="RewardLevelsGrid" ColumnDefinitions="Auto,*,*,*,*" RowSpacing="4" ColumnSpacing="8" Margin="0,8,0,0" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="Difficulty 11 is not in the live game, so its multiplier and medals are HellForge's own." />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
 
             <Border Classes="card">
               <StackPanel Spacing="8">

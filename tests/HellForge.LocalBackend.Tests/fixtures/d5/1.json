@@ -1,0 +1,28 @@
+{
+  "missionId": "00000000-0000-4000-8000-000000000051",
+  "difficultyType": 5,
+  "missionSuccess": true,
+  "participants": [
+    {
+      "platformAccountId": "76561197960265793"
+    }
+  ],
+  "badges": [
+    {
+      "id32": 357290428,
+      "amount": 5
+    },
+    {
+      "id32": 185689788,
+      "amount": 2
+    },
+    {
+      "id32": 4283980414,
+      "amount": 1
+    },
+    {
+      "id32": 1495751876,
+      "amount": 1
+    }
+  ]
+}
