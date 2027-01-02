@@ -57,7 +57,7 @@ static uint32_t WpTemplate(const uint8_t* entry)
 
 static uint32_t ApiItemPick(HfMod* mod, uint32_t weapon, uint32_t slot)
 {
-    const uint8_t* entry = slot != 0 && slot < WP_SLOTS ? WpEntry(g_game, weapon) : NULL; /* slots 1 to 9, as set_item_pick */
+    const uint8_t* entry = g_wpEquip != NULL && slot != 0 && slot < WP_SLOTS ? WpEntry(g_game, weapon) : NULL; /* slots 1 to 9, as set_item_pick */
     if (entry == NULL) return 0;
     uint32_t item;
     memcpy(&item, entry + WP_PICKS + 4u * (WP_SLOTS * WpTemplate(entry) + slot), 4);

@@ -476,18 +476,20 @@ static void WcProve(uintptr_t game, int* state, const ActPin* pins, size_t count
 static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
 {
     (void)mod;
-    static int customize, armory;
+    static int stack, customize, armory; /* stack: the menu object's own read, the first of the menu pins */
     uintptr_t game = ApiModuleBase("game.dll", NULL), object, screen;
     if (menu) *menu = 0;
     if (!game) return 0;
+    WcProve(game, &stack, kWcMenuPins, 1);
     WcProve(game, &customize, kWcMenuPins, sizeof kWcMenuPins / sizeof kWcMenuPins[0]);
     WcProve(game, &armory, kWcArmoryPins, sizeof kWcArmoryPins / sizeof kWcArmoryPins[0]);
-    if (customize < 0 || !EvpPtr(game + WC_MENU, &object)) return 0;
+    if (stack < 0 || !EvpPtr(game + WC_MENU, &object)) return 0;
     uint32_t state = EvpU32(object, 0);
     if (menu) *menu = state;
     if (state == HF_MENU_ARMORY) return armory > 0 ? WcArmorySelected(object) : 0;
-    if (state != HF_MENU_CUSTOMIZE || !EvpPtr(object + WC_MENU_SCREEN, &screen)) return 0;
+    if (state != HF_MENU_CUSTOMIZE || customize < 0 || !EvpPtr(object + WC_MENU_SCREEN, &screen)) return 0;
     return EvpU32(screen + WC_SCREEN_WEAPON, 0);
 }
 
 #include "menu_tabs.c" /* SDK 23: after this file (its menu reads and pins) */
+#include "list_filter.c" /* SDK 24: after menu_tabs.c (the SKINS page) and stratagems.c (its table) */
