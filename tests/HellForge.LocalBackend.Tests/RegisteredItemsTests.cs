@@ -85,7 +85,7 @@ static class RegisteredItemsTests
         check(goldFirst["rewards"]!.AsArray().Any(r => (int)r!["type"]! == 1 && (uint)r["id32"]! == RegisteredItems.WeaponChild(Fixed, Gold)),
             "An attachment whose base has no catalogue child is not a mastery reward.");
 
-        // Mods may add 1,024 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
+        // Mods may add 4,096 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
         // stay out whole and are logged once each, so the catalogue never passes what the game keeps (it would drop the
         // tail unsaid), and only the kept ones are held.
         var (many, roomLeft, lastWeapon, crowd) = Crowd(fixtures);

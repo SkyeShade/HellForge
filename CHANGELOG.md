@@ -86,6 +86,9 @@ On `dev`, since 0.5.0-beta.
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
+- **Mods can add 4,096 attachments and weapon patterns between them**, up from 1,024. When your mods add more than 1,024,
+  friends need this HellForge to join you; an older one is refused and told to update. With 1,024 or fewer, 0.5's
+  players join as before.
 - **Games with many mod attachments start faster.** With 1,024 of them, adding them took about 4.6 seconds of the start;
   it now takes about 10 ms. Looking up their names while you play is faster too.
 - **A weapon takes only the mod attachments its customize screen has cards for.** That is 127 cards, 64 on one tab, with
@@ -183,6 +186,9 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Room for 4,096 attachments and weapon patterns across all mods.** One weapon takes as many as its customize screen has
+  cards for: 127, and 64 on one tab, its base's among them. Spread a large set over several weapons
+  ([attachments](docs/modding/content.md#attachments-of-your-own)).
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse

@@ -227,6 +227,12 @@ public sealed partial class RegisteredItems(string path)
     // The items this session serves (Admitted within what the game keeps now), and the inventory entries the game keeps.
     public IReadOnlyList<Item> Served() => Current().Admitted;
     public int InventoryKept => Current().Keeps.Inventory;
+    // The attachments and weapon patterns the game holds for its mods, served or not: what counts toward their shared limit.
+    public int ModAttachments()
+    {
+        var bytes = ReadFile();
+        return Attachments(bytes).Count + Patterns(bytes).Count(p => p.IsWeapon);
+    }
 
     Vanilla? Game()
     {
@@ -274,7 +280,7 @@ public sealed partial class RegisteredItems(string path)
 
     // The attachments that fit, in the order mods added them: each with its child on every admitted weapon it is offered
     // on (AddAttachmentChildren), whole within the catalogue's room after the items and each weapon's cards, or left out
-    // (said). An attachment past the game's catalogue was cut with the weapons after it (mods may add 1,024, on 16 weapons
+    // (said). An attachment past the game's catalogue was cut with the weapons after it (mods may add 4,096, on 16 weapons
     // each). used: the catalogue items the kept ones take.
     List<ModAttachment> PlanAttachments(IReadOnlyList<ModAttachment> attachments, IReadOnlyList<Item> admitted, Capacity keeps, CardRoom cards, out int used)
     {

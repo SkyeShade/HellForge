@@ -4027,7 +4027,7 @@ static void AttachmentsFixture(uint32_t slot, uint32_t member)
     VirtualFree(game, 0, MEM_RELEASE);
 }
 
-/* Room for 1,024 attachments (attachments.c ATT_MAX): 1,024 go in and one more is refused, a weapon pattern too; all of
+/* Room for 4,096 attachments (registry.c ATT_MAX): 4,096 go in and one more is refused, a weapon pattern too; all of
  * them go into HellForge's one item block and the grown deltas, the last one is found by the game's own walk
  * (0x11F46F0: every group the count names, every item of each), and the backend's text lists them all. Each add_path
  * gets its base's package in a copy of the game's package map grown to hold them (the game's 1,024 entries, 429 used,
@@ -4103,19 +4103,21 @@ static void AttachmentCapFixture(void)
     char name[64];
     HfAttachment mag = {sizeof mag, 0xBA5E0001u, name, 0, NULL, NULL, weapons, 1};
 
-    /* 1,024 attachments, then one more refused, and a weapon pattern (which counts among them) */
+    /* 4,096 attachments, then the 4,097th refused and logged, and a weapon pattern (which counts among them) */
     static uint32_t ids[ATT_MAX];
+    int refused = 0;
     for (int i = 0; i <= ATT_MAX; i++)
     {
         snprintf(name, sizeof name, "test/cap/mag-%d", i);
         uint32_t made = ApiAddAttachment(mod, &mag);
         if (i < ATT_MAX) { assert(made == Thin(name)); ids[i] = made; }
-        else assert(made == 0 && strstr(ApiLastLog(mod), "1024 attachments and weapon patterns already") != NULL);
+        refused += made == 0;
+        assert(g_attachmentCount == (i < ATT_MAX ? i + 1 : ATT_MAX)); /* 4,095 and 4,096 whole */
     }
-    assert(g_attachmentCount == ATT_MAX && ATT_MAX == 1024);
+    assert(ATT_MAX == 4096 && refused == 1 && strstr(ApiLastLog(mod), "4096 attachments and weapon patterns already") != NULL);
     snprintf(name, sizeof name, "test/cap/paint-late");
     HfPattern late = {sizeof late, 0x80FBE63Du, name};
-    assert(ApiAddPattern(mod, &late) == 0 && strstr(ApiLastLog(mod), "1024 attachments and weapon patterns already") != NULL);
+    assert(ApiAddPattern(mod, &late) == 0 && strstr(ApiLastLog(mod), "4096 attachments and weapon patterns already") != NULL);
 
     AttachmentsTick();
     uint8_t* grown = StatePointer(state, ATT_DELTAS);
@@ -4124,8 +4126,8 @@ static void AttachmentCapFixture(void)
     assert(grown == g_attGrown && grown != storage && in == ATT_MAX);
     memcpy(&count, game + ATT_COUNT, 4);
     assert(count == 2 && *(uint8_t**)(game + ATT_TABLE + 8) == (uint8_t*)&g_attBlock && g_attBlock.count == ATT_MAX);
-    /* the first, the 129th (past the old 128) and the last, by the game's walk: each its own item, add_path and deltas */
-    const int probes[] = {0, 128, ATT_MAX - 1};
+    /* the first, the 1,025th (past the old 1,024) and the last, by the game's walk: each its own item, add_path and deltas */
+    const int probes[] = {0, 1024, ATT_MAX - 1};
     for (size_t p = 0; p < sizeof probes / sizeof probes[0]; p++)
     {
         const Attachment* a = &g_attachments[probes[p]];
@@ -4138,11 +4140,11 @@ static void AttachmentCapFixture(void)
     }
     assert(GameItemById(game, 0xBA5E0001u) == items && AttDeltaSetting(grown, baseUnit) != NULL); /* the game's own stay */
 
-    /* the package map: grown to 2,048 (429 + 1,024 at most 3/4 full), every add_path with the magazine's package, the
+    /* the package map: grown to 8,192 (429 + 4,096 at most 3/4 full), every add_path with the magazine's package, the
      * game's entries kept, the game's own array untouched */
     uint8_t* map = *(uint8_t**)(game + PAT_PACKAGES);
     uint32_t mapCount; memcpy(&mapCount, game + PAT_PACKAGES + 8, 4);
-    assert(map == g_patMap && map != packages && mapCount == 2048 && g_patMapFrom == packages && g_patMapFromCount == 1024);
+    assert(map == g_patMap && map != packages && mapCount == 8192 && g_patMapFrom == packages && g_patMapFromCount == 1024);
     int mapped = 0;
     for (int i = 0; i < ATT_MAX; i++) mapped += PatMapGet(map, mapCount, 2, 0, g_attachments[i].copy.addPath) == basePackage;
     assert(mapped == ATT_MAX && PatMapGet(map, mapCount, 2, 0, baseUnit) == basePackage);
@@ -4155,7 +4157,7 @@ static void AttachmentCapFixture(void)
     AttachmentsTick();
     uint8_t* remap = *(uint8_t**)(game + PAT_PACKAGES);
     memcpy(&mapCount, game + PAT_PACKAGES + 8, 4);
-    assert(remap == g_patMap && remap != map && remap != reloaded && mapCount == 2048 && g_patMapFrom == reloaded && g_patMapFromCount == 512);
+    assert(remap == g_patMap && remap != map && remap != reloaded && mapCount == 8192 && g_patMapFrom == reloaded && g_patMapFromCount == 512);
     assert(PatMapGet(remap, mapCount, 2, 0, g_attachments[ATT_MAX - 1].copy.addPath) == basePackage + 1);
     /* a reader never sees a count past its entries: a smaller map's count goes in before its entries */
     PatMap small = {reloaded, 512, 2, 0, 0};
@@ -5617,7 +5619,7 @@ int main(int argc, char** argv)
     EarlyStampPackagesFixture();
     PerfOverlapGridFixture();
     SpanRescueFixture();
-    puts("PASS stats: shared records, conflicts, guards, own records, moved tables, retained settings, attachment deltas, room for 1,024 attachments, patterns (weapon paints, unit skins, the package map), one-time settings; difficulty 11; "
+    puts("PASS stats: shared records, conflicts, guards, own records, moved tables, retained settings, attachment deltas, room for 4,096 attachments, patterns (weapon paints, unit skins, the package map), one-time settings; difficulty 11; "
         "named fields: definition blocks, inferred records, deferred and renewed edits, groups, tags, mounts, refusals, "
         "vanilla edits and conflicts, identities, find, inferred packages; live edits: table rows, waiting tables, replace and reset, "
         "shared records, array elements, pipe requests; mod sync: offers held until published, progress, refusals, cut text, answers over the overlapped pipe; mod channel: rows by host, size and row caps, messages' words and rate, the pipe's lines and their events, an absent mod dropped; lobby browser: lists held until published, refusals, asks, the terminal count, claims; Lua bridge: mods by name, any value of a record, edits stacked editor over Lua over code, Lua holders, saved values, record owners, the event queue; armor passives: record lookup, override kept through kit changes, solo only, "

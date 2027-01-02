@@ -181,7 +181,7 @@ typedef struct Weapon
 /* Mods' attachments and weapon patterns together (attachments.c says what the game bears), and their unit patterns
  * (patterns.c). Every size that depends on them follows from here: their texts' room, HellForge's item block, the
  * customize screen's frame (customize_list.c). */
-#define ATT_MAX 1024
+#define ATT_MAX 4096
 #define PAT_MAX 128
 #define REG_ATTACHMENT_TEXTS (ATT_MAX * 3 + PAT_MAX) /* three for each attachment or weapon pattern, one for each unit pattern */
 typedef struct ModText { uint32_t id; uint32_t older; char* text; } ModText; /* older: the text before it in its bucket (g_textBuckets) */
