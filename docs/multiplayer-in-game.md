@@ -117,9 +117,30 @@ profiles too and survives a reload:
 - The host credits itself when listed, and passes a joiner's on to the other participants in its lobby.
 - A backend takes it only from a machine in a lobby with it (the host it joined, or a member of its own) that names
   itself among the participants.
-- It works out the amount from the pile itself (`MissionService.Rewards`) and pays a pile once.
+- It works out the amount from the pile itself (`MissionService.Rewards`) and this player's
+  [Mission Pickups](mission-pickups.md), and pays a pile once.
   `ProfileStore.ApplyPickup` saves the receipt with the item (`progression.paidPiles`, "mission/pile", the last 256).
   So a relayed copy, a retried request or a restart adds nothing.
+
+## Mission results in co-op
+
+Only the host's game reports a finished mission. Its backend tells each joiner's what happened, and that backend pays its
+own player by that player's own values ([mission rewards](mission-rewards.md#in-co-op)). The game itself sends the host's
+result to every player: its XP, requisition, medals, multiplier and weapon progress. A joiner's game would show those, and
+count them in its own totals until the next login.
+
+So once a joiner's backend has paid, it tells its own game what its player earned (live pipe line `payout`,
+`OwnResults.cs`). The mod loader then puts those numbers in the host's result as it arrives
+(`native/mod-loader/mission_payout.c`). The samples stay, as the squad shares them:
+those picked up one by one and those of a High-Value Pickup.
+
+- **Waiting.** A result that comes before the line waits for it, for up to 3 seconds. The results screen waits up to 10
+  seconds for a result by itself.
+- **No line.** The host's numbers are shown, and the joiner's profile still has its own.
+- **Which were shown.** The joiner's `modloader.log` says it, in its "mission rewards:" lines. `multiplayer.log` says only
+  that the game received the numbers, which a line that came too late does too.
+- **Leaving.** A joiner who leaves during the wait gets neither: the held result is dropped without touching the game's
+  memory, once the session it belongs to is gone.
 
 ## Shots in co-op
 

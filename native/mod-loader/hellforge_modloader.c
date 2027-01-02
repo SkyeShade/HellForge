@@ -518,6 +518,7 @@ static int InstallReaper(int pinsReady);
 static int ApiSubscribe(HfMod* mod, uint32_t kind, HfListener listener, void* user, int32_t priority);
 /* SDK 16's mod channel (channel.c, after live.c): its game functions, once they read as reviewed. */
 static void ChannelInstall(uintptr_t game);
+static void InstallMissionPayout(void); /* mission_payout.c */
 #include "registry.c"
 #include "table_growth.c" /* the component tables the registry grows */
 #include "registry_fired.c" /* what a weapon fires: its beam or arc type, its spray damage */
@@ -577,6 +578,7 @@ static void ChannelInstall(uintptr_t game);
 #include "shield_block.c" /* after event_polls.c: its readers; the game thread calls ShieldBlockTick */
 #include "explosion_cover.c" /* an explosion's knockback waits for its damage's line of sight */
 #include "render_guards.c" /* the renderer's freed-texture and full-job-pool crashes */
+#include "results_scale.c" /* after render_guards.c: the results screen's price of an objective paid by level */
 #include "perf_all.c" /* the performance fixes, after render_guards.c */
 
 /* Set as the game quits (mod_status.c DllMain): its other threads are gone, and a lock one of them held stays held. */
@@ -785,7 +787,7 @@ static void WatchInstalls(void)
     if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); CustomizeGuardsWatch(); ApiTextsInstall(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
+    if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); ResultsScaleInstall(); }
     ExplosionCoverReport();
     AiPathBudgetWatch();
     if (g_fired[HF_EVENT_GAME_LOADED]) PerfSpreadSortInstall();
@@ -799,6 +801,7 @@ static void WatchInstalls(void)
     TreeLimitsWatch();
     SpanRescueInstall();
     if (g_fired[HF_EVENT_GAME_LOADED]) ChannelInstall(ApiModuleBase("game.dll", NULL));
+    if (g_fired[HF_EVENT_GAME_LOADED]) InstallMissionPayout();
     FnHooksTick(); /* functions.c: hooks by name waiting for their code */
     if (g_fired[HF_EVENT_GAME_LOADED] && g_abilityState == 0) InstallAbilities(ApiModuleBase("game.dll", NULL));
 }
@@ -1094,6 +1097,7 @@ static int ReadPlan(const wchar_t* path)
 #include "world_calls.c" /* SDK 22: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
 #include "netreap.c"
 #include "coop_diag.c" /* after live.c: the co-op role */
+#include "mission_payout.c" /* after live.c: the co-op role */
 
 #include "mod_identity.c" /* the version, SHA-256 and load error of each code mod */
 

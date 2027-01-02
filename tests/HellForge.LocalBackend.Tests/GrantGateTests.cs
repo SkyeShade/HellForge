@@ -161,7 +161,7 @@ static class GrantGateTests
         var module = 0xCD183602u;
         var before = profile.Current()["inventory"]!["items"]!.AsArray();
         using var end = JsonDocument.Parse($$"""
-            {"missionId":"gate-1","missionSuccess":true,"difficultyType":4,"objectives":[],
+            {"missionId":"00000000-0000-0000-0000-000000000007","missionSuccess":true,"difficultyType":4,"objectives":[],
              "participants":[{"platformAccountId":"1","lootedItems":[{"mixId":{{store}},"amount":1},{"mixId":{{module}},"amount":1},{"mixId":{{CommonSamples}},"amount":2}],
                "progressedPackages":[{"id32":{{packageId}},"factor":1}]}]}
             """);
@@ -173,7 +173,7 @@ static class GrantGateTests
         check(Rewards(package, 1).All(id => ProfileStore.Held(after, id) == ProfileStore.Held(before, id)) &&
             reply["progressionPackageUpdates"]!.AsArray().Any(u => (uint)u!["id32"]! == packageId),
             "A premium weapon's mastery level gave its paid rewards.");
-        using var activity = JsonDocument.Parse("""{"missionId":"gate-1","activityId32":123,"objectId":5,"participants":["1"]}""");
+        using var activity = JsonDocument.Parse("""{"missionId":"00000000-0000-0000-0000-000000000007","activityId32":123,"objectId":5,"participants":["1"]}""");
         check(((JsonObject)missions.Handle("/Operation/Mission/Activity", activity.RootElement).Reply)["rewards"]!.AsArray().Count == 0, "An unknown pickup paid something.");
         var kept = profile.Current()["inventory"]!.ToJsonString();
         using var consume = JsonDocument.Parse($$"""{"consumedItems":[{"mixId":{{CommonSamples}},"amount":1}]}""");
