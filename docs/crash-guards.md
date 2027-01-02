@@ -43,3 +43,17 @@ crash.
 
 The analysis behind each guard is in the comments of `render_guards.c`. Its test,
 `native/mod-loader/test/render_guards_test.c`, runs every guard on a synthetic image.
+
+## Outside the renderer: `game.dll` across a 4 GB boundary
+
+Windows picks where `game.dll` is mapped, and the image can lie across a 4 GB boundary, such as `0x7FFB00000000`. In
+every known crash, the boundary was at or below `game.dll+0x3740000`. Two starts with one further up went fine
+(#291, #563).
+
+In the crashes, the copy protection leaves the pointers inside the image unmoved. They still point into its preferred
+place, from `0x180000000` on, where nothing is mapped. The game then dies seconds after the start, either in `ntdll.dll`
+as it reads `0x182113AD8`, or in no module, at `0x18210EE10`.
+
+`native/steam-cloud/game_room.c` prevents it. Before the game loads `game.dll`, it holds 64 KB below each boundary, so
+Windows maps the image elsewhere. The memory is let go once `game.dll` is mapped. `near game.dll: the image at ...` in
+`modloader.log` gives its place.

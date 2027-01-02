@@ -55,6 +55,9 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     public bool HasDataSpec { get; init; }
     // Its data spec's own packages, which the loader may load (the plan's package lines).
     public IReadOnlyList<ModDataPackage> Packages { get; init; } = [];
+    // The game packages its data spec patches ("archives"): real packages its code may need resident, so load_package
+    // takes them too (the plan's archive lines), not only the catalogue's.
+    public IReadOnlyList<ulong> PatchedArchives { get; init; } = [];
     // Why HellForge does not check all of the data spec's output (DataSpecs.Unchecked: a "replace", or a type outside the
     // reviewed ones), or null: mod sync takes such a spec as raw data (ModSets.ClassOf).
     public string? UncheckedSpec { get; init; }
@@ -295,62 +298,9 @@ public static partial class ModCatalog
         // "url": where players get the mod; one that is not an https:// address (WebAddress) is left out
         var url = root.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String ? WebAddress(urlElement.GetString()) : null;
         var manifest = new ModManifest(id, name, version, description, gameplay, Path.GetFullPath(folder), types, writes, data)
-            { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
+            { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], PatchedArchives = dataSpec?.Patches.SelectMany(p => p.Archives).Distinct().Select(a => Convert.ToUInt64(a, 16)).ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
               CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), Needs = ModNeeds.Read(root, id), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
         return manifest with { HasRewards = rewards, Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes, rewards && !warbonds)) };
-    }
-
-    // The changes a tier is read from, so DecideTier keeps a short argument list.
-    readonly record struct TierFacts(string? Code, bool Source, IReadOnlyList<string> Data, bool Lua, bool Spec,
-        IReadOnlyList<StatsEdit> Stats, IReadOnlyList<NetworkFieldTypeEdit> Types, IReadOnlyList<ComponentWrite> Writes, bool Rewards);
-
-    // The tier the manifest says, or the one its changes decide: a stat mod's edits are per player already
-    // (docs/multiplayer.md "Stats in co-op"), so the same edits in a mod are the player's own too. A data patch whose every
-    // resource is client-only (a texture, material, sound, font or strings) is too, and mission rewards are, since each
-    // player's own backend pays them; anything else is shared. The wire
-    // carries network field types to every machine, and a data spec's resources are numbered alike on every machine: a mod
-    // with either cannot be the player's own.
-    static CoopTier DecideTier(JsonElement root, ModManifest mod, TierFacts facts)
-    {
-        // A rearm tick is not the player's own: every machine refills every player's uses (native/mod-loader/stratagem_rearm.c),
-        // so the squad needs the same mod. Local Stats stays each player's (a host may share theirs).
-        var rearms = mod.Id != LocalStatsId && facts.Stats.Any(s => s.Kind == "StratagemRearm");
-        var statsOnly = (facts.Stats.Count > 0 || facts.Rewards) && facts.Code == null && !facts.Source && !facts.Lua && facts.Data.Count == 0 && !facts.Spec &&
-            facts.Types.Count == 0 && facts.Writes.Count == 0 && !rearms;
-        var dataOnly = facts.Data.Count > 0 && facts.Code == null && !facts.Source && !facts.Lua && !facts.Spec &&
-            facts.Stats.Count == 0 && facts.Types.Count == 0 && facts.Writes.Count == 0;
-        var tier = ReadCoop(root) ?? (statsOnly || dataOnly && ClientOnlyPatches(mod) ? CoopTier.PerPlayer : CoopTier.Shared);
-        if (tier == CoopTier.PerPlayer && facts.Types.Count > 0)
-            throw new InvalidDataException("coop is per-player, but native.networkFieldTypes change the network for every player.");
-        if (tier == CoopTier.PerPlayer && facts.Spec)
-            throw new InvalidDataException("coop is per-player, but its data spec (hellforge-data.json) adds resources every machine numbers alike.");
-        return tier;
-    }
-
-    // The resource types a client may see differently without splitting the players: pictures, sounds, fonts and text.
-    static readonly HashSet<ulong> ClientOnlyTypes = [ResourceTypes.Texture, ResourceTypes.Material, ResourceTypes.Hash("wwise_bank"),
-        ResourceTypes.Hash("wwise_stream"), ResourceTypes.Hash("wwise_dep"), ResourceTypes.Hash("wwise_metadata"),
-        ResourceTypes.Hash("wwise_properties"), ResourceTypes.Hash("font"), ResourceTypes.Hash("strings")];
-
-    // Answers kept by the mod's content hash, as the digest's zip hashes are: the same bytes are classified once.
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> clientOnlyPatches = new(StringComparer.Ordinal);
-
-    // Whether every resource of every data/ patch is one the client alone sees. A patch that cannot be read, has no
-    // resources or holds any other type makes the mod shared.
-    static bool ClientOnlyPatches(ModManifest mod)
-    {
-        // a recipe's patches are not there to read until they are rebuilt; asked again then (the same content hash)
-        if (mod.AssetsPending != null) return false;
-        string key;
-        try { key = ModSets.ContentHash(mod); }
-        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException or IndexOutOfRangeException)
-        {
-            return false;
-        }
-        if (clientOnlyPatches.TryGetValue(key, out var known)) return known;
-        var result = PatchesAreClientOnly(mod);
-        clientOnlyPatches[key] = result;
-        return result;
     }
 
     static bool PatchesAreClientOnly(ModManifest mod)
@@ -1013,7 +963,7 @@ public static class ModLoaderPlan
     }
 
     // A mod's lines of the plan: the mod ("live": SDK 16, it may be taken out while the game runs), a code mod's version,
-    // its stats edits, its network field types and its own packages.
+    // its stats edits, its network field types, its own packages and the game packages it patches.
     static IEnumerable<string> ModLines(ModManifest mod)
     {
         if (mod.HasCode && mod.DllPath == null) throw new InvalidDataException($"{mod.Id} is a source mod that was not built for this session.");
@@ -1022,7 +972,7 @@ public static class ModLoaderPlan
         if (mod.HasCode && OneLine(mod.Version) is { Length: > 0 } version) yield return $"mod_version\t{mod.Id}\t{version}";
         foreach (var e in StatsData.Edits(mod)) yield return "stat\t" + string.Join('\t', StatFields(mod, e));
         foreach (var t in mod.NetworkFieldTypes) yield return "nettype\t" + string.Join('\t', NetFields(mod, t));
-        foreach (var p in mod.Packages) yield return $"package\t{mod.Id}\t{p.Id:x16}\t{(p.Session ? "session" : "request")}";
+        foreach (var line in mod.Packages.Select(p => $"package\t{mod.Id}\t{p.Id:x16}\t{(p.Session ? "session" : "request")}").Concat(mod.PatchedArchives.Select(a => $"archive\t{mod.Id}\t{a:x16}"))) yield return line;
     }
 
     static string Field(string value) => value.Contains('\t') || value.Contains('\n') || value.Contains('\r')

@@ -5,10 +5,9 @@
  * is handed the frame's list, and the 75 instructions that reach those fields read and write them CL_SHIFT further on
  * (the same length, every byte pinned).
  * S keeps a copy of the first 64 entries for the code that still walks S itself. Off with HELLFORGE_CUSTOMIZE_LIST=0.
- * registered-items.json says when it is on ("customizeCards"), and only then does the backend serve a weapon more than
- * RegisteredItems.PatternsPerWeapon mods' patterns. Included by patterns.c. */
+ * registered-items.json says when it is on ("customizeCards"), and only then does the backend serve a weapon more than 64
+ * cards (RegisteredItems.Cards.cs). Included by patterns.c. */
 #define CL_CAP 127u                 /* the most an imm8 bound says */
-#define CL_SHIFT 0x69C0u            /* the fields move from S+0x640 to frame+0x7000, past CL_ROOM entries */
 #define CL_ENTRIES 0x40u
 #define CL_ENTRY 0x18u              /* {item*, picked u8 at +8, unlocked u8 at +9, ...} */
 #define CL_FIELDS 0x640u
@@ -19,7 +18,9 @@
 #define CL_COUNT 0x3Cu              /* the entries in the list */
 #define CL_GAME_ENTRIES 64u         /* what S itself holds */
 #define CL_ROOM (CL_GAME_ENTRIES + ATT_MAX) /* a weapon's own cards fit S; mods' are attachments and weapon patterns */
-#define CL_COMMIT 0x8000u           /* the list, its fields and their neighbours */
+#define CL_LIST_END ((CL_ENTRIES + CL_ENTRY * CL_ROOM + 0xFFFu) & ~0xFFFu) /* the first page past the longest list */
+#define CL_SHIFT (CL_LIST_END - CL_FIELDS) /* the fields move from S+0x640 to that page */
+#define CL_COMMIT (CL_LIST_END + 0x1000u) /* the list, its fields and their neighbours */
 #define CL_BLOCK 0x8E8D00u          /* the weapon's item block and its count, which the build frees and allocates */
 #define CL_FRAME_BYTES 0x8E9000u
 #define CL_FRAMES 8

@@ -219,14 +219,17 @@ same references, with the same waits.
 
 ### Packages
 
-`load_package(mod, package)` loads a catalogue package through the game's own RefcountedPackageSystem, its request
-checked byte for byte. It loads on the game thread, once per session, and holds the package for the session. At most 64
-are held, and none is loaded when the game's reference map is 3/4 full. Residency is read from the engine's package list.
+`load_package(mod, package)` uses the game's own RefcountedPackageSystem, on the game thread. At most 256 are
+held, and none is loaded when its reference map is 3/4 full. Residency comes from the engine's package list. To reload
+one a mission unloaded, HellForge releases its own reference first (`package_reload.c`).
 
-A mod's `load_package` is per client, and nothing it loads is advertised to other players. In co-op the loader also
-tells the session's backend which packages it holds for this machine's own edits, mods and actions (the live pipe's
-`packages` line). It loads the lobby's other packages when the backend asks (`preload`). A friend's packages may not
-take the last 64 of the 256 ([Co-op in game](multiplayer-in-game.md#assets-in-co-op)).
+Only proven packages are requested (`native/mod-loader/known_packages.c`), from the catalogue, the plan's
+`package` and `archive` lines, `LoadoutPackage` records (+0x08), kits (+0x20) and vanilla stratagems (+0xA8).
+
+A mod's `load_package` is per client, and other players aren't told. In co-op the loader also tells the session's
+backend which packages it holds for its own edits, mods and actions (the live pipe's `packages` line). It loads the
+lobby's others when the backend asks (`preload`). They may not take the last 64
+([Co-op in game](multiplayer-in-game.md#assets-in-co-op)).
 
 ### The game thread
 
