@@ -192,6 +192,7 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **More exosuits.** Mods can register more than six additional exosuit variants between them.
 - **Room for 4,096 attachments and weapon patterns across all mods.** One weapon takes as many as its customize screen has
   cards for: 127, and 64 on one tab, its base's among them. Spread a large set over several weapons
   ([attachments](docs/modding/content.md#attachments-of-your-own)).

@@ -366,3 +366,37 @@ static void GrowthTableFixture(void)
     free(vanilla - 32);
     free(fresh - 32);
 }
+
+/* Six vanilla rows and six mod variants fill the index. A seventh variant must still resolve after a wrap. */
+static void GrowthExosuitFixture(void)
+{
+    const GrowthTable* t = GrowthTableOf(314);
+    assert(t && t->slots == 12 && t->records == 6 && t->stride == 28 && t->count == 12);
+    assert(GrowthWanted(6, 7, t->slots));
+    uint32_t slots = GrowthSlots(13, &t->rules);
+    assert(slots == 26);
+    uint8_t* original = GrowthVanillaTable(t, 6);
+    size_t bytes = t->records * t->stride;
+    memset(original + 16 * t->slots, 0x5a, bytes);
+    uint8_t* grown = RebuildTable(original, t->slots, slots, bytes, 7 * t->stride);
+    assert(grown && !memcmp(grown + 16 * slots, original + 16 * t->slots, bytes));
+    for (uint32_t i = 0; i < 7; i++)
+    {
+        uint64_t key = (uint64_t)(i + 1) * slots - 1;
+        uint8_t* row = FreeRow(grown, slots, 16, key);
+        assert(row);
+        uint32_t record = i + 6;
+        memcpy(row, &key, 8);
+        memcpy(row + 8, &record, 4);
+    }
+    assert(UsedRows(grown, slots) == 13);
+    for (uint32_t i = 0; i < 13; i++)
+    {
+        uint64_t key = i < 6 ? GrowthKey(i) : (uint64_t)(i - 5) * slots - 1;
+        uint8_t* row = FindRow(grown, slots, 16, key);
+        assert(row && !memcmp(row + 8, &i, 4));
+    }
+    assert(!FindRow(grown, slots, 16, 8 * slots - 1));
+    VirtualFree(grown - 32, 0, MEM_RELEASE);
+    free(original - 32);
+}
