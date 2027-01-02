@@ -31,18 +31,18 @@ On `dev`, since 0.5.0-beta.
   other items' settings.
 - **Everyone in your lobby is paid for the mission.** When the host finishes a mission, each player's own profile gets XP,
   medals, requisition, samples and weapon XP. A player who was cut off as the mission ended is paid once they join again:
-  a Steam friend within 30 days, anyone else within an hour.
+  a Steam friend within 30 days, anyone else within an hour (#694).
 - **Missions pay as the live game does.** XP and requisition come from what the squad did: objectives, outposts, time left
   and Helldivers extracted, times the difficulty. Medals grow with each mission of an operation. Each civilian or SEAF
   soldier killed costs 25 requisition, which the game shows, and a mission's requisition never goes below 0. A lost mission
   pays for what was done, without medals. Killing a Hive Lord adds 222 XP, times the difficulty, and the
-  results screen shows its icon and counts it at that price.
+  results screen shows its icon and counts it at that price (#695).
 - **Search and Destroy, Eradicate, Repel Invasion and Rescue missions pay by difficulty.** Their main objective pays its
   price for each level, as the game's message in the mission says, and the results screen counts it the same way. The live
-  game's results screen counts it once.
+  game's results screen counts it once (#695).
 - **Mission rewards you can set.** Settings has a new Mission Rewards section. Default Helldivers II Rewards pays what the
   live game pays, and mods can change it. Custom Helldivers II Rewards pays your own XP, requisition and medals, with a
-  multiplier for each difficulty ([mission-rewards.md](docs/mission-rewards.md)).
+  multiplier for each difficulty ([mission-rewards.md](docs/mission-rewards.md)) (#696, #697).
 - **Everyone sees their own rewards on the results screen.** After a mission in your lobby each player's game shows what that
   player earned, not the host's numbers.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
@@ -211,7 +211,7 @@ On `dev`, since 0.5.0-beta.
 - **Mods can change mission rewards.** `hellforge-rewards.json` sets any of the values a mission pays by: prices,
   difficulty multipliers, medals, the penalty for killing civilians and SEAF soldiers, and a lost mission's share. No
   code is needed. A player's own values are never changed. `examples/mods/rewards-example` changes a few
-  ([mission rewards](docs/modding/rewards.md)).
+  ([mission rewards](docs/modding/rewards.md)) (#696).
 - **Room for 4,096 attachments and weapon patterns across all mods.** One weapon takes as many as its customize screen has
   cards for: 127, and 64 on one tab, its base's among them. Spread a large set over several weapons
   ([attachments](docs/modding/content.md#attachments-of-your-own)).
