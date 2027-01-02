@@ -102,7 +102,7 @@ On `dev`, since 0.5.0-beta.
 - **Co-op missions could start without a player's record.** The mission's result then left that player out, with their
   samples and weapons. Each player's record is now checked while the mission loads, and asked for again when it is
   missing or names other weapons. Loading waits 10 seconds more at most. Every player needs this version
-  ([player records](docs/multiplayer-in-game.md#player-records-at-a-launch)).
+  ([player records](docs/multiplayer-in-game.md#player-records-at-a-launch)) (#693).
 - **The game no longer dies seconds after some starts.** Windows could place `game.dll` across a 4 GB boundary, which
   its copy protection can't always handle, and the game crashed with 0xC0000005 before the menu. HellForge now keeps
   `game.dll` off these boundaries ([crash guards](docs/crash-guards.md), #437, #676, #683). The crashes in #503 and
