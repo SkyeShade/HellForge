@@ -54,6 +54,7 @@ friends compare in co-op.
 | react to kills, damage or missions | [Logic at run time](runtime.md) |
 | react to the game's network messages, or send them | [The game's network messages](networking.md) |
 | make a menu or panel in the game's own look, with buttons | [Screens in the game's own UI](ui.md) |
+| charge the player's currency in your own shop, or pay rewards | [Spending and granting the player's currency](currency.md) |
 | draw a screen of your own over the game, such as a map | [Screens over the game](overlay.md) |
 | show an effect on a player every player sees, find nearby enemies or allies, or read the armory's weapon | [Effects, entities and the armory](world.md) |
 | change something the SDK does not cover yet | [Hooks and game memory](hooks.md) |
