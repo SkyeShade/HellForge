@@ -388,7 +388,7 @@ static class AccountSyncTests
         check(!Served(store).Any(PaidContentSet.IsSuperCredits), "Super Credits were served with ownership rules.");
 
         store.ApplyMissionRewards(0, new Dictionary<uint, long> { [SuperCreditWallet] = 100, [CommonSamples] = 3 });
-        using var mission = JsonDocument.Parse("{\"operationId\":1,\"missionIndex\":0,\"missionSuccess\":true,\"difficultyType\":4,\"players\":[{\"lootedItems\":[" +
+        using var mission = JsonDocument.Parse("{\"missionId\":\"00000000-0000-0000-0000-000000000008\",\"operationId\":1,\"missionIndex\":0,\"missionSuccess\":true,\"difficultyType\":4,\"players\":[{\"lootedItems\":[" +
             "{\"mixId\":" + SuperCreditWallet + ",\"amount\":10},{\"mixId\":" + CommonSamples + ",\"amount\":2}]}]}");
         var (reply, _) = new MissionService(store).Handle("/Operation/Mission/end", mission.RootElement);
         var rewarded = ((JsonArray)reply["lootedItemRewards"]!).Select(i => (uint)Whole(i!["mixId"])).ToList();
