@@ -86,8 +86,10 @@ lower of it and its own maximum. With a difficulty registered, the backend serve
 
 ## Rewards
 
-Level 11 pays half as much XP and medals again as level 10: 2250 XP and 15 medals for a won mission (level 10: 1500 and
-10), and 2200 requisition (`src/HellForge.LocalBackend/MissionService.cs`).
+Level 11 pays as the other levels do, by what the squad did (`src/HellForge.LocalBackend/MissionEconomy.cs`). Its XP and
+requisition are multiplied by 6 (level 10: by 4), and an operation's three missions pay 14, 17 and 20 medals. These are
+HellForge's own values, as the live game has no level 11. A win whose report cannot be used pays 2250 XP, 2200
+requisition and 15 medals.
 
 ## Patrols
 

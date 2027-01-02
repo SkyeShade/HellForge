@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "example.rewards",
+  "name": "Rewards Example",
+  "version": "1.0.0",
+  "description": "Mission rewards with no code: Eradicate missions and difficulty 11 pay more, and time left is worth double XP.",
+  "gameplay": true
+}

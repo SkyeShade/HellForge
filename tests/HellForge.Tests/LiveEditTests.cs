@@ -51,6 +51,17 @@ static class LiveEditTests
             writer.WriteLine($"{undo[1]}\trefused\tno such record");
             check(undo[0] == "reset" && reset.Result is { Ok: false, Detail: "no such record" }, "A refusal carries its reason.");
 
+            // a joiner's own mission rewards, for its results screen
+            var payout = server.PayoutAsync("0f8fad5b-d9cb-469f-a165-70867728950e", 1200, 4400, 12, 1155577500, 2.5m, [(1002, 4, 350), (7, 1, 0)]);
+            var told = reader.ReadLine()!.Split('\t');
+            writer.WriteLine($"{told[1]}\tok\tnow");
+            check(payout.Result.Ok && told[0] == "payout" && string.Join(' ', told[2..]) == "0f8fad5b-d9cb-469f-a165-70867728950e 1200 4400 12 1155577500 2.5 1002:4:350,7:1:0",
+                "Payout line: " + string.Join('|', told));
+            var plain = server.PayoutAsync("0f8fad5b-d9cb-469f-a165-70867728950e", 550, 0, 0, 0, 1, []);
+            told = reader.ReadLine()!.Split('\t');
+            writer.WriteLine($"{told[1]}\trefused\tmalformed payout");
+            check(!plain.Result.Ok && string.Join(' ', told[3..]) == "550 0 0 0 1 -", "A payout without a multiplier or weapons: " + string.Join('|', told));
+
             game.Dispose();
             deadline = DateTime.UtcNow.AddSeconds(5);
             while (server.Connected && DateTime.UtcNow < deadline) Thread.Sleep(10);

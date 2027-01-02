@@ -23,7 +23,7 @@ public static class ModFilter
         Kind.PerPlayer => mod.Gameplay && ModCatalog.Tier(mod) == CoopTier.PerPlayer,
         Kind.ClientOnly => mod.Cosmetic,
         Kind.Code => mod.HasCode || mod.Lua,
-        Kind.StatsOrData => mod.Stats.Count > 0 || mod.HasDataSpec || mod.DataFiles.Count > 0 || mod.HasNative,
+        Kind.StatsOrData => mod.Stats.Count > 0 || mod.HasRewards || mod.HasDataSpec || mod.DataFiles.Count > 0 || mod.HasNative,
         Kind.Cosmetic => mod.Pack != null,
         _ => true
     };

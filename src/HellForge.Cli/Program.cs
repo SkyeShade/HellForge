@@ -181,7 +181,7 @@ try
         "create-install" => ["--root"],
         "prepare-session" => ["--install", "--profile", "--user-data", "--verify-all"],
         "migrate" => ["--install", "--from", "--appdata"],
-        "mods-stage" => ["--install", "--plan", "--logs", "--progress", "--modset", "--sync", "--sandbox", "--premium-snapshot", "--premium-locked", "--session-mods", "--mod-warbonds"],
+        "mods-stage" => ["--install", "--plan", "--logs", "--progress", "--modset", "--sync", "--sandbox", "--premium-snapshot", "--premium-locked", "--session-mods", "--mod-warbonds", "--mod-rewards"],
         "mods-live" => ["--install", "--session-mods", "--target", "--seed"],
         "build-source-mods" => ["--install", "--progress", "--sync", "--sandbox"],
         "build-data" => ["--mod", "--install", "--game-data", "--steam-data", "--out"],
@@ -499,6 +499,14 @@ try
                 (modWarbonds, var warbondProblems) = ModWarbonds.Load(active);
                 modProblems.AddRange(warbondProblems);
                 ModWarbonds.Write(warbondsFile, modWarbonds);
+            }
+            // The mission rewards the loaded mods set (ModRewards: hellforge-rewards.json), merged and written for the backend
+            // (--mod-rewards, which the session passes on). Loading the mods named the problems of the player's own already.
+            if (options.TryGetValue("--mod-rewards", out var rewardsFile))
+            {
+                var (rewards, rewardProblems) = ModRewards.Load(active);
+                modProblems.AddRange(rewardProblems.Except(modProblems));
+                ModRewards.Write(rewardsFile, ModRewards.Merge(rewards));
             }
             // The premium warbonds the profile's synced account does not own look locked in Acquisitions (WarbondLocks): the
             // same ownership the backend serves. Art that cannot be built stays as it is; the session goes on.
