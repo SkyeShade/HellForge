@@ -9,6 +9,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Integration checks failed.' }
     dotnet run --project tests/HellForge.LocalBackend.Tests --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Local backend checks failed.' }
+    if ($env:HELLFORGE_TEST_CATALOGUE -and
+        (Test-Path (Join-Path $env:HELLFORGE_TEST_CATALOGUE 'progression-data.json')) -and
+        (Test-Path (Join-Path $env:HELLFORGE_TEST_CATALOGUE 'item-catalog.json'))) {
+        $bindingOutput = dotnet run --project tests/HellForge.LocalBackend.Tests --no-build -- --profile-binding
+        $bindingExit = $LASTEXITCODE
+        $bindingOutput | Write-Output
+        if ($bindingExit -ne 0) { throw 'Profile binding checks failed.' }
+    }
 
     # NTFS junctions need no symbolic-link privilege. Keep all fixtures in artifacts.
     $fixtureRoot = Join-Path $projectRoot ('artifacts/path-tests/' + [guid]::NewGuid().ToString('N'))

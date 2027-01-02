@@ -11,18 +11,26 @@ ThreadPool.SetMinThreads(Math.Max(workers, 32), ports);
 // The game catalogues (HellForge.Core GameCatalog) are not in the repository, and almost every check below serves them:
 // HELLFORGE_TEST_CATALOGUE names a folder with the two files a Sync Inventory assembles (an installation's catalogue/
 // folder, or CI's private test data). Without it the suite says so and stops; CI sets it whenever it has the data.
-if (Environment.GetEnvironmentVariable("HELLFORGE_TEST_CATALOGUE") is not { Length: > 0 } testCatalogue ||
-    !File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ProgressionDataFile)) ||
-    !File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ItemCatalogFile)))
+var testCatalogue = Environment.GetEnvironmentVariable("HELLFORGE_TEST_CATALOGUE") ?? "";
+var hasCatalogue = !string.IsNullOrEmpty(testCatalogue) &&
+    File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ProgressionDataFile)) &&
+    File.Exists(Path.Combine(testCatalogue, HellForge.Core.GameCatalog.ItemCatalogFile));
+if (hasCatalogue) LocalBackend.CatalogueDirectory = Path.GetFullPath(testCatalogue!);
+if (args is ["--profile-binding"] or ["--binding-profile"] or ["--binding-lobby"]
+    or ["--binding-mission"] or ["--binding-loss"] or ["--binding-two"] or ["--binding-guests"] or ["--binding-retention"] or ["--binding-late-hello"] or ["--binding-roster"])
+{
+    var bindingRoot = Path.GetFullPath(Path.Combine("artifacts", "profile-binding", Guid.NewGuid().ToString("N")));
+    return ProfileBindingTests.Run(args[0], bindingRoot);
+}
+if (!hasCatalogue)
 {
     Console.WriteLine("SKIPPED: no game catalogue. Set HELLFORGE_TEST_CATALOGUE to a folder holding " +
         HellForge.Core.GameCatalog.ProgressionDataFile + " and " + HellForge.Core.GameCatalog.ItemCatalogFile +
         " (an installation's catalogue folder after Sync Inventory).");
     if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         Console.WriteLine("::warning title=Local backend checks skipped::No game catalogue (private test data) for this run.");
-    return 0;
+    return args.Length == 0 ? 0 : 2;
 }
-LocalBackend.CatalogueDirectory = Path.GetFullPath(testCatalogue);
 var root = Path.GetFullPath(Path.Combine("artifacts", "local-backend-tests", Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
 var results = new List<object>();
@@ -31,6 +39,29 @@ void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidDataException(message);
     checks++;
+}
+if (args is ["--reward-crash-child", "result" or "ack"])
+{
+    Console.WriteLine(root);
+    Console.Out.Flush();
+    RewardCrashTests.Child(root, args[1], Check);
+    return 2;
+}
+if (args is ["--mission-reward-share"])
+{
+    try
+    {
+        PickupShareTests.Run(root, Check);
+        Console.WriteLine("PASS pickup share control");
+        MissionRewardShareTests.Run(root, Check);
+        Console.WriteLine("PASS mission reward share");
+        return 0;
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error);
+        return 1;
+    }
 }
 var bodies = new[] { "{}", "{\"gmiStr\":null}", "{\"gmiStr\":\"\"}",
     "{\"gmiStr\":\"synthetic-gmi-secret\",\"ticket\":\"synthetic-ticket-secret\"}" };
@@ -536,7 +567,10 @@ try
                     card.GetProperty("isFullReward").GetBoolean(), "The operation's medal card is wrong.");
             }
             for (var mission = 0; mission < 2; mission++)
-                using (var ended = await Post("/Operation/Mission/end", "{\"operationId\":8,\"missionIndex\":" + mission + ",\"missionSuccess\":true,\"difficultyType\":11," +
+            {
+                using var start = await Post("/Operation/Mission/Start", "{}");
+                var run = start.RootElement.GetProperty("missionId").GetString();
+                using (var ended = await Post("/Operation/Mission/end", "{\"missionId\":\"" + run + "\",\"operationId\":8,\"missionIndex\":" + mission + ",\"missionSuccess\":true,\"difficultyType\":11," +
                     "\"objectives\":[],\"heavyLootedItems\":[{\"mixId\":" + commonSamples + ",\"amount\":2}]}"))
                 {
                     var reply = ended.RootElement;
@@ -544,6 +578,7 @@ try
                         reply.GetProperty("rewards").EnumerateArray().Any(r => r.GetProperty("mixId").GetUInt32() == MissionService.MedalsMixId &&
                             r.GetProperty("amount").GetInt64() == MissionService.Rewards.Medals(11)), "A level 11 mission's reply is wrong.");
                 }
+            }
             Dictionary<uint, long> Inventory()
             {
                 using var response = client.GetAsync("/Progression/inventory").Result;
@@ -752,6 +787,9 @@ try
     PickupShareTests.Run(root, Check);
     results.Add(new { mode = "pickup-share", outcome = "passed" });
     Console.WriteLine("PASS pickup share: a pickup pays every backend in the lobby once (a joiner's through the host), not players left out, not from outside the lobby; receipts survive a restart");
+    MissionRewardShareTests.Run(root, Check);
+    results.Add(new { mode = "mission-reward-share", outcome = "passed" });
+    Console.WriteLine("PASS mission rewards: squad samples, host and guest settlement, persisted receipts");
     RecordGuardTests.Run(root, Check);
     await DirectoryTests.Run(root, Check);
     results.Add(new { mode = "directory", outcome = "passed" });
