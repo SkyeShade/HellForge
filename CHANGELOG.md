@@ -31,7 +31,7 @@ On `dev`, since 0.5.0-beta.
   other items' settings.
 - **Everyone in your lobby is paid for the mission.** When the host finishes a mission, each player's own profile gets XP,
   medals, requisition, samples and weapon XP. A player who was cut off as the mission ended is paid once they join again:
-  a Steam friend within 30 days, anyone else within an hour.
+  a Steam friend within 30 days, anyone else within an hour (#694).
 - **Missions pay as the live game does.** XP and requisition come from what the squad did: objectives, outposts, time left
   and Helldivers extracted, times the difficulty. Medals grow with each mission of an operation. Each civilian or SEAF
   soldier killed costs 25 requisition, which the game shows, and a mission's requisition never goes below 0. A lost mission
