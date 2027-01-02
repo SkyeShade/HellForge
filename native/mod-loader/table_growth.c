@@ -361,10 +361,25 @@ static void GrowComponentProfile(uint32_t component, uint32_t from, uint32_t slo
     {
         Component* p = &g_components[i];
         if (p->index != component || p->indices != from) continue;
+        if (p->loadedSlots == 0) { p->loadedSlots = from; memcpy(&p->loadedSize, p->header + 16, 4); } /* LoadedComponentNamed */
         p->indices = slots;
         if (p->recordOffset == from * 16u) p->recordOffset = slots * 16u;
         memcpy(p->header + 16, &size, 4); /* the header's size: table - 12 */
     }
+}
+
+/* The component as the loaded entity data (g_region) has it, for code that reads the table there: a table HellForge grew
+ * is another one, and the data keeps its vanilla layout. 1, or 0 without the component. */
+static int LoadedComponentNamed(const char* name, Component* out)
+{
+    const Component* c = LastComponentNamed(name);
+    if (c == NULL) return 0;
+    *out = *c;
+    if (c->loadedSlots == 0) return 1;
+    if (c->recordOffset == c->indices * 16u) out->recordOffset = c->loadedSlots * 16u;
+    out->indices = c->loadedSlots;
+    memcpy(out->header + 16, &c->loadedSize, 4);
+    return 1;
 }
 
 /* The rewrites applied, tried again while a game thread stands inside one of the instructions. */

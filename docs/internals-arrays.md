@@ -37,7 +37,7 @@ no bound, so more cards would write over those fields. On game build 25480438, `
 gives each screen a longer list:
 
 - Each screen gets a frame: a copy of its layout, with room for every card a weapon can have. That is the game's 64
-  plus the 1,024 attachments and weapon patterns that mods share.
+  plus the 4,096 attachments and weapon patterns that mods share.
 - The build runs on the frame, and the UI is handed the frame's list. The 75 instructions that reach the screen's
   fields are rewritten to reach the frame's.
 - The UI shows 127 cards: its six loop bounds are one byte each. The screen keeps a copy of the first 64 for the game
