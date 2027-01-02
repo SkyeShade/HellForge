@@ -20,8 +20,9 @@ a mission and back. Then compare the probe's log (`mod-hellforge.sdk-probe.log` 
 | `rpc-probe/` | the test mod `rpc17.json` runs (`hellforge.rpc-probe`), never shipped; it sends nothing outside solo |
 | `projectile-cap.json` | room for 1,024 new projectile types: 400 added (types 351 to 750), past the 161 the projectile type's 9-bit co-op field carries, the field widened to 11 bits, rows on both sides of the old reach |
 | `projectile-cap-probe/` | the test mod `projectile-cap.json` runs (`hellforge.projectile-cap-probe`), never shipped |
-| `attachment-cap.json` | room for 1,024 attachments: 640 drum copies (past the old 128) on three Liberator copies, the game's own item and delta lookups finding them, the 640th put in the primary's magazine slot on the ship and the copy held in the mission without a crash (whether the game equips the 640th from a hand-written loadout is a check by hand) |
-| `attachment-cap-probe/` | the test mod `attachment-cap.json` runs (`hellforge.attachment-cap-probe`), never shipped |
+| `attachment-cap.json` | room for 4,096 attachments, all taken: 4,095 magazine copies and a drum copy on 80 Liberator copies, the game's own item and delta lookups finding the 1st, 1,024th, 1,025th and last, the last put on the primary with `set_item_pick` on the ship, and the weapon held in the mission. The drum on the gun and the Customize screen are by hand |
+| `attachment-cap-4095.json`, `attachment-cap-4097.json` | the same with 4,095 attachments, and with 4,097, where the last one is refused |
+| `attachment-cap-probe/` | the test mod those three run (`hellforge.attachment-cap-probe`), never shipped; it also checks co-op (below) |
 | `stratagem-cap.json` | room for 1,024 new stratagems: 300 added (types 150 to 449), the co-op type field at 16 bits, type 449 in the loadout before the mission and called in by its code (needs the harness's `call` step) |
 | `stratagem-cap-probe/` | the test mod `stratagem-cap.json` runs (`hellforge.stratagem-cap-probe`), never shipped |
 | `patterns18.json` | SDK 18's patterns: two weapon patterns on every weapon taking paints, the Pelican's, hellpod's, exosuits' and FRVs' skins in every collection, their deltas and package map, the Armory's Pattern tab captured |
@@ -85,6 +86,17 @@ py pair.py pickup --host <host installation> --joiner <joiner installation>
 `logs\sessions\<run>\` folder once the mission's tally is there, 30 s into the mission. The joiner's log must say
 `PROBE rpc_send arrived ok`, the host's `PROBE rpc_send to itself refused ok`, and neither may have a `FAIL`. Then
 end both with `py pair.py stop` and run `py livemods.py teardown --hellforge-root <installation>` for each.
+
+### The attachment limit in co-op
+
+`attachment-cap-probe` runs the same way, with `attachment-cap-probe` and `hellforge.attachment-cap-probe` in the
+commands above. Switch off every other mod that adds attachments or patterns (`--off <id>`): the probe takes all the
+room there is. On the host's ship, the machine with the higher player ID changes its last attachment, a drum, for one 80
+before it, a magazine. Each probe then reads the other player's loadout out of its own game.
+
+Both logs must say `PROBE other player ok`, and neither may have a `FAIL`. One log wants attachment 4096 and the other
+attachment 4016. Before `pair.py stop`, look at the other player's Liberator in each window: one carries the drum and
+the other the magazine.
 
 ## Adding a check
 

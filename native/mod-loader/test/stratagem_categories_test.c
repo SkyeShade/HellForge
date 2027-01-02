@@ -174,8 +174,7 @@ static void StratagemCategoriesFixture(void)
     g_stratagemCategoriesActive = 0;
     free(list);
     VirtualFree(image, 0, MEM_RELEASE);
-    for (int i = oldTextCount; i < g_textCount; i++) free((void*)g_texts[i].text);
-    g_textCount = oldTextCount;
+    TextsForget(oldTextCount);
     g_stratagemCount = g_stratagemCategoryCount = 0; g_stratagemTable = NULL;
     puts("PASS stratagem categories: namespaces, sharing, conflicts, late/invalid registration, old ABI, grouping, selection order, flags, counts, empty picker, limits, pin refusal, executable call thunks");
 }
@@ -261,8 +260,7 @@ static void VanillaStratagemPlacementFixture(void)
     assert(*(uint64_t*)(rows[2] + 0xB0) == want && g_vanillaPlacements[2].original == 0x2222);
 
     g_stratagemCategoriesActive = 0; g_pickerCandidateCount = 0;
-    for (int i = oldTextCount; i < g_textCount; i++) free((void*)g_texts[i].text);
-    g_textCount = oldTextCount;
+    TextsForget(oldTextCount);
     memset(g_vanillaPlacements, 0, sizeof g_vanillaPlacements); g_vanillaPlaced = g_vanillaIcons = 0;
     g_vanillaTable = NULL; g_stratagemState = 0;
     g_stratagemCount = g_stratagemCategoryCount = 0;
@@ -311,8 +309,7 @@ static void NamedStratagemPlacementFixture(void)
     assert(candidates[2].section == g_stratagemCategories[layout - 1].section);
 
     g_stratagemCategoriesActive = 0; g_pickerCandidateCount = 0; g_namedPlaced = 0;
-    for (int i = oldTextCount; i < g_textCount; i++) free((void*)g_texts[i].text);
-    g_textCount = oldTextCount;
+    TextsForget(oldTextCount);
     g_stratagemCount = g_stratagemCategoryCount = 0; g_stratagemState = 0;
     puts("PASS named stratagem placement: by name, own heading wins, conflicts, absent and late calls, picker order");
 }
