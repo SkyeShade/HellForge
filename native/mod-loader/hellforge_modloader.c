@@ -73,6 +73,7 @@ typedef struct Component
     uint64_t offset;
     uint8_t header[28];
     uint32_t index, indices, records, recordOffset, stride;
+    uint32_t loadedSlots, loadedSize; /* once HellForge grew the table (table_growth.c): `indices` and the header's size before */
 } Component;
 
 typedef struct Callback

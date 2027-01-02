@@ -1,0 +1,116 @@
+/* A package the game unloaded while it still counts HellForge's reference, loaded again. Included by packages.c.
+ *
+ * The game's request asks the engine for a package only when its count becomes 1, and a mission loads and unloads its
+ * packages past that count. So the old reference is given back first: release(system, ids, 1) at game.dll +0x12FE4E0
+ * (all of it checked) takes 1 off, and at 0 it drops the map's entry and tells the engine to unload the package. For a
+ * package the engine neither has nor queues, that unload only writes a log line. Any other would be taken from whoever
+ * uses it, so PackageGone is asked first. All of it runs on the game thread, where the game queues its own. */
+#define PKG_RELEASE 0x12FE4E0u
+#define PKG_MAP_COUNT_AT 8u
+static const uint8_t kPackageReleasePin[362] = {
+    0x45, 0x85, 0xc0, 0x0f, 0x84, 0x60, 0x01, 0x00, 0x00, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x38, 0x48, 0x89, 0x5c,
+    0x24, 0x50, 0x4c, 0x8b, 0xfa, 0x48, 0x89, 0x6c, 0x24, 0x58, 0x4c, 0x8b, 0xf1, 0x48, 0x89, 0x74, 0x24, 0x60, 0x4c, 0x89,
+    0x64, 0x24, 0x28, 0x4c, 0x8d, 0x25, 0x2e, 0x23, 0x4d, 0x02, 0x4c, 0x89, 0x6c, 0x24, 0x20, 0x4c, 0x8d, 0x2d, 0xfe, 0x23,
+    0x4d, 0x02, 0x48, 0x89, 0x7c, 0x24, 0x30, 0x41, 0x8b, 0xe8, 0x66, 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x49, 0x8b, 0x37, 0x48, 0x85, 0xf6, 0x0f, 0x84, 0xd9, 0x00, 0x00, 0x00, 0x41, 0x8b, 0x4e, 0x08, 0x33, 0xc0, 0x41, 0x8b,
+    0x56, 0x18, 0x48, 0x0f, 0xaf, 0xd6, 0x44, 0x8d, 0x49, 0xff, 0x85, 0xc9, 0x0f, 0x84, 0xbf, 0x00, 0x00, 0x00, 0x4d, 0x8b,
+    0x06, 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00, 0x8b, 0xd8, 0x48, 0x03, 0xda, 0x49, 0x23, 0xd9, 0x48, 0xc1, 0xe3, 0x04,
+    0x49, 0x03, 0xd8, 0x48, 0x39, 0x33, 0x74, 0x0b, 0xff, 0xc0, 0x3b, 0xc1, 0x72, 0xe6, 0xe9, 0x96, 0x00, 0x00, 0x00, 0x48,
+    0x8b, 0x7b, 0x08, 0x48, 0x85, 0xff, 0x0f, 0x84, 0x89, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x15, 0x5d, 0xdd, 0x01, 0x02, 0x4c,
+    0x8d, 0x05, 0x46, 0x8a, 0x00, 0x01, 0x48, 0xff, 0xcf, 0x49, 0x8b, 0xcc, 0x4c, 0x8b, 0xce, 0x48, 0x89, 0x7b, 0x08, 0x48,
+    0x8d, 0x42, 0x16, 0x49, 0x3b, 0xc5, 0x48, 0x0f, 0x42, 0xca, 0xba, 0x16, 0x00, 0x00, 0x00, 0x48, 0x89, 0x0d, 0x32, 0xdd,
+    0x01, 0x02, 0xe8, 0x5d, 0xf3, 0x1e, 0xff, 0x4c, 0x8b, 0x05, 0x26, 0xdd, 0x01, 0x02, 0x48, 0x8d, 0x0d, 0x47, 0x1a, 0xfc,
+    0x00, 0xff, 0xc0, 0x4c, 0x8b, 0xcf, 0x48, 0x63, 0xd0, 0x49, 0x03, 0xd0, 0x48, 0x89, 0x15, 0x0d, 0xdd, 0x01, 0x02, 0x48,
+    0x8d, 0x15, 0x16, 0x3f, 0xfc, 0x00, 0xe8, 0x11, 0x9d, 0x43, 0x00, 0x48, 0x83, 0x7b, 0x08, 0x00, 0x75, 0x1f, 0x48, 0x8b,
+    0xd6, 0x49, 0x8b, 0xce, 0xe8, 0x9f, 0x17, 0x43, 0x00, 0x48, 0x8b, 0x05, 0x00, 0x7d, 0x02, 0x02, 0x48, 0x8b, 0xce, 0x48,
+    0x8b, 0x50, 0x10, 0xff, 0x92, 0x00, 0x03, 0x00, 0x00, 0x49, 0x83, 0xc7, 0x08, 0x48, 0x83, 0xed, 0x01, 0x0f, 0x85, 0x0d,
+    0xff, 0xff, 0xff, 0x4c, 0x8b, 0x6c, 0x24, 0x20, 0x4c, 0x8b, 0x64, 0x24, 0x28, 0x48, 0x8b, 0x7c, 0x24, 0x30, 0x48, 0x8b,
+    0x74, 0x24, 0x60, 0x48, 0x8b, 0x6c, 0x24, 0x58, 0x48, 0x8b, 0x5c, 0x24, 0x50, 0x48, 0x83, 0xc4, 0x38, 0x41, 0x5f, 0x41,
+    0x5e, 0xc3};
+static void (*g_packageRelease)(uintptr_t system, const uint64_t* ids, uint32_t count); /* the fixture's, else the game's */
+
+/* 1 when one of a listed package's parts has the id, 0 when none has, -1 unreadable. */
+static int PackageHasPart(uintptr_t package, uint64_t id)
+{
+    uintptr_t parts = 0;
+    uint32_t count = 0;
+    if (SafeRead(package + PKG_PART_COUNT, &count, 4) || count > 4096 || (count && (SafeRead(package + PKG_PARTS, &parts, 8) || !parts))) return -1;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uintptr_t part = 0;
+        uint64_t partId = 0;
+        if (SafeRead(parts + i * 8u, &part, 8) || !part || SafeRead(part + PKG_ID, &partId, 8)) return -1;
+        if (partId == id) return 1;
+    }
+    return 0;
+}
+
+/* Whether the engine has nothing to do with a package: it is not in the list, loaded or not, and not in the queue. The
+ * engine looks packages up by their parts' ids, so those count too. 0 as well when any of it can't be read. */
+static int PackageGone(uint64_t id)
+{
+    uintptr_t engine = 0, manager = 0, resources = 0, list = 0;
+    uint32_t count = 0, head = 0, tail = 0;
+    if (SafeRead(PackagesExe() + PKG_EXE_ENGINE, &engine, 8) || !engine || SafeRead(engine + PKG_MANAGER, &manager, 8) || !manager ||
+        SafeRead(manager + PKG_RESOURCES, &resources, 8) || !resources || SafeRead(resources + PKG_LIST_COUNT, &count, 4) ||
+        count > 8192 || (count && (SafeRead(resources + PKG_LIST, &list, 8) || !list)) ||
+        SafeRead(manager + PKG_QUEUE_HEAD, &head, 4) || SafeRead(manager + PKG_QUEUE_TAIL, &tail, 4) ||
+        head >= PKG_QUEUE_CAPACITY || tail >= PKG_QUEUE_CAPACITY) return 0;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uintptr_t package = 0;
+        uint64_t listed = 0;
+        if (SafeRead(list + i * 8u, &package, 8) || !package || SafeRead(package + PKG_ID, &listed, 8) || listed == id ||
+            PackageHasPart(package, id) != 0) return 0;
+    }
+    for (; head != tail; head = (head + 1) % PKG_QUEUE_CAPACITY)
+    {
+        uint64_t queued = 0;
+        if (SafeRead(manager + PKG_QUEUE_ENTRIES + head * PKG_QUEUE_STRIDE, &queued, 8) || queued == id) return 0;
+    }
+    return 1;
+}
+
+/* How many references the game's map counts for a package (0: no entry), or -1 unreadable. */
+static int64_t PackageReferences(uintptr_t system, uint64_t id)
+{
+    uintptr_t entries = 0;
+    uint32_t capacity = 0;
+    if (SafeRead(system + PKG_MAP_ENTRIES_AT, &entries, 8) || !entries || SafeRead(system + PKG_MAP_CAPACITY_AT, &capacity, 4)) return -1;
+    for (uint32_t i = 0; i < capacity; i++)
+    {
+        const uintptr_t entry = entries + (uintptr_t)i * PKG_MAP_STRIDE;
+        uint64_t key = 0;
+        int64_t count = 0;
+        if (SafeRead(entry, &key, 8)) return -1;
+        if (key == id) return SafeRead(entry + PKG_MAP_COUNT_AT, &count, 8) || count < 0 ? -1 : count;
+    }
+    return 0;
+}
+
+/* On the game thread, for a package wanted again whose reference is still counted: gives that reference back once the
+ * engine has let the package go. 1 when it can be requested anew, 0 to look again at the next update. */
+static int PackageGiveBack(HeldPackage* held, uintptr_t system)
+{
+    held->shared = 0;
+    if (PackageResident(held->id) == PKG_RESIDENT)
+    {
+        /* a mission loaded it in the meantime, and our reference still counts */
+        held->requested = held->resident = 1;
+        Note("package %016llx (%s) was loaded again by the game", (unsigned long long)held->id, held->name);
+        return 0;
+    }
+    if (!PackageGone(held->id)) return 0;
+    const int64_t references = PackageReferences(system, held->id);
+    /* while another holder's reference is left, a new request would not load it either */
+    held->shared = references > 1;
+    if (references < 0 || references > 1) return 0;
+    if (references == 1)
+    {
+        typedef void (*ReleaseFn)(uintptr_t system, const uint64_t* ids, uint32_t count);
+        (g_packageRelease ? g_packageRelease : (ReleaseFn)(PackagesGame() + PKG_RELEASE))(system, &held->id, 1);
+        Note("package %016llx (%s): the old reference released", (unsigned long long)held->id, held->name);
+    }
+    held->counted = 0;
+    return 1;
+}
