@@ -35,7 +35,7 @@ On `dev`, since 0.5.0-beta.
 - **Co-op rewards can be undone.** HellForge backs your profile up before the first reward another player's game gives you in
   a lobby. To go back, close the game and use **Restore backup** in Profile > Account sync. It also undoes what you earned
   yourself since then. A host who is not your Steam friend can have one mission paid to you every 5 minutes. It pays at
-  most 100 common, 100 rare and 25 super samples, and 25 piles each of Forge Credits, medals and requisition.
+  most 100 common, 100 rare and 25 super samples, and 25 piles each of Forge Credits, medals and requisition (#701).
 - **Missions pay as the live game does.** XP and requisition come from what the squad did: objectives, outposts, time left
   and Helldivers extracted, times the difficulty. Medals grow with each mission of an operation. Each civilian or SEAF
   soldier killed costs 25 requisition, which the game shows, and a mission's requisition never goes below 0. A lost mission
