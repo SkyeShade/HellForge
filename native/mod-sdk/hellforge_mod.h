@@ -1629,9 +1629,10 @@ typedef struct HfApi
      * stay. */
     uintptr_t (*arc_row)(uint32_t type);
     /* Adds a weapon attachment (see HfAttachment). Call it from hellforge_mod_init, after add_weapon for its weapons.
-     * Returns its item id, or 0 (the mod's log says why). 1,024 across all mods, weapon patterns among them.
+     * Returns its item id, or 0 (the mod's log says why). 4,096 across all mods, weapon patterns among them.
      * Customization screens list it on its weapons once the game has loaded its items; the session's backend makes it
-     * the player's while the game's catalogue has room for its item on each weapon (the backend's log names the rest). */
+     * the player's while the game's catalogue has room for its item on each weapon and each weapon's screen a card for
+     * it: 127 cards, 64 on one tab, the weapon's own among them (the backend's log names the rest). */
     uint32_t (*add_attachment)(HfMod* mod, const HfAttachment* attachment);
 
     /* ---- SDK 17: enemies (check hf->size before calling) ----------------------------------------------------------- */
@@ -1674,7 +1675,7 @@ typedef struct HfApi
 
     /* ---- SDK 18: patterns (check hf->size before calling) ---------------------------------------------------------- */
     /* Adds a pattern (see HfPattern). Call it from hellforge_mod_init. Returns its id, or 0 (the mod's log says why).
-     * Weapon patterns count among add_attachment's 1,024 across all mods, unit patterns 128; a weapon takes 48 mods'
+     * Weapon patterns count among add_attachment's 4,096 across all mods, unit patterns 128; a weapon takes 48 mods'
      * patterns (16 when the game's customize list stays at 64 entries), and a vehicle, hellpod or Pelican collection 24
      * skins in all (16 to 19 are the game's). Its textures must be loaded: put them in a session package of the mod's
      * data. */

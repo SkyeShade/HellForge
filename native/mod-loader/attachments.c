@@ -10,11 +10,10 @@
  * 0x11F4680) and a weapon's customization list (0x1370420) walk every item of every group, that list is a heap block
  * sized by them all (0x11F4760), a group's item count is a u32, the entity deltas' key map is HellForge's grown one
  * (key % slots, 0x5154C0), and a loadout names an attachment by its full 32-bit id, in co-op too (the loadout RPCs'
- * option arrays are 32-bit ints; a peer looks the id up in its own items). The customize screen's 64 cards a panel are
- * fixed (0x1493770), but they come from mastery package entries, which an attachment does not get. Each add_path also
- * needs its base's package in the game's package map, which held about 340 more: HellForge's copy of it grows
- * (patterns.c PatPackagesTick). */
-#define ATT_MAX 1024
+ * option arrays are 32-bit ints; a peer looks the id up in its own items). Each add_path also needs its base's package in
+ * the game's package map, which held about 340 more: HellForge's copy of it grows (patterns.c PatPackagesTick). One
+ * weapon's share is its customize screen's (customize_list.c), which the backend keeps to (RegisteredItems.Cards.cs).
+ * The number is ATT_MAX (registry.c). */
 #define ATT_WEAPONS 16
 #define ATT_TABLE 0x37C5B50u
 #define ATT_COUNT 0x348DA98u
@@ -25,7 +24,6 @@
 #define ATT_DELTA_LOOKUP 0x5154C0u
 #define ATT_CUSTOMIZATION 271u
 #define ATT_UNIT_CUSTOMIZATION 206u
-#define PAT_MAX 128               /* unit patterns (patterns.c) */
 /* The hash_lookup map from an add_path to the package loaded before its deltas apply (patterns.c PatPackagesTick): a
  * weapon loads a package for each of its attachments' add_paths there (0x139A3DE), and one with none loads nothing, so
  * a copy's unit and textures would be missing. Its readers, 0xFD25A0 and 0x12689C0, load the count before the entries. */
@@ -33,7 +31,6 @@
 #define PAT_PACKAGE_READER 0x1268A2Fu
 #define PAT_PACKAGES 0x3799810u /* entries*; +8 u32 count (a power of 2); +0x10 u64 the empty key; +0x18 u32 the multiplier */
 #define PAT_COLLECTION_SLOTS 12u  /* the game's unit skin collections */
-_Static_assert(ATT_MAX * 3 + PAT_MAX <= REG_ATTACHMENT_TEXTS, "each attachment's three texts and each unit pattern's one have room (registry.c g_texts)");
 
 static const uint8_t kAttItemPin[24] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x7c, 0x24, 0x10, 0x8b, 0x3d, 0x98, 0x93, 0x29, 0x02,
     0x45, 0x33, 0xd2, 0x85, 0xff, 0x74, 0x3b, 0x4c};
@@ -774,7 +771,7 @@ static int PatternContent(uint32_t* index, uint32_t size, HfContent* c)
     return 0;
 }
 
-/* The attachments for the backend (RegisteredItems.cs): {"mixId", "copyOf", "mod", "weapons"}, the refused left out (weapon
+/* The attachments for the backend (RegisteredItems.cs): {"mixId", "copyOf", "mod", "name", "weapons"}, the refused left out (weapon
  * patterns are PatternItems'). */
 static int AttachmentItems(char* text, int n, int size)
 {
@@ -784,9 +781,9 @@ static int AttachmentItems(char* text, int n, int size)
     {
         const Attachment* a = &g_attachments[i];
         if (a->state < 0 || a->pattern) continue;
-        char mod[6 * 80 + 1];
-        n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"weapons\":[", listed++ ? "," : "", a->id, a->base,
-            JsonText(a->mod->id, mod, sizeof mod));
+        char mod[6 * 80 + 1], name[6 * 96 + 1];
+        n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"name\":\"%s\",\"weapons\":[", listed++ ? "," : "", a->id, a->base,
+            JsonText(a->mod->id, mod, sizeof mod), JsonText(a->name, name, sizeof name));
         for (uint32_t w = 0; w < a->weaponCount; w++) n += snprintf(text + n, size - n, "%s%u", w ? "," : "", a->weapons[w]);
         n += snprintf(text + n, size - n, "]}");
     }

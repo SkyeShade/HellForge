@@ -73,6 +73,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
         pipes = new PipeHost(settings.PipeName, Log);
         Lobby = new LobbyService(transport, pipes.SendLobby, Log, settings.ModDigest, warClock, settings.ModList);
         Lobby.RequireEntityRoom = true; /* this HellForge's game keeps 4096 entities a world (entity_table.c) */
+        Lobby.ModAttachments = settings.ModAttachments;
         // off the lobby service's lock; a peer admitted or joined is listed before its game hears of it (ListPeer)
         Lobby.HostedChanged += () => Task.Run(WritePeers);
         Lobby.PeerAdmitted += ListPeer;
@@ -564,4 +565,6 @@ public sealed record MultiplayerSettings(string PipeName, string Link, string Mo
     public PickupRelay? Pickups { get; init; }
     // The backend's planet modifiers, a host's sent to its lobby (PlanetShare).
     public PlanetOverrides? Planets { get; init; }
+    // How many attachments and weapon patterns the session's mods added (RegisteredItems.ModAttachments), for the lobby.
+    public Func<int>? ModAttachments { get; init; }
 }
