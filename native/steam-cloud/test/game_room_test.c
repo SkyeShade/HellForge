@@ -35,11 +35,12 @@ static bool Fits(uintptr_t at)
 int wmain(int argc, wchar_t **argv)
 {
     CHECK(argc == 3);
-    // the boundaries Windows' own DLLs leave free, tried where game.dll lay in two crashes
+    // the boundaries Windows' own DLLs leave free, tried where game.dll lay in two crashes and right above, where it
+    // must still fit once the places are held
     uintptr_t open[32];
     int count = 0;
     for (uintptr_t at = DLLS_LOW; at <= DLLS_HIGH; at += STEP)
-        if (Fits(at - 0x2CA0000) && Fits(at - 0x28A0000)) open[count++] = at;
+        if (Fits(at - 0x2CA0000) && Fits(at - 0x28A0000) && Fits(at)) open[count++] = at;
     CHECK(count > 0);
 
     GameRoomStart();

@@ -1,7 +1,8 @@
-// game.dll must not lie across a 4 GB boundary: its copy protection then leaves the pointers in it unmoved, and the
-// game dies in game.dll's start-up, reading 0x182113AD8 or calling 0x18210EE10 (docs/crash-guards.md). Windows picks the
-// place before any code can see it, so 64 KB below each boundary is held until game.dll is mapped. Where its place is
-// taken, Windows maps a DLL elsewhere.
+// Keeps game.dll off the 4 GB boundaries. With one at or below game.dll+0x3740000, as in every known crash, its copy
+// protection leaves the pointers in it unmoved, and the game dies in game.dll's start-up, reading 0x182113AD8 or calling
+// 0x18210EE10. Two starts with one further up went fine (docs/crash-guards.md). Windows picks the place before any code
+// can see it, so 64 KB below each boundary is held until game.dll is mapped. Where its place is taken, Windows maps a
+// DLL elsewhere.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdint.h>
