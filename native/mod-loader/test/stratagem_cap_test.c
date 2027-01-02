@@ -5,7 +5,8 @@
 /* The stratagem type guards (GuardStratagemTypes), run as machine code: each guarded instruction sits at its RVA in a
  * fake game.dll, inside a small function that loads its registers from the arguments; the guard sends it through its
  * stub. A vanilla type reads and writes the loadout's choice as before; a new one reads 0 and writes nothing, and the
- * loader's count store keeps the moved list's length (read from the block, so a live raise moves it). */
+ * loader's count store keeps the moved list's length (read from the block, so a live raise moves it). A player's uses
+ * are the same: a new type's do not count in the next player's record. */
 typedef uint32_t (*GuardCallFn)(uint8_t* base, uint32_t type, uint32_t value);
 static uint8_t* GuardHarness(uintptr_t game, uint32_t rva, const uint8_t* prefix, size_t prefixLength, const uint8_t* pin, size_t length,
     const uint8_t* suffix, size_t suffixLength)
@@ -29,19 +30,24 @@ static void StratagemGuardsFixture(void)
     static const uint8_t decodeIn[] = {0x41, 0x55, 0x41, 0x56, 0x55, 0x49, 0x89, 0xCD, 0x41, 0x89, 0xD6, 0x44, 0x89, 0xC5};
     static const uint8_t decodeOut[] = {0x5D, 0x41, 0x5E, 0x41, 0x5D, 0xC3};
     static const uint8_t writeIn[] = {0x48, 0x89, 0xC8, 0x89, 0xD1, 0x45, 0x89, 0xC1}, ret[] = {0xC3};
+    /* a record's uses: rbx / rsi = the records, ebp / r8d = the type, value the record; rcx / rdx index the u32s */
+    static const uint8_t useIn[] = {0x53, 0x55, 0x48, 0x89, 0xCB, 0x89, 0xD5, 0x41, 0x69, 0xC8, 0xA4, 0x05, 0x00, 0x00, 0x48, 0x01, 0xE9}, useOut[] = {0x5D, 0x5B, 0xC3};
+    static const uint8_t usedIn[] = {0x56, 0x48, 0x89, 0xCE, 0x41, 0x69, 0xC0, 0xA4, 0x05, 0x00, 0x00, 0x41, 0x89, 0xD0, 0x89, 0xC2, 0x4C, 0x01, 0xC2}, usedOut[] = {0x5E, 0xC3};
     /* the count: r10d = the rows loaded (edx), and r10d returned, as the stub must keep it */
     static const uint8_t countIn[] = {0x41, 0x89, 0xD2}, countOut[] = {0x44, 0x89, 0xD0, 0xC3};
-    GuardCallFn call[9];
-    for (int i = 0; i < 8; i++)
+    GuardCallFn call[11];
+    for (int i = 0; i < 10; i++)
     {
         const ChoiceGuard* g = &kChoiceGuards[i];
         int rdi = g->pin[3] == 0x87, r9 = g->pin[0] == 0x44;
         if (i == 6) call[i] = (GuardCallFn)GuardHarness(game, g->rva, decodeIn, sizeof decodeIn, g->pin, g->length, decodeOut, sizeof decodeOut);
         else if (i == 7) call[i] = (GuardCallFn)GuardHarness(game, g->rva, writeIn, sizeof writeIn, g->pin, g->length, ret, sizeof ret);
+        else if (i == 8) call[i] = (GuardCallFn)GuardHarness(game, g->rva, useIn, sizeof useIn, g->pin, g->length, useOut, sizeof useOut);
+        else if (i == 9) call[i] = (GuardCallFn)GuardHarness(game, g->rva, usedIn, sizeof usedIn, g->pin, g->length, usedOut, sizeof usedOut);
         else call[i] = (GuardCallFn)GuardHarness(game, g->rva, rdi ? rdiIn : rbxIn, sizeof rbxIn, g->pin, g->length,
             rdi ? r9OutRdi : r9 ? r9Out : eaxOut, rdi ? sizeof r9OutRdi : r9 ? sizeof r9Out : sizeof eaxOut);
     }
-    call[8] = (GuardCallFn)GuardHarness(game, STR_COUNT_STORE, countIn, sizeof countIn, kCountStorePin, sizeof kCountStorePin, countOut, sizeof countOut);
+    call[10] = (GuardCallFn)GuardHarness(game, STR_COUNT_STORE, countIn, sizeof countIn, kCountStorePin, sizeof kCountStorePin, countOut, sizeof countOut);
     uint32_t* count = (uint32_t*)(game + STR_ROWS_LOADED);
     assert(VirtualAlloc((void*)((uintptr_t)count & ~(uintptr_t)0xFFF), 0x1000, MEM_COMMIT, PAGE_READWRITE) != NULL);
     uint32_t* length = (uint32_t*)(game + 0x3400000); /* the block's length: near game.dll, as StratagemBlock's */
@@ -52,6 +58,16 @@ static void StratagemGuardsFixture(void)
     uint32_t* choices = (uint32_t*)(loadout + 0x78C);
     for (uint32_t t = 0; t < (sizeof loadout - 0x78C) / 4; t++) choices[t] = t < 150 ? 1000 + t : 0xDEADBEEFu;
     for (int i = 0; i < 6; i++) assert(call[i](loadout, 149, 0) == 1149 && call[i](loadout, 150, 0) == 0xDEADBEEFu); /* unguarded: reads past */
+    /* the uses, unguarded: the first record's 159 changes the second's id, and its 168 marks that player as left */
+    enum { RECORD = 0x1690, USES = 0x1418, IDS = 3 };
+    static uint8_t records[IDS * RECORD], before[IDS * RECORD];
+    for (uint64_t i = 0; i < IDS; i++) { uint64_t id = 0x0110000100000001ull + i; memcpy(records + i * RECORD, &id, 8); }
+    memcpy(before, records, sizeof records);
+    call[8](records, 159, 0);
+    assert(*(uint64_t*)(records + RECORD) == 0x0110000200000002ull);
+    call[8](records, 168, 0);
+    assert(records[RECORD + 0x28] == 1 && call[9](records, 168, 0) == 1);
+    memcpy(records, before, sizeof records);
     *length = STR_VANILLA + 48;
     assert(GuardStratagemTypes(game, length, ApiWrite) == NULL);
     assert(ChoiceGuardsFailed(game) != NULL); /* the sites now jump */
@@ -69,14 +85,24 @@ static void StratagemGuardsFixture(void)
     call[7](loadout, 1173, 99);
     assert(choices[5] == 77 && choices[9] == 88 && choices[150] == 0xDEADBEEFu && choices[151] == 0xDEADBEEFu && choices[1000] == 0xDEADBEEFu);
     for (uint32_t t = 0; t < 150; t++) assert(t == 5 || t == 9 || choices[t] == 1000 + t);
+    /* guarded: a new type's use counts nowhere, a vanilla one's in the player's own record, and each reads back so */
+    for (uint32_t t = STR_VANILLA; t < STR_TYPES; t++) for (uint32_t i = 0; i < IDS - 1; i++) call[8](records, t, i);
+    assert(!memcmp(records, before, sizeof records));
+    for (uint32_t t = 0; t < STR_VANILLA; t++) for (uint32_t k = 0; k <= t % 3; k++) call[8](records, t, 1);
+    for (uint32_t t = 0; t < STR_VANILLA; t++) assert(*(uint32_t*)(records + RECORD + USES + t * 4) == t % 3 + 1 && call[9](records, t, 1) == t % 3 + 1 && call[9](records, t, 0) == 0);
+    records[RECORD + 0x28] = 1; /* what 168 would read */
+    assert(call[9](records, 159, 0) == 0 && call[9](records, 168, 0) == 0 && call[9](records, 1173, 0) == 0);
+    records[RECORD + 0x28] = 0;
+    memset(records + RECORD + USES, 0, STR_VANILLA * 4);
+    assert(!memcmp(records, before, sizeof records));
     /* the loader's 149 rows, kept at the list's length; more than it, as loaded; a live raise's length, kept too */
     *count = 0;
-    assert(call[8](NULL, 149, 0) == 149 && *count == 198);
-    assert(call[8](NULL, 300, 0) == 300 && *count == 300);
+    assert(call[10](NULL, 149, 0) == 149 && *count == 198);
+    assert(call[10](NULL, 300, 0) == 300 && *count == 300);
     *length = STR_TYPES;
-    assert(call[8](NULL, 149, 0) == 149 && *count == STR_TYPES);
+    assert(call[10](NULL, 149, 0) == 149 && *count == STR_TYPES);
     VirtualFree((void*)game, 0, MEM_RELEASE);
-    printf("  stratagem cap: the loadout's choices guarded at eight sites (new types read 0, write nothing), the loader's count kept at the list's length\n");
+    printf("  stratagem cap: the loadout's choices guarded at eight sites and a player's uses at two (new types read 0, write nothing), the loader's count kept at the list's length\n");
 }
 
 /* The picker's frame for C candidates (WidenPicker): at 150 the game's own bytes again; at 256 the prior research's
