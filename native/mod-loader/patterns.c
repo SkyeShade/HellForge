@@ -513,12 +513,12 @@ static uint32_t ApiAddPattern(HfMod* mod, const HfPattern* def)
     return PatIsPaint(def->base) ? PatAddWeapon(mod, def, key) : PatAddUnit(mod, def, key);
 }
 
-/* A weapon pattern for the backend: {"mixId", "copyOf", "mod", "kind": "weapon", "weapons"} (none: every weapon offering it). */
+/* A weapon pattern for the backend: {"mixId", "copyOf", "mod", "name", "kind": "weapon", "weapons"} (none: every weapon offering it). */
 static int PatWeaponItem(char* text, int n, int size, const Attachment* a, int first)
 {
-    char mod[6 * 80 + 1];
-    n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"kind\":\"weapon\",\"weapons\":[", first ? "" : ",", a->id, a->base,
-        JsonText(a->mod->id, mod, sizeof mod));
+    char mod[6 * 80 + 1], name[6 * 96 + 1];
+    n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"name\":\"%s\",\"kind\":\"weapon\",\"weapons\":[", first ? "" : ",", a->id, a->base,
+        JsonText(a->mod->id, mod, sizeof mod), JsonText(a->name, name, sizeof name));
     for (uint32_t w = 0; w < a->weaponCount; w++) n += snprintf(text + n, size - n, "%s%u", w ? "," : "", a->weapons[w]);
     return n + snprintf(text + n, size - n, "]}");
 }

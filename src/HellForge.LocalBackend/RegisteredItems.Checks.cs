@@ -66,17 +66,20 @@ public sealed partial class RegisteredItems
         List<ModAttachment> kept = [];
         foreach (var a in attachments)
             if (a.Weapons.Select(w => WeaponChild(a.MixId, w)).Prepend(a.MixId).Any(id => Taken(id, game)))
-                ReportEntry(a.Mod, "attachment", a.MixId, "its id or a child's is the game's or a paid item's");
+                ReportEntry(a.Mod, "attachment", a.MixId, "its id or a child's is the game's or a paid item's", a.Name);
             else kept.Add(a);
         return kept;
     }
 
-    void ReportEntry(string mod, string kind, uint mixId, string why)
+    void ReportEntry(string mod, string kind, uint mixId, string why, string name = "")
     {
         lock (reported)
             if (!reported.Add(mixId ^ 0xA77AC4u)) return;
-        Log($"{(mod.Length > 0 ? mod + "'s " : "")}{kind} {mixId} is left out: {why}.");
+        Log($"{(mod.Length > 0 ? mod + "'s " : "")}{kind} {Named(name, mixId)} is left out: {why}.");
     }
+
+    // An entry in the log: the name its mod gave it, with its id.
+    static string Named(string name, uint mixId) => name.Length > 0 ? $"{name} ({mixId})" : $"{mixId}";
 
     // A premium mod the player does not own, or a copy of a premium base they do not own; a stratagem whose base cannot be
     // found yet stays out too, until the game has loaded its stratagems. A weapon copying a weapon a locked mod added is a

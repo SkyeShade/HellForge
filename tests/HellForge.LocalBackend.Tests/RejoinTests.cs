@@ -222,9 +222,10 @@ static class RejoinTests
         var peer = network.Join(FriendId);
         var replies = new BlockingCollection<Frame>();
         peer.Received += (_, bytes) => replies.Add(Frame.Decode(bytes));
-        Frame Join(string op, string protocol, out List<Frame> seen)
+        Frame Join(string op, string protocol, out List<Frame> seen, string? capabilities = null)
         {
-            peer.Send(HostId, MultiplayerTests.Join(op, FriendId, connection).Add(HostMods).Add(protocol).Encode(), reliable: true);
+            var join = MultiplayerTests.Join(op, FriendId, connection).Add(HostMods).Add(protocol);
+            peer.Send(HostId, (capabilities == null ? join : join.Add("").Add(capabilities)).Encode(), reliable: true);
             seen = [];
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
             while (DateTime.UtcNow < deadline && replies.TryTake(out var reply, TimeSpan.FromSeconds(1)))
@@ -246,10 +247,30 @@ static class RejoinTests
         check(older.Text(2) == LobbyService.LobbyNotJoinable.ToString() &&
             olderSeen.Any(f => f.Type == "lobby.refused" && Enumerable.Range(0, f.Count).Any(i => f.Text(i).Contains("holds more enemies"))),
             "A joiner whose game keeps 2048 entities was not refused by a host that keeps 4096.");
-        peer.Send(HostId, MultiplayerTests.Join("room", FriendId, connection).Add(HostMods).Add(LobbyService.Protocol).Add("").Add(LobbyService.EntityRoom).Encode(), reliable: true);
-        var room = replies.GetConsumingEnumerable().First(f => f.Type == "lobby.result" && f.Text(0) == "room");
-        check(room.Text(2) == "0", "A joiner that names " + LobbyService.EntityRoom + " was refused.");
+        check(Join("room", LobbyService.Protocol, out _, LobbyService.EntityRoom).Text(2) == "0", "A joiner that names " + LobbyService.EntityRoom + " was refused.");
+
+        // 0.5's joiner (EntityRoom only): in while the host's mods add what its game holds, refused past it, with a reason
+        // and a way out in its game; this HellForge's joiner is let in by both
+        foreach (var (added, older05) in new[] { (0, true), (LobbyService.OlderAttachments, true), (LobbyService.OlderAttachments + 1, false), (4096, false) })
+        {
+            host.Lobby.ModAttachments = () => added;
+            var answer = Join("older-" + added, LobbyService.Protocol, out var told, LobbyService.EntityRoom);
+            check(answer.Text(2) == (older05 ? "0" : LobbyService.LobbyNotJoinable.ToString()),
+                $"A joiner holding 1024 attachments was {(older05 ? "refused by" : "let in to")} a host with {added}.");
+            check(older05 || told.Any(f => f.Type == "lobby.refused" && f.Text(0).Contains("holds 1024 mod attachments") && f.Text(1).Contains($"add {added} attachments") && f.Text(2).StartsWith("Update HellForge", StringComparison.Ordinal)),
+                "The refused joiner was not told that its HellForge holds fewer attachments.");
+            check(Join("now-" + added, LobbyService.Protocol, out _, LobbyService.Capabilities).Text(2) == "0", $"This HellForge's joiner was refused by a host with {added} attachments.");
+        }
+
+        // the same on a rejoin after a mod sync
+        foreach (var (capabilities, expected) in new[] { (LobbyService.EntityRoom, "version"), (LobbyService.Capabilities, "ok") })
+        {
+            peer.Send(HostId, new Frame("lobby.rejoin").Add(connection.Split(';')[1]).Add(HostMods).Add(LobbyService.Protocol).Add(capabilities).Encode(), reliable: true);
+            check(replies.TryTake(out var answer, TimeSpan.FromSeconds(5)) && answer.Type == "lobby.rejoined" && answer.Text(1) == expected,
+                $"A rejoin naming {capabilities} was not answered {expected}: {answer?.Type}");
+        }
         host.Lobby.RequireEntityRoom = false;
+        host.Lobby.ModAttachments = null;
     }
 
     // The host's answers to lobby.rejoin: ok (the lobby asked, or the host's lobby now), or why not.

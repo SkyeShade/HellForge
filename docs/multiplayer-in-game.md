@@ -86,7 +86,7 @@ has every other machine in the lobby load them too.
   reference map 3/4 full. A friend's may not take the last 64 of HellForge's 256: those stay for this machine's own.
 - Every new one is logged in `modloader.log` ("lobby assets: ... package(s) for friends' changes", then "package ...
   requested" for each). `multiplayer.log` has "Assets:" lines on both sides.
-- Packages are never released, so a change taken back leaves its package loaded for the session.
+- A change taken back leaves its package loaded: HellForge releases one only to load it again after the game unloaded it.
 - Nothing yet makes a change wait until friends have its package. A friend's game starts loading as soon as the change
   is applied (and on joining), which is normally long before anyone calls in what it changed. A vehicle called in at
   once may still show a missing asset on a friend's screen until its package is resident.
