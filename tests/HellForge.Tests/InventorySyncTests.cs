@@ -2155,6 +2155,10 @@ static class InventorySyncTests
         check(backups[0].SavedUtc == start.AddMinutes(ProfileBackups.Keep + 2) && backups[0].Reason == "import" && File.ReadAllText(backups[0].Path) == "{\"n\":12}",
             "The newest backup is not first or not the profile copy.");
         check(backups.Zip(backups.Skip(1)).All(pair => pair.First.SavedUtc > pair.Second.SavedUtc), "Backups are not newest first.");
+        // co-op's have their own ten, so many lobbies never push an import's backup out
+        for (var i = 0; i < ProfileBackups.Keep + 3; i++) ProfileBackups.Save(profile, ProfileBackups.CoopRewards, start.AddDays(1).AddMinutes(i));
+        var all = ProfileBackups.List(profile);
+        check(all.Count(b => b.Reason == ProfileBackups.CoopRewards) == ProfileBackups.Keep && backups.All(all.Contains), "Co-op backups pushed others out, or were not pruned.");
         check(RefusesArgument(() => ProfileBackups.Save(profile, "../escape", start)), "A backup reason that is not a word was taken.");
     }
 

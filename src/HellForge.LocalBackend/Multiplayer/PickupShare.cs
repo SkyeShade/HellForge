@@ -25,6 +25,9 @@ public sealed class PickupShare
         relay.Paid += Paid;
     }
 
+    // Backs the profile up before a lobby's first co-op reward and limits a stranger's piles; null does neither.
+    public CoopRewardGuard? Guard { get; set; }
+
     // This machine's game picked up a pile and its backend paid it.
     void Paid(PickupRelay.Pickup pickup)
     {
@@ -49,9 +52,15 @@ public sealed class PickupShare
             log($"Pickup: ignored pile {pickup.Pile} from a machine not in a lobby with this one.");
             return;
         }
+        if (Guard?.Allows(peer, pickup) == false)
+        {
+            log($"Pickup: ignored pile {pickup.Pile} (activity {pickup.Activity:X8}); {LobbyService.EntityId(peer)} is not a Steam friend and named {CoopRewardGuard.MaxPiles} of its kind this mission.");
+            return;
+        }
         var local = transport.LocalId;
+        bool Credit() => relay.Credit?.Invoke(pickup) == true;
         if (pickup.Participants.Contains(local))
-            log(relay.Credit?.Invoke(pickup) == true ? $"Pickup: credited pile {pickup.Pile} (activity {pickup.Activity:X8}) a friend picked up."
+            log((Guard == null ? Credit() : Guard.Pickup(peer, Credit)) ? $"Pickup: credited pile {pickup.Pile} (activity {pickup.Activity:X8}) a friend picked up."
                 : $"Pickup: pile {pickup.Pile} already paid here.");
         if (!fromMember) return;
         var bytes = frame.Encode();

@@ -408,6 +408,13 @@ public sealed class LobbyService
         lock (gate) return remote.ContainsValue(node);
     }
 
+    // The lobby this machine is in with another: the one it joined there, or one hosted here; null without any.
+    public string? SharedLobby(ulong node)
+    {
+        lock (gate)
+            return remote.FirstOrDefault(l => l.Value == node).Key ?? hosted.FirstOrDefault(l => l.Value.Members.Any(m => m.Node == node)).Key;
+    }
+
     // The friends' machines hosting the lobbies this machine is in.
     public IReadOnlyCollection<ulong> JoinedHosts()
     {

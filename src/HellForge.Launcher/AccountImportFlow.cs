@@ -64,7 +64,7 @@ public partial class MainWindow
         ReviewImportButton.IsVisible = InventorySync.HasSnapshot(InventorySync.SnapshotDirectory(paths.InstallRoot, profile.Name));
         if (importProfile != null && importProfile.Name != profile.Name) ImportPanel.IsVisible = false;
         var backups = ProfileBackups.List(profile.Folder);
-        BackupCombo.ItemsSource = backups.Select(b => b.SavedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) + " — before " + b.Reason).ToList();
+        BackupCombo.ItemsSource = backups.Select(b => b.SavedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) + " — before " + b.Before).ToList();
         BackupCombo.SelectedIndex = backups.Count > 0 ? 0 : -1;
         BackupCombo.IsVisible = RestoreBackupButton.IsVisible = backups.Count > 0;
     }

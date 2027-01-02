@@ -33,6 +33,15 @@ public sealed class ProfileStore : IDisposable
     public string? FilePath { get; }
     public bool Created { get; }
 
+    // Opaque co-op identity of this profile, kept out of /Progression and logs. Not a secret or proof of identity.
+    public string ProfileId
+    {
+        get
+        {
+            lock (gate) return CoopProfileIdentity.Read(profile) ?? throw new InvalidDataException("Profile has no co-op identity.");
+        }
+    }
+
     // When set, inventory responses follow its premium rules; Super Credits are never served either way.
     public OwnershipFilter? Ownership { get; set; }
 
@@ -98,7 +107,7 @@ public sealed class ProfileStore : IDisposable
             {
                 var existing = Load(path);
                 if (NameShipIfIntroSkipped(existing) | GrantOnboardingRewards(existing) | GrantStandardItems(existing) | GrantTemplateBoosters(existing) |
-                    CompletePackageProgress(existing)) Save(path, existing);
+                    CompletePackageProgress(existing) | CoopProfileIdentity.Ensure(existing)) Save(path, existing);
                 return new ProfileStore(existing, path, lease, false);
             }
             var profile = CreateDefault(template);
@@ -146,11 +155,58 @@ public sealed class ProfileStore : IDisposable
     // Called with gate held.
     JsonNode? Served(string section)
     {
-        if (section != "progression" || profile[section] is not JsonObject progression || !progression.ContainsKey(ModPackages.Section)) return profile[section];
+        if (section != "progression" || profile[section] is not JsonObject progression ||
+            !(progression.ContainsKey(OperationLevels) || progression.ContainsKey(ModPackages.Section) || progression.ContainsKey(MissionRewardOutbox.Pending) ||
+              progression.ContainsKey(DeferredMastery.Section) || progression.ContainsKey(MissionRewardOutbox.Receipts) ||
+              progression.ContainsKey(CoopProfileIdentity.Section))) return profile[section];
         var served = (JsonObject)progression.DeepClone();
+        served.Remove(OperationLevels);
         served.Remove(ModPackages.Section);
+        served.Remove(DeferredMastery.Section);
+        served.Remove(MissionRewardOutbox.Pending);
+        served.Remove(MissionRewardOutbox.Receipts);
+        served.Remove(CoopProfileIdentity.Section);
         return served;
     }
+
+    // Create can name several operations. End may omit the difficulty after a restart.
+    const string OperationLevels = "operationLevelsV1";
+
+    internal int? OperationLevel(long id)
+    {
+        lock (gate)
+        {
+            var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return profile["progression"]?[OperationLevels] is JsonObject levels &&
+                levels[key] is JsonValue value && value.TryGetValue<int>(out var level) && level is >= 1 and <= 11
+                ? level : null;
+        }
+    }
+
+    internal void UpdateOperationLevels(Dictionary<long, int> changes) =>
+        TryChange((progression, _) =>
+        {
+            var levels = progression[OperationLevels] as JsonObject ?? new JsonObject();
+            var changed = false;
+            foreach (var (id, level) in changes)
+            {
+                var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (level is < 1 or > 11)
+                {
+                    changed |= levels.Remove(key);
+                    continue;
+                }
+                if (levels[key] is JsonValue old && old.TryGetValue<int>(out var n) && n == level) continue;
+                levels.Remove(key);
+                levels[key] = level;
+                changed = true;
+            }
+            if (!changed) return false;
+            while (levels.Count > 256) levels.RemoveAt(0);
+            if (levels.Count == 0) progression.Remove(OperationLevels);
+            else if (levels.Parent == null) progression[OperationLevels] = levels;
+            return true;
+        });
 
     // What is saved about mod weapons (HellForge.Core ModPackages).
     public JsonArray? ModProgress()
@@ -325,6 +381,7 @@ public sealed class ProfileStore : IDisposable
     public void Restore(string backupPath)
     {
         var restored = Load(backupPath);
+        CoopProfileIdentity.Ensure(restored);
         lock (gate) Commit(restored, "restore");
     }
 
@@ -332,6 +389,12 @@ public sealed class ProfileStore : IDisposable
     public JsonObject Current()
     {
         lock (gate) return (JsonObject)profile.DeepClone();
+    }
+
+    // A backup of the profile as it is saved now (HellForge.Core ProfileBackups): its path, or null without a file.
+    public string? BackUp(string reason)
+    {
+        lock (gate) return FilePath == null ? null : HellForge.Core.ProfileBackups.Save(Path.GetDirectoryName(FilePath)!, reason, DateTime.UtcNow);
     }
 
     void Commit(JsonObject updated, string reason)
@@ -352,11 +415,27 @@ public sealed class ProfileStore : IDisposable
     // change, so what it does (weapon mastery) is paid once with the rest.
     public const int PaidMissionsKept = 64;
 
+    internal JsonObject? DeferredWeapons()
+    {
+        lock (gate) return profile["progression"]?[DeferredMastery.Section]?.DeepClone() as JsonObject;
+    }
+
+    internal JsonObject? PendingRewards()
+    {
+        lock (gate) return profile["progression"]?[MissionRewardOutbox.Pending]?.DeepClone() as JsonObject;
+    }
+
+    internal bool HasPendingReward(string key)
+    {
+        lock (gate) return profile["progression"]?[MissionRewardOutbox.Pending] is JsonObject queue && queue.ContainsKey(key);
+    }
+
     public bool ApplyMissionRewards(long experience, IReadOnlyDictionary<uint, long> items, string? missionId = null, Action<JsonObject, JsonArray>? also = null) =>
         TryChange((progression, inventory) =>
         {
             if (!string.IsNullOrEmpty(missionId))
             {
+                if (MissionRewardOutbox.Recorded(progression, missionId)) return false;
                 var paid = progression["paidMissions"] as JsonArray ?? [];
                 if (paid.Any(p => p is JsonValue v && v.TryGetValue<string>(out var id) && id == missionId)) return false;
                 paid.Add((JsonNode)missionId);
@@ -505,6 +584,7 @@ public sealed class ProfileStore : IDisposable
         NameShipIfIntroSkipped(profile);
         GrantOnboardingRewards(profile);
         GrantStandardItems(profile);
+        CoopProfileIdentity.Ensure(profile);
         Validate(profile);
         return profile;
     }
@@ -679,6 +759,7 @@ public sealed class ProfileStore : IDisposable
             ValidateLocation(location as JsonObject ?? throw new InvalidDataException("progression.location must be an object."));
 
         if (progression.TryGetPropertyValue(ModPackages.Section, out var modProgress)) ValidateModProgress(modProgress);
+        CoopProfileIdentity.Validate(profile);
 
         foreach (var item in Items((JsonObject)profile["inventory"]!, "inventory"))
         {
